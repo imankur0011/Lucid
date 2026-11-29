@@ -9,7 +9,7 @@
 
 ## Architectural Blueprint (8 Layers)
 
-![Lucid 8-Layer System Architecture](SYSTEM_ARCHITECTURE.png)
+![Lucid 8-Layer System Architecture](../../SYSTEM_ARCHITECTURE.png)
 
 ```mermaid
 graph TD

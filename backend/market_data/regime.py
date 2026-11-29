@@ -63,9 +63,32 @@ def clear_regime_caches() -> None:
         _LAST_PERSISTED_VIX_DATE = None
 
 
+def _mark_cache_hit(cached_payload: Dict[str, Any], age_seconds: float) -> Dict[str, Any]:
+    """Tags a TTL-cached provider observation transparently as CACHED_PROVIDER_OBSERVATION."""
+    out = copy.deepcopy(cached_payload)
+    out["cache_hit"] = True
+    out["is_cached"] = True
+    out["cache_age_seconds"] = round(age_seconds, 2)
+    out["cached_from_data_quality"] = cached_payload.get("data_quality")
+    out["data_quality"] = "CACHED_PROVIDER_OBSERVATION"
+    return out
+
+
+def _is_ist_market_hours() -> bool:
+    """Returns True during NSE/BSE regular equity session (Mon-Fri 09:15-15:30 IST)."""
+    now_ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    if now_ist.weekday() >= 5:
+        return False
+    mins = now_ist.hour * 60 + now_ist.minute
+    return (9 * 60 + 15) <= mins <= (15 * 60 + 30)
+
+
 def fetch_live_india_vix(db: Optional[Session] = None, use_cache: bool = True) -> Dict[str, Any]:
     """
-    Fetches real India VIX (^INDIAVIX) from authoritative exchange feeds or yfinance.
+    Fetches India VIX (^INDIAVIX) from yfinance or cached DB observations.
+    Explicitly distinguishes DELAYED_PROVIDER_OBSERVATION, END_OF_DAY_OBSERVATION,
+    CACHED_PROVIDER_OBSERVATION, and FALLBACK_ESTIMATE (REALTIME_EXCHANGE_FEED is
+    strictly reserved for licensed commercial feeds).
     Uses a single-flight thread-safe TTL cache (60s live / 10s fallback) so concurrent
     API requests do not stampede Yahoo Finance while preserving original quote timestamps.
     """
@@ -75,10 +98,7 @@ def fetch_live_india_vix(db: Optional[Session] = None, use_cache: bool = True) -
             cached_at, cached_ttl, cached_payload = _VIX_CACHE
             age = time.monotonic() - cached_at
             if age < cached_ttl:
-                out = copy.deepcopy(cached_payload)
-                out["cache_hit"] = True
-                out["cache_age_seconds"] = round(age, 2)
-                return out
+                return _mark_cache_hit(cached_payload, age)
 
         now = datetime.now(timezone.utc)
         today = date.today()
@@ -91,10 +111,19 @@ def fetch_live_india_vix(db: Optional[Session] = None, use_cache: bool = True) -
             fi = ticker.fast_info
             last_p = getattr(fi, "last_price", None)
             if last_p is not None and 5.0 <= float(last_p) <= 90.0:
+                quality = (
+                    "DELAYED_PROVIDER_OBSERVATION"
+                    if _is_ist_market_hours()
+                    else "END_OF_DAY_OBSERVATION"
+                )
                 result = {
                     "vix": round(float(last_p), 2),
                     "source": "yfinance_^INDIAVIX",
-                    "data_quality": "LIVE_MARKET_OBSERVATION",
+                    "data_quality": quality,
+                    "is_cached": False,
+                    "is_realtime_licensed": False,
+                    "executable_quote": False,
+                    "commercial_redistribution_permitted": False,
                     "observation_date": today.isoformat(),
                     "retrieved_at": now.isoformat(),
                 }
@@ -103,11 +132,16 @@ def fetch_live_india_vix(db: Optional[Session] = None, use_cache: bool = True) -
                 if not hist.empty and "Close" in hist:
                     vix_close = float(hist["Close"].iloc[-1])
                     if 5.0 <= vix_close <= 90.0:
+                        obs_date = hist.index[-1].date().isoformat() if hasattr(hist.index[-1], "date") else today.isoformat()
                         result = {
                             "vix": round(vix_close, 2),
                             "source": "yfinance_^INDIAVIX_daily_close",
                             "data_quality": "END_OF_DAY_OBSERVATION",
-                            "observation_date": today.isoformat(),
+                            "is_cached": False,
+                            "is_realtime_licensed": False,
+                            "executable_quote": False,
+                            "commercial_redistribution_permitted": False,
+                            "observation_date": obs_date,
                             "retrieved_at": now.isoformat(),
                         }
         except Exception:
@@ -127,7 +161,11 @@ def fetch_live_india_vix(db: Optional[Session] = None, use_cache: bool = True) -
                     result = {
                         "vix": round(float(obs.observation_value), 2),
                         "source": "database_cached_observation",
-                        "data_quality": "CACHED_OBSERVATION",
+                        "data_quality": "CACHED_PROVIDER_OBSERVATION",
+                        "is_cached": True,
+                        "is_realtime_licensed": False,
+                        "executable_quote": False,
+                        "commercial_redistribution_permitted": False,
                         "observation_date": obs.observation_date.isoformat(),
                         "retrieved_at": now.isoformat(),
                     }
@@ -140,6 +178,10 @@ def fetch_live_india_vix(db: Optional[Session] = None, use_cache: bool = True) -
                 "vix": 15.50,
                 "source": "historical_baseline_fallback",
                 "data_quality": "FALLBACK_ESTIMATE",
+                "is_cached": False,
+                "is_realtime_licensed": False,
+                "executable_quote": False,
+                "commercial_redistribution_permitted": False,
                 "observation_date": today.isoformat(),
                 "retrieved_at": now.isoformat(),
             }
@@ -155,7 +197,7 @@ def fetch_nifty50_trend(db: Optional[Session] = None, use_cache: bool = True) ->
     """
     Evaluates market direction using Nifty 50 (^NSEI) closing prices,
     50-day and 200-day moving averages, and 20-day price return slope.
-    Uses a single-flight thread-safe TTL cache (120s live / 10s fallback).
+    Uses a single-flight thread-safe TTL cache (120s provider / 10s fallback).
     """
     global _NSEI_CACHE
     with _NSEI_CACHE_LOCK:
@@ -163,11 +205,10 @@ def fetch_nifty50_trend(db: Optional[Session] = None, use_cache: bool = True) ->
             cached_at, cached_ttl, cached_payload = _NSEI_CACHE
             age = time.monotonic() - cached_at
             if age < cached_ttl:
-                out = copy.deepcopy(cached_payload)
-                out["cache_hit"] = True
-                out["cache_age_seconds"] = round(age, 2)
-                return out
+                return _mark_cache_hit(cached_payload, age)
 
+        now = datetime.now(timezone.utc)
+        today = date.today()
         result: Optional[Dict[str, Any]] = None
         ttl = _NSEI_LIVE_TTL_SECONDS
         try:
@@ -180,6 +221,12 @@ def fetch_nifty50_trend(db: Optional[Session] = None, use_cache: bool = True) ->
                 dma_50 = float(close.rolling(50).mean().iloc[-1])
                 dma_200 = float(close.rolling(min(200, len(close))).mean().iloc[-1])
                 slope_20d = float((close.iloc[-1] - close.iloc[-min(20, len(close))]) / close.iloc[-min(20, len(close))] * 100)
+                obs_date_obj = close.index[-1].date() if hasattr(close.index[-1], "date") else today
+                quality = (
+                    "DELAYED_PROVIDER_OBSERVATION"
+                    if _is_ist_market_hours() and obs_date_obj == today
+                    else "END_OF_DAY_OBSERVATION"
+                )
 
                 if cur_p >= dma_200 and cur_p >= dma_50:
                     trend = "UPTREND"
@@ -199,7 +246,13 @@ def fetch_nifty50_trend(db: Optional[Session] = None, use_cache: bool = True) ->
                     "slope_20d_pct": round(slope_20d, 2),
                     "direction_summary": direction_summary,
                     "source": "yfinance_^NSEI_1y",
-                    "data_quality": "LIVE_MARKET_OBSERVATION",
+                    "data_quality": quality,
+                    "is_cached": False,
+                    "is_realtime_licensed": False,
+                    "executable_quote": False,
+                    "commercial_redistribution_permitted": False,
+                    "observation_date": obs_date_obj.isoformat(),
+                    "retrieved_at": now.isoformat(),
                 }
         except Exception:
             pass
@@ -212,9 +265,15 @@ def fetch_nifty50_trend(db: Optional[Session] = None, use_cache: bool = True) ->
                 "dma_50": 24100.0,
                 "dma_200": 23800.0,
                 "slope_20d_pct": 2.1,
-                "direction_summary": "Fallback baseline trend (live ^NSEI feed unavailable; verify exchange session feed).",
+                "direction_summary": "Fallback baseline trend (delayed ^NSEI feed unavailable; verify exchange session feed).",
                 "source": "historical_macro_baseline",
                 "data_quality": "FALLBACK_ESTIMATE",
+                "is_cached": False,
+                "is_realtime_licensed": False,
+                "executable_quote": False,
+                "commercial_redistribution_permitted": False,
+                "observation_date": today.isoformat(),
+                "retrieved_at": now.isoformat(),
             }
 
         result["cache_hit"] = False
@@ -246,6 +305,10 @@ def detect_market_regime(
             "vix": float(current_vix),
             "source": "user_supplied_parameter",
             "data_quality": "MANUAL_PARAMETER",
+            "is_cached": False,
+            "is_realtime_licensed": False,
+            "executable_quote": False,
+            "commercial_redistribution_permitted": False,
             "observation_date": date.today().isoformat(),
             "retrieved_at": now.isoformat(),
         }

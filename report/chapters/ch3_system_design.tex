@@ -14,7 +14,7 @@ This chapter unifies the complete engineering blueprint of Lucid across seven in
     \item \textbf{End-to-End Methodology} (Section~\ref{sec:methodology}): The structured multi-stage mathematical and algorithmic pipeline governing portfolio creation, Demat Consolidated Account Statement (CAS) portfolio diagnosis, and market-hours drift monitoring with statutory tax-aware rebalancing.
     \item \textbf{Database Design and Schema Architecture} (Section~\ref{sec:database_design}): The relational persistence foundation housing 62 domain tables, relational integrity constraints, master Entity-Relationship (ER) model, and audit versioning.
     \item \textbf{Datasets Used and External Data Sources} (Section~\ref{sec:dataset}): The complete operational universe covering 2,639 listed NSE/BSE equities, ingestion from Yahoo Finance, FRED macroeconomic indicators, and news sentiment feeds.
-    \item \textbf{API Contract and Interface Specifications} (Section~\ref{sec:api_contract}): The RESTful communication interface encompassing 82 production endpoints across 9 routers, OpenAPI schemas, and end-to-end client-server interaction sequence flows.
+    \item \textbf{API Contract and Interface Specifications} (Section~\ref{sec:api_contract}): The RESTful communication interface encompassing 90 unique OpenAPI paths (96 HTTP operations) across 9 routers, OpenAPI schemas, and end-to-end client-server interaction sequence flows.
 \end{enumerate}
 
 
@@ -55,7 +55,7 @@ Tier 1 represents the user-facing web application running on local port \texttt{
 \end{itemize}
 
 \subsubsection{Tier 2: Backend API Gateway and Services}
-Tier 2 is the central API gateway and business logic orchestrator running on local port \texttt{8000} via the \textbf{Uvicorn 0.34.0} ASGI web server. Built using \textbf{FastAPI 0.115.8} and \textbf{Pydantic 2.10.6}, this layer exposes \textbf{9 versioned routers} spanning \textbf{82 unique URL paths} (88 HTTP operations) and manages 13 active services:
+Tier 2 is the central API gateway and business logic orchestrator running on local port \texttt{8000} via the \textbf{Uvicorn 0.34.0} ASGI web server. Built using \textbf{FastAPI 0.115.8} and \textbf{Pydantic 2.10.6}, this layer exposes \textbf{9 versioned routers} spanning \textbf{90 unique URL paths} (96 HTTP operations) and manages 13 active services:
 \begin{itemize}
     \item \textbf{Authentication and Rate Limiting (\path{auth.py}, 13 Ops)}: Secures user accounts using salted \textbf{Argon2id} password hashing and issues encrypted JSON Web Tokens (JWT). Enforces a strict rate limit of 120 requests per minute to prevent denial-of-service abuse.
     \item \textbf{Profile and Mandate Engine (\path{profile.py} \& \path{risk.py}, 14 Ops)}: Calculates psychometric suitability scores (5 to 20) and parses conversational natural-language investment targets into structured parameters.
@@ -139,7 +139,7 @@ Tier 6 manages automated connections to official Indian market archives, financi
     \item \textbf{Input / Output Contract}: Sends HTTPS synchronization requests and structured prompts; returns clean, normalized market data and qualitative research payloads.
 \end{itemize}
 
-\subsection{Technology Stack Manifest: What Tools Were Chosen and Why}
+\subsection{Technology Stack Summary: Chosen Tools and Rationale}
 Table~\ref{tab:tech_stack} documents the verified software libraries and frameworks used to build Lucid, along with the simple reason why each tool was chosen:
 
 \begin{table}[H]
@@ -237,7 +237,7 @@ Lucid is structured around six decoupled functional tiers that separate user int
 Here is what each major subsystem does in simple, clear language:
 \begin{enumerate}
     \item \textbf{Tier 1: Client Presentation Subsystem (Web Interface)}: This is what the user sees and interacts with on their computer or mobile phone. Built using \textbf{Next.js 16.4.2} and \textbf{React 19.3.0}, it provides 24 modular user interface components where investors can complete risk profiling questionnaires, inspect interactive portfolio donut charts, explore dual-level ``Stock-Why'' justifications with official exchange links, and upload monthly Demat CAS statements.
-    \item \textbf{Tier 2: Backend API Gateway and Services Subsystem}: Powered by \textbf{FastAPI 0.115.8} running on Uvicorn ASGI. It exposes 9 modular REST routers spanning 82 unique endpoints. This tier acts as the secure gatekeeper: it verifies user passwords using Argon2id encryption, issues session tokens (JWT), enforces strict rate limits (120 req/min), runs a 300-second drift detection radar during Indian market hours, and coordinates business workflows.
+    \item \textbf{Tier 2: Backend API Gateway and Services Subsystem}: Powered by \textbf{FastAPI 0.115.8} running on Uvicorn ASGI. It exposes 9 modular REST routers spanning 90 unique paths (96 HTTP operations). This tier acts as the secure gatekeeper: it verifies user passwords using Argon2id encryption, issues session tokens (JWT), enforces strict rate limits (120 req/min), runs a 300-second drift detection radar during Indian market hours, and coordinates business workflows.
     \item \textbf{Tier 3: Multi-Agent AI Intelligence Subsystem}: This is the qualitative research committee of Lucid. Built on \textbf{LangGraph 0.4.0}, this subsystem coordinates a 13-node agent workflow using Google Gemini 3.8 Flash. Individual agents analyze macroeconomic interest rates (RBI), financial balance sheet health (ROE, P/E, Debt-to-Equity), and recent corporate filings, while an adversarial risk critic challenges risky selections. If cloud latency spikes, an automated circuit-breaker falls back to a deterministic rule engine in 0.48 seconds.
     \item \textbf{Tier 4: Deterministic Math and Financial Engine Subsystem}: Completely separated from the artificial intelligence text models to prevent calculation errors, this layer uses \textbf{SciPy 1.15.2 SLSQP} to calculate optimal portfolio weights along the Markowitz Efficient Frontier. It enforces statutory concentration limits (single stock $\le 25\%$, sector $\le 40\%$), converts weights into exact whole-share counts, and computes official Indian transaction taxes (STT, Stamp Duty, GST, and exchange fees).
     \item \textbf{Tier 5: Relational Database and Persistence Subsystem}: The central filing cabinet of the application, powered by \textbf{PostgreSQL 16.4} with SQLAlchemy 2.0 ORM and Alembic migrations. It stores all data across exactly 62 application tables (565 columns and 102 foreign-key constraints), ensuring that user accounts, historical daily prices, recommended portfolios, and audit trails are permanently preserved with full ACID transaction guarantees.
@@ -325,7 +325,7 @@ This chapter breaks down the system into understandable parts:
     \item How the sequence flows handle user logins, portfolio generation, background monitoring, and statement analysis.
 \end{itemize}
 
-\subsection{Frontend Architecture: What the User Experiences}
+\subsection{Frontend Architecture and User Components}
 The client application is built using \textbf{Next.js 16.4.2} and \textbf{React 19.3.0} (located under \texttt{frontend/src/app/}). React allows the application to update parts of the screen instantly (such as updating stock charts or showing alerts) without needing to reload the entire web page.
 
 \subsubsection{Key Screen Components and What They Do}
@@ -461,7 +461,7 @@ Located in \texttt{backend/portfolio\_engine/}, the mathematical engine handles 
     \end{itemize}
 \end{itemize}
 
-\subsection{Background Monitoring Daemon and Advisory Locking}
+\subsection{Background Monitoring Daemon and Locking}
 Located in the scheduler service (\path{backend/services/monitoring_scheduler.py}), the background daemon automatically evaluates active portfolios during Indian exchange trading hours (Monday through Friday, 09:15 to 15:30 IST). Every 300 seconds (5 minutes), the daemon wakes up, checks live stock prices, and calculates if any stock's current weight has moved away from its target by 5\% or more.
 
 \textbf{How Duplicate Runs are Prevented (Advisory Lock)}:
@@ -692,7 +692,7 @@ Stage 4.9 provides an automated, objective health diagnostic audit for existing 
         \item $\text{HHI} > 2,500$: \textbf{High Risk / Dangerously Concentrated}. A large percentage of capital is tied up in one or two stocks, exposing the investor to severe loss if those companies suffer setbacks.
     \end{itemize}
     \item \textbf{Seven-Section Diagnostic Report and AI Copilot}:
-    Generates an itemized diagnostic report flagging single stocks exceeding 25\%, sectors exceeding 40\%, and illiquid Tier 4 microcaps. An interactive conversational copilot (\texttt{/diagnosis/\{id\}/chat}) allows the user to ask questions and receive concrete remediation swap proposals.
+    Generates an itemized diagnostic report flagging single stocks exceeding 25\%, sectors exceeding 40\%, and illiquid Tier 4 microcaps. An interactive conversational copilot (\path{/diagnosis/<id>/chat}) allows the user to ask questions and receive concrete remediation swap proposals.
 \end{enumerate}
 
 \noindent \textbf{Bridge to Rebalancing}: Clicking \textbf{Rebalance} in the diagnostic report seamlessly routes the investor into Workflow III (Stage 4.11) to execute corrective trades.
@@ -904,7 +904,7 @@ Figure~\ref{fig:er_domain3} displays the Entity-Relationship structure for Domai
 \end{figure}
 
 \clearpage
-\subsubsection{Domain 4: Market Data, Historical Quotes, and Macroeconomic Regime}
+\subsubsection{Domain 4: Market Data, Prices, and Macro Regime}
 Domain 4 stores the financial information that Lucid uses to analyze stocks across 8 tables:
 \begin{itemize}
     \item \texttt{market\_prices}: Stores daily OHLCV historical price bars (Open, High, Low, Close, Volume) for listed securities.
@@ -1254,31 +1254,29 @@ Lucid follows four foundational design principles to ensure fast, secure, and re
     \end{itemize}
 \end{enumerate}
 
-\subsection{Complete API Inventory: 82 Active Endpoints}
-The Lucid backend provides exactly \textbf{82 unique API endpoints} organized into eleven functional groups, as detailed in Table~\ref{tab:api_domain_inventory}:
+\subsection{Complete API Endpoint Inventory (90 Paths)}
+The Lucid backend provides exactly \textbf{90 unique API paths} (\textbf{96 HTTP operations}) organized across 9 modular routers and functional groups, as detailed in Table~\ref{tab:api_domain_inventory}:
 
 \begin{table}[H]
 \centering
-\caption{Lucid Complete API Endpoint Domain Inventory (82 Endpoints)}
+\caption{Lucid Complete API Endpoint Domain Inventory (90 Unique OpenAPI Paths)}
 \label{tab:api_domain_inventory}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcl}
 \toprule
-\textbf{Functional API Domain} & \textbf{Routes} & \textbf{Primary Routes and Key Operations} \\
+\textbf{Functional API Domain} & \textbf{Paths} & \textbf{Primary Routes and Key Operations} \\
 \midrule
-\textbf{1. Authentication \& Security} & 8 & \texttt{/auth/login}, \texttt{/auth/register}, \texttt{/auth/logout}, \texttt{/auth/me}, \texttt{/auth/change-password} \\
-\textbf{2. User Profile \& Preferences} & 6 & \texttt{/profile}, \texttt{/profile/preferences}, \texttt{/profile/security-preferences}, \texttt{/profile/sector-preferences} \\
-\textbf{3. Financial Goal Management} & 5 & \texttt{/goals}, \texttt{/goals/\{id\}}, \texttt{/goals/\{id\}/progress}, \texttt{/goals/\{id\}/link-portfolio} \\
-\textbf{4. Risk Questionnaire \& Scoring} & 5 & \texttt{/risk-questions}, \texttt{/risk-questions/\{id\}}, \texttt{/risk-assessments}, \texttt{/risk-assessments/latest} \\
-\textbf{5. Security Master \& Search} & 10 & \texttt{/securities}, \texttt{/securities/search}, \texttt{/securities/\{isin\}}, \texttt{/securities/sectors}, \texttt{/securities/tickers} \\
-\textbf{6. Market Data, Prices \& Regime} & 8 & \texttt{/market-data/prices/\{symbol\}}, \texttt{/market-data/regime}, \texttt{/market-data/indicators} \\
-\textbf{7. Portfolio Engine \& Generation} & 12 & \texttt{/portfolio-generation-requests}, \texttt{/portfolios}, \texttt{/portfolios/\{id\}/versions/\{v\}/stocks/\{sym\}/why} \\
-\textbf{8. Demat Statement Diagnosis} & 6 & \texttt{/diagnosis/upload-cas}, \texttt{/diagnosis/analyze/\{id\}}, \texttt{/diagnosis/\{id\}/chat}, \texttt{/diagnosis/\{id\}/holdings} \\
-\textbf{9. Continuous Monitoring \& Drift} & 6 & \texttt{/monitoring/\{portfolio\_id\}}, \texttt{/monitoring/\{id\}/drift}, \texttt{/monitoring/scheduler/status} \\
-\textbf{10. Rebalancing \& Orders} & 8 & \texttt{/rebalancing/evaluate/\{id\}}, \texttt{/rebalancing/preview/\{id\}}, \texttt{/rebalancing/orders/generate} \\
-\textbf{11. Notifications \& System Health} & 8 & \texttt{/notifications}, \texttt{/notifications/unread-count}, \texttt{/notifications/\{id\}/read}, \texttt{/api/health} \\
-\bottomrule
-\textbf{Total Active API Routes} & \textbf{82} & \textbf{100\% Verified and Documented via OpenAPI Specification} \\
+\textbf{1. Authentication \& Security} & 13 & \texttt{/api/v1/auth/login}, \texttt{/register}, \texttt{/logout}, \texttt{/me}, \texttt{/delete-account} \\
+\textbf{2. User Profile \& DPDP Export} & 5 & \texttt{/api/v1/profile}, \texttt{/extract-from-text}, \texttt{/export}, \texttt{/delete-account} \\
+\textbf{3. Goals \& Risk Assessment} & 5 & \texttt{/api/v1/goals}, \texttt{/risk-questions}, \texttt{/risk-assessments}, \texttt{/latest} \\
+\textbf{4. Market Data, Universe \& Regime} & 16 & \texttt{/api/v1/market-data/prices/<symbol>}, \texttt{/regime}, \texttt{/regime-context}, \texttt{/risk-alerts} \\
+\textbf{5. Portfolio Gen, Monitor, Rebalance \& Chat} & 28 & \texttt{/portfolio-generation-requests}, \texttt{/portfolios/<id>/monitoring}, \texttt{/rebalance-preview}, \texttt{/chat} \\
+\textbf{6. Demat CAS Diagnosis \& Copilot} & 9 & \texttt{/api/v1/diagnosis/upload-cas}, \texttt{/analyze/<id>}, \texttt{/<id>/chat}, \texttt{/<id>/explanation} \\
+\textbf{7. Filing \& Regulatory Link Audit} & 4 & \texttt{/api/v1/links/filings/<symbol>}, \texttt{/regulatory}, \texttt{/verify}, \texttt{/audit-report} \\
+\textbf{8. Investor Notifications} & 5 & \texttt{/api/v1/notifications}, \texttt{/unread-count}, \texttt{/mark-all-read}, \texttt{/<id>/read} \\
+\textbf{9. Health, Stats \& Utility Endpoints} & 5 & \texttt{/}, \texttt{/health}, \texttt{/api/health}, \texttt{/api/db/stats}, \texttt{/api/securities} \\
+\midrule
+\textbf{Total Unique OpenAPI Paths} & \textbf{90} & \textbf{96 HTTP Operations Verified via OpenAPI Specification} \\
 \bottomrule
 \end{tabular}%
 }

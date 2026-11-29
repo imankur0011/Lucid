@@ -506,6 +506,12 @@ export interface DataFreshnessMetadata {
   india_vix: number;
   market_direction: string;
   recommended_cash_buffer_pct: number;
+  provider_tier?: string;
+  vix_data_quality?: string | null;
+  direction_data_quality?: string | null;
+  is_realtime_licensed?: boolean;
+  executable_quote?: boolean;
+  commercial_redistribution_permitted?: boolean;
   market_open: boolean;
   market_session_status: string;
   market_session_label: string;

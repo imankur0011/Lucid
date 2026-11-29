@@ -1079,7 +1079,7 @@ export function OnboardingWizard({
                 className="w-full max-w-sm px-3.5 py-2.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] text-sm font-medium text-[#142A3B] focus:outline-none focus:border-[#142A3B]"
               />
               <p className="text-xs text-[#66758A]">
-                Used for SMS OTP verification, two-factor authorization, and real-time portfolio alerts.
+                Used for SMS OTP verification, two-factor authorization, and portfolio drift alerts.
               </p>
             </div>
 

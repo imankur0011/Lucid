@@ -82,15 +82,19 @@ if [ "$PURGE_DATA" -eq 1 ]; then
 
     if [ "$CONFIRMED" -eq 1 ]; then
         if [ -f "$LUCID_DIR/.env" ]; then
-            while IFS='=' read -r k v || [ -n "${k:-}" ]; do
-                [[ -z "$k" || "$k" =~ ^[[:space:]]*# ]] && continue
-                k="${k// /}"
+            while IFS= read -r line || [ -n "${line:-}" ]; do
+                line="${line%$'\r'}"
+                [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+                [[ "$line" != *"="* ]] && continue
+                k="${line%%=*}"
+                v="${line#*=}"
+                k="${k//[[:space:]]/}"
                 if [[ "$k" == POSTGRES_* && -z "${!k:-}" ]]; then
-                    v="${v%$'\r'}"
-                    v="${v#\"}"
-                    v="${v%\"}"
-                    v="${v#\'}"
-                    v="${v%\'}"
+                    if [[ "$v" == \"*\" && "$v" == *\" && ${#v} -ge 2 ]]; then
+                        v="${v:1:${#v}-2}"
+                    elif [[ "$v" == \'*\' && "$v" == *\' && ${#v} -ge 2 ]]; then
+                        v="${v:1:${#v}-2}"
+                    fi
                     export "$k=$v"
                 fi
             done < "$LUCID_DIR/.env"
@@ -101,20 +105,59 @@ if [ "$PURGE_DATA" -eq 1 ]; then
         DB_U="${POSTGRES_USER:-postgres}"
         [ -n "${POSTGRES_PASSWORD:-}" ] && export PGPASSWORD="${POSTGRES_PASSWORD}"
 
-        BAK_OUT="$HOME/lucid_pre_uninstall_backup_$(date +%Y%m%d_%H%M%S).sql.gz"
-        if command -v pg_dump >/dev/null 2>&1; then
-            if ( umask 077 && pg_dump -h "$DB_H" -p "$DB_P" -U "$DB_U" --no-owner --no-acl "$DB_N" 2>/dev/null | gzip > "$BAK_OUT" ) && [ -s "$BAK_OUT" ]; then
-                echo -e "   ${CYAN}ℹ️ Saved pre-drop safety backup: $BAK_OUT${NC}"
-            else
-                rm -f "$BAK_OUT"
+        case "$DB_N" in
+            postgres|template0|template1|rdsadmin|"")
+                echo -e "   ${RED}❌ Refusing to drop protected system database '$DB_N'. Aborting destructive purge.${NC}" >&2
+                exit 1
+                ;;
+        esac
+
+        DB_EXISTS=0
+        if command -v psql >/dev/null 2>&1; then
+            EXISTS_OUT=$(printf "%s\n" "SELECT 1 FROM pg_database WHERE datname = :'target_db';" | psql -h "$DB_H" -p "$DB_P" -U "$DB_U" -d postgres -v target_db="$DB_N" -Atq 2>/dev/null || true)
+            if [ "$EXISTS_OUT" = "1" ]; then
+                DB_EXISTS=1
             fi
         fi
-        DROP_SQL="SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${DB_N}'; DROP DATABASE IF EXISTS \"${DB_N}\";"
-        if command -v psql >/dev/null 2>&1; then
-            psql -h "$DB_H" -p "$DB_P" -U "$DB_U" -d postgres -c "$DROP_SQL" >/dev/null 2>&1 || \
-            sudo -n -u postgres psql -c "$DROP_SQL" >/dev/null 2>&1 || true
+
+        if [ "$DB_EXISTS" -eq 1 ]; then
+            # Refuse to drop a database belonging to another application unless Lucid domain tables exist
+            FINGERPRINT_COUNT=$(psql -h "$DB_H" -p "$DB_P" -U "$DB_U" -d "$DB_N" -Atq -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('investor_portfolios','risk_questions','securities');" 2>/dev/null || echo "0")
+            if [ "${FINGERPRINT_COUNT:-0}" != "3" ]; then
+                echo -e "   ${RED}❌ Safety Block: Database '$DB_N' does not match Lucid's schema (found ${FINGERPRINT_COUNT:-0}/3 fingerprint tables). Refusing to drop potential third-party database.${NC}" >&2
+                exit 1
+            fi
+
+            if ! command -v pg_dump >/dev/null 2>&1; then
+                echo -e "   ${RED}❌ Safety Block: 'pg_dump' is required to create a pre-drop backup before deleting '$DB_N'. Aborting.${NC}" >&2
+                exit 1
+            fi
+
+            BAK_OUT="$HOME/lucid_pre_uninstall_backup_$(date +%Y%m%d_%H%M%S).sql.gz"
+            if ! ( umask 077 && pg_dump -h "$DB_H" -p "$DB_P" -U "$DB_U" --no-owner --no-acl "$DB_N" | gzip > "$BAK_OUT" ); then
+                rm -f "$BAK_OUT"
+                echo -e "   ${RED}❌ Safety Block: Pre-drop backup failed for '$DB_N'. Destructive database drop aborted!${NC}" >&2
+                exit 1
+            fi
+            if [ ! -s "$BAK_OUT" ] || ! gzip -t "$BAK_OUT" >/dev/null 2>&1; then
+                rm -f "$BAK_OUT"
+                echo -e "   ${RED}❌ Safety Block: Backup file invalid or empty. Destructive database drop aborted!${NC}" >&2
+                exit 1
+            fi
+            chmod 600 "$BAK_OUT" 2>/dev/null || true
+            echo -e "   ${CYAN}ℹ️ Saved verified pre-drop backup (mode 0600): $BAK_OUT${NC}"
+
+            psql -h "$DB_H" -p "$DB_P" -U "$DB_U" -d postgres -v ON_ERROR_STOP=1 -v target_db="$DB_N" >/dev/null <<'SQL'
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'target_db' AND pid <> pg_backend_pid();
+SQL
+            psql -h "$DB_H" -p "$DB_P" -U "$DB_U" -d postgres -v ON_ERROR_STOP=1 -v target_db="$DB_N" >/dev/null <<'SQL'
+DROP DATABASE IF EXISTS :"target_db";
+SQL
             echo -e "   ${YELLOW}✓ Database '${DB_N}' dropped as explicitly confirmed.${NC}"
+        else
+            echo -e "   ${CYAN}ℹ️ Database '${DB_N}' not present on ${DB_H}:${DB_P}; nothing to drop.${NC}"
         fi
+
         rm -f "$LUCID_DIR/.env"
         rm -f "$LUCID_DIR/logs"/*.log 2>/dev/null || true
         echo -e "   ${YELLOW}✓ Removed .env and log files.${NC}"

@@ -1341,6 +1341,59 @@ def _make_json_safe(obj: Any) -> Any:
 # 13. PERSISTENCE NODE (ACID-PROTECTED)
 # ==============================================================================
 
+def _ensure_default_strategy_version(db: Session):
+    """Concurrency-safe retrieval or idempotent creation of the default StrategyVersion."""
+    strat_ver = db.query(StrategyVersion).first()
+    if strat_ver:
+        return strat_ver
+
+    from sqlalchemy import text
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+    try:
+        from backend.database.session import SessionLocal
+    except ImportError:
+        from database.session import SessionLocal
+
+    meta_db = SessionLocal()
+    try:
+        meta_db.execute(text("SELECT pg_advisory_xact_lock(918273645)"))
+        meta_db.execute(
+            pg_insert(StrategyDefinition)
+            .values(
+                strategy_id=uuid.uuid4(),
+                strategy_code="ai_disciplined_mf",
+                strategy_name="AI Disciplined Mutual Fund Manager Strategy",
+                description="Agentic portfolio creation capturing top Indian fund manager methodologies.",
+            )
+            .on_conflict_do_nothing(index_elements=["strategy_code"])
+        )
+        strat_def = (
+            meta_db.query(StrategyDefinition)
+            .filter(StrategyDefinition.strategy_code == "ai_disciplined_mf")
+            .first()
+        )
+        meta_db.execute(
+            pg_insert(StrategyVersion)
+            .values(
+                strategy_version_id=uuid.uuid4(),
+                strategy_id=strat_def.strategy_id,
+                version_label="2.0.0",
+                optimizer_name="scipy_slsqp_constrained",
+                implementation_revision="v2.0.0",
+                configuration={"engine": "scipy-slsqp", "target": "sharpe_maximization"},
+            )
+            .on_conflict_do_nothing(constraint="uq_strategy_version")
+        )
+        meta_db.commit()
+    except Exception:
+        meta_db.rollback()
+        raise
+    finally:
+        meta_db.close()
+
+    return db.query(StrategyVersion).first()
+
+
 def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
     """13. Persistence Node: Commits version, holdings, constraints, validation, and explanations to PostgreSQL with ACID rollback."""
     trace = state.get("execution_trace", [])
@@ -1372,27 +1425,7 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
         }
 
     try:
-        strat_ver = db.query(StrategyVersion).first()
-        if not strat_ver:
-            strat_def = StrategyDefinition(
-                strategy_id=uuid.uuid4(),
-                strategy_code="ai_disciplined_mf",
-                strategy_name="AI Disciplined Mutual Fund Manager Strategy",
-                description="Agentic portfolio creation capturing top Indian fund manager methodologies.",
-            )
-            db.add(strat_def)
-            db.flush()
-
-            strat_ver = StrategyVersion(
-                strategy_version_id=uuid.uuid4(),
-                strategy_id=strat_def.strategy_id,
-                version_label="2.0.0",
-                optimizer_name="scipy_slsqp_constrained",
-                implementation_revision="v2.0.0",
-                configuration={"engine": "scipy-slsqp", "target": "sharpe_maximization"},
-            )
-            db.add(strat_ver)
-            db.flush()
+        strat_ver = _ensure_default_strategy_version(db)
 
         db.query(InvestorPortfolio).filter(InvestorPortfolio.portfolio_id == portfolio_id).with_for_update().first()
 

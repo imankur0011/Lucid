@@ -719,7 +719,10 @@ def get_equity_factors(
     now = datetime.now()
     if sym in _FACTORS_CACHE and sym in _FACTORS_CACHE_EXPIRY:
         if now < _FACTORS_CACHE_EXPIRY[sym]:
-            return _FACTORS_CACHE[sym]
+            cached = _FACTORS_CACHE[sym]
+            # Never shadow newly-ingested PostgreSQL fundamentals with an earlier fallback estimate
+            if not (cached.get("is_estimated") and db is not None):
+                return cached
 
     # Check database
     close_db_after = False
@@ -831,6 +834,7 @@ def get_equity_factors(
         # Check curated baseline reference metrics if present
         if sym in EQUITY_FACTORS:
             factors = dict(EQUITY_FACTORS[sym])
+            factors["keywords"] = set(EQUITY_FACTORS[sym].get("keywords", set())) | {sym.lower()}
             factors["provenance"] = "CURATED_BENCHMARK_FACTORS"
             factors["is_estimated"] = True
         else:

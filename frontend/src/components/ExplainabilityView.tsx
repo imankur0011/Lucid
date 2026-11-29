@@ -207,7 +207,7 @@ export function ExplainabilityView({
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">Clean</span>
               </div>
               <div className="text-xs text-[#4A5568] leading-tight">
-                Inspects real-time BSE filings, quarterly order books, and governance integrity.
+                Inspects latest exchange filings, quarterly order books, and governance integrity.
               </div>
             </div>
 

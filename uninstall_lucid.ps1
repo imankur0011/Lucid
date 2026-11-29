@@ -75,39 +75,85 @@ if ($PurgeData) {
         $pgUser = "postgres"
         $envFile = Join-Path $TargetDir ".env"
         if (Test-Path "$envFile") {
-            foreach ($ln in (Get-Content "$envFile" -ErrorAction SilentlyContinue)) {
-                if ($ln -match "^\s*POSTGRES_HOST\s*=\s*([^\s#]+)") { $pgHost = $matches[1].Trim('"').Trim("'") }
-                if ($ln -match "^\s*POSTGRES_PORT\s*=\s*(\d+)") { $pgPort = $matches[1] }
-                if ($ln -match "^\s*POSTGRES_DB\s*=\s*([^\s#]+)") { $pgDb = $matches[1].Trim('"').Trim("'") }
-                if ($ln -match "^\s*POSTGRES_USER\s*=\s*([^\s#]+)") { $pgUser = $matches[1].Trim('"').Trim("'") }
-                if ($ln -match "^\s*POSTGRES_PASSWORD\s*=\s*(.*)$") {
-                    $pgPass = $matches[1].Trim().Trim('"').Trim("'")
-                    if ($pgPass) { $env:PGPASSWORD = $pgPass }
+            foreach ($rawLine in (Get-Content "$envFile" -ErrorAction SilentlyContinue)) {
+                $ln = $rawLine.Trim()
+                if (-not $ln -or $ln.StartsWith("#") -or -not $ln.Contains("=")) { continue }
+                $idx = $ln.IndexOf("=")
+                $k = $ln.Substring(0, $idx).Trim()
+                $v = $ln.Substring($idx + 1).Trim()
+                if (($v.StartsWith('"') -and $v.EndsWith('"') -and $v.Length -ge 2) -or ($v.StartsWith("'") -and $v.EndsWith("'") -and $v.Length -ge 2)) {
+                    $v = $v.Substring(1, $v.Length - 2)
                 }
+                if ($k -eq "POSTGRES_HOST" -and $v) { $pgHost = $v }
+                elseif ($k -eq "POSTGRES_PORT" -and $v -match "^\d+$") { $pgPort = $v }
+                elseif ($k -eq "POSTGRES_DB" -and $v) { $pgDb = $v }
+                elseif ($k -eq "POSTGRES_USER" -and $v) { $pgUser = $v }
+                elseif ($k -eq "POSTGRES_PASSWORD" -and $v) { $env:PGPASSWORD = $v }
             }
         }
 
-        $bakFile = Join-Path $HOME ("lucid_pre_uninstall_backup_{0}.sql" -f (Get-Date -Format "yyyyMMdd_HHmmss"))
-        if (Get-Command pg_dump -ErrorAction SilentlyContinue) {
-            try {
-                & pg_dump -h "$pgHost" -p "$pgPort" -U "$pgUser" --no-owner --no-acl "$pgDb" > "$bakFile" 2>$null
-                if ((Test-Path "$bakFile") -and ((Get-Item "$bakFile").Length -gt 0)) {
-                    Write-Host "   [OK] Saved safety pre-drop SQL backup at: $bakFile" -ForegroundColor Cyan
-                } else {
-                    Remove-Item "$bakFile" -Force -ErrorAction SilentlyContinue
-                }
-            } catch {}
+        if ($pgDb -in @("postgres", "template0", "template1", "rdsadmin", "")) {
+            Write-Host "   [ABORT] Refusing to drop protected system database '$pgDb'." -ForegroundColor Red
+            exit 1
         }
-        $dropSql = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$pgDb'; DROP DATABASE IF EXISTS `"$pgDb`";"
-        if (Get-Command psql -ErrorAction SilentlyContinue) {
-            & psql -U "$pgUser" -h "$pgHost" -p "$pgPort" -d postgres -c "$dropSql" 2>$null | Out-Null
-        } else {
+
+        $psqlCmd = Get-Command psql -ErrorAction SilentlyContinue
+        if (-not $psqlCmd) {
             $psqlFallback = Get-ChildItem -Path "C:\Program Files\PostgreSQL\*\bin\psql.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($psqlFallback) { & $psqlFallback.FullName -U "$pgUser" -h "$pgHost" -p "$pgPort" -d postgres -c "$dropSql" 2>$null | Out-Null }
+            if ($psqlFallback) { $psqlCmd = $psqlFallback.FullName }
+        } else {
+            $psqlCmd = $psqlCmd.Source
         }
+
+        $pgDumpCmd = Get-Command pg_dump -ErrorAction SilentlyContinue
+        if (-not $pgDumpCmd) {
+            $pgDumpFallback = Get-ChildItem -Path "C:\Program Files\PostgreSQL\*\bin\pg_dump.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($pgDumpFallback) { $pgDumpCmd = $pgDumpFallback.FullName }
+        } else {
+            $pgDumpCmd = $pgDumpCmd.Source
+        }
+
+        $dbExists = $false
+        if ($psqlCmd) {
+            $existsOut = ("SELECT 1 FROM pg_database WHERE datname = :'target_db';" | & $psqlCmd -h "$pgHost" -p "$pgPort" -U "$pgUser" -d postgres -v target_db="$pgDb" -Atq 2>$null)
+            $dbExists = ($existsOut -eq "1")
+        }
+
+        if ($dbExists) {
+            $fpCount = (& $psqlCmd -h "$pgHost" -p "$pgPort" -U "$pgUser" -d "$pgDb" -Atq -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('investor_portfolios','risk_questions','securities');" 2>$null)
+            if ("$fpCount".Trim() -ne "3") {
+                Write-Host "   [ABORT] Safety Block: Database '$pgDb' does not match Lucid's schema (found $fpCount/3 fingerprint tables). Refusing to drop third-party DB." -ForegroundColor Red
+                exit 1
+            }
+            if (-not $pgDumpCmd) {
+                Write-Host "   [ABORT] Safety Block: pg_dump not found; refusing to drop '$pgDb' without verified backup." -ForegroundColor Red
+                exit 1
+            }
+
+            $bakFile = Join-Path $HOME ("lucid_pre_uninstall_backup_{0}.sql" -f (Get-Date -Format "yyyyMMdd_HHmmss"))
+            & $pgDumpCmd -h "$pgHost" -p "$pgPort" -U "$pgUser" --no-owner --no-acl -f "$bakFile" "$pgDb" 2>$null
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$bakFile") -or ((Get-Item "$bakFile").Length -eq 0)) {
+                Remove-Item "$bakFile" -Force -ErrorAction SilentlyContinue
+                Write-Host "   [ABORT] Safety Block: Backup failed for '$pgDb'. Destructive drop aborted!" -ForegroundColor Red
+                exit 1
+            }
+            & icacls "$bakFile" /inheritance:r /grant:r "${env:USERNAME}:F" 2>$null | Out-Null
+            Write-Host "   [OK] Saved access-restricted pre-drop SQL backup at: $bakFile" -ForegroundColor Cyan
+
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'target_db' AND pid <> pg_backend_pid();" | & $psqlCmd -U "$pgUser" -h "$pgHost" -p "$pgPort" -d postgres -v ON_ERROR_STOP=1 -v target_db="$pgDb" 2>$null | Out-Null
+            'DROP DATABASE IF EXISTS :"target_db";' | & $psqlCmd -U "$pgUser" -h "$pgHost" -p "$pgPort" -d postgres -v ON_ERROR_STOP=1 -v target_db="$pgDb" 2>$null | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "   [ABORT] Failed to drop '$pgDb'. Leaving .env intact." -ForegroundColor Red
+                exit 1
+            }
+            Write-Host "   [OK] Purged '$pgDb' safely after backup." -ForegroundColor Yellow
+        } else {
+            Write-Host "   [INFO] Database '$pgDb' not found on ${pgHost}:${pgPort}; skipping DB drop." -ForegroundColor Cyan
+        }
+
         Remove-Item "$envFile" -Force -ErrorAction SilentlyContinue
         Get-ChildItem -Path (Join-Path $TargetDir "logs") -Filter "*.log" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-        Write-Host "   [OK] Purged '$pgDb', '.env', and logs as requested." -ForegroundColor Yellow
+        Write-Host "   [OK] Removed '.env' and log files." -ForegroundColor Yellow
     } else {
         Write-Host "   [INFO] Purge aborted (confirmation did not match). Preserving PostgreSQL database & '.env'." -ForegroundColor Green
     }

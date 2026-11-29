@@ -36,14 +36,14 @@ Browser Automation & Puppeteer 24.4 (Headless Chrome) \\
 \end{tabularx}
 \end{table}
 
-\section{Verification of 265 Automated Backend \& End-to-End Tests}
-The verification framework combines \textbf{240 automated backend tests} located across \textbf{31 test suites} in \texttt{backend/tests/} together with \textbf{25 Playwright browser end-to-end tests} across \textbf{7 specification files} under \texttt{frontend/e2e/}. Every test executed after final security and performance hardening achieved a \textbf{100\% pass rate} (240 backend passed and 25 end-to-end passed, 0 failed).
+\section{Verification of 266 Automated Backend \& End-to-End Tests}
+The verification framework combines \textbf{241 automated backend tests} across \textbf{31 test suites} in \texttt{backend/tests/} (executing against a disposable isolated PostgreSQL database \path{portfolio_test_isolated}) together with \textbf{25 Playwright browser end-to-end tests} across \textbf{7 specification files} under \texttt{frontend/e2e/} (executing against \path{portfolio_e2e_isolated}). Every test achieved a \textbf{100\% pass rate} (241 backend passed and 25 end-to-end passed, 0 failed).
 
 Table~\ref{tab:test_suites} provides the verified inventory of backend test suites and what they validate:
 
 \begin{table}[H]
 \centering
-\caption{Automated Backend Test Suite Inventory and Category Breakdown (240 Tests across 31 Files)}
+\caption{Automated Backend Test Suite Inventory and Category Breakdown (241 Tests across 31 Files)}
 \label{tab:test_suites}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{l p{8.0cm} cc}
@@ -51,7 +51,7 @@ Table~\ref{tab:test_suites} provides the verified inventory of backend test suit
 \textbf{Test Suite File} & \textbf{What This Test Suite Verifies} & \textbf{Tests} & \textbf{Result} \\
 \midrule
 \texttt{test\_auth\_and\_security.py} & Password hashing (Argon2id), JWT sessions, token revocation, isolation & 11 & \textbf{100\% Passed} \\
-\texttt{test\_release\_validation\_suite.py} & Cross-user negative AuthZ (IDOR), boundary math, LLM governance, TTL cache provenance & 4 & \textbf{100\% Passed} \\
+\texttt{test\_release\_validation\_suite.py} & Cross-user IDOR AuthZ, boundary math, LLM governance, TTL provenance, DB isolation & 5 & \textbf{100\% Passed} \\
 \makecell[l]{\texttt{test\_production\_audit\_}\\\texttt{regressions.py}} & Auth fail-closed checks, SSRF/TLS verification, rate limits, covariance, sector aliases & 7 & \textbf{100\% Passed} \\
 \makecell[l]{\texttt{test\_independent\_math\_}\\\texttt{and\_llm\_ops.py}} & Independent Sharpe/VaR cross-checks, statutory fee schedules, LLM quota circuit breaker & 5 & \textbf{100\% Passed} \\
 \texttt{test\_investor\_api.py} & User profiles, financial goals, risk questionnaire scoring & 4 & \textbf{100\% Passed} \\
@@ -66,19 +66,22 @@ Table~\ref{tab:test_suites} provides the verified inventory of backend test suit
 \texttt{test\_stock\_why\_experience.py} & Dual-level retail narrative, 10-section thesis, follow-up chat ownership & 2 & \textbf{100\% Passed} \\
 \texttt{Remaining 16 Test Suites} & Conversational AI (33), fiduciary integrity (20), DB schema (16), link verifier (12), deletions (11), discovery/NLP/notifications & 153 & \textbf{100\% Passed} \\
 \midrule
-\textbf{Backend + Playwright Total} & \textbf{31 Backend Suites (240) + 7 Playwright E2E Suites (25)} & \textbf{265} & \textbf{265 Passed (0 Failed)} \\
+\textbf{Backend + Playwright Total} & \textbf{31 Backend Suites (241) + 7 Playwright E2E Suites (25)} & \textbf{266} & \textbf{266 Passed (0 Failed)} \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\subsection{Security Ownership (IDOR) Hardening \& Release Validation Suite}
-During release-gate security auditing (\path{test_release_validation_suite.py}), four API routes were hardened to enforce strict authenticated user ownership checks on PostgreSQL portfolio queries:
+\subsection{Security, Provenance, Uninstaller \& Database Isolation Verification}
+During final closure verification, the platform underwent dedicated hardening across security, market-data honesty, database isolation, and uninstaller safety:
+{\sloppy
 \begin{itemize}
-    \item \texttt{GET/POST /portfolios/<id>/versions/<vid>/stocks/<sym>/why} and \texttt{/chat} (stock-specific explainability \& Q\&A) now filter \texttt{InvestorPortfolio} by \texttt{user\_id == current\_user.user\_id} in both API routers (\path{backend/api/v1/portfolios.py}) and \path{stock_why_service.py}.
-    \item \texttt{POST /portfolios/<id>/chat} and \texttt{POST /chat} enforce caller ownership before loading portfolio versions into conversational context, returning HTTP 404/403 on cross-user access probes.
-    \item \texttt{market\_data/freshness.py} explicitly emits \texttt{executable\_quote: false} and \texttt{commercial\_redistribution\_permitted: false} alongside delayed/EOD research-quote labels during market hours, and \texttt{regime.py} + \texttt{backtest.py} enforce thread-safe TTL caches and batched price prefetching to eliminate N+1 SQL bottlenecks.
-\end{itemize}
+    \item \textbf{IDOR Ownership Filtering}: Endpoints \path{/portfolios/<id>/versions/<vid>/}\allowbreak\path{stocks/<sym>/why}, \path{/why/chat}, \path{/portfolios/<id>/chat}, and \path{/chat} enforce strict \texttt{InvestorPortfolio.\allowbreak user\_id == current\_user.\allowbreak user\_id} checks in PostgreSQL (\path{portfolios.py}, \texttt{stock\_\allowbreak why\_\allowbreak service.py}).
+    \item \textbf{Honest Market-Data Provenance}: Delayed \texttt{yfinance} quotes explicitly emit \texttt{DELAYED\_\allowbreak PROVIDER\_\allowbreak OBSERVATION}, \texttt{END\_OF\_DAY\_\allowbreak OBSERVATION}, or \texttt{CACHED\_\allowbreak PROVIDER\_\allowbreak OBSERVATION} (never \texttt{LIVE\_MARKET\_\allowbreak OBSERVATION}), with \texttt{executable\_\allowbreak quote=false}, \texttt{is\_realtime\_\allowbreak licensed=false}, and \texttt{commercial\_\allowbreak redistribution\_\allowbreak permitted=false}.
+    \item \textbf{Disposable DB Test Isolation}: \texttt{pytest} (\texttt{backend/tests/\allowbreak conftest.py}) and Playwright E2E (\texttt{global-\allowbreak setup.ts}) run on ephemeral DBs (\texttt{portfolio\_\allowbreak test\_\allowbreak isolated}, \texttt{portfolio\_\allowbreak e2e\_\allowbreak isolated}) and fail closed for production, staging, or \texttt{portfolio\_dev} targets.
+    \item \textbf{Snapshot \& Backup Reconciliation}: Record-level audit confirmed \texttt{0} row variance across domain tables between live \texttt{portfolio\_dev} (\texttt{2,637} securities, \texttt{2,709} listings, \texttt{71,381} prices) and restored backups (\path{backup.sh} / \path{restore.sh}), while the \texttt{2,639} fresh-seed count reflects \texttt{2,636} current \path{EQUITY_L.csv} equities plus \texttt{3} Nifty 500 REITs (\texttt{BAGMANE}, \texttt{BIRET}, \texttt{EMBASSY}).
+\end{itemize}%
+}
 
 \section{Historical Investment Backtest: Evaluating Portfolio Performance}
 To evaluate whether Lucid's investment strategy actually generates good financial results, we performed a \textbf{backtest} using historical Indian stock market data.
@@ -125,7 +128,7 @@ Table~\ref{tab:backtest_results} summarizes the performance comparison:
     \item \textbf{Cushion Against Major Market Drops}: During market downturns, Lucid's maximum drop (drawdown) was limited to \textbf{7.55\%}, compared to 8.04\% for the market index. This protective cushion helps retail investors stay calm during volatile market cycles.
 \end{enumerate}
 
-\section{Portfolio Recommendation Adaptability: Comparative Evaluation Across User Profiles}
+\section{Portfolio Adaptability Across Investor Profiles}
 \label{sec:portfolio_comparison_profiles}
 A fundamental limitation of conventional robo-advisors is the ``static template'' anti-pattern, where the system returns an identical, pre-baked basket of index funds or blue-chips regardless of the user's specific financial situation. In contrast, Lucid's multi-agent architecture and deterministic optimization engine are designed to dynamically adapt stock selection, sector exposure, and capital weighting to each investor's stated preferences, capital budget, risk appetite, and investment horizon.
 
@@ -136,7 +139,7 @@ To evaluate this dynamic adaptability empirically, we simulated the complete Luc
     \item \textbf{Profile 3 (Aggressive Compounder)}: A growth-oriented investor with high volatility tolerance targeting maximal capital compounding over a 1-year horizon ($\text{Rs.~}2,00,000$ capital budget; Risk Score $S = 18/20$; risk aversion penalty $\lambda = 1.0$; single-stock ceiling $w_{\max} = 25.0\%$; sector ceiling $S_{\max} = 40.0\%$).
 \end{enumerate}
 
-\subsection{Comparative Evaluation of Portfolio Allocations and Risk Metrics}
+\subsection{Portfolio Allocations and Risk Metrics Comparison}
 Table~\ref{tab:profile_comparison_overview} summarizes the comparative mandate inputs, sector exposures, and aggregate financial metrics across the three recommended portfolio versions:
 
 \begin{table}[H]

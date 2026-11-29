@@ -429,7 +429,7 @@ export function HoldingsView({
               disabled={rebalanceChecking}
               type="button"
               className="px-4 py-2.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] disabled:opacity-60 text-white text-sm font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
-              title="Audit real-time holding drift and preview whole-share rebalance trades"
+              title="Audit latest holding drift and preview whole-share rebalance trades"
             >
               <IconRefresh className={`w-4 h-4 ${rebalanceChecking ? "animate-spin text-emerald-400" : ""}`} />
               <span>{rebalanceChecking ? "Auditing..." : "Drift & Rebalance"}</span>

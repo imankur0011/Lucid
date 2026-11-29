@@ -32,7 +32,7 @@ def _get_ist_market_session_info() -> Dict[str, Any]:
         session_label = "Weekend — End-of-Day Quotes"
     elif 9 * 60 + 15 <= minutes <= 15 * 60 + 30:
         market_open = True
-        session_label = "Market Open (NSE/BSE Live Session)"
+        session_label = "Market Open (NSE/BSE Session — Delayed Research Quotes)"
     elif minutes < 9 * 60 + 15:
         market_open = False
         session_label = "Pre-Market Session (EOD Reference)"
@@ -126,6 +126,10 @@ def get_data_freshness_metadata(
         "india_vix": float(regime_info.get("india_vix", 14.5)),
         "market_direction": regime_info.get("market_direction", "SIDEWAYS"),
         "recommended_cash_buffer_pct": float(regime_info.get("cash_buffer_pct", 2.0)),
+        "provider_tier": "UNLICENSED_PUBLIC_DELAYED_OR_EOD",
+        "vix_data_quality": regime_info.get("vix_metadata", {}).get("data_quality"),
+        "direction_data_quality": regime_info.get("direction_metadata", {}).get("data_quality"),
+        "is_realtime_licensed": False,
         "executable_quote": False,
         "commercial_redistribution_permitted": False,
         **session_info,

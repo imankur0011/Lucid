@@ -218,7 +218,27 @@ def test_financial_edge_and_boundary_validation(monkeypatch):
         yf_part = YFinanceProvider().fetch_fundamental_metrics("TESTSYM")
         assert yf_part is not None
         assert yf_part["is_partial"] is True
+        assert yf_part["provenance"] == "YFINANCE_PUBLIC_DELAYED"
+        assert yf_part["executable_quote"] is False
+        assert yf_part["commercial_redistribution_permitted"] is False
         assert {"roe", "pe", "pb", "debt_to_equity"}.issubset(set(yf_part["missing_fields"]))
+
+    # 3b. Provider quote metadata explicitly distinguishes delayed vs EOD vs simulated and never claims real-time executable
+    mock_quote_ticker = MagicMock()
+    mock_quote_ticker.fast_info.last_price = 2850.0
+    mock_quote_ticker.fast_info.open = 2840.0
+    mock_quote_ticker.fast_info.day_high = 2865.0
+    mock_quote_ticker.fast_info.day_low = 2830.0
+    mock_quote_ticker.fast_info.last_volume = 120000
+    with patch("yfinance.Ticker", return_value=mock_quote_ticker):
+        yf_q = YFinanceProvider().fetch_latest_quote("RELIANCE")
+        assert yf_q["data_freshness"] in ("DELAYED", "END_OF_DAY")
+        assert yf_q["executable_quote"] is False
+        assert yf_q["is_realtime_licensed"] is False
+        assert yf_q["commercial_redistribution_permitted"] is False
+    sim_q = SimulatedMarketProvider().fetch_latest_quote("RELIANCE")
+    assert sim_q["data_freshness"] == "SIMULATED"
+    assert sim_q["executable_quote"] is False
 
     with pytest.raises(ValueError, match="Missing verified latest_price"):
         calculate_integer_shares_and_amounts([{"symbol": "NOPRICE", "target_weight_pct": 100.0}], Decimal("100000"))
@@ -338,12 +358,25 @@ def test_regime_and_benchmark_ttl_cache_provenance():
         reg1 = detect_market_regime(db=db)
         reg2 = detect_market_regime(db=db)
         assert reg1["regime"] == reg2["regime"]
+        assert reg1["vix_metadata"]["data_quality"] in (
+            "DELAYED_PROVIDER_OBSERVATION",
+            "END_OF_DAY_OBSERVATION",
+            "CACHED_PROVIDER_OBSERVATION",
+            "FALLBACK_ESTIMATE",
+        )
+        assert reg1["vix_metadata"]["data_quality"] != "LIVE_MARKET_OBSERVATION"
+        assert reg1["vix_metadata"]["executable_quote"] is False
+        assert reg1["vix_metadata"]["is_realtime_licensed"] is False
         assert reg2["vix_metadata"]["cache_hit"] is True
+        assert reg2["vix_metadata"]["data_quality"] == "CACHED_PROVIDER_OBSERVATION"
+        assert reg2["direction_metadata"]["cache_hit"] is True
+        assert reg2["direction_metadata"]["data_quality"] == "CACHED_PROVIDER_OBSERVATION"
 
         # Explicit VIX override bypasses cached VIX value cleanly
         reg_override = detect_market_regime(db=db, current_vix=32.0)
         assert reg_override["india_vix"] == 32.0
         assert reg_override["vix_metadata"]["data_quality"] == "MANUAL_PARAMETER"
+        assert reg_override["vix_metadata"]["executable_quote"] is False
 
         bt_engine = PortfolioBacktestEngine(db)
         res_cold = bt_engine.run_benchmark_comparison(risk_category="moderate", investment_amount=100000.0, use_cache=False)
@@ -355,3 +388,23 @@ def test_regime_and_benchmark_ttl_cache_provenance():
         clear_regime_caches()
         clear_benchmark_cache()
         db.close()
+
+
+def test_test_database_isolation_guardrails():
+    """Verifies automated tests run strictly on an isolated test DB and block prod/staging/dev DBs."""
+    from backend.database.session import engine
+    from backend.tests.conftest import validate_safe_test_database_url
+
+    active_db = (engine.url.database or "").lower()
+    assert "test" in active_db
+    assert active_db != "portfolio_dev"
+
+    for bad_url, bad_env in [
+        ("postgresql+psycopg2://postgres:pass@127.0.0.1:5432/portfolio_dev", "development"),
+        ("postgresql+psycopg2://postgres:pass@127.0.0.1:5432/portfolio_prod", "development"),
+        ("postgresql+psycopg2://postgres:pass@db.example.com:5432/portfolio_test", "development"),
+        ("postgresql+psycopg2://postgres:pass@127.0.0.1:5432/portfolio_test", "production"),
+        ("postgresql+psycopg2://postgres:pass@127.0.0.1:5432/portfolio_test", "staging"),
+    ]:
+        with pytest.raises(RuntimeError, match="SAFETY BLOCK"):
+            validate_safe_test_database_url(bad_url, app_env=bad_env)

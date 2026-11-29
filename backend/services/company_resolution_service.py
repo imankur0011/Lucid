@@ -226,6 +226,7 @@ class SecurityMasterRepository:
                 .outerjoin(Company, Security.company_id == Company.company_id)
                 .join(Exchange, InstrumentListing.exchange_id == Exchange.exchange_id)
                 .filter(InstrumentListing.trading_status == "active")
+                .order_by(InstrumentListing.symbol.asc())
                 .all()
             )
 
@@ -478,6 +479,7 @@ class CompanyResolutionService:
 
         # 6. Fuzzy Match: whole-phrase and token-level SequenceMatcher
         all_norm_names = self.repo._all_normalized_names
+        best_score = (0.0, 0.0, 0, 0, 0)
         best_ratio = 0.0
         best_sym = None
         for n_name, s in all_norm_names:
@@ -485,7 +487,15 @@ class CompanyResolutionService:
             token_ratios = [difflib.SequenceMatcher(None, norm_q, w).ratio() for w in n_name.split() if len(w) >= 3]
             max_tok = max(token_ratios) if token_ratios else 0.0
             effective = max(ratio_full, max_tok)
-            if effective > best_ratio:
+            candidate_score = (
+                round(effective, 6),
+                round(ratio_full, 6),
+                1 if s in VERIFIED_STOCKS else 0,
+                1 if not s.isdigit() else 0,
+                -len(n_name),
+            )
+            if candidate_score > best_score:
+                best_score = candidate_score
                 best_ratio = effective
                 best_sym = s
 

@@ -3,15 +3,15 @@
 \section{Overview of Implemented Features}
 This chapter describes the functional features built into Lucid. Every planned requirement has been completely developed, tested, and verified in code. 
 
-The implementation covers eleven primary functional requirements:
+The implementation covers eighteen primary functional requirements:
 \begin{itemize}
-    \item \textbf{Ten Core Requirements (FR-C01 to FR-C10)}: The foundational capabilities needed to onboard users, research stocks, optimize portfolios, track market drift, and suggest rebalancing.
-    \item \textbf{Advanced Differentiator (FR-D01)}: The dual-level ``Stock-Why'' explainability feature providing a clear retail narrative and a financial scorecard for recommended holdings.
+    \item \textbf{Ten Core Requirements (FR-C01 to FR-C10)}: The foundational capabilities needed to onboard users, research stocks, optimize portfolios, track market drift, diagnose Demat statements, and suggest rebalancing.
+    \item \textbf{Eight Advanced Differentiators (FR-D01 to FR-D08)}: Dual-level ``Stock-Why'' explainability, regime-aware crisis replay, alternative portfolio scenarios, tax-aware rebalance previews, delayed/EOD research-quote freshness badges, conversational stress testing, narrated changelogs, and dynamic news risk monitoring.
 \end{itemize}
 
-To make the system easy to understand, each requirement is explained below from the perspective of the investor: what the user does, what happens behind the scenes, what result the user receives, and the specific code files that implement it.
+To make the system easy to understand, each requirement is explained below from the investor's perspective: what the user does, behind-the-scenes execution, delivered output, and implementation modules.
 
-\section{Core Requirements: How Each Feature Works}
+\section{Core Requirements Implementation}
 
 \subsection{FR-C01: User Onboarding and Risk Suitability Profiling}
 \begin{itemize}
@@ -21,7 +21,7 @@ To make the system easy to understand, each requirement is explained below from 
     \item \textbf{Implementation Architecture}:
     \begin{itemize}
         \item \textit{UI Component}: \texttt{OnboardingWizard.tsx}
-        \item \textit{API Router}: \texttt{api/v1/risk.py}
+        \item \textit{API Router}: \texttt{api/v1/risk\_assessments.py}
         \item \textit{Database Tables}: \texttt{app\_users}, \texttt{user\_profiles}, \texttt{risk\_assessments}
         \item \textit{Test Suite}: Verified by \path{test_auth_and_security.py}
     \end{itemize}
@@ -76,7 +76,7 @@ To make the system easy to understand, each requirement is explained below from 
     \item \textbf{What the User Receives}: A curated basket of 15 to 25 verified companies with qualitative conviction notes.
     \item \textbf{Implementation Architecture}:
     \begin{itemize}
-        \item \textit{Multi-Agent Engine}: \texttt{agents/graph.py} StateGraph
+        \item \textit{Multi-Agent Engine}: \texttt{agent/graph.py} StateGraph
         \item \textit{UI Component}: \texttt{StockWhyModal.tsx}
         \item \textit{Database Tables}: \texttt{agent\_execution\_runs}, \texttt{evidence\_items}
         \item \textit{Test Suite}: Verified by \path{test_multi_agent_llm_execution.py}
@@ -91,7 +91,7 @@ To make the system easy to understand, each requirement is explained below from 
     \item \textbf{Implementation Architecture}:
     \begin{itemize}
         \item \textit{Mathematical Engine}: \texttt{optimizer.py} (SLSQP solver)
-        \item \textit{Discrete Lotting}: \texttt{discrete\_lotting.py}
+        \item \textit{Discrete Lotting}: \texttt{allocation\_rounding.py}
         \item \textit{Database Tables}: \texttt{portfolio\_versions}, \texttt{portfolio\_decisions}
         \item \textit{Test Suite}: Verified by \path{test_portfolio_engine.py}
     \end{itemize}
@@ -125,7 +125,7 @@ To make the system easy to understand, each requirement is explained below from 
     \end{itemize}
 \end{itemize}
 
-\subsection{FR-C09: Real-Time Alerts and Notification Hub}
+\subsection{FR-C09: Automated Alerts and Notification Hub}
 \begin{itemize}
     \item \textbf{What the User Does}: The investor views alert badges in their notification bell icon on the top navigation bar.
     \item \textbf{What Lucid Does Behind the Scenes}: Whenever an important event occurs (such as a drift threshold breach, market volatility spike, or completed rebalancing), Lucid creates a notification record in the database.
@@ -153,7 +153,7 @@ To make the system easy to understand, each requirement is explained below from 
     \end{itemize}
 \end{itemize}
 
-\section{Differentiating Requirements: Advanced Wealth Intelligence}
+\section{Differentiating Capabilities (FR-D01--D08)}
 
 \subsection{FR-D01: Dual-Level Fiduciary Explainability}
 \begin{itemize}
@@ -174,14 +174,16 @@ To make the system easy to understand, each requirement is explained below from 
 \end{itemize}
 
 \subsection{FR-D02 -- FR-D08: Completed Differentiating Capabilities}
-All remaining differentiating capabilities were engineered end-to-end across FastAPI, PostgreSQL, and Next.js:
+All differentiating capabilities below are implemented end-to-end across FastAPI, PostgreSQL, and Next.js:
+{\sloppy
 \begin{itemize}
-    \item \textbf{FR-D02 (Regime-Aware Crisis Replay)}: Maps active India VIX and Nifty 50 moving-average regimes to canonical Indian crisis shocks (2008 GFC, 2013 Taper Tantrum, 2016 Demonetization, 2020 COVID-19 Crash, and 2022 RBI Rate Cycle) via \path{regime_context_service.py} and \path{StressScenariosView.tsx}.
-    \item \textbf{FR-D03 (Alternative Scenarios)}: Executes parallel SLSQP solver passes for Defensive, Balanced Core, and High-Conviction Growth mandates (\path{alternatives_service.py}), allowing 1-click adoption into an immutable new portfolio version inside \path{HoldingsView.tsx}.
-    \item \textbf{FR-D05 (Data Freshness Badges)}: Computes live IST exchange session status, latest OHLCV price observation dates, and India VIX posture via \path{freshness.py}, rendered across navigation, diagnosis, and Stock-Why headers.
-    \item \textbf{FR-D07 (Narrated Change Log)}: Synthesizes plain-English summaries, added/exited position actions, and risk/return impacts across version transitions (\path{changelog_service.py}), surfaced inside \path{VersionComparisonModal.tsx} and \path{HoldingsView.tsx}.
-    \item \textbf{FR-D08 (Dynamic Corporate News Risk Monitor)}: Scans stored disclosures and live financial RSS feeds via \path{news_risk_monitor.py} to flag SEBI orders, fraud probes, and credit defaults in the multi-agent pipeline and dispatch user alerts.
-\end{itemize}
+    \item \textbf{FR-D02 (Regime-Aware Crisis Replay)}: Maps India VIX and Nifty 50 moving-average regimes to canonical Indian crisis shocks (2008 GFC, 2013 Taper Tantrum, 2016 Demonetization, 2020 COVID-19 Crash, and 2022 RBI Rate Cycle) via \texttt{regime\_\allowbreak context\_\allowbreak service.py} and \texttt{Stress\allowbreak Scenarios\allowbreak View.tsx}.
+    \item \textbf{FR-D03 (Alternative Scenarios)}: Executes parallel SLSQP solver passes for Defensive, Balanced Core, and High-Conviction Growth mandates via \texttt{alternatives\_\allowbreak service.py}, allowing one-click promotion into a new version inside \texttt{Holdings\allowbreak View.tsx}.
+    \item \textbf{FR-D05 (Data Freshness Badges)}: Computes IST exchange session state, latest OHLCV observation dates, delayed vs.\ EOD provenance, and India VIX posture via \path{freshness.py}, rendered across navigation, diagnosis, and Stock-Why headers with \texttt{executable\_\allowbreak quote=false}.
+    \item \textbf{FR-D07 (Narrated Change Log)}: Synthesizes plain-English summaries, added or exited positions, and risk-return impacts across versions via \texttt{changelog\_\allowbreak service.py}, shown in \texttt{Version\allowbreak Comparison\allowbreak Modal.tsx} and \texttt{Holdings\allowbreak View.tsx}.
+    \item \textbf{FR-D08 (Dynamic Corporate News Risk Monitor)}: Scans stored disclosures and live financial RSS feeds via \texttt{news\_\allowbreak risk\_\allowbreak monitor.py} to flag SEBI orders, fraud probes, and credit defaults in the multi-agent pipeline and dispatch user alerts.
+\end{itemize}%
+}
 
 \clearpage
 \section{Requirements Traceability Matrix}
@@ -194,9 +196,9 @@ Table~\ref{tab:traceability_matrix} establishes complete end-to-end traceability
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{l l l l l c}
 \toprule
-\textbf{Req ID} & \textbf{Frontend UI Component} & \textbf{Backend Router} & \textbf{Database Tables} & \textbf{Automated Test Suite} & \textbf{Status} \\
+\textbf{Req ID} & \textbf{Frontend UI Component} & \textbf{Backend Module / Router} & \textbf{Database Tables} & \textbf{Automated Test Suite} & \textbf{Status} \\
 \midrule
-\textbf{FR-C01} & \texttt{OnboardingWizard.tsx} & \texttt{api/v1/risk.py} & \makecell[l]{\texttt{app\_users},\\ \texttt{risk\_assessments}} & \texttt{test\_auth\_and\_security.py} & \textbf{Verified} \\
+\textbf{FR-C01} & \texttt{OnboardingWizard.tsx} & \texttt{api/v1/risk\_assessments.py} & \makecell[l]{\texttt{app\_users},\\ \texttt{risk\_assessments}} & \texttt{test\_auth\_and\_security.py} & \textbf{Verified} \\
 \addlinespace[4pt]
 \textbf{FR-C02} & \makecell[l]{\texttt{Conversational}\\\texttt{Assistant.tsx}} & \texttt{api/v1/portfolios.py} & \makecell[l]{\texttt{financial\_goals},\\ \texttt{user\_profiles}} & \makecell[l]{\texttt{test\_natural\_language\_}\\\texttt{onboarding.py}} & \textbf{Verified} \\
 \addlinespace[4pt]
@@ -204,13 +206,13 @@ Table~\ref{tab:traceability_matrix} establishes complete end-to-end traceability
 \addlinespace[4pt]
 \textbf{FR-C04} & \texttt{HoldingsView.tsx} & \texttt{api/v1/market\_data.py} & \makecell[l]{\texttt{securities},\\ \texttt{instrument\_listings}} & \texttt{test\_full\_universe\_sync.py} & \textbf{Verified} \\
 \addlinespace[4pt]
-\textbf{FR-C05} & \texttt{StockWhyModal.tsx} & \texttt{agents/graph.py} & \makecell[l]{\texttt{agent\_runs},\\ \texttt{evidence\_items}} & \makecell[l]{\texttt{test\_multi\_agent\_llm\_}\\\texttt{execution.py}} & \textbf{Verified} \\
+\textbf{FR-C05} & \texttt{StockWhyModal.tsx} & \texttt{agent/graph.py} & \makecell[l]{\texttt{agent\_runs},\\ \texttt{evidence\_items}} & \makecell[l]{\texttt{test\_multi\_agent\_llm\_}\\\texttt{execution.py}} & \textbf{Verified} \\
 \addlinespace[4pt]
 \textbf{FR-C06} & \makecell[l]{\texttt{Allocation}\\\texttt{Visualizer.tsx}} & \texttt{portfolio\_engine/} & \makecell[l]{\texttt{portfolio\_versions},\\ \texttt{decisions}} & \texttt{test\_portfolio\_engine.py} & \textbf{Verified} \\
 \addlinespace[4pt]
-\textbf{FR-C07} & \texttt{HoldingsView.tsx} & \texttt{api/v1/monitoring.py} & \makecell[l]{\texttt{portfolio\_snapshots}} & \makecell[l]{\texttt{test\_portfolio\_monitoring\_}\\\texttt{and\_rebalance.py}} & \textbf{Verified} \\
+\textbf{FR-C07} & \texttt{HoldingsView.tsx} & \texttt{api/v1/portfolios.py} & \makecell[l]{\texttt{portfolio\_snapshots}} & \makecell[l]{\texttt{test\_portfolio\_monitoring\_}\\\texttt{and\_rebalance.py}} & \textbf{Verified} \\
 \addlinespace[4pt]
-\textbf{FR-C08} & \makecell[l]{\texttt{RebalancePreview}\\\texttt{Modal.tsx}} & \texttt{api/v1/rebalancing.py} & \makecell[l]{\texttt{rebalance\_suggestions},\\ \texttt{broker\_orders}} & \makecell[l]{\texttt{test\_diagnosis\_copilot.py}} & \textbf{Verified} \\
+\textbf{FR-C08} & \makecell[l]{\texttt{RebalancePreview}\\\texttt{Modal.tsx}} & \texttt{api/v1/portfolios.py} & \makecell[l]{\texttt{rebalance\_suggestions},\\ \texttt{broker\_orders}} & \makecell[l]{\texttt{test\_diagnosis\_and\_}\\\texttt{rebalance.py}} & \textbf{Verified} \\
 \addlinespace[4pt]
 \textbf{FR-C09} & \makecell[l]{\texttt{Notifications}\\\texttt{Panel.tsx}} & \texttt{api/v1/notifications.py} & \texttt{notifications} & \makecell[l]{\texttt{test\_notifications\_system.py}} & \textbf{Verified} \\
 \addlinespace[4pt]
@@ -222,7 +224,11 @@ Table~\ref{tab:traceability_matrix} establishes complete end-to-end traceability
 \addlinespace[4pt]
 \textbf{FR-D03} & \texttt{HoldingsView.tsx} & \texttt{api/v1/portfolios.py} & \makecell[l]{\texttt{portfolio\_versions},\\ \texttt{decisions}} & \makecell[l]{\texttt{test\_differentiating\_}\\\texttt{features.py}} & \textbf{Verified} \\
 \addlinespace[4pt]
+\textbf{FR-D04} & \makecell[l]{\texttt{RebalancePreview}\\\texttt{Modal.tsx}} & \texttt{rebalancing\_service.py} & \makecell[l]{\texttt{rebalance\_suggestions}} & \makecell[l]{\texttt{test\_portfolio\_monitoring\_}\\\texttt{and\_rebalance.py}} & \textbf{Verified} \\
+\addlinespace[4pt]
 \textbf{FR-D05} & \texttt{Navbar.tsx} & \texttt{api/v1/market\_data.py} & \makecell[l]{\texttt{market\_prices},\\ \texttt{ingestion\_runs}} & \makecell[l]{\texttt{test\_differentiating\_}\\\texttt{features.py}} & \textbf{Verified} \\
+\addlinespace[4pt]
+\textbf{FR-D06} & \makecell[l]{\texttt{StressScenarios}\\\texttt{View.tsx}} & \texttt{conversational\_assistant.py} & \makecell[l]{\texttt{portfolio\_scenarios}} & \texttt{test\_conversational\_ai.py} & \textbf{Verified} \\
 \addlinespace[4pt]
 \textbf{FR-D07} & \makecell[l]{\texttt{VersionComparison}\\\texttt{Modal.tsx}} & \texttt{api/v1/portfolios.py} & \makecell[l]{\texttt{portfolio\_versions}} & \makecell[l]{\texttt{test\_differentiating\_}\\\texttt{features.py}} & \textbf{Verified} \\
 \addlinespace[4pt]

@@ -17,6 +17,8 @@ class MarketDataProvider(ABC):
     provider_name: str = "base"
     is_simulated: bool = False
     provider_tier: str = "UNCONFIGURED"
+    executable_quote: bool = False
+    is_realtime_licensed: bool = False
     commercial_redistribution_permitted: bool = False
 
     @abstractmethod
@@ -123,7 +125,7 @@ class YFinanceProvider(MarketDataProvider):
             freshness = "STALE"
             is_stale = True
         elif is_market_hours:
-            freshness = "LIVE"
+            freshness = "DELAYED"
             is_stale = False
         else:
             freshness = "END_OF_DAY"
@@ -139,8 +141,13 @@ class YFinanceProvider(MarketDataProvider):
             "volume": int(getattr(info, "last_volume", 0) or 0),
             "currency": "INR",
             "provider": self.provider_name,
+            "provider_tier": self.provider_tier,
             "data_freshness": freshness,
             "is_stale": is_stale,
+            "is_delayed": is_market_hours and not is_stale,
+            "executable_quote": False,
+            "is_realtime_licensed": False,
+            "commercial_redistribution_permitted": self.commercial_redistribution_permitted,
             "retrieval_timestamp": now_utc.isoformat(),
             "market_timestamp": now_utc.isoformat(),
         }
@@ -156,6 +163,8 @@ class YFinanceProvider(MarketDataProvider):
                 "provider": self.provider_name,
                 "is_simulated": self.is_simulated,
                 "provider_tier": self.provider_tier,
+                "executable_quote": False,
+                "is_realtime_licensed": False,
                 "commercial_redistribution_permitted": self.commercial_redistribution_permitted,
                 "latency_ms": latency_ms,
                 "sample_symbol": "RELIANCE",
@@ -170,6 +179,8 @@ class YFinanceProvider(MarketDataProvider):
                 "provider": self.provider_name,
                 "is_simulated": self.is_simulated,
                 "provider_tier": self.provider_tier,
+                "executable_quote": False,
+                "is_realtime_licensed": False,
                 "commercial_redistribution_permitted": self.commercial_redistribution_permitted,
                 "latency_ms": latency_ms,
                 "error": str(exc),
@@ -291,8 +302,11 @@ class YFinanceProvider(MarketDataProvider):
             "industry": industry,
             "missing_fields": missing_fields,
             "is_partial": bool(missing_fields),
-            "provenance": "YFINANCE_LIVE",
-            "retrieved_at": datetime.now().isoformat(),
+            "provenance": "YFINANCE_PUBLIC_DELAYED",
+            "executable_quote": False,
+            "is_realtime_licensed": False,
+            "commercial_redistribution_permitted": self.commercial_redistribution_permitted,
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
         }
 
 
@@ -369,8 +383,12 @@ class SimulatedMarketProvider(MarketDataProvider):
             "volume": 25000,
             "currency": "INR",
             "provider": self.provider_name,
+            "provider_tier": self.provider_tier,
             "data_freshness": "SIMULATED",
             "is_stale": False,
+            "executable_quote": False,
+            "is_realtime_licensed": False,
+            "commercial_redistribution_permitted": False,
             "retrieval_timestamp": now_utc.isoformat(),
             "market_timestamp": now_utc.isoformat(),
         }
@@ -379,7 +397,11 @@ class SimulatedMarketProvider(MarketDataProvider):
         return {
             "status": "HEALTHY",
             "provider": self.provider_name,
+            "provider_tier": self.provider_tier,
             "is_simulated": self.is_simulated,
+            "executable_quote": False,
+            "is_realtime_licensed": False,
+            "commercial_redistribution_permitted": False,
             "latency_ms": 0.5,
             "sample_symbol": "RELIANCE",
             "sample_price": self.DEFAULT_BASE_PRICES.get("RELIANCE", 2850.0),

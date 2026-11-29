@@ -816,7 +816,7 @@ Pre-configured debug targets are defined in `.vscode/launch.json`:
 
 ## Section 10: Running Tests
 
-Lucid includes 240 unit and integration tests across 31 suites covering authentication, mathematical SLSQP optimization invariants, multi-agent workflows, database transaction rollbacks, security (IDOR/ownership checks), and release-gate validation.
+Lucid includes 241 unit and integration tests across 31 suites (running on an isolated disposable PostgreSQL DB `portfolio_test_isolated` via `backend/tests/conftest.py`) covering authentication, mathematical SLSQP optimization invariants, multi-agent workflows, database transaction rollbacks, security (IDOR/ownership checks), and release-gate validation.
 
 Run from the project root **with your virtual environment active (`(.venv)`)**:
 

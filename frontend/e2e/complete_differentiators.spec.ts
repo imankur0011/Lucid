@@ -33,7 +33,7 @@ test.describe('Complete Differentiating & Core Features E2E Suite', () => {
 
     // FR-D05: Data Freshness & Market Alignment Badges visible
     await expect(page.locator('text=Optimal Alignment').first()).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('text=/DB Verified|Live Market|Reference Model/i').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=/DB Verified|Research Quote|Delayed|Reference Model/i').first()).toBeVisible({ timeout: 10000 });
 
     // FR-D03: Generate Alternative Scenarios inside Intelligence Suite
     const genAltBtn = page.locator('button:has-text("Generate Defensive / Balanced / Growth")');

@@ -68,7 +68,7 @@ A core design invariant of Lucid is the **strict separation between qualitative 
 
 The workflow is compiled in `backend/agent/graph.py` using `langgraph.graph.StateGraph`.
 
-![Lucid Multi-Agent Architecture Graph](AGENTIC_AI_ARCHITECTURE.png)
+![Lucid Multi-Agent Architecture Graph](../../AGENTIC_AI_ARCHITECTURE.png)
 
 ### 2.1 Graph Assembly Code (`create_portfolio_graph`)
 
