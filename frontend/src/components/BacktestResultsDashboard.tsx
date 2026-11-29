@@ -393,19 +393,28 @@ export function BacktestResultsDashboard({
                 { name: "Calmar Ratio", l: sm.calmar_ratio !== null ? sm.calmar_ratio.toFixed(2) : "Unavailable", a: n50?.calmar_ratio !== null && n50?.calmar_ratio !== undefined ? n50.calmar_ratio.toFixed(2) : "Unavailable", b: n500?.calmar_ratio !== null && n500?.calmar_ratio !== undefined ? n500.calmar_ratio.toFixed(2) : "Unavailable" },
                 {
                   name: "Beta vs Benchmark",
-                  l: `N50: ${sm.beta_nifty50_tri ?? "—"} | N500: ${sm.beta_nifty500_tri ?? "—"}`,
-                  a: "1.00",
-                  b: "1.00",
+                  l:
+                    sm.beta_nifty50_tri != null || sm.beta_nifty500_tri != null
+                      ? `N50: ${sm.beta_nifty50_tri != null ? sm.beta_nifty50_tri.toFixed(2) : "Unavailable"} | N500: ${sm.beta_nifty500_tri != null ? sm.beta_nifty500_tri.toFixed(2) : "Unavailable"}`
+                      : "Unavailable",
+                  a: n50 ? "1.00" : "—",
+                  b: n500 ? "1.00" : "—",
                 },
                 {
                   name: "Alpha (Jensen)",
-                  l: `N50: ${fmtPct(sm.alpha_nifty50_tri_pct)} | N500: ${fmtPct(sm.alpha_nifty500_tri_pct)}`,
+                  l:
+                    sm.alpha_nifty50_tri_pct != null || sm.alpha_nifty500_tri_pct != null
+                      ? `N50: ${fmtPct(sm.alpha_nifty50_tri_pct)} | N500: ${fmtPct(sm.alpha_nifty500_tri_pct)}`
+                      : "Unavailable",
                   a: "0.00%",
                   b: "0.00%",
                 },
                 {
                   name: "Tracking Error / Info Ratio",
-                  l: `N50: ${sm.tracking_error_nifty50_tri_pct ?? "—"}% / ${sm.information_ratio_nifty50_tri ?? "—"}`,
+                  l:
+                    sm.tracking_error_nifty50_tri_pct != null || sm.information_ratio_nifty50_tri != null
+                      ? `N50: ${sm.tracking_error_nifty50_tri_pct != null ? `${sm.tracking_error_nifty50_tri_pct.toFixed(2)}%` : "Unavailable"} / ${sm.information_ratio_nifty50_tri != null ? sm.information_ratio_nifty50_tri.toFixed(2) : "Unavailable"}`
+                      : "Unavailable",
                   a: "0.00%",
                   b: "0.00%",
                 },

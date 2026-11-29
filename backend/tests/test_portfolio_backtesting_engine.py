@@ -181,18 +181,24 @@ def test_unit_cash_allocation_dividends_and_no_double_counting():
 
 
 def test_unit_effective_dated_transaction_costs_and_rebalancing():
-    """Verifies Oct 1, 2024 SEBI True-to-Label historical rate transition and gross vs net fee impact."""
-    sched_pre = get_active_statutory_schedule(date(2024, 9, 30))
-    sched_post = get_active_statutory_schedule(date(2024, 10, 1))
-    assert sched_pre.schedule_id == "IN_EQUITY_DELIVERY_2021_04_01"
-    assert float(sched_pre.nse_transaction_charge_rate) == pytest.approx(0.0000325)
-    assert sched_post.schedule_id == "IN_EQUITY_DELIVERY_2024_10_01"
-    assert float(sched_post.nse_transaction_charge_rate) == pytest.approx(0.0000297)
+    """Verifies all historical NSE/BSE tariff schedules (2021-2024), Oct 1, 2024 SEBI True-to-Label transition, and net fee impact."""
+    expected_schedules = [
+        (date(2022, 6, 1), "IN_EQUITY_DELIVERY_2021_04_01", 0.0000345, 0.0000275),
+        (date(2023, 1, 15), "IN_EQUITY_DELIVERY_2022_12_01", 0.0000345, 0.0000375),
+        (date(2023, 6, 15), "IN_EQUITY_DELIVERY_2023_04_01", 0.0000325, 0.0000375),
+        (date(2024, 9, 30), "IN_EQUITY_DELIVERY_2024_04_01", 0.0000322, 0.0000375),
+        (date(2024, 10, 1), "IN_EQUITY_DELIVERY_2024_10_01", 0.0000297, 0.0000375),
+    ]
+    for as_of_dt, exp_id, exp_nse, exp_bse in expected_schedules:
+        sched = get_active_statutory_schedule(as_of_dt)
+        assert sched.schedule_id == exp_id
+        assert float(sched.nse_transaction_charge_rate) == pytest.approx(exp_nse)
+        assert float(sched.bse_transaction_charge_rate) == pytest.approx(exp_bse)
 
     sample_trade = [{"symbol": "TCS", "action": "BUY", "trade_quantity": 100, "latest_price": 4000.0}]
     cost_pre = TransactionCostEngine.calculate_transaction_costs(sample_trade, ExchangeCode.NSE, as_of=date(2024, 9, 15))
     cost_post = TransactionCostEngine.calculate_transaction_costs(sample_trade, ExchangeCode.NSE, as_of=date(2024, 10, 15))
-    assert cost_pre.fee_schedule_id == "IN_EQUITY_DELIVERY_2021_04_01"
+    assert cost_pre.fee_schedule_id == "IN_EQUITY_DELIVERY_2024_04_01"
     assert cost_post.fee_schedule_id == "IN_EQUITY_DELIVERY_2024_10_01"
     assert cost_pre.exchange_charges > cost_post.exchange_charges
 
@@ -220,10 +226,11 @@ def test_unit_effective_dated_transaction_costs_and_rebalancing():
     assert res["transaction_summary"]["rebalance_events"] >= 2
     assert res["transaction_summary"]["total_transaction_costs"] > 0
     assert res["summary_metrics"]["initial_value"] == 100000.0
-    assert abs(res["summary_metrics"]["reconciliation_diff_inr"]) <= 0.10
+    assert abs(res["summary_metrics"]["reconciliation_diff_inr"]) <= 0.05
+    assert res["summary_metrics"]["unrounded_reconciliation_diff_inr"] == pytest.approx(0.0, abs=1e-6)
     assert res["summary_metrics"]["gross_return_pct"] > res["summary_metrics"]["total_return_pct"]
     sched_ids = {t["fee_schedule_id"] for t in res["trades"] if t["action"] in ("BUY", "SELL")}
-    assert "IN_EQUITY_DELIVERY_2021_04_01" in sched_ids
+    assert "IN_EQUITY_DELIVERY_2024_04_01" in sched_ids
     assert "IN_EQUITY_DELIVERY_2024_10_01" in sched_ids
 
 

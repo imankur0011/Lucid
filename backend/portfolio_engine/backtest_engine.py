@@ -179,6 +179,13 @@ def _compute_drawdown_series(values: np.ndarray) -> Tuple[np.ndarray, float, flo
     return dd_pct, _round4(max_dd_mag), _round4(avg_dd_mag), peak_idx, trough_idx
 
 
+def _finite_round(val: Optional[float], digits: int = 2) -> Optional[float]:
+    """Return round(val, digits) when val is finite, else None."""
+    if val is None or not math.isfinite(val):
+        return None
+    return round(float(val), digits)
+
+
 def _compute_series_metrics(
     dates_list: List[date],
     values: np.ndarray,
@@ -189,10 +196,20 @@ def _compute_series_metrics(
 ) -> Dict[str, Any]:
     """Computes comprehensive return and risk metrics, honoring short-period reliability rules."""
     n_obs = len(values)
+    empty_rel = {
+        "beta_nifty50_tri": None,
+        "alpha_nifty50_tri_pct": None,
+        "tracking_error_nifty50_tri_pct": None,
+        "information_ratio_nifty50_tri": None,
+        "beta_nifty500_tri": None,
+        "alpha_nifty500_tri_pct": None,
+        "tracking_error_nifty500_tri_pct": None,
+        "information_ratio_nifty500_tri": None,
+    }
     if n_obs < 2 or values[0] <= 0:
         return {
-            "initial_value": float(capital_basis) if capital_basis is not None else (float(values[0]) if n_obs else 0.0),
-            "final_value": float(values[-1]) if n_obs else 0.0,
+            "initial_value": _finite_round(float(capital_basis) if capital_basis is not None else (float(values[0]) if n_obs else 0.0), 2) or 0.0,
+            "final_value": _finite_round(float(values[-1]) if n_obs else 0.0, 2) or 0.0,
             "total_pnl": 0.0,
             "total_return_pct": 0.0,
             "cagr_pct": None,
@@ -208,12 +225,15 @@ def _compute_series_metrics(
             "calmar_ratio": None,
             "annualized_metrics_available": False,
             "unavailable_reason": "At least 2 trading days are required to compute return metrics.",
+            "trading_days": n_obs,
+            "calendar_days": 0,
+            **empty_rel,
         }
 
     initial_val = float(capital_basis) if capital_basis is not None else float(values[0])
     final_val = float(values[-1])
     total_pnl = final_val - initial_val
-    total_return_pct = ((final_val / initial_val) - 1.0) * 100.0
+    total_return_pct = (((final_val / initial_val) - 1.0) * 100.0) if initial_val > 0 else 0.0
 
     daily_rets = np.diff(values) / np.maximum(values[:-1], 1e-9)
     n_ret_days = len(daily_rets)
@@ -242,22 +262,26 @@ def _compute_series_metrics(
     calmar: Optional[float] = None
     unavailable_reason: Optional[str] = None
 
-    if ann_available and years_elapsed > 0:
-        ratio = max(final_val / initial_val, 1e-9)
-        cagr_pct = ((ratio ** (1.0 / years_elapsed)) - 1.0) * 100.0
-        # Trading-day annualized arithmetic mean return for consistency tracking
-        ann_ret_pct = ((ratio ** (252.0 / n_ret_days)) - 1.0) * 100.0
+    if ann_available and years_elapsed > 0 and initial_val > 0:
+        if final_val <= 0:
+            cagr_pct = -100.0
+            ann_ret_pct = -100.0
+        else:
+            ratio = final_val / initial_val
+            cagr_pct = ((ratio ** (1.0 / years_elapsed)) - 1.0) * 100.0
+            # Trading-day annualized compound return for consistency tracking
+            ann_ret_pct = ((ratio ** (252.0 / n_ret_days)) - 1.0) * 100.0
         ann_vol_pct = float(np.std(daily_rets, ddof=1) * math.sqrt(252.0) * 100.0) if n_ret_days >= 2 else 0.0
 
         rf_daily = (rf_pct / 100.0) / 252.0
         excess_daily = daily_rets - rf_daily
-        if ann_vol_pct > 1e-6:
+        if ann_vol_pct > 1e-6 and math.isfinite(cagr_pct):
             sharpe = (cagr_pct - rf_pct) / ann_vol_pct
         downside_diff = np.minimum(excess_daily, 0.0)
         downside_dev = math.sqrt(float(np.mean(downside_diff ** 2))) * math.sqrt(252.0) * 100.0
-        if downside_dev > 1e-6:
+        if downside_dev > 1e-6 and math.isfinite(cagr_pct):
             sortino = (cagr_pct - rf_pct) / downside_dev
-        if max_dd_mag > 1e-6:
+        if max_dd_mag > 1e-6 and math.isfinite(cagr_pct):
             calmar = cagr_pct / max_dd_mag
     else:
         unavailable_reason = (
@@ -266,21 +290,21 @@ def _compute_series_metrics(
         )
 
     out: Dict[str, Any] = {
-        "initial_value": _round2(initial_val),
-        "final_value": _round2(final_val),
-        "total_pnl": _round2(total_pnl),
-        "total_return_pct": _round2(total_return_pct),
-        "cagr_pct": _round2(cagr_pct) if cagr_pct is not None else None,
-        "annualized_return_pct": _round2(ann_ret_pct) if ann_ret_pct is not None else None,
-        "ytd_return_pct": _round2(ytd_ret) if ytd_ret is not None else None,
-        "annualized_volatility_pct": _round2(ann_vol_pct) if ann_vol_pct is not None else None,
-        "max_drawdown_pct": _round2(max_dd_mag),
-        "average_drawdown_pct": _round2(avg_dd_mag),
+        "initial_value": _finite_round(initial_val, 2) or 0.0,
+        "final_value": _finite_round(final_val, 2) or 0.0,
+        "total_pnl": _finite_round(total_pnl, 2) or 0.0,
+        "total_return_pct": _finite_round(total_return_pct, 2) or 0.0,
+        "cagr_pct": _finite_round(cagr_pct, 2),
+        "annualized_return_pct": _finite_round(ann_ret_pct, 2),
+        "ytd_return_pct": _finite_round(ytd_ret, 2),
+        "annualized_volatility_pct": _finite_round(ann_vol_pct, 2),
+        "max_drawdown_pct": _finite_round(max_dd_mag, 2) or 0.0,
+        "average_drawdown_pct": _finite_round(avg_dd_mag, 2) or 0.0,
         "max_drawdown_peak_date": peak_dt,
         "max_drawdown_trough_date": trough_dt,
-        "sharpe_ratio": round(sharpe, 2) if sharpe is not None else None,
-        "sortino_ratio": round(sortino, 2) if sortino is not None else None,
-        "calmar_ratio": round(calmar, 2) if calmar is not None else None,
+        "sharpe_ratio": _finite_round(sharpe, 2),
+        "sortino_ratio": _finite_round(sortino, 2),
+        "calmar_ratio": _finite_round(calmar, 2),
         "annualized_metrics_available": ann_available,
         "unavailable_reason": unavailable_reason,
         "trading_days": n_obs,
@@ -289,23 +313,24 @@ def _compute_series_metrics(
 
     # Benchmark relative risk/return attribution (Beta, Alpha, Tracking Error, Information Ratio)
     for label, b_vals in (("nifty50_tri", bench_values_50), ("nifty500_tri", bench_values_500)):
-        if b_vals is not None and len(b_vals) == n_obs and ann_available and b_vals[0] > 0:
+        if b_vals is not None and len(b_vals) == n_obs and ann_available and b_vals[0] > 0 and years_elapsed > 0 and n_ret_days >= 2:
             b_rets = np.diff(b_vals) / np.maximum(b_vals[:-1], 1e-9)
             b_var = float(np.var(b_rets, ddof=1))
             if b_var > 1e-12:
                 cov = float(np.cov(daily_rets, b_rets, ddof=1)[0, 1])
-                beta = cov / b_var
+                beta: Optional[float] = cov / b_var
             else:
-                beta = 1.0
-            b_cagr = (((float(b_vals[-1]) / float(b_vals[0])) ** (1.0 / years_elapsed)) - 1.0) * 100.0
-            alpha = (cagr_pct - (rf_pct + beta * (b_cagr - rf_pct))) if cagr_pct is not None else None
+                beta = None
+            b_ratio = max(float(b_vals[-1]) / float(b_vals[0]), 1e-9)
+            b_cagr = ((b_ratio ** (1.0 / years_elapsed)) - 1.0) * 100.0
+            alpha = (cagr_pct - (rf_pct + beta * (b_cagr - rf_pct))) if (cagr_pct is not None and beta is not None) else None
             active_daily = daily_rets - b_rets
             te = float(np.std(active_daily, ddof=1) * math.sqrt(252.0) * 100.0)
             info_ratio = ((cagr_pct - b_cagr) / te) if (cagr_pct is not None and te > 1e-6) else None
-            out[f"beta_{label}"] = round(beta, 2)
-            out[f"alpha_{label}_pct"] = _round2(alpha) if alpha is not None else None
-            out[f"tracking_error_{label}_pct"] = _round2(te)
-            out[f"information_ratio_{label}"] = round(info_ratio, 2) if info_ratio is not None else None
+            out[f"beta_{label}"] = _finite_round(beta, 2)
+            out[f"alpha_{label}_pct"] = _finite_round(alpha, 2)
+            out[f"tracking_error_{label}_pct"] = _finite_round(te, 2)
+            out[f"information_ratio_{label}"] = _finite_round(info_ratio, 2)
         else:
             out[f"beta_{label}"] = None
             out[f"alpha_{label}_pct"] = None
@@ -481,12 +506,15 @@ def simulate_backtest(
     n50_map = b_series.get("NIFTY_50_TRI", {})
     n500_map = b_series.get("NIFTY_500_TRI", {})
 
-    # Master trading calendar (prefer benchmark calendar intersection when present, otherwise stock calendar union)
+    # Master trading calendar: intersect stock universe with ALL active benchmark TRI calendars
     cal_candidates = set(all_stock_dates)
-    if n50_map:
-        bench_dts = {d for d in n50_map.keys() if requested_start_date <= d <= requested_end_date}
-        if bench_dts:
-            cal_candidates = cal_candidates & bench_dts or cal_candidates
+    bench_window_dates: Dict[str, set] = {}
+    for b_code, b_map in (("NIFTY_50_TRI", n50_map), ("NIFTY_500_TRI", n500_map)):
+        if b_map:
+            b_dts = {d for d in b_map.keys() if requested_start_date <= d <= requested_end_date}
+            bench_window_dates[b_code] = b_dts
+            if b_dts:
+                cal_candidates = (cal_candidates & b_dts) or cal_candidates
     master_dates = sorted(cal_candidates)
     if len(master_dates) < 2:
         raise ValueError("Insufficient overlapping trading sessions inside the selected date range.")
@@ -522,6 +550,31 @@ def simulate_backtest(
             f"execution started on {effective_start.isoformat()}."
         )
 
+    master_set = set(master_dates)
+    all_bench_window = bench_window_dates.get("NIFTY_50_TRI", set()) | bench_window_dates.get("NIFTY_500_TRI", set())
+    bench_dates_without_stock = sorted(
+        d for d in (all_bench_window - all_stock_dates) if effective_start <= d <= effective_end
+    )
+    stock_dates_excluded = sorted(
+        d for d in (all_stock_dates - master_set) if effective_start <= d <= effective_end
+    )
+    if bench_dates_without_stock:
+        sample_dts = ", ".join(d.isoformat() for d in bench_dates_without_stock[:6])
+        suffix_more = "..." if len(bench_dates_without_stock) > 6 else ""
+        warnings.append(
+            f"{len(bench_dates_without_stock)} special NSE session(s) in benchmark TRI ({sample_dts}{suffix_more}) "
+            "have no corresponding equity feed bar (e.g., Muhurat/DR weekend sessions) and were excluded from the aligned "
+            "equity calendar without affecting start-to-end TRI returns."
+        )
+    calendar_reconciliation = {
+        "raw_stock_union_count": len(all_stock_dates),
+        "benchmark_nifty50_raw_count": len(bench_window_dates.get("NIFTY_50_TRI", set())),
+        "benchmark_nifty500_raw_count": len(bench_window_dates.get("NIFTY_500_TRI", set())),
+        "aligned_master_count": len(master_dates),
+        "benchmark_dates_without_stock_bars": [d.isoformat() for d in bench_dates_without_stock],
+        "stock_dates_excluded_by_benchmark_calendar": [d.isoformat() for d in stock_dates_excluded],
+    }
+
     target_weights: Dict[str, float] = {h["symbol"].upper(): float(h["target_weight_pct"]) for h in norm_holdings}
     exchange_by_sym: Dict[str, str] = {h["symbol"].upper(): str(h.get("exchange") or "NSE").upper() for h in norm_holdings}
     sector_by_sym: Dict[str, str] = {h["symbol"].upper(): str(h.get("sector_name") or "Indian Equities") for h in norm_holdings}
@@ -537,6 +590,7 @@ def simulate_backtest(
     stock_dividends: Dict[str, float] = {sym: 0.0 for sym in target_weights}
     stock_missing_days: Dict[str, int] = {sym: 0 for sym in target_weights}
     pending_reinvest: Dict[str, float] = {sym: 0.0 for sym in target_weights}
+    pending_reinvest_sig_date: Dict[str, Optional[date]] = {sym: None for sym in target_weights}
     start_price_map: Dict[str, float] = {}
     actual_initial_weight: Dict[str, float] = {sym: 0.0 for sym in target_weights}
 
@@ -597,6 +651,67 @@ def simulate_backtest(
             "items": bd.trades,
         }
 
+    def _settle_order(
+        order: Dict[str, Any],
+        exch: str,
+        exec_dt: date,
+        sig_dt: date,
+        reason_label: str,
+        precomputed_cost: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Settle one stock trade so cash, per-stock ledger, and aggregate costs match to Rs 0.00."""
+        nonlocal cash_balance
+        cres = precomputed_cost or _compute_trade_costs([order], exch, exec_dt)
+        sym = order["symbol"]
+        action = order["action"]
+        qty = int(order["trade_quantity"])
+        px = float(order["latest_price"])
+        g_amt = qty * px
+        it = cres["items"][0] if cres["items"] else None
+        t_cost = float(it.total_costs) if it else float(cres["total"])
+
+        if action == "SELL":
+            shares[sym] -= qty
+            stock_gross_sells[sym] += g_amt
+            agg_costs["total_sell_value"] += g_amt
+            cash_balance += (g_amt - t_cost)
+            net_impact = g_amt - t_cost
+        else:
+            shares[sym] += qty
+            stock_gross_buys[sym] += g_amt
+            agg_costs["total_buy_value"] += g_amt
+            cash_balance -= (g_amt + t_cost)
+            net_impact = -(g_amt + t_cost)
+
+        stock_tx_costs[sym] += t_cost
+        agg_costs["total_trades"] += 1
+        for k in ("brokerage", "stt", "exchange_charges", "sebi_charges", "stamp_duty", "gst", "dp_charges", "slippage_cost"):
+            agg_costs[k] += float(getattr(it, k, 0.0) if it else cres[k])
+        agg_costs["total_transaction_costs"] += t_cost
+
+        trades_log.append({
+            "signal_date": sig_dt,
+            "execution_date": exec_dt,
+            "symbol": sym,
+            "exchange": exch,
+            "action": action,
+            "quantity": qty,
+            "execution_price": _round4(px),
+            "gross_amount": _round2(g_amt),
+            "brokerage": _round2(it.brokerage if it else 0.0),
+            "stt": _round2(it.stt if it else 0.0),
+            "exchange_charges": _round2(it.exchange_charges if it else 0.0),
+            "sebi_charges": _round2(it.sebi_charges if it else 0.0),
+            "stamp_duty": _round2(it.stamp_duty if it else 0.0),
+            "gst": _round2(it.gst if it else 0.0),
+            "dp_charges": _round2(it.dp_charges if it else 0.0),
+            "slippage_cost": _round2(it.slippage_cost if it else 0.0),
+            "total_cost": _round2(t_cost),
+            "net_cash_impact": _round2(net_impact),
+            "fee_schedule_id": cres["schedule_id"],
+            "reason": reason_label,
+        })
+
     def _execute_rebalance_orders(
         exec_dt: date,
         sig_dt: date,
@@ -604,7 +719,6 @@ def simulate_backtest(
         prices_today: Dict[str, float],
         reason_label: str,
     ) -> None:
-        nonlocal cash_balance
         # Total valuation strictly prior to trades at exec_dt prices
         equity_val = sum(shares[s] * prices_today.get(s, last_known_price.get(s, 0.0)) for s in shares)
         total_val = equity_val + cash_balance
@@ -640,52 +754,10 @@ def simulate_backtest(
                     "latest_price": px,
                 })
 
-        # 1. Execute SELLS first to raise proceeds cleanly
+        # 1. Execute SELLS first to raise proceeds cleanly (exact per-order settlement)
         for exch, orders in sell_orders.items():
-            if not orders:
-                continue
-            cost_res = _compute_trade_costs(orders, exch, exec_dt)
-            cost_by_sym = {it.symbol: it for it in cost_res["items"]}
-            gross_exch_sell = 0.0
             for o in orders:
-                s = o["symbol"]
-                q = int(o["trade_quantity"])
-                px = float(o["latest_price"])
-                g_amt = q * px
-                gross_exch_sell += g_amt
-                shares[s] -= q
-                stock_gross_sells[s] += g_amt
-                it = cost_by_sym.get(s)
-                t_cost = float(it.total_costs) if it else 0.0
-                stock_tx_costs[s] += t_cost
-                agg_costs["total_sell_value"] += g_amt
-                agg_costs["total_trades"] += 1
-                trades_log.append({
-                    "signal_date": sig_dt,
-                    "execution_date": exec_dt,
-                    "symbol": s,
-                    "exchange": exch,
-                    "action": "SELL",
-                    "quantity": q,
-                    "execution_price": _round4(px),
-                    "gross_amount": _round2(g_amt),
-                    "brokerage": _round2(it.brokerage if it else 0.0),
-                    "stt": _round2(it.stt if it else 0.0),
-                    "exchange_charges": _round2(it.exchange_charges if it else 0.0),
-                    "sebi_charges": _round2(it.sebi_charges if it else 0.0),
-                    "stamp_duty": _round2(it.stamp_duty if it else 0.0),
-                    "gst": _round2(it.gst if it else 0.0),
-                    "dp_charges": _round2(it.dp_charges if it else 0.0),
-                    "slippage_cost": _round2(it.slippage_cost if it else 0.0),
-                    "total_cost": _round2(t_cost),
-                    "net_cash_impact": _round2(g_amt - t_cost),
-                    "fee_schedule_id": cost_res["schedule_id"],
-                    "reason": reason_label,
-                })
-            cash_balance += (gross_exch_sell - cost_res["total"])
-            for k in ("brokerage", "stt", "exchange_charges", "sebi_charges", "stamp_duty", "gst", "dp_charges", "slippage_cost"):
-                agg_costs[k] += float(cost_res[k])
-            agg_costs["total_transaction_costs"] += float(cost_res["total"])
+                _settle_order(o, exch, exec_dt, sig_dt, reason_label)
 
         # 2. Execute BUYS with strict Cash >= 0 conservation across exchanges
         all_buys: List[Tuple[str, Dict[str, Any]]] = []
@@ -694,17 +766,17 @@ def simulate_backtest(
                 all_buys.append((exch, o))
 
         if all_buys:
+            by_order_cost: Dict[str, Dict[str, Any]] = {}
             while True:
                 buy_cost_total = 0.0
                 buy_gross_total = 0.0
-                by_exch_cost: Dict[str, Dict[str, Any]] = {}
-                for exch in ("NSE", "BSE"):
-                    ex_orders = [o for e, o in all_buys if e == exch and o["trade_quantity"] > 0]
-                    if ex_orders:
-                        cres = _compute_trade_costs(ex_orders, exch, exec_dt)
-                        by_exch_cost[exch] = cres
+                by_order_cost = {}
+                for exch, o in all_buys:
+                    if o["trade_quantity"] > 0:
+                        cres = _compute_trade_costs([o], exch, exec_dt)
+                        by_order_cost[o["symbol"]] = cres
                         buy_cost_total += float(cres["total"])
-                        buy_gross_total += sum(o["trade_quantity"] * o["latest_price"] for o in ex_orders)
+                        buy_gross_total += o["trade_quantity"] * o["latest_price"]
                 if (buy_gross_total + buy_cost_total) <= cash_balance + 1e-6:
                     break
                 # Trim 1 share from largest positive buy order
@@ -714,49 +786,16 @@ def simulate_backtest(
                 largest_idx, _ = max(nonzero, key=lambda pair: pair[1]["trade_quantity"] * pair[1]["latest_price"])
                 all_buys[largest_idx][1]["trade_quantity"] -= 1
 
-            for exch, cres in by_exch_cost.items():
-                cost_by_sym = {it.symbol: it for it in cres["items"]}
-                ex_orders = [o for e, o in all_buys if e == exch and o["trade_quantity"] > 0]
-                gross_exch_buy = 0.0
-                for o in ex_orders:
-                    s = o["symbol"]
-                    q = int(o["trade_quantity"])
-                    px = float(o["latest_price"])
-                    g_amt = q * px
-                    gross_exch_buy += g_amt
-                    shares[s] += q
-                    stock_gross_buys[s] += g_amt
-                    it = cost_by_sym.get(s)
-                    t_cost = float(it.total_costs) if it else 0.0
-                    stock_tx_costs[s] += t_cost
-                    agg_costs["total_buy_value"] += g_amt
-                    agg_costs["total_trades"] += 1
-                    trades_log.append({
-                        "signal_date": sig_dt,
-                        "execution_date": exec_dt,
-                        "symbol": s,
-                        "exchange": exch,
-                        "action": "BUY",
-                        "quantity": q,
-                        "execution_price": _round4(px),
-                        "gross_amount": _round2(g_amt),
-                        "brokerage": _round2(it.brokerage if it else 0.0),
-                        "stt": _round2(it.stt if it else 0.0),
-                        "exchange_charges": _round2(it.exchange_charges if it else 0.0),
-                        "sebi_charges": _round2(it.sebi_charges if it else 0.0),
-                        "stamp_duty": _round2(it.stamp_duty if it else 0.0),
-                        "gst": _round2(it.gst if it else 0.0),
-                        "dp_charges": _round2(it.dp_charges if it else 0.0),
-                        "slippage_cost": _round2(it.slippage_cost if it else 0.0),
-                        "total_cost": _round2(t_cost),
-                        "net_cash_impact": _round2(-(g_amt + t_cost)),
-                        "fee_schedule_id": cres["schedule_id"],
-                        "reason": reason_label,
-                    })
-                cash_balance -= (gross_exch_buy + float(cres["total"]))
-                for k in ("brokerage", "stt", "exchange_charges", "sebi_charges", "stamp_duty", "gst", "dp_charges", "slippage_cost"):
-                    agg_costs[k] += float(cres[k])
-                agg_costs["total_transaction_costs"] += float(cres["total"])
+            for exch, o in all_buys:
+                if o["trade_quantity"] > 0:
+                    _settle_order(
+                        o,
+                        exch,
+                        exec_dt,
+                        sig_dt,
+                        reason_label,
+                        precomputed_cost=by_order_cost.get(o["symbol"]),
+                    )
 
     # Normalize benchmarks anchored cleanly on effective_start_date
     n50_base = float(n50_map.get(effective_start, 0.0)) if n50_map else 0.0
@@ -810,7 +849,45 @@ def simulate_backtest(
                 "weights": dict(actual_initial_weight),
             }
         else:
-            # 2. Execute scheduled rebalancing queued from previous closing signal (Zero Look-Ahead!)
+            # 2. Process ex-date cash dividends BEFORE Day-t trades using t-1 settled shareholdings
+            newly_queued_reinvest: Dict[str, float] = {}
+            for sym in target_weights:
+                df = price_frames[sym]
+                if cur_dt in df.index and shares[sym] > 0:
+                    div_ps = float(df.loc[cur_dt, "dividend"]) if "dividend" in df.columns else 0.0
+                    if div_ps > 0:
+                        div_cash = shares[sym] * div_ps
+                        cash_balance += div_cash
+                        stock_dividends[sym] += div_cash
+                        cumulative_divs_val += div_cash
+                        agg_costs["total_dividends_received"] += div_cash
+                        agg_costs["dividend_events"] += 1
+                        if dividend_handling == "reinvest_pro_rata":
+                            newly_queued_reinvest[sym] = newly_queued_reinvest.get(sym, 0.0) + div_cash
+                        trades_log.append({
+                            "signal_date": cur_dt,
+                            "execution_date": cur_dt,
+                            "symbol": sym,
+                            "exchange": exchange_by_sym.get(sym, "NSE"),
+                            "action": "DIVIDEND",
+                            "quantity": shares[sym],
+                            "execution_price": _round4(div_ps),
+                            "gross_amount": _round2(div_cash),
+                            "brokerage": 0.0,
+                            "stt": 0.0,
+                            "exchange_charges": 0.0,
+                            "sebi_charges": 0.0,
+                            "stamp_duty": 0.0,
+                            "gst": 0.0,
+                            "dp_charges": 0.0,
+                            "slippage_cost": 0.0,
+                            "total_cost": 0.0,
+                            "net_cash_impact": _round2(div_cash),
+                            "fee_schedule_id": "EX_DIVIDEND_CASH",
+                            "reason": f"Cash Dividend ₹{div_ps:.2f}/share",
+                        })
+
+            # 3. Execute scheduled rebalancing queued from previous closing signal (Zero Look-Ahead!)
             if pending_rebalance_reason is not None and pending_rebalance_signal_date is not None:
                 _execute_rebalance_orders(
                     exec_dt=cur_dt,
@@ -836,7 +913,7 @@ def simulate_backtest(
                 pending_rebalance_reason = None
                 pending_rebalance_signal_date = None
 
-            # 3. Execute whole-share T+1 dividend reinvestment where pending cash >= 1 share + fees
+            # 4. Execute whole-share T+1 dividend reinvestment queued from earlier ex-dates
             if dividend_handling == "reinvest_pro_rata":
                 for sym in list(pending_reinvest.keys()):
                     amt = pending_reinvest.get(sym, 0.0)
@@ -845,99 +922,43 @@ def simulate_backtest(
                         qty = int(math.floor(amt / (px * (1.02 if include_transaction_costs else 1.0))))
                         if qty >= 1:
                             exch = exchange_by_sym.get(sym, "NSE")
-                            order = [{"symbol": sym, "action": "BUY", "trade_quantity": qty, "latest_price": px}]
-                            cres = _compute_trade_costs(order, exch, cur_dt)
+                            order = {"symbol": sym, "action": "BUY", "trade_quantity": qty, "latest_price": px}
+                            cres = _compute_trade_costs([order], exch, cur_dt)
                             tot_out = (qty * px) + float(cres["total"])
                             while qty > 0 and (tot_out > cash_balance or tot_out > amt + 1e-6):
                                 qty -= 1
                                 if qty == 0:
                                     break
-                                order[0]["trade_quantity"] = qty
-                                cres = _compute_trade_costs(order, exch, cur_dt)
+                                order["trade_quantity"] = qty
+                                cres = _compute_trade_costs([order], exch, cur_dt)
                                 tot_out = (qty * px) + float(cres["total"])
                             if qty >= 1:
-                                g_amt = qty * px
-                                shares[sym] += qty
-                                stock_gross_buys[sym] += g_amt
-                                stock_tx_costs[sym] += float(cres["total"])
-                                cash_balance -= tot_out
+                                div_sig_dt = pending_reinvest_sig_date.get(sym) or prev_dt or cur_dt
+                                _settle_order(
+                                    order,
+                                    exch,
+                                    cur_dt,
+                                    div_sig_dt,
+                                    f"Dividend Reinvestment ({sym})",
+                                    precomputed_cost=cres,
+                                )
                                 pending_reinvest[sym] = max(0.0, amt - tot_out)
-                                agg_costs["total_buy_value"] += g_amt
-                                agg_costs["total_trades"] += 1
-                                for k in ("brokerage", "stt", "exchange_charges", "sebi_charges", "stamp_duty", "gst", "dp_charges", "slippage_cost"):
-                                    agg_costs[k] += float(cres[k])
-                                agg_costs["total_transaction_costs"] += float(cres["total"])
-                                it = cres["items"][0] if cres["items"] else None
-                                trades_log.append({
-                                    "signal_date": cur_dt,
-                                    "execution_date": cur_dt,
-                                    "symbol": sym,
-                                    "exchange": exch,
-                                    "action": "BUY",
-                                    "quantity": qty,
-                                    "execution_price": _round4(px),
-                                    "gross_amount": _round2(g_amt),
-                                    "brokerage": _round2(it.brokerage if it else 0.0),
-                                    "stt": _round2(it.stt if it else 0.0),
-                                    "exchange_charges": _round2(it.exchange_charges if it else 0.0),
-                                    "sebi_charges": _round2(it.sebi_charges if it else 0.0),
-                                    "stamp_duty": _round2(it.stamp_duty if it else 0.0),
-                                    "gst": _round2(it.gst if it else 0.0),
-                                    "dp_charges": _round2(it.dp_charges if it else 0.0),
-                                    "slippage_cost": _round2(it.slippage_cost if it else 0.0),
-                                    "total_cost": _round2(float(cres["total"])),
-                                    "net_cash_impact": _round2(-tot_out),
-                                    "fee_schedule_id": cres["schedule_id"],
-                                    "reason": f"Dividend Reinvestment ({sym})",
-                                })
-
-        # 4. Process ex-date cash dividends for held whole shares on cur_dt
-        for sym in target_weights:
-            df = price_frames[sym]
-            if cur_dt in df.index and shares[sym] > 0:
-                div_ps = float(df.loc[cur_dt, "dividend"]) if "dividend" in df.columns else 0.0
-                if div_ps > 0:
-                    div_cash = shares[sym] * div_ps
-                    cash_balance += div_cash
-                    stock_dividends[sym] += div_cash
-                    cumulative_divs_val += div_cash
-                    agg_costs["total_dividends_received"] += div_cash
-                    agg_costs["dividend_events"] += 1
-                    if dividend_handling == "reinvest_pro_rata":
-                        pending_reinvest[sym] += div_cash
-                    trades_log.append({
-                        "signal_date": cur_dt,
-                        "execution_date": cur_dt,
-                        "symbol": sym,
-                        "exchange": exchange_by_sym.get(sym, "NSE"),
-                        "action": "DIVIDEND",
-                        "quantity": shares[sym],
-                        "execution_price": _round4(div_ps),
-                        "gross_amount": _round2(div_cash),
-                        "brokerage": 0.0,
-                        "stt": 0.0,
-                        "exchange_charges": 0.0,
-                        "sebi_charges": 0.0,
-                        "stamp_duty": 0.0,
-                        "gst": 0.0,
-                        "dp_charges": 0.0,
-                        "slippage_cost": 0.0,
-                        "total_cost": 0.0,
-                        "net_cash_impact": _round2(div_cash),
-                        "fee_schedule_id": "EX_DIVIDEND_CASH",
-                        "reason": f"Cash Dividend ₹{div_ps:.2f}/share",
-                    })
+                for sym, q_amt in newly_queued_reinvest.items():
+                    pending_reinvest[sym] = pending_reinvest.get(sym, 0.0) + q_amt
+                    pending_reinvest_sig_date[sym] = cur_dt
 
         # 5. End-of-day mark-to-market equity valuation
         invested_val = sum(shares[s] * prices_today.get(s, last_known_price.get(s, 0.0)) for s in shares)
         total_val = invested_val + cash_balance
 
-        # Benchmark normalized alignment on cur_dt
+        # Benchmark normalized alignment on cur_dt (warn on any stale observation)
         n50_val = None
         if n50_base > 0:
             raw50 = n50_map.get(cur_dt)
             if raw50 and raw50 > 0:
                 last_n50 = float(raw50)
+            else:
+                warnings.append(f"NIFTY 50 TRI missing direct observation on {cur_dt.isoformat()}; carried previous benchmark close.")
             n50_val = _round2(initial_capital * (last_n50 / n50_base)) if step_idx > 0 else _round2(initial_capital)
 
         n500_val = None
@@ -945,6 +966,8 @@ def simulate_backtest(
             raw500 = n500_map.get(cur_dt)
             if raw500 and raw500 > 0:
                 last_n500 = float(raw500)
+            else:
+                warnings.append(f"NIFTY 500 TRI missing direct observation on {cur_dt.isoformat()}; carried previous benchmark close.")
             n500_val = _round2(initial_capital * (last_n500 / n500_base)) if step_idx > 0 else _round2(initial_capital)
 
         equity_curve_rows.append({
@@ -1024,12 +1047,14 @@ def simulate_backtest(
     cov_by_sym = {c["symbol"]: c for c in (coverage_report or [])}
     contributions: List[Dict[str, Any]] = []
     sector_rollups: Dict[str, Dict[str, float]] = {}
+    unrounded_stock_pnl_sum = 0.0
 
     for sym, tw in target_weights.items():
         end_px = last_known_price.get(sym, 0.0)
         start_px = start_price_map.get(sym, end_px)
         end_mkt_val = shares[sym] * end_px
         pnl_inr = end_mkt_val + stock_gross_sells[sym] - stock_gross_buys[sym] + stock_dividends[sym] - stock_tx_costs[sym]
+        unrounded_stock_pnl_sum += pnl_inr
         contrib_pct = (pnl_inr / initial_capital) * 100.0
         stock_ret_pct = (((end_px / start_px) - 1.0) * 100.0) if start_px > 0 else 0.0
         end_wt = (end_mkt_val / final_total_val) * 100.0 if final_total_val > 0 else 0.0
@@ -1083,6 +1108,7 @@ def simulate_backtest(
 
     sum_stock_pnl = sum(c["realized_unrealized_pnl"] for c in contributions)
     reconciliation_diff = _round2(port_metrics["total_pnl"] - sum_stock_pnl)
+    unrounded_reconciliation_diff = round((total_val - initial_capital) - unrounded_stock_pnl_sum, 6)
 
     # Gross vs net return attribution
     total_costs_val = _round2(agg_costs["total_transaction_costs"])
@@ -1128,6 +1154,7 @@ def simulate_backtest(
         "dividend_contribution_pct": div_contrib_pct,
         "cash_drag_avg_pct": avg_cash_pct,
         "reconciliation_diff_inr": reconciliation_diff,
+        "unrounded_reconciliation_diff_inr": unrounded_reconciliation_diff,
         "broker_profile_name": broker_profile.broker_name,
         "costs_included": include_transaction_costs,
         "slippage_bps": float(slippage_bps),
@@ -1147,6 +1174,7 @@ def simulate_backtest(
         "cash_balance_final": _round2(cash_balance),
         "cash_pct_final": allocation_snapshots["final"]["cash_pct"],
         "reconciliation_diff_inr": reconciliation_diff,
+        "unrounded_reconciliation_diff_inr": unrounded_reconciliation_diff,
     }
 
     benchmark_metrics = {
@@ -1187,6 +1215,7 @@ def simulate_backtest(
         "effective_start_date": effective_start.isoformat(),
         "effective_end_date": effective_end.isoformat(),
         "observations_evaluated": len(equity_curve_rows),
+        "calendar_reconciliation": calendar_reconciliation,
         "warnings": list(dict.fromkeys(warnings)),
         "has_warnings": len(warnings) > 0,
         "provenance": data_provenance or {

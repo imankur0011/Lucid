@@ -730,6 +730,23 @@ def _find_missing_date_ranges(
     return interior_gaps, edge_gaps
 
 
+def _find_large_close_jumps(
+    by_date: Dict[date, Dict[str, Any]],
+    threshold: float = 0.40,
+) -> List[Tuple[date, float]]:
+    """Detect interior single-session close jumps above threshold (possible unadjusted split/bonus)."""
+    ordered = sorted(by_date.keys())
+    jumps: List[Tuple[date, float]] = []
+    for idx in range(1, len(ordered)):
+        prev_close = by_date[ordered[idx - 1]]["close"]
+        cur_close = by_date[ordered[idx]]["close"]
+        if prev_close > 0:
+            pct_chg = (cur_close / prev_close) - 1.0
+            if abs(pct_chg) > threshold:
+                jumps.append((ordered[idx], pct_chg))
+    return jumps
+
+
 def fetch_and_cache_security_history(
     db: Session,
     resolved_items: List[Dict[str, Any]],
@@ -758,11 +775,12 @@ def fetch_and_cache_security_history(
         import uuid
         lid_uuid = uuid.UUID(lid_str) if not isinstance(lid_str, uuid.UUID) else lid_str
 
-        # Query existing PostgreSQL prices across all sources (prefer yfinance_historical when overlapping for consistent split adjustment)
+        # Query existing PostgreSQL prices STRICTLY from yfinance_historical so seeded/mock/unsplit feeds cannot contaminate backtests
         existing_prices = (
             db.query(MarketPrice)
             .filter(
                 MarketPrice.listing_id == lid_uuid,
+                MarketPrice.data_source_id == yf_source.data_source_id,
                 MarketPrice.price_date >= start_date,
                 MarketPrice.price_date <= end_date,
             )
@@ -781,15 +799,12 @@ def fetch_and_cache_security_history(
 
         by_date: Dict[date, Dict[str, Any]] = {}
         for mp in existing_prices:
-            prev = by_date.get(mp.price_date)
-            # Prefer yfinance_historical row for consistent full split-adjusted history
-            if prev is None or mp.data_source_id == yf_source.data_source_id:
-                by_date[mp.price_date] = {
-                    "close": float(mp.close_price),
-                    "adj_close": float(mp.adjusted_close_price) if mp.adjusted_close_price is not None else float(mp.close_price),
-                    "open": float(mp.open_price) if mp.open_price is not None else float(mp.close_price),
-                    "volume": int(mp.volume or 0),
-                }
+            by_date[mp.price_date] = {
+                "close": float(mp.close_price),
+                "adj_close": float(mp.adjusted_close_price) if mp.adjusted_close_price is not None else float(mp.close_price),
+                "open": float(mp.open_price) if mp.open_price is not None else float(mp.close_price),
+                "volume": int(mp.volume or 0),
+            }
 
         need_live = False
         if not by_date:
@@ -797,6 +812,9 @@ def fetch_and_cache_security_history(
         elif ref_dates and len(by_date) < max(1, int(len(ref_dates) * 0.9)):
             need_live = True
         elif min(by_date) > (start_date + timedelta(days=7)) or max(by_date) < (end_date - timedelta(days=7)):
+            need_live = True
+        elif _find_large_close_jumps(by_date, threshold=0.40) and allow_live_fetch:
+            # Guard against cached pre-split bars stitched before a subsequent split/bonus ex-date
             need_live = True
 
         provider_used = "postgresql_cache"
@@ -817,6 +835,7 @@ def fetch_and_cache_security_history(
                     provider_used = "yfinance"
                     mp_rows: List[Dict[str, Any]] = []
                     ca_rows: List[Dict[str, Any]] = []
+                    refreshed_by_date: Dict[date, Dict[str, Any]] = {}
                     for ts_idx, r in hist.iterrows():
                         dt = ts_idx.date() if hasattr(ts_idx, "date") else ts_idx
                         close_v = float(r["Close"]) if pd.notna(r["Close"]) else 0.0
@@ -869,24 +888,43 @@ def fetch_and_cache_security_history(
                             })
 
                         if start_date <= dt <= end_date:
-                            by_date[dt] = {
+                            refreshed_by_date[dt] = {
                                 "close": close_v,
                                 "adj_close": adj_v,
                                 "open": open_v,
                                 "volume": vol_v,
                             }
 
+                    if refreshed_by_date:
+                        by_date = refreshed_by_date
                     if mp_rows:
+                        mp_stmt = pg_insert(MarketPrice).values(mp_rows)
                         db.execute(
-                            pg_insert(MarketPrice)
-                            .values(mp_rows)
-                            .on_conflict_do_nothing(constraint="uq_market_price_listing_date_source")
+                            mp_stmt.on_conflict_do_update(
+                                constraint="uq_market_price_listing_date_source",
+                                set_={
+                                    "open_price": mp_stmt.excluded.open_price,
+                                    "high_price": mp_stmt.excluded.high_price,
+                                    "low_price": mp_stmt.excluded.low_price,
+                                    "close_price": mp_stmt.excluded.close_price,
+                                    "adjusted_close_price": mp_stmt.excluded.adjusted_close_price,
+                                    "volume": mp_stmt.excluded.volume,
+                                    "currency_code": mp_stmt.excluded.currency_code,
+                                },
+                            )
                         )
                     if ca_rows:
+                        ca_stmt = pg_insert(SecurityCorporateAction).values(ca_rows)
                         db.execute(
-                            pg_insert(SecurityCorporateAction)
-                            .values(ca_rows)
-                            .on_conflict_do_nothing(constraint="uq_listing_action_exdate")
+                            ca_stmt.on_conflict_do_update(
+                                constraint="uq_listing_action_exdate",
+                                set_={
+                                    "cash_amount_inr": ca_stmt.excluded.cash_amount_inr,
+                                    "split_ratio": ca_stmt.excluded.split_ratio,
+                                    "source_code": ca_stmt.excluded.source_code,
+                                    "notes": ca_stmt.excluded.notes,
+                                },
+                            )
                         )
                     db.commit()
                     existing_actions = (
@@ -910,6 +948,22 @@ def fetch_and_cache_security_history(
                 div_by_date[ca.ex_date] = div_by_date.get(ca.ex_date, 0.0) + float(ca.cash_amount_inr)
             elif ca.action_type in ("SPLIT", "BONUS") and ca.split_ratio:
                 split_by_date[ca.ex_date] = float(ca.split_ratio)
+
+        # Exclude zero-volume synthetic holiday bars when the NSE benchmark calendar confirms the market was closed
+        ref_set = set(ref_dates) if ref_dates else set()
+        holiday_zero_vol_dates = sorted(
+            dt for dt, row in by_date.items() if row["volume"] == 0 and ref_set and dt not in ref_set
+        )
+        for h_dt in holiday_zero_vol_dates:
+            by_date.pop(h_dt, None)
+
+        # Warn on any remaining interior single-session price jump > 40% (possible demerger/unadjusted corporate action)
+        remaining_jumps = _find_large_close_jumps(by_date, threshold=0.40)
+        for jump_dt, pct_chg in remaining_jumps[:3]:
+            warnings.append(
+                f"{sym} ({exch}) recorded a {pct_chg * 100.0:+.1f}% single-session close jump on "
+                f"{jump_dt.isoformat()}; verify against NSE corporate actions (splits, bonuses, or demergers)."
+            )
 
         # Build chronological DataFrame indexed by date
         if by_date:
@@ -971,6 +1025,8 @@ def fetch_and_cache_security_history(
             "expected_observations": len(expected_list),
             "dividend_events": len(div_by_date),
             "split_bonus_events": len(split_by_date),
+            "holiday_zero_volume_excluded": [d.isoformat() for d in holiday_zero_vol_dates],
+            "unexplained_price_jumps_count": len(remaining_jumps),
             "missing_date_ranges": all_missing,
             "history_status": hist_status,
         })

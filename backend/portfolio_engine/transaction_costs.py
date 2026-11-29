@@ -8,14 +8,14 @@ Statutory and Regulatory References:
    - Finance (No. 2) Act, 2004 read with Finance Act, 2024.
    - Delivery Equity BUY: 0.10% (0.001) on purchase value.
    - Delivery Equity SELL: 0.10% (0.001) on sale value.
-2. Exchange Transaction Charges (Uniform 'True-to-Label' Schedule):
-   - Mandated by SEBI Circular SEBI/HO/MRD/MRD-PoD-1/P/CIR/2024/90 dated July 1, 2024.
-   - Effective Date: October 1, 2024.
-   - NSE Cash Market (Equities): ₹2.97 per lakh of traded value (0.00297%).
-   - BSE Cash Market (Group A & B Equities): ₹3.75 per lakh of traded value (0.00375%).
+2. Exchange Transaction Charges (Effective-Dated Schedule):
+   - Mandated Uniform 'True-to-Label' Circular: SEBI/HO/MRD/TPD-1/P/CIR/2024/92 dated July 1, 2024
+     (implemented via NSE Circular NSE/FA/64232, effective October 1, 2024).
+   - NSE Cash Market (Equities, Oct 1, 2024+): ₹2.97 per lakh of traded value (0.00297%; base exchange tariff excluding separate ₹10/crore IPFT corpus fee).
+   - BSE Cash Market (Group A & B Equities): ₹3.75 per lakh of traded value (0.00375%; ₹2.75/lakh prior to Dec 1, 2022).
 3. SEBI Turnover Fees:
-   - SEBI (Stock Brokers) Regulations, 1992, Schedule IV (as amended).
-   - Flat ₹10 per crore of turnover (0.0001% or 0.000001).
+   - SEBI (Stock Brokers) Regulations, 1992 (as amended).
+   - Flat ₹10 per crore of turnover (0.0001% or 0.000001; post-COVID relief effective April 1, 2021).
 4. Stamp Duty (Uniform National Duty):
    - Indian Stamp Act, 1899 (Part I of Chapter IV, Finance Act, 2019).
    - Effective Date: July 1, 2020.
@@ -122,45 +122,69 @@ class StatutoryFeeSchedule(BaseModel):
     citations: Dict[str, str] = Field(default_factory=dict)
 
 
+# Historical Indian Cash-Market Exchange Transaction Fee Transitions (2021–Present)
+# Source records verified against NSE/BSE fee circulars & SEBI True-to-Label mandate.
+# Optional NSE IPFT (₹10/cr = 0.0001%) post-Oct 2024 is excluded from the core NSE exchange rate
+# so NSE base rate reflects the official ₹2.97/lakh (0.00297%) exchange fee schedule cleanly.
+_HISTORICAL_EXCHANGE_TARIFFS: List[tuple[str, date, str, str, str]] = [
+    (
+        "IN_EQUITY_DELIVERY_2021_04_01",
+        date(2021, 4, 1),
+        "0.0000345",
+        "0.0000275",
+        "Pre-Dec 2022 NSE Cash + IPFT surcharge (0.00345%) and BSE Group A/B Notice 20210210-42 (0.00275%)",
+    ),
+    (
+        "IN_EQUITY_DELIVERY_2022_12_01",
+        date(2022, 12, 1),
+        "0.0000345",
+        "0.0000375",
+        "NSE Cash + IPFT (0.00345%) and BSE Notice 20221109-7 effective Dec 1, 2022 (0.00375%)",
+    ),
+    (
+        "IN_EQUITY_DELIVERY_2023_04_01",
+        date(2023, 4, 1),
+        "0.0000325",
+        "0.0000375",
+        "NSE Circular NSE/FA/56129 effective Apr 1, 2023 (0.00325%) and BSE Group A/B (0.00375%)",
+    ),
+    (
+        "IN_EQUITY_DELIVERY_2024_04_01",
+        date(2024, 4, 1),
+        "0.0000322",
+        "0.0000375",
+        "NSE Circular 2/2024 effective Apr 1, 2024 (~1% reduction to 0.00322%) and BSE Group A/B (0.00375%)",
+    ),
+    (
+        "IN_EQUITY_DELIVERY_2024_10_01",
+        date(2024, 10, 1),
+        "0.0000297",
+        "0.0000375",
+        "SEBI Circular SEBI/HO/MRD/TPD-1/P/CIR/2024/92 & NSE/FA/64232 effective Oct 1, 2024 (NSE 0.00297%, BSE 0.00375%)",
+    ),
+]
+
 STATUTORY_FEE_SCHEDULES: List[StatutoryFeeSchedule] = [
     StatutoryFeeSchedule(
-        schedule_id="IN_EQUITY_DELIVERY_2021_04_01",
-        effective_from=date(2021, 4, 1),
+        schedule_id=sid,
+        effective_from=eff_dt,
         stt_rate_delivery_buy=Decimal("0.001"),
         stt_rate_delivery_sell=Decimal("0.001"),
-        nse_transaction_charge_rate=Decimal("0.0000325"),
-        bse_transaction_charge_rate=Decimal("0.0000375"),
+        nse_transaction_charge_rate=Decimal(nse_rate),
+        bse_transaction_charge_rate=Decimal(bse_rate),
         sebi_turnover_fee_rate=Decimal("0.000001"),
         stamp_duty_buy_rate=Decimal("0.00015"),
         stamp_duty_sell_rate=Decimal("0.00000"),
         gst_rate=Decimal("0.18"),
         citations={
-            "stt": "Finance (No. 2) Act, 2004 (0.10% Buy & Sell equity delivery)",
-            "exchange": "Pre-Oct 2024 tiered NSE Cash average (0.00325%) and BSE Group A/B (0.00375%)",
-            "sebi_fee": "SEBI (Payment of Fees) Schedule IV restored Apr 1, 2021 (₹10/crore = 0.0001%)",
+            "stt": "Finance (No. 2) Act, 2004 read with Finance Act, 2024 (0.10% Buy & Sell equity delivery)",
+            "exchange": exch_cite,
+            "sebi_fee": "SEBI (Stock Brokers) Regulations, 1992 (₹10/crore = 0.0001%)",
             "stamp_duty": "Indian Stamp Act, 1899 amended by Finance Act, 2019 effective Jul 1, 2020 (0.015% Buy only)",
             "gst": "Central/Integrated GST Act, 2017 (18% on Brokerage + Exchange Charges + SEBI Fees)",
         },
-    ),
-    StatutoryFeeSchedule(
-        schedule_id="IN_EQUITY_DELIVERY_2024_10_01",
-        effective_from=date(2024, 10, 1),
-        stt_rate_delivery_buy=Decimal("0.001"),
-        stt_rate_delivery_sell=Decimal("0.001"),
-        nse_transaction_charge_rate=Decimal("0.0000297"),
-        bse_transaction_charge_rate=Decimal("0.0000375"),
-        sebi_turnover_fee_rate=Decimal("0.000001"),
-        stamp_duty_buy_rate=Decimal("0.00015"),
-        stamp_duty_sell_rate=Decimal("0.00000"),
-        gst_rate=Decimal("0.18"),
-        citations={
-            "stt": "Finance (No. 2) Act, 2004 read with Finance Act, 2024 (0.10% Buy & Sell delivery)",
-            "exchange": "SEBI Circular SEBI/HO/MRD/MRD-PoD-1/P/CIR/2024/90 effective Oct 1, 2024 (NSE 0.00297%, BSE 0.00375%)",
-            "sebi_fee": "SEBI (Stock Brokers) Regulations, 1992 Schedule IV (₹10/crore = 0.0001%)",
-            "stamp_duty": "Indian Stamp Act, 1899 amended by Finance Act, 2019 effective Jul 1, 2020 (0.015% Buy only)",
-            "gst": "Central/Integrated GST Act, 2017 (18% on Brokerage + Exchange Charges + SEBI Fees)",
-        },
-    ),
+    )
+    for sid, eff_dt, nse_rate, bse_rate, exch_cite in _HISTORICAL_EXCHANGE_TARIFFS
 ]
 
 
@@ -393,12 +417,18 @@ class TransactionCostEngine:
                     t_dp = profile.dp_charge_per_sell_scrip
                     sell_symbols_seen.add(sym)
 
-            # GST on taxable financial services for this trade
-            t_taxable_base = t_brokerage + t_exch + t_sebi
-            t_gst = t_taxable_base * schedule.gst_rate
-            t_total = t_stt + t_stamp + t_exch + t_sebi + t_brokerage + t_dp + t_gst + t_slip
+            # Quantized per-item components so itemized costs equal TransactionCostBreakdown on 1-trade batches
+            rt_stt = _round2(t_stt)
+            rt_stamp = _round2(t_stamp)
+            rt_exch = _round2(t_exch)
+            rt_sebi = _round2(t_sebi)
+            rt_brok = _round2(t_brokerage)
+            rt_dp = _round2(t_dp)
+            rt_slip = _round2(t_slip)
+            rt_gst = _round2((rt_brok + rt_exch + rt_sebi) * schedule.gst_rate)
+            rt_total = _round2(rt_stt + rt_stamp + rt_exch + rt_sebi + rt_brok + rt_dp + rt_gst + rt_slip)
 
-            # Accumulate aggregates
+            # Accumulate high-precision aggregates for multi-order contract-note rollups
             d_stt += t_stt
             d_stamp_duty += t_stamp
             d_exchange_charges += t_exch
@@ -415,15 +445,15 @@ class TransactionCostEngine:
                     price=float(_round2(price)),
                     trade_value=float(_round2(trade_val)),
                     exchange=exch_label,
-                    stt=float(_round2(t_stt)),
-                    exchange_charges=float(_round2(t_exch)),
-                    sebi_charges=float(_round2(t_sebi)),
-                    stamp_duty=float(_round2(t_stamp)),
-                    brokerage=float(_round2(t_brokerage)),
-                    dp_charges=float(_round2(t_dp)),
-                    gst=float(_round2(t_gst)),
-                    slippage_cost=float(_round2(t_slip)),
-                    total_costs=float(_round2(t_total)),
+                    stt=float(rt_stt),
+                    exchange_charges=float(rt_exch),
+                    sebi_charges=float(rt_sebi),
+                    stamp_duty=float(rt_stamp),
+                    brokerage=float(rt_brok),
+                    dp_charges=float(rt_dp),
+                    gst=float(rt_gst),
+                    slippage_cost=float(rt_slip),
+                    total_costs=float(rt_total),
                     fee_schedule_id=schedule.schedule_id,
                 )
             )
