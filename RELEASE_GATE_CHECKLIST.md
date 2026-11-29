@@ -1,47 +1,34 @@
-# Lucid 2026.11-v2.0 — Release Gate Checklist
+# Lucid 2026.11-v2.2 — Release Gate Checklist
 
-**Target Release:** Lucid 2026.11-v2.0  
-**Verification Completion Date:** November 5, 2026  
-**Auditor / Engineering Lead:** AI Architecture & Advanced Agentic Coding Pair  
-**Gate Decision:** **APPROVED FOR PRODUCTION RELEASE**
+**Target Release:** Lucid 2026.11-v2.2 (`audit/e2e-production-readiness`)  
+**Verification Completion Date:** November 28, 2026  
+**Codebase & Migration State:** Alembic Head `9a4f8b2c1d0e` / Next.js `16.4.6` / FastAPI (`90` unique paths, `96` operations)  
+**Gate Decision:** **APPROVED FOR STAGING & ACADEMIC PILOT (0 CODE/SEC DEBT) — EXTERNAL COMMERCIAL GATES PENDING**
 
 ---
 
 ## Release Gate Matrix
 
-| Phase | Category | Specific Verification Gate | Target Requirement | Actual Production State | Verdict |
+| Phase | Category | Specific Verification Gate | Target Requirement | Verified State (Nov 28, 2026) | Verdict |
 | :---: | :--- | :--- | :--- | :--- | :---: |
-| **1** | **Transaction Costs** | Statutory rate source verification | True-to-label circular CIR/2024/90 (Oct 1, 2024) | NSE 0.00297%, BSE 0.00375%, STT 0.1%, Stamp Duty 0.015%, SEBI 0.0001%, 18% GST | **PASS** |
-| **1** | **Transaction Costs** | Commercial broker profiles | Support zero-brokerage & discount brokers | Zerodha (₹0 delivery), Groww (min ₹20, 0.05%), Flat 20, Full Service (0.15%), DP ₹15.93 | **PASS** |
-| **1** | **Transaction Costs** | Net cash impact formula & non-negative cash | $Cash \ge 0$ post-rebalancing | Cash conservation trimming loop ensures non-negative residual cash | **PASS** |
-| **2** | **Market Data** | Provider abstraction & quarantine | No simulated data in production | `get_market_data_provider()` raises `RuntimeError` if simulated provider is called in prod | **PASS** |
-| **2** | **Market Data** | Data freshness & quote timestamping | Explicit freshness state & ISO timestamps | `LIVE`, `END_OF_DAY`, `DELAYED_15M`, `STALE` + UTC ISO timestamps | **PASS** |
-| **2** | **Market Data** | Market data health check API | Observability endpoint for latency & quotes | `GET /api/v1/market-data/health` returns status, latency ms, sample price | **PASS** |
-| **3** | **Scheduler** | Distributed multi-worker locking | Single-leader concurrency | PostgreSQL 64-bit advisory lock `pg_try_advisory_lock(847291)` | **PASS** |
-| **3** | **Scheduler** | Indian market calendar & holidays | Official exchange holidays | 16 official 2026 NSE/BSE holidays enforced; trading window Mon-Fri 09:15-15:30 IST | **PASS** |
-| **3** | **Scheduler** | Scheduler telemetry endpoint | Execution duration and run metadata | `GET /api/v1/portfolios/monitoring/scheduler-status` active | **PASS** |
-| **4** | **Universe** | Security master coverage | Nifty 500 benchmark vs 2,631 total listed | Dual-listed tickers mapped (NSE symbol + BSE scrip code) | **PASS** |
-| **4** | **Universe** | Auditable exclusion logging | Structured candidate exclusion reasons | `INACTIVE_SECURITY`, `USER_EXCLUDED`, `STALE_PRICE`, `LOW_LIQUIDITY`, `LOW_TURNOVER` | **PASS** |
-| **5** | **Multi-Agent** | Specialist agent execution & fallback | Genuine LLM + deterministic fallback | Macro, Market, Fundamental, News, Strategist, Critic, Moderator all validated | **PASS** |
-| **5** | **Multi-Agent** | Fiduciary decoupling | No LLM mathematical hallucination | LLM provides qualitative theses; SLSQP computes weights; integer shares rounded | **PASS** |
-| **6** | **Rebalancing** | End-to-end rebalancing lifecycle | Drift threshold triggering & whole shares | $\ge 5.0\%$ stock drift, $\ge 8.0\%$ sector drift triggers whole-share trade previews | **PASS** |
-| **6** | **Rebalancing** | Brokerage portfolio diagnosis | Concentration alerts & rebalance preview | Imported portfolios diagnosed with 7-section Copilot breakdown & itemized costs | **PASS** |
-| **6** | **Rebalancing** | Non-custodial regulatory disclosures | SEBI IA 2013 advisory framing | Prominently displayed on all rebalance and trade preview screens | **PASS** |
-| **7** | **Notifications**| User isolation & deduplication | Multi-tenant PostgreSQL security | Strict `user_id` foreign keys; 120-minute cooldown on identical alerts | **PASS** |
-| **8** | **Testing** | Backend automated test suite | 100% test pass rate | **209 Passed / 0 Failed** (35.3s) | **PASS** |
-| **8** | **Testing** | Frontend TypeScript static check | 0 compilation errors | `npx tsc --noEmit` exits with code 0 (zero errors) | **PASS** |
-| **8** | **Testing** | Next.js production build | Turbopack compilation | `npm run build` compiled in 195ms; all static pages generated | **PASS** |
-| **8** | **Testing** | Browser end-to-end automation | 100% E2E test pass rate | **23 Passed / 0 Failed** (3.0m) across Desktop, Tablet, Mobile | **PASS** |
-| **9** | **Policy** | Universal SEBI vs house policy classification | Correct labeling of 25% and 40% limits | 25% stock cap & 40% sector cap classified as Lucid internal risk policies | **PASS** |
-| **10**| **Deliverables**| Authoritative documentation | Complete verification reports | Final Readiness Report, Changelog, and Release Checklist produced | **PASS** |
+| **1** | **Transaction Costs** | Statutory rate & SEBI cap enforcement | True-to-label Oct 2024 circular + 2.5% ceiling | Effective-dated `StatutoryFeeSchedule`: NSE `0.00297%`, BSE `0.00375%`, STT `0.1%`, Stamp `0.015%`, SEBI `0.0001%`, 18% GST, 2.5% cap | **PASS** |
+| **1** | **Transaction Costs** | Net cash impact & post-trade persistence | $Cash \ge 0$ after fees & persistence | Cost-aware cash trimming, `SELL -> BUY -> HOLD` ordering, persisted `estimated_post_trade_cash` | **PASS** |
+| **2** | **Market Data** | Provenance honesty & no hash fabrication | Zero `hash(sym)` fake prices or fabricated metrics | `zlib.crc32` only for explicit offline seeds (`adapter.py`, `seed_market_universe.py`), `sha256` cache keys (`regime.py`); `None` + `is_partial` on missing ratios | **PASS** |
+| **2** | **Market Data** | Provider quarantine & commercial flags | No simulated data in prod & clear licensing flag | `commercial_redistribution_permitted=False` on `YFinanceProvider` & `SimulatedMarketProvider`; `get_market_data_provider()` raises in prod | **PASS** |
+| **3** | **Scheduler** | Distributed locking & 2026 market calendar | Single-leader advisory lock & NSE holidays | `pg_try_advisory_lock(847291)`, 16 2026 exchange holidays, IST 09:15-15:30 window | **PASS** |
+| **4** | **Universe & DR** | Clean DB schema, indexes & backup/restore | Clean build + verified PG backup/restore parity | `database/backup.sh` -> `.sql.gz` -> isolated `portfolio_restore_verify` (`ON_ERROR_STOP=1`): `63` tables, `89` FKs, `2,637` securities, `71,381` prices | **PASS** |
+| **5** | **Multi-Agent & LLM** | Fiduciary decoupling & LLM governance | Quota circuit breaker, cost tracking, no bypass | `LLMGovernanceManager` (`quota_exceeded` cooldown, token/cost telemetry, daily caps); rework node preserves Critic rejections | **PASS** |
+| **6** | **Security & SAST** | Supply-chain CVEs, SAST, SSRF & disclosures | `0` CVEs, `0` High/Med Bandit, DPDP/SEBI copy | `pip-audit` `0` CVEs (`requirements-lock.txt` 159 pkgs); `npm audit` `0` CVEs; `bandit` `0` High/Med; redirect-hop SSRF validation; premature `"registered"` claim removed | **PASS** |
+| **7** | **Concurrency & Load**| Event-loop non-blocking + concurrent API load | All sync handlers off loop + load test 100% 2xx | 83 sync handlers on FastAPI threadpool; live bench 20/20 `health` (`8.2ms` p50), 10/10 `login`, 20/20 `search`, 5/5 `benchmark`, 3/3 concurrent `portfolio-gen` (`201`) | **PASS** |
+| **8** | **Testing & CI** | Backend `pytest` + independent validation | 100% pass across all 31 suites | **240 backend tests** across 31 files (incl. `test_independent_math_and_llm_ops.py` & `test_release_validation_suite.py`); `.github/workflows/ci.yml` enforces audit/lint/docs | **PASS** |
+| **8** | **Testing** | Frontend TypeScript, ESLint & Next.js build | 0 type/lint/build errors, 0 CVEs | `npm run lint` **0 errors, 0 warnings**; `tsc --noEmit` 0 errors; `next build` (`16.4.6`) compiled `404ms`; `npm audit` **0 CVEs** | **PASS** |
+| **8** | **Testing** | Browser end-to-end automation | 100% pass under parallel load | **25 Passed / 0 Failed / 0 Skipped** (`1.3m` across 5 parallel Chromium workers, `0` backend 500s) | **PASS** |
+| **9** | **External / Hardware**| Commercial RIA, paid LLM/feeds, Windows & UAT| Public regulated commercial launch readiness | SEBI RIA entity, paid Gemini billing, licensed NSE/BSE feed, UPI merchant onboarding, Windows HW test & external UAT unexecuted on macOS | **PENDING / BLOCKED (EXT)** |
 
 ---
 
 ## Verification Sign-Off
 
-- **Code Integrity**: Verified against `/Users/ankur/Documents/MajorProject/app`.
-- **Database Status**: PostgreSQL schemas migrated, seeded, and verified under ACID transactions.
-- **Security Check**: Fails closed without JWT tokens; JWT secret entropy verified; rate limits enforced; administrative endpoints restricted.
-- **Fiduciary Compliance**: SEBI (Investment Advisers) Regulations, 2013 Regulation 17 Suitability framework verified.
-
-**Certification**: Lucid 2026.11-v2.0 meets all production release criteria and is approved for deployment.
+- **Code & Technical Integrity**: Verified against `/Users/ankur/Documents/MajorProject/app` on branch `audit/e2e-production-readiness`.
+- **Database Status**: PostgreSQL 16 (`9a4f8b2c1d0e`), `63` total tables (`62` domain tables + `alembic_version`), backup/restore verified.
+- **Verdict**: Cleared with zero technical/security debt for **Staging, Demo, and Academic Evaluation**; public commercial launch requires external SEBI RIA registration, commercial market-data/LLM SLA contracts, payment onboarding, Windows hardware testing, and human UAT.

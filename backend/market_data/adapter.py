@@ -4,6 +4,7 @@ Supports Yahoo Finance (yfinance) and deterministic simulated/demo data provider
 """
 
 import time
+import zlib
 from abc import ABC, abstractmethod
 from typing import List, Dict, Any, Optional
 from datetime import date, datetime, timedelta, timezone, time as dt_time
@@ -15,6 +16,8 @@ class MarketDataProvider(ABC):
 
     provider_name: str = "base"
     is_simulated: bool = False
+    provider_tier: str = "UNCONFIGURED"
+    commercial_redistribution_permitted: bool = False
 
     @abstractmethod
     def fetch_historical_prices(
@@ -61,6 +64,8 @@ class YFinanceProvider(MarketDataProvider):
 
     provider_name: str = "yfinance"
     is_simulated: bool = False
+    provider_tier: str = "UNLICENSED_PUBLIC_DELAYED_OR_EOD"
+    commercial_redistribution_permitted: bool = False
 
     def _normalize_symbol(self, symbol: str) -> str:
         clean = symbol.strip().upper()
@@ -150,6 +155,8 @@ class YFinanceProvider(MarketDataProvider):
                 "status": "HEALTHY" if valid else "DEGRADED",
                 "provider": self.provider_name,
                 "is_simulated": self.is_simulated,
+                "provider_tier": self.provider_tier,
+                "commercial_redistribution_permitted": self.commercial_redistribution_permitted,
                 "latency_ms": latency_ms,
                 "sample_symbol": "RELIANCE",
                 "sample_price": sample.get("close"),
@@ -162,6 +169,8 @@ class YFinanceProvider(MarketDataProvider):
                 "status": "OFFLINE",
                 "provider": self.provider_name,
                 "is_simulated": self.is_simulated,
+                "provider_tier": self.provider_tier,
+                "commercial_redistribution_permitted": self.commercial_redistribution_permitted,
                 "latency_ms": latency_ms,
                 "error": str(exc),
                 "checked_at": datetime.now(timezone.utc).isoformat(),
@@ -178,91 +187,111 @@ class YFinanceProvider(MarketDataProvider):
         except Exception:
             info = {}
 
+        missing_fields: List[str] = []
+
         # Dividend yield: normalize percentage (e.g., 0.85 -> 0.0085 or 0.015 -> 0.015)
         div_yield_raw = info.get("dividendYield")
-        div_yield = 0.012
+        div_yield: Optional[float] = None
         if div_yield_raw is not None:
             try:
                 dy = float(div_yield_raw)
-                div_yield = dy / 100.0 if dy > 0.5 else dy
+                div_yield = round(dy / 100.0 if dy > 0.5 else dy, 4)
             except (ValueError, TypeError):
-                div_yield = 0.012
+                pass
+        if div_yield is None:
+            missing_fields.append("dividend_yield")
 
         # Return on Equity
         roe_raw = info.get("returnOnEquity")
-        roe = 0.16
+        roe: Optional[float] = None
         if roe_raw is not None:
             try:
-                roe = float(roe_raw)
+                roe = round(float(roe_raw), 4)
             except (ValueError, TypeError):
-                roe = 0.16
+                pass
+        if roe is None:
+            missing_fields.append("roe")
 
         # P/E ratio
         pe_raw = info.get("trailingPE") or info.get("forwardPE")
-        pe = 22.0
+        pe: Optional[float] = None
         if pe_raw is not None:
             try:
-                pe = max(1.0, float(pe_raw))
+                pe = round(max(1.0, float(pe_raw)), 2)
             except (ValueError, TypeError):
-                pe = 22.0
+                pass
+        if pe is None:
+            missing_fields.append("pe")
 
         # P/B ratio
         pb_raw = info.get("priceToBook")
-        pb = 3.5
+        pb: Optional[float] = None
         if pb_raw is not None:
             try:
-                pb = max(0.5, float(pb_raw))
+                pb = round(max(0.5, float(pb_raw)), 2)
             except (ValueError, TypeError):
-                pb = 3.5
+                pass
+        if pb is None:
+            missing_fields.append("pb")
 
         # Debt to Equity (yfinance returns e.g. 32.4 for 0.324 or 0.16)
         de_raw = info.get("debtToEquity")
-        debt_to_equity = 0.40
+        debt_to_equity: Optional[float] = None
         if de_raw is not None:
             try:
                 de = float(de_raw)
-                debt_to_equity = de / 100.0 if de > 5.0 else de
+                debt_to_equity = round(de / 100.0 if de > 5.0 else de, 4)
             except (ValueError, TypeError):
-                debt_to_equity = 0.40
+                pass
+        if debt_to_equity is None:
+            missing_fields.append("debt_to_equity")
 
         # Beta vs benchmark
         beta_raw = info.get("beta")
-        beta = 1.0
+        beta: Optional[float] = None
         if beta_raw is not None:
             try:
-                beta = max(0.2, min(float(beta_raw), 3.0))
+                beta = round(max(0.2, min(float(beta_raw), 3.0)), 2)
             except (ValueError, TypeError):
-                beta = 1.0
+                pass
+        if beta is None:
+            missing_fields.append("beta")
 
-        # Market Cap
-        market_cap = float(info.get("marketCap") or 50000000000.0)
-
-        # Profit Margins
-        profit_margins = float(info.get("profitMargins") or 0.12)
-
-        # Revenue Growth
-        revenue_growth = float(info.get("revenueGrowth") or 0.10)
+        # Market Cap, Profit Margins, Revenue Growth
+        market_cap = float(info["marketCap"]) if info.get("marketCap") is not None else None
+        if market_cap is None:
+            missing_fields.append("market_cap")
+        profit_margins = round(float(info["profitMargins"]), 4) if info.get("profitMargins") is not None else None
+        if profit_margins is None:
+            missing_fields.append("profit_margins")
+        revenue_growth = round(float(info["revenueGrowth"]), 4) if info.get("revenueGrowth") is not None else None
+        if revenue_growth is None:
+            missing_fields.append("revenue_growth")
 
         sector = info.get("sector") or "General"
         industry = info.get("industry") or "Diversified"
 
-        # Three year CAGR estimation
-        cagr = round(max(0.04, min(0.35, (roe * 0.6) + (revenue_growth * 0.4))), 4)
+        cagr: Optional[float] = None
+        if roe is not None and revenue_growth is not None:
+            cagr = round(max(0.04, min(0.35, (roe * 0.6) + (revenue_growth * 0.4))), 4)
 
         return {
             "symbol": symbol.strip().upper(),
-            "roe": round(roe, 4),
-            "pe": round(pe, 2),
-            "pb": round(pb, 2),
-            "debt_to_equity": round(debt_to_equity, 4),
-            "dividend_yield": round(div_yield, 4),
-            "beta": round(beta, 2),
+            "roe": roe,
+            "pe": pe,
+            "pb": pb,
+            "debt_to_equity": debt_to_equity,
+            "dividend_yield": div_yield,
+            "beta": beta,
             "market_cap": market_cap,
-            "profit_margins": round(profit_margins, 4),
-            "revenue_growth": round(revenue_growth, 4),
+            "profit_margins": profit_margins,
+            "revenue_growth": revenue_growth,
             "three_year_cagr": cagr,
             "sector": sector,
             "industry": industry,
+            "missing_fields": missing_fields,
+            "is_partial": bool(missing_fields),
+            "provenance": "YFINANCE_LIVE",
             "retrieved_at": datetime.now().isoformat(),
         }
 
@@ -275,6 +304,8 @@ class SimulatedMarketProvider(MarketDataProvider):
 
     provider_name: str = "simulated"
     is_simulated: bool = True
+    provider_tier: str = "OFFLINE_CI_SYNTHETIC"
+    commercial_redistribution_permitted: bool = False
 
     DEFAULT_BASE_PRICES = {
         "DEMO-CONS": 105.0,
@@ -300,7 +331,7 @@ class SimulatedMarketProvider(MarketDataProvider):
             # Skip weekends (5: Saturday, 6: Sunday)
             if curr.weekday() < 5:
                 # Deterministic pseudo-random variation based on date and symbol
-                seed_val = (hash(symbol) + curr.toordinal()) % 1000
+                seed_val = (zlib.crc32(symbol.encode("utf-8")) + curr.toordinal()) % 1000
                 delta_pct = (seed_val - 500) / 10000.0  # -5% to +5%
                 daily_close = round(base_price * (1.0 + delta_pct + (day_offset * 0.0005)), 2)
                 daily_high = round(daily_close * 1.015, 2)
@@ -357,19 +388,19 @@ class SimulatedMarketProvider(MarketDataProvider):
         }
 
     def fetch_fundamental_metrics(self, symbol: str) -> Dict[str, Any]:
-        """Deterministic fundamental metrics generation for testing and offline environments."""
+        """Deterministic simulated fundamental metrics using CRC32 (process-stable)."""
+        import zlib
         sym = symbol.strip().upper()
-        h = abs(hash(sym))
-        # Realistic ranges derived deterministically from symbol hash
-        roe = round(0.10 + ((h % 22) / 100.0), 4)  # 10% to 31%
-        pe = round(14.0 + (h % 35) + ((h % 10) / 10.0), 2)  # 14 to 49
-        pb = round(1.5 + ((h % 70) / 10.0), 2)  # 1.5 to 8.5
-        debt_to_equity = round(((h % 60) / 100.0), 4)  # 0.0 to 0.60
-        div_yield = round(0.005 + ((h % 25) / 1000.0), 4)  # 0.5% to 3.0%
-        beta = round(0.65 + ((h % 75) / 100.0), 2)  # 0.65 to 1.40
-        market_cap = float((50000 + (h % 500000)) * 10000000.0)  # ₹5,000 Cr to ₹55,000 Cr
-        profit_margins = round(0.08 + ((h % 16) / 100.0), 4)  # 8% to 24%
-        revenue_growth = round(0.08 + ((h % 20) / 100.0), 4)  # 8% to 28%
+        h = zlib.crc32(sym.encode("utf-8"))
+        roe = round(0.10 + ((h % 22) / 100.0), 4)
+        pe = round(14.0 + (h % 35) + ((h % 10) / 10.0), 2)
+        pb = round(1.5 + ((h % 70) / 10.0), 2)
+        debt_to_equity = round(((h % 60) / 100.0), 4)
+        div_yield = round(0.005 + ((h % 25) / 1000.0), 4)
+        beta = round(0.65 + ((h % 75) / 100.0), 2)
+        market_cap = float((50000 + (h % 500000)) * 10000000.0)
+        profit_margins = round(0.08 + ((h % 16) / 100.0), 4)
+        revenue_growth = round(0.08 + ((h % 20) / 100.0), 4)
         cagr = round((roe * 0.5) + (revenue_growth * 0.5), 4)
 
         return {
@@ -386,6 +417,8 @@ class SimulatedMarketProvider(MarketDataProvider):
             "three_year_cagr": cagr,
             "sector": "General",
             "industry": "Diversified",
+            "is_simulated": True,
+            "provenance": "SIMULATED_OFFLINE_PROVIDER",
             "retrieved_at": datetime.now().isoformat(),
         }
 
@@ -401,11 +434,13 @@ def get_market_data_provider(
     try:
         from backend.config import settings
         env = getattr(settings, "app_env", "development").lower()
+        configured_default = getattr(settings, "market_data_provider", "yfinance")
     except Exception:
         env = "development"
+        configured_default = "yfinance"
 
-    req_name = (provider_name or "").lower().strip()
-    if req_name == "simulated" or (not req_name and allow_simulated and env != "production"):
+    req_name = (provider_name or configured_default or "").lower().strip()
+    if req_name == "simulated" or (not provider_name and allow_simulated and env != "production"):
         if env == "production" and not allow_simulated:
             raise RuntimeError(
                 "Fiduciary Guardrail Breach: SimulatedMarketProvider is strictly prohibited in production mode. "
@@ -413,5 +448,9 @@ def get_market_data_provider(
             )
         return SimulatedMarketProvider()
 
-    # Default provider is live YFinance
-    return YFinanceProvider()
+    if req_name in ("yfinance", "yahoo", ""):
+        return YFinanceProvider()
+    raise ValueError(
+        f"Configured market_data_provider='{req_name}' is not licensed/implemented in this runtime. "
+        "Register a commercial MarketDataProvider subclass before enabling it."
+    )

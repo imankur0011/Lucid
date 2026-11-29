@@ -123,8 +123,11 @@ def create_portfolio_graph(db: Session):
         {"optimizer": "optimizer", "strategist_rework": "strategist_rework", "persistence": "persistence"},
     )
 
-    # Strategist rework routes back to Critic for re-audit
-    builder.add_edge("strategist_rework", "critic")
+    builder.add_conditional_edges(
+        "strategist_rework",
+        lambda state: "persistence" if state.get("status") == "failed" else "critic",
+        {"critic": "critic", "persistence": "persistence"},
+    )
 
     # Mathematical optimizer routes to post-optimizer Critic Final Validation, rework, or persistence
     def route_optimizer(state: PortfolioAgentState) -> str:

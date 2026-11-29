@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   DiagnosisResult,
   PortfolioImportPreviewResponse,
   ParsedHoldingPreview,
-  InvalidRowError,
+  DataFreshnessMetadata,
   downloadCsvTemplate,
   uploadHoldingsCsv,
+  uploadCasPdf,
   parseHoldingsText,
+  fetchMarketDataHealth,
 } from "../lib/api";
 import {
   IconRefresh,
@@ -53,7 +55,6 @@ export function DiagnosisView({
   diagnosisResult,
   diagnosing,
   onDiagnose,
-  onAskAboutRebalance,
   onResetDiagnosis,
   riskCategory = "growth",
 }: DiagnosisViewProps) {
@@ -67,9 +68,12 @@ export function DiagnosisView({
     { id: "4", symbol: "INFY", exchange: "NSE", quantity: "30", average_purchase_price: "1400" },
   ]);
 
-  // CSV Drag and Drop State
+  // CSV & CAS PDF Drag and Drop State
   const [dragActive, setDragActive] = useState(false);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [selectedFileObj, setSelectedFileObj] = useState<File | null>(null);
+  const [casPassword, setCasPassword] = useState<string>("");
+  const [needsCasPassword, setNeedsCasPassword] = useState(false);
   const [uploadingCsv, setUploadingCsv] = useState(false);
   const [csvError, setCsvError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -82,6 +86,15 @@ export function DiagnosisView({
   const [parsingText, setParsingText] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [previewData, setPreviewData] = useState<PortfolioImportPreviewResponse | null>(null);
+  const [freshness, setFreshness] = useState<DataFreshnessMetadata | null>(null);
+
+  useEffect(() => {
+    fetchMarketDataHealth()
+      .then((res) => {
+        if (res?.data_freshness) setFreshness(res.data_freshness);
+      })
+      .catch(() => {});
+  }, []);
 
   // Handle CSV Template Download
   const handleDownloadTemplate = async () => {
@@ -109,20 +122,30 @@ export function DiagnosisView({
     }
   };
 
-  // Handle CSV File Selection / Drop
-  const handleCsvFile = async (file: File) => {
-    if (!file.name.toLowerCase().endsWith(".csv")) {
-      setCsvError("Please upload a valid .csv spreadsheet file.");
+  // Handle CSV or CAS PDF File Selection / Drop
+  const handleCsvFile = async (file: File, passwordOverride?: string) => {
+    const lowerName = file.name.toLowerCase();
+    const isPdf = lowerName.endsWith(".pdf");
+    const isCsv = lowerName.endsWith(".csv");
+    if (!isPdf && !isCsv) {
+      setCsvError("Please upload a valid .pdf (CDSL/NSDL CAS) or .csv holdings file.");
       return;
     }
     setCsvError(null);
+    setNeedsCasPassword(false);
+    setSelectedFileObj(file);
     setUploadedFileName(file.name);
     setUploadingCsv(true);
     try {
-      const res = await uploadHoldingsCsv(file);
+      const res = isPdf
+        ? await uploadCasPdf(file, passwordOverride ?? casPassword)
+        : await uploadHoldingsCsv(file);
       setPreviewData(res);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to parse CSV file";
+      const msg = err instanceof Error ? err.message : "Failed to parse uploaded holdings file";
+      if (isPdf && msg.toLowerCase().includes("password")) {
+        setNeedsCasPassword(true);
+      }
       setCsvError(msg);
     } finally {
       setUploadingCsv(false);
@@ -233,12 +256,20 @@ export function DiagnosisView({
       <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
               <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider">
                 PORTFOLIO HEALTH &amp; INTEGER REBALANCING
               </span>
               <span className="text-[#94A3B8]">&bull;</span>
               <span className="text-xs text-[#66758A]">NSE / BSE Fiduciary Engine</span>
+              {freshness && (
+                <>
+                  <span className="text-[#94A3B8]">&bull;</span>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]">
+                    {freshness.badge_label}
+                  </span>
+                </>
+              )}
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-[#142A3B] flex items-center gap-2">
               <IconRefresh className="w-6 h-6 text-[#285C4D]" />
@@ -306,7 +337,7 @@ export function DiagnosisView({
                 }`}
               >
                 <IconDownload className="w-3.5 h-3.5" />
-                <span>Upload Broker CSV</span>
+                <span>Upload CAS PDF / CSV</span>
               </button>
 
               <button
@@ -560,7 +591,7 @@ export function DiagnosisView({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".csv"
+                    accept=".csv,.pdf"
                     className="hidden"
                     onChange={(e) => {
                       if (e.target.files && e.target.files[0]) {
@@ -572,15 +603,36 @@ export function DiagnosisView({
                     <IconDownload className="w-6 h-6 text-[#285C4D]" />
                   </div>
                   <h3 className="text-sm font-bold text-[#142A3B] mb-1">
-                    {uploadingCsv ? "Parsing and Validating CSV..." : "Drag and drop your broker holdings CSV here"}
+                    {uploadingCsv ? "Parsing and Validating Holdings..." : "Drag and drop your Demat CAS PDF or broker CSV here"}
                   </h3>
                   <p className="text-xs text-[#66758A] max-w-sm mx-auto mb-3">
-                    Compatible with Zerodha Console, Groww, Upstox holdings exports, or our standard CSV template.
+                    Supports CDSL e-CAS, NSDL CAS (.pdf), Zerodha Console, Groww, Upstox exports (.csv), or our template.
                   </p>
                   <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E5E3DA] text-xs font-semibold text-[#142A3B] shadow-xs">
-                    Browse File from Computer
+                    Browse PDF or CSV File
                   </div>
                 </div>
+
+                {(needsCasPassword || (selectedFileObj && selectedFileObj.name.toLowerCase().endsWith(".pdf"))) && (
+                  <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                    <input
+                      type="password"
+                      value={casPassword}
+                      onChange={(e) => setCasPassword(e.target.value)}
+                      placeholder="Optional CAS PDF password (usually PAN in CAPS or DOB)"
+                      className="flex-1 min-w-[220px] px-3 py-1.5 text-xs bg-white border border-[#D6D3C8] rounded-lg focus:outline-none focus:border-[#285C4D]"
+                    />
+                    {selectedFileObj && (
+                      <button
+                        type="button"
+                        onClick={() => handleCsvFile(selectedFileObj, casPassword)}
+                        className="px-3 py-1.5 rounded-lg bg-[#285C4D] text-white text-xs font-bold hover:bg-[#1E473B] transition-colors cursor-pointer"
+                      >
+                        Decrypt &amp; Parse PDF
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {uploadedFileName && (
                   <div className="text-xs text-[#142A3B] bg-[#ECF3F0] p-2.5 rounded-xl border border-[#C6D8D1] flex items-center justify-between">
@@ -589,6 +641,9 @@ export function DiagnosisView({
                       type="button"
                       onClick={() => {
                         setUploadedFileName(null);
+                        setSelectedFileObj(null);
+                        setCasPassword("");
+                        setNeedsCasPassword(false);
                         setPreviewData(null);
                       }}
                       className="text-xs text-[#66758A] hover:text-rose-600 font-semibold"
@@ -709,7 +764,7 @@ export function DiagnosisView({
                       <th className="py-3 px-4">Company Name</th>
                       <th className="py-3 px-4">Sector</th>
                       <th className="py-3 px-4 text-right">Shares</th>
-                      <th className="py-3 px-4 text-right">Market Price</th>
+                      <th className="py-3 px-4 text-right" title="Delayed/EOD research quote (not a live exchange tick)">Ref. Market Quote</th>
                       <th className="py-3 px-4 text-right">Market Value</th>
                       <th className="py-3 px-4 text-right">Avg Buy Price</th>
                       <th className="py-3 px-4 text-right">Unrealized P&amp;L</th>
@@ -1042,7 +1097,15 @@ export function DiagnosisView({
                   Target Sharpe Contribution
                 </div>
                 <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
-                  {diagnosisResult.target_metrics?.sharpe_ratio || "0.48"} (+{(Number(diagnosisResult.target_metrics?.sharpe_ratio || 0.48) - Number(diagnosisResult.current_metrics?.sharpe_ratio || 0.44)).toFixed(2)})
+                  {diagnosisResult.target_metrics?.sharpe_ratio !== undefined && diagnosisResult.target_metrics?.sharpe_ratio !== null
+                    ? `${Number(diagnosisResult.target_metrics.sharpe_ratio).toFixed(2)}${
+                        diagnosisResult.current_metrics?.sharpe_ratio !== undefined && diagnosisResult.current_metrics?.sharpe_ratio !== null
+                          ? ` (${Number(diagnosisResult.target_metrics.sharpe_ratio) - Number(diagnosisResult.current_metrics.sharpe_ratio) >= 0 ? "+" : ""}${(
+                              Number(diagnosisResult.target_metrics.sharpe_ratio) - Number(diagnosisResult.current_metrics.sharpe_ratio)
+                            ).toFixed(2)})`
+                          : ""
+                      }`
+                    : "N/A"}
                 </div>
               </div>
             </div>
@@ -1066,7 +1129,6 @@ export function DiagnosisView({
                   {diagnosisResult.suggestions.map((s) => {
                     const isBuy = s.action === "buy";
                     const isSell = s.action === "sell";
-                    const isHold = s.action === "hold";
                     const curW = s.current_weight_pct !== undefined ? s.current_weight_pct : 0;
                     const tgtW = s.target_weight_pct !== undefined ? s.target_weight_pct : 0;
 
@@ -1178,11 +1240,11 @@ export function DiagnosisView({
                   <span>Non-Custodial Fiduciary Disclosures</span>
                 </div>
                 <p className="text-xs text-[#4A5568] leading-relaxed">
-                  Lucid is a registered non-custodial advisory and intelligence engine. <strong>We do not execute broker trades on your behalf.</strong>
+                  Lucid is a non-custodial portfolio intelligence and decision-support platform (academic &amp; pre-commercial release; formal SEBI RIA registration pending prior to commercial launch). <strong>We do not execute broker trades on your behalf.</strong>
                   You retain complete ownership and control to execute these orders in your Demat account (Zerodha, Groww, Upstox, etc.).
                 </p>
                 <div className="text-[11px] text-[#66758A] font-semibold">
-                  • Brokerage commissions, STT, and capital gains taxes are excluded from raw previews.
+                  • Estimated delivery statutory charges (STT, SEBI fees, Stamp Duty, GST) appear in Rebalance Impact Preview; individual income/capital gains taxes remain excluded.
                 </div>
               </div>
             </div>

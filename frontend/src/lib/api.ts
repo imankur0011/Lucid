@@ -8,7 +8,10 @@ function getApiBase(): string {
   if (typeof window !== "undefined") {
     // Both localhost and 127.0.0.1 default to 127.0.0.1:8000
     // This avoids Windows 10/11 Chrome/Edge IPv6 [::1] loopback connection drops when Uvicorn is bound to IPv4 (0.0.0.0)
-    if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+    if (
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+    ) {
       return "http://127.0.0.1:8000/api/v1";
     }
     return `http://${window.location.hostname}:8000/api/v1`;
@@ -21,20 +24,44 @@ const API_BASE = {
   valueOf: getApiBase,
 };
 
+type DemoAuthResponse = {
+  access_token: string;
+  user_id: string;
+  email: string;
+};
+
 let authToken: string | null = null;
+let cachedDemoAuth: DemoAuthResponse | null = null;
+let inFlightDemoLogin: Promise<DemoAuthResponse> | null = null;
 
 export function setAuthToken(token: string | null) {
   authToken = token;
+  if (!token) {
+    cachedDemoAuth = null;
+  } else if (cachedDemoAuth && cachedDemoAuth.access_token !== token) {
+    cachedDemoAuth = null;
+  }
   if (typeof window !== "undefined") {
-    if (token) localStorage.setItem("samruddhi_jwt", token);
-    else localStorage.removeItem("samruddhi_jwt");
+    localStorage.removeItem("samruddhi_jwt");
+    if (token) localStorage.setItem("lucid_jwt", token);
+    else localStorage.removeItem("lucid_jwt");
   }
 }
 
 export function getAuthToken(): string | null {
   if (authToken) return authToken;
   if (typeof window !== "undefined") {
-    authToken = localStorage.getItem("samruddhi_jwt");
+    const primary = localStorage.getItem("lucid_jwt");
+    if (primary) {
+      authToken = primary;
+    } else {
+      const legacy = localStorage.getItem("samruddhi_jwt");
+      if (legacy) {
+        authToken = legacy;
+        localStorage.setItem("lucid_jwt", legacy);
+        localStorage.removeItem("samruddhi_jwt");
+      }
+    }
   }
   return authToken;
 }
@@ -47,32 +74,61 @@ function getHeaders(contentType: boolean = true): HeadersInit {
   return headers;
 }
 
-export async function loginDemoUser(email?: string): Promise<{ access_token: string; user_id: string; email: string }> {
+export async function loginDemoUser(email?: string): Promise<DemoAuthResponse> {
   const cleanEmail = email ? email.trim().toLowerCase() : undefined;
-  const payload = JSON.stringify({ email: cleanEmail, demo_user: !cleanEmail });
+  if (!cleanEmail) {
+    const activeToken = getAuthToken();
+    if (cachedDemoAuth && activeToken === cachedDemoAuth.access_token) {
+      return cachedDemoAuth;
+    }
+    if (inFlightDemoLogin) {
+      return inFlightDemoLogin;
+    }
+  }
 
-  let res = await fetch(`${API_BASE}/auth/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: payload,
-  }).catch(() => null);
+  const run = async (): Promise<DemoAuthResponse> => {
+    const payload = JSON.stringify({
+      email: cleanEmail,
+      demo_user: !cleanEmail,
+    });
 
-  if (!res || !res.ok) {
-    // Retry via /auth/login alias
-    res = await fetch(`${API_BASE}/auth/login`, {
+    let res = await fetch(`${API_BASE}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: payload,
     }).catch(() => null);
-  }
 
-  if (!res || !res.ok) {
-    const errData = res ? await res.json().catch(() => ({})) : {};
-    throw new Error(errData.detail || "Failed to obtain authentication token. Ensure Lucid backend is running.");
+    if (!res || !res.ok) {
+      // Retry via /auth/token alias
+      res = await fetch(`${API_BASE}/auth/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }).catch(() => null);
+    }
+
+    if (!res || !res.ok) {
+      const errData = res ? await res.json().catch(() => ({})) : {};
+      throw new Error(
+        errData.detail ||
+          "Failed to obtain authentication token. Ensure Lucid backend is running.",
+      );
+    }
+    const data = await res.json();
+    if (!cleanEmail) {
+      cachedDemoAuth = data;
+    }
+    setAuthToken(data.access_token);
+    return data;
+  };
+
+  if (!cleanEmail) {
+    inFlightDemoLogin = run().finally(() => {
+      inFlightDemoLogin = null;
+    });
+    return inFlightDemoLogin;
   }
-  const data = await res.json();
-  setAuthToken(data.access_token);
-  return data;
+  return run();
 }
 
 export async function registerUser(
@@ -92,16 +148,25 @@ export async function registerUser(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "Registration failed. Please check your details.");
+    throw new Error(
+      err.detail || "Registration failed. Please check your details.",
+    );
   }
   const data = await res.json();
   setAuthToken(data.access_token);
   return data;
 }
 
-export async function loginWithCredentials(email: string, password?: string): Promise<{ access_token: string; user_id: string; email: string }> {
+export async function loginWithCredentials(
+  email: string,
+  password?: string,
+): Promise<{ access_token: string; user_id: string; email: string }> {
   const cleanEmail = email.trim().toLowerCase();
-  const payload = JSON.stringify({ email: cleanEmail, password: password || undefined, demo_user: false });
+  const payload = JSON.stringify({
+    email: cleanEmail,
+    password: password || undefined,
+    demo_user: false,
+  });
 
   let res = await fetch(`${API_BASE}/auth/login`, {
     method: "POST",
@@ -162,11 +227,17 @@ export async function fetchCurrentUser(): Promise<AppUser | null> {
   return res.json();
 }
 
-export async function changePassword(newPassword: string, currentPassword?: string): Promise<{ status: string; message: string }> {
+export async function changePassword(
+  newPassword: string,
+  currentPassword?: string,
+): Promise<{ status: string; message: string }> {
   const res = await fetch(`${API_BASE}/auth/change-password`, {
     method: "POST",
     headers: getHeaders(),
-    body: JSON.stringify({ current_password: currentPassword || undefined, new_password: newPassword }),
+    body: JSON.stringify({
+      current_password: currentPassword || undefined,
+      new_password: newPassword,
+    }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -219,7 +290,9 @@ export interface ProfileNLPExtractResponse {
   }>;
 }
 
-export async function extractProfileFromText(text: string): Promise<ProfileNLPExtractResponse> {
+export async function extractProfileFromText(
+  text: string,
+): Promise<ProfileNLPExtractResponse> {
   const res = await fetch(`${API_BASE}/profile/extract-from-text`, {
     method: "POST",
     headers: getHeaders(),
@@ -227,7 +300,9 @@ export async function extractProfileFromText(text: string): Promise<ProfileNLPEx
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "Failed to extract profile from natural language");
+    throw new Error(
+      err.detail || "Failed to extract profile from natural language",
+    );
   }
   return res.json();
 }
@@ -253,11 +328,11 @@ export interface RiskQuestion {
 }
 
 export type CanonicalRiskCategory =
-  | 'very_conservative'
-  | 'conservative'
-  | 'moderate'
-  | 'growth'
-  | 'aggressive';
+  | "very_conservative"
+  | "conservative"
+  | "moderate"
+  | "growth"
+  | "aggressive";
 
 export interface RiskAssessment {
   risk_assessment_id: string;
@@ -420,6 +495,23 @@ export interface DiagnosisResult {
   created_at: string;
 }
 
+export interface DataFreshnessMetadata {
+  freshness_tier: string;
+  badge_label: string;
+  latest_price_date?: string | null;
+  price_age_days?: number | null;
+  last_ingestion_at?: string | null;
+  source_label: string;
+  market_regime: string;
+  india_vix: number;
+  market_direction: string;
+  recommended_cash_buffer_pct: number;
+  market_open: boolean;
+  market_session_status: string;
+  market_session_label: string;
+  ist_timestamp: string;
+}
+
 export interface StrategyPerformance {
   strategy_name: string;
   annualized_return_pct: number;
@@ -427,6 +519,10 @@ export interface StrategyPerformance {
   sharpe_ratio: number;
   max_drawdown_pct: number;
   diversification_score: number;
+  ending_value?: number;
+  backtest_mode?: string;
+  trading_days_evaluated?: number;
+  equity_curve?: Array<{ day: number; date: string; value: number }>;
 }
 
 export interface BenchmarkComparison {
@@ -463,6 +559,27 @@ export interface HoldingComparisonItem {
   status?: "both" | "added_in_b" | "removed_in_b" | string;
 }
 
+export interface NarratedChangeLogEntry {
+  from_version_number?: number | null;
+  to_version_number?: number;
+  generated_at?: string | null;
+  headline: string;
+  summary_text: string;
+  counts: {
+    added: number;
+    removed: number;
+    increased: number;
+    trimmed: number;
+    unchanged: number;
+  };
+  metric_impacts: string[];
+  position_actions: Array<{
+    action: string;
+    symbol: string;
+    narrative: string;
+  }>;
+}
+
 export interface PortfolioComparisonResult {
   portfolio_id: string;
   version_a: VersionMetricSnapshot;
@@ -473,6 +590,7 @@ export interface PortfolioComparisonResult {
     delta_diversification: number;
   };
   holdings_comparison: HoldingComparisonItem[];
+  change_log?: NarratedChangeLogEntry;
 }
 
 export interface PortfolioSummary {
@@ -498,7 +616,9 @@ export async function fetchProfile(): Promise<UserProfile> {
   return res.json();
 }
 
-export async function updateProfile(data: Partial<UserProfile>): Promise<UserProfile> {
+export async function updateProfile(
+  data: Partial<UserProfile>,
+): Promise<UserProfile> {
   const res = await fetch(`${API_BASE}/profile`, {
     method: "PATCH",
     headers: getHeaders(),
@@ -509,12 +629,16 @@ export async function updateProfile(data: Partial<UserProfile>): Promise<UserPro
 }
 
 export async function fetchRiskQuestions(): Promise<RiskQuestion[]> {
-  const res = await fetch(`${API_BASE}/risk-questions`, { headers: getHeaders() });
+  const res = await fetch(`${API_BASE}/risk-questions`, {
+    headers: getHeaders(),
+  });
   if (!res.ok) throw new Error("Failed to load risk questions");
   return res.json();
 }
 
-export async function submitRiskAssessment(answers: Array<{ question_id: string; selected_option_id: string }>): Promise<RiskAssessment> {
+export async function submitRiskAssessment(
+  answers: Array<{ question_id: string; selected_option_id: string }>,
+): Promise<RiskAssessment> {
   const res = await fetch(`${API_BASE}/risk-assessments`, {
     method: "POST",
     headers: getHeaders(),
@@ -525,7 +649,9 @@ export async function submitRiskAssessment(answers: Array<{ question_id: string;
 }
 
 export async function fetchLatestAssessment(): Promise<RiskAssessment | null> {
-  const res = await fetch(`${API_BASE}/risk-assessments/latest`, { headers: getHeaders() });
+  const res = await fetch(`${API_BASE}/risk-assessments/latest`, {
+    headers: getHeaders(),
+  });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("Failed to load latest assessment");
   return res.json();
@@ -537,7 +663,11 @@ export async function fetchGoals(): Promise<FinancialGoal[]> {
   return res.json();
 }
 
-export async function createGoal(data: { goal_name: string; goal_type: string; target_amount: number }): Promise<FinancialGoal> {
+export async function createGoal(data: {
+  goal_name: string;
+  goal_type: string;
+  target_amount: number;
+}): Promise<FinancialGoal> {
   const res = await fetch(`${API_BASE}/goals`, {
     method: "POST",
     headers: getHeaders(),
@@ -581,15 +711,23 @@ export async function fetchPortfolios(): Promise<PortfolioSummary[]> {
   return res.json();
 }
 
-export async function fetchExplanations(portfolioId: string, versionId: string): Promise<ExplanationItem[]> {
-  const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/versions/${versionId}/explanations`, {
-    headers: getHeaders(),
-  });
+export async function fetchExplanations(
+  portfolioId: string,
+  versionId: string,
+): Promise<ExplanationItem[]> {
+  const res = await fetch(
+    `${API_BASE}/portfolios/${portfolioId}/versions/${versionId}/explanations`,
+    {
+      headers: getHeaders(),
+    },
+  );
   if (!res.ok) throw new Error("Failed to fetch explanations");
   return res.json();
 }
 
-export async function fetchPortfolioVersions(portfolioId: string): Promise<PortfolioVersion[]> {
+export async function fetchPortfolioVersions(
+  portfolioId: string,
+): Promise<PortfolioVersion[]> {
   const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/versions`, {
     headers: getHeaders(),
   });
@@ -600,13 +738,18 @@ export async function fetchPortfolioVersions(portfolioId: string): Promise<Portf
 export async function comparePortfolioVersions(
   portfolioId: string | null | undefined,
   versionAId: string,
-  versionBId: string
+  versionBId: string,
 ): Promise<PortfolioComparisonResult> {
-  const endpoint = portfolioId ? `${API_BASE}/portfolios/${portfolioId}/compare` : `${API_BASE}/portfolios/compare`;
+  const endpoint = portfolioId
+    ? `${API_BASE}/portfolios/${portfolioId}/compare`
+    : `${API_BASE}/portfolios/compare`;
   const res = await fetch(endpoint, {
     method: "POST",
     headers: getHeaders(),
-    body: JSON.stringify({ version_a_id: versionAId, version_b_id: versionBId }),
+    body: JSON.stringify({
+      version_a_id: versionAId,
+      version_b_id: versionBId,
+    }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -617,7 +760,12 @@ export async function comparePortfolioVersions(
 
 export async function runScenarioStressTest(
   portfolioId: string,
-  payload: { scenario_type: string; scenario_name: string; drop_pct: number; affected_sector?: string }
+  payload: {
+    scenario_type: string;
+    scenario_name: string;
+    drop_pct: number;
+    affected_sector?: string;
+  },
 ): Promise<ScenarioResult> {
   const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/scenarios`, {
     method: "POST",
@@ -626,19 +774,25 @@ export async function runScenarioStressTest(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "Failed to execute scenario stress simulation");
+    throw new Error(
+      err.detail || "Failed to execute scenario stress simulation",
+    );
   }
   return res.json();
 }
 
 // Diagnosis & Rebalancing
 export async function downloadCsvTemplate(): Promise<string> {
-  const res = await fetch(`${API_BASE}/diagnosis/csv-template`, { headers: getHeaders() });
+  const res = await fetch(`${API_BASE}/diagnosis/csv-template`, {
+    headers: getHeaders(),
+  });
   if (!res.ok) throw new Error("Failed to download CSV template");
   return res.text();
 }
 
-export async function uploadHoldingsCsv(file: File): Promise<PortfolioImportPreviewResponse> {
+export async function uploadHoldingsCsv(
+  file: File,
+): Promise<PortfolioImportPreviewResponse> {
   const formData = new FormData();
   formData.append("file", file);
   const headers = getHeaders();
@@ -657,9 +811,33 @@ export async function uploadHoldingsCsv(file: File): Promise<PortfolioImportPrev
   return res.json();
 }
 
+export async function uploadCasPdf(
+  file: File,
+  password?: string,
+): Promise<PortfolioImportPreviewResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (password && password.trim()) {
+    formData.append("password", password.trim());
+  }
+  const headers = getHeaders();
+  delete (headers as Record<string, string>)["Content-Type"];
+
+  const res = await fetch(`${API_BASE}/diagnosis/upload-cas`, {
+    method: "POST",
+    headers,
+    body: formData,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to parse Demat CAS PDF statement");
+  }
+  return res.json();
+}
+
 export async function parseHoldingsText(
   text: string,
-  sourceType: string = "copy_paste"
+  sourceType: string = "copy_paste",
 ): Promise<PortfolioImportPreviewResponse> {
   const res = await fetch(`${API_BASE}/diagnosis/parse-text`, {
     method: "POST",
@@ -675,7 +853,11 @@ export async function parseHoldingsText(
 
 export async function createExistingPortfolio(payload: {
   portfolio_name: string;
-  holdings: Array<{ symbol: string; quantity: number; average_purchase_price?: number }>;
+  holdings: Array<{
+    symbol: string;
+    quantity: number;
+    average_purchase_price?: number;
+  }>;
 }): Promise<{ existing_portfolio_id: string; portfolio_name: string }> {
   const res = await fetch(`${API_BASE}/diagnosis/portfolios`, {
     method: "POST",
@@ -686,20 +868,27 @@ export async function createExistingPortfolio(payload: {
   return res.json();
 }
 
-export async function listExistingPortfolios(): Promise<ExistingPortfolioItem[]> {
-  const res = await fetch(`${API_BASE}/diagnosis/portfolios`, { headers: getHeaders() });
+export async function listExistingPortfolios(): Promise<
+  ExistingPortfolioItem[]
+> {
+  const res = await fetch(`${API_BASE}/diagnosis/portfolios`, {
+    headers: getHeaders(),
+  });
   if (!res.ok) throw new Error("Failed to list existing portfolios");
   return res.json();
 }
 
 export async function analyzeExistingPortfolio(
   existingPortfolioId: string,
-  riskCategory: string = "moderate"
+  riskCategory: string = "moderate",
 ): Promise<DiagnosisResult> {
-  const res = await fetch(`${API_BASE}/diagnosis/analyze/${existingPortfolioId}?risk_category=${riskCategory}`, {
-    method: "POST",
-    headers: getHeaders(),
-  });
+  const res = await fetch(
+    `${API_BASE}/diagnosis/analyze/${existingPortfolioId}?risk_category=${riskCategory}`,
+    {
+      method: "POST",
+      headers: getHeaders(),
+    },
+  );
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || "Diagnosis failed");
@@ -710,11 +899,14 @@ export async function analyzeExistingPortfolio(
 // Benchmark Evaluation
 export async function fetchBenchmarkEvaluation(
   riskCategory: string = "moderate",
-  amount: number = 100000
+  amount: number = 100000,
 ): Promise<BenchmarkComparison> {
-  const res = await fetch(`${API_BASE}/portfolios/benchmark-evaluation?risk_category=${riskCategory}&amount=${amount}`, {
-    headers: getHeaders(),
-  });
+  const res = await fetch(
+    `${API_BASE}/portfolios/benchmark-evaluation?risk_category=${riskCategory}&amount=${amount}`,
+    {
+      headers: getHeaders(),
+    },
+  );
   if (!res.ok) throw new Error("Failed to load benchmark evaluation");
   return res.json();
 }
@@ -759,7 +951,7 @@ export async function chatWithPortfolioAssistant(
   portfolioId: string,
   message: string,
   history?: ChatHistoryMessage[],
-  sessionId?: string
+  sessionId?: string,
 ): Promise<PortfolioChatResponse> {
   const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/chat`, {
     method: "POST",
@@ -768,7 +960,9 @@ export async function chatWithPortfolioAssistant(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "Failed to communicate with fiduciary assistant");
+    throw new Error(
+      err.detail || "Failed to communicate with fiduciary assistant",
+    );
   }
   return res.json();
 }
@@ -778,7 +972,7 @@ export async function chatWithGeneralAssistant(
   history?: ChatHistoryMessage[],
   sessionId?: string,
   portfolioId?: string,
-  existingPortfolioId?: string
+  existingPortfolioId?: string,
 ): Promise<PortfolioChatResponse> {
   const res = await fetch(`${API_BASE}/chat`, {
     method: "POST",
@@ -942,6 +1136,7 @@ export interface StockWhyExplanationResponse {
     primary_risk_to_monitor: string;
   };
   suggested_followups: string[];
+  data_freshness?: DataFreshnessMetadata;
 }
 
 export interface StockWhyChatResponse {
@@ -954,11 +1149,14 @@ export interface StockWhyChatResponse {
 export async function fetchStockWhyExplanation(
   portfolioId: string,
   versionId: string,
-  symbol: string
+  symbol: string,
 ): Promise<StockWhyExplanationResponse> {
-  const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/versions/${versionId}/stocks/${encodeURIComponent(symbol)}/why`, {
-    headers: getHeaders(),
-  });
+  const res = await fetch(
+    `${API_BASE}/portfolios/${portfolioId}/versions/${versionId}/stocks/${encodeURIComponent(symbol)}/why`,
+    {
+      headers: getHeaders(),
+    },
+  );
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || `Failed to fetch explanation for ${symbol}`);
@@ -971,13 +1169,16 @@ export async function sendStockWhyChat(
   versionId: string,
   symbol: string,
   message: string,
-  history?: Array<{ role: string; content: string }>
+  history?: Array<{ role: string; content: string }>,
 ): Promise<StockWhyChatResponse> {
-  const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/versions/${versionId}/stocks/${encodeURIComponent(symbol)}/chat`, {
-    method: "POST",
-    headers: getHeaders(),
-    body: JSON.stringify({ message, history }),
-  });
+  const res = await fetch(
+    `${API_BASE}/portfolios/${portfolioId}/versions/${versionId}/stocks/${encodeURIComponent(symbol)}/chat`,
+    {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify({ message, history }),
+    },
+  );
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || `Failed to chat about ${symbol}`);
@@ -991,7 +1192,7 @@ export async function sendStockWhyChat(
 
 export async function requestVerification(
   recipient: string,
-  codeType: "email_verification" | "mobile_verification" = "email_verification"
+  codeType: "email_verification" | "mobile_verification" = "email_verification",
 ) {
   const res = await fetch(`${API_BASE}/auth/request-verification`, {
     method: "POST",
@@ -1008,7 +1209,7 @@ export async function requestVerification(
 export async function verifyCode(
   recipient: string,
   code: string,
-  codeType: "email_verification" | "mobile_verification" = "email_verification"
+  codeType: "email_verification" | "mobile_verification" = "email_verification",
 ) {
   const res = await fetch(`${API_BASE}/auth/verify-code`, {
     method: "POST",
@@ -1035,7 +1236,11 @@ export async function forgotPassword(email: string) {
   return res.json();
 }
 
-export async function resetPassword(email: string, code: string, newPassword: string) {
+export async function resetPassword(
+  email: string,
+  code: string,
+  newPassword: string,
+) {
   const res = await fetch(`${API_BASE}/auth/reset-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1054,7 +1259,7 @@ export async function logoutUser() {
       method: "POST",
       headers: getHeaders(),
     });
-  } catch (e) {
+  } catch {
     // Ignore network errors on logout
   }
   setAuthToken(null);
@@ -1098,7 +1303,9 @@ export interface MarketRegimeData {
 }
 
 export async function getMarketRegime(vix?: number): Promise<MarketRegimeData> {
-  const url = vix ? `${API_BASE}/market-data/regime?vix=${vix}` : `${API_BASE}/market-data/regime`;
+  const url = vix
+    ? `${API_BASE}/market-data/regime?vix=${vix}`
+    : `${API_BASE}/market-data/regime`;
   const res = await fetch(url);
   if (!res.ok) throw new Error("Failed to fetch market regime");
   return res.json();
@@ -1111,7 +1318,9 @@ export async function getMacroIndicators() {
 }
 
 export async function getMarketNews(symbol?: string) {
-  const url = symbol ? `${API_BASE}/market-data/news?symbol=${symbol}` : `${API_BASE}/market-data/news`;
+  const url = symbol
+    ? `${API_BASE}/market-data/news?symbol=${symbol}`
+    : `${API_BASE}/market-data/news`;
   const res = await fetch(url);
   if (!res.ok) throw new Error("Failed to fetch market news");
   return res.json();
@@ -1146,7 +1355,7 @@ export interface TradeBasketExport {
 export async function exportPortfolioOrders(
   portfolioId: string,
   versionId: string,
-  format: "json" | "csv" | "zerodha_csv" = "json"
+  format: "json" | "csv" | "zerodha_csv" = "json",
 ): Promise<TradeBasketExport | string> {
   const url = `${API_BASE}/portfolios/${portfolioId}/versions/${versionId}/export-orders?export_format=${format}`;
   const res = await fetch(url, { headers: getHeaders() });
@@ -1160,7 +1369,9 @@ export async function exportPortfolioOrders(
 /**
  * Permanently deletes an individual investor portfolio and all dependent records.
  */
-export async function deletePortfolio(portfolioId: string): Promise<{ success: boolean; message: string }> {
+export async function deletePortfolio(
+  portfolioId: string,
+): Promise<{ success: boolean; message: string }> {
   const res = await fetch(`${API_BASE}/portfolios/${portfolioId}`, {
     method: "DELETE",
     headers: getHeaders(),
@@ -1176,7 +1387,7 @@ export async function deletePortfolio(portfolioId: string): Promise<{ success: b
  * Permanently deletes multiple selected portfolios in a single batch operation.
  */
 export async function deletePortfoliosBatch(
-  portfolioIds: string[]
+  portfolioIds: string[],
 ): Promise<{ success: boolean; deleted_count: number; message: string }> {
   const res = await fetch(`${API_BASE}/portfolios/batch-delete`, {
     method: "POST",
@@ -1193,7 +1404,11 @@ export async function deletePortfoliosBatch(
 /**
  * Permanently deletes ALL portfolios belonging to the authenticated user.
  */
-export async function deleteAllPortfolios(): Promise<{ success: boolean; deleted_count: number; message: string }> {
+export async function deleteAllPortfolios(): Promise<{
+  success: boolean;
+  deleted_count: number;
+  message: string;
+}> {
   const res = await fetch(`${API_BASE}/portfolios`, {
     method: "DELETE",
     headers: getHeaders(),
@@ -1208,7 +1423,9 @@ export async function deleteAllPortfolios(): Promise<{ success: boolean; deleted
 /**
  * Permanently deletes an imported / diagnosed portfolio and its diagnoses.
  */
-export async function deleteImportedPortfolio(portfolioId: string): Promise<{ success: boolean; message: string }> {
+export async function deleteImportedPortfolio(
+  portfolioId: string,
+): Promise<{ success: boolean; message: string }> {
   const res = await fetch(`${API_BASE}/diagnosis/portfolios/${portfolioId}`, {
     method: "DELETE",
     headers: getHeaders(),
@@ -1224,7 +1441,7 @@ export async function deleteImportedPortfolio(portfolioId: string): Promise<{ su
  * Exports all user data, profiles, preferences, financial goals, risk assessments,
  * and portfolio versions as structured JSON (GDPR & SEBI data portability).
  */
-export async function exportUserData(): Promise<Record<string, any>> {
+export async function exportUserData(): Promise<Record<string, unknown>> {
   const res = await fetch(`${API_BASE}/profile/export`, {
     headers: getHeaders(),
   });
@@ -1329,11 +1546,14 @@ export interface DiagnosisChatResponse {
  * Fetches the 7-part AI Copilot explanation for an imported brokerage portfolio diagnosis.
  */
 export async function fetchDiagnosisExplanation(
-  existingPortfolioId: string
+  existingPortfolioId: string,
 ): Promise<DiagnosisCopilotExplanation> {
-  const res = await fetch(`${API_BASE}/diagnosis/${existingPortfolioId}/explanation`, {
-    headers: getHeaders(),
-  });
+  const res = await fetch(
+    `${API_BASE}/diagnosis/${existingPortfolioId}/explanation`,
+    {
+      headers: getHeaders(),
+    },
+  );
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || "Failed to load diagnosis explanation");
@@ -1347,7 +1567,7 @@ export async function fetchDiagnosisExplanation(
 export async function sendDiagnosisChat(
   existingPortfolioId: string,
   message: string,
-  history?: Array<{ role: string; content: string }>
+  history?: Array<{ role: string; content: string }>,
 ): Promise<DiagnosisChatResponse> {
   const res = await fetch(`${API_BASE}/diagnosis/${existingPortfolioId}/chat`, {
     method: "POST",
@@ -1356,7 +1576,9 @@ export async function sendDiagnosisChat(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "Failed to communicate with diagnosis copilot");
+    throw new Error(
+      err.detail || "Failed to communicate with diagnosis copilot",
+    );
   }
   return res.json();
 }
@@ -1372,13 +1594,18 @@ export interface AppNotification {
   sent_at?: string | null;
   read_at?: string | null;
   dismissed_at?: string | null;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
-export async function fetchNotifications(unreadOnly = false): Promise<AppNotification[]> {
-  const res = await fetch(`${API_BASE}/notifications?unread_only=${unreadOnly}`, {
-    headers: getHeaders(),
-  });
+export async function fetchNotifications(
+  unreadOnly = false,
+): Promise<AppNotification[]> {
+  const res = await fetch(
+    `${API_BASE}/notifications?unread_only=${unreadOnly}`,
+    {
+      headers: getHeaders(),
+    },
+  );
   if (!res.ok) return [];
   return res.json();
 }
@@ -1392,7 +1619,9 @@ export async function fetchUnreadNotificationCount(): Promise<number> {
   return data.unread_count || 0;
 }
 
-export async function markNotificationRead(notificationId: string): Promise<boolean> {
+export async function markNotificationRead(
+  notificationId: string,
+): Promise<boolean> {
   const res = await fetch(`${API_BASE}/notifications/${notificationId}/read`, {
     method: "PUT",
     headers: getHeaders(),
@@ -1408,7 +1637,9 @@ export async function markAllNotificationsRead(): Promise<boolean> {
   return res.ok;
 }
 
-export async function dismissNotification(notificationId: string): Promise<boolean> {
+export async function dismissNotification(
+  notificationId: string,
+): Promise<boolean> {
   const res = await fetch(`${API_BASE}/notifications/${notificationId}`, {
     method: "DELETE",
     headers: getHeaders(),
@@ -1456,15 +1687,31 @@ export interface PortfolioMonitoringResponse {
   holdings_count: number;
   max_weight_drift_pct: number;
   rebalance_recommended: boolean;
-  health_status: "OPTIMAL" | "MILD_DRIFT" | "REBALANCE_RECOMMENDED";
+  health_status:
+    | "HEALTHY"
+    | "OPTIMAL"
+    | "MILD_DRIFT"
+    | "ACTION_REQUIRED"
+    | "REBALANCE_RECOMMENDED";
   rebalance_reasons: string[];
   holdings: HoldingMonitoringData[];
   sector_exposures: SectorExposureData[];
   concentration_audit: {
-    single_stock_violations: any[];
-    sector_violations: any[];
+    single_stock_violations: Array<{
+      symbol?: string;
+      current_weight_pct?: number;
+      limit_pct?: number;
+      [key: string]: unknown;
+    }>;
+    sector_violations: Array<{
+      sector?: string;
+      current_weight_pct?: number;
+      limit_pct?: number;
+      [key: string]: unknown;
+    }>;
     is_compliant: boolean;
   };
+  data_freshness?: DataFreshnessMetadata;
 }
 
 export interface RebalanceTradeItem {
@@ -1530,7 +1777,9 @@ export interface RebalancePreviewResponse {
   non_custodial_disclosure?: string;
 }
 
-export async function fetchPortfolioMonitoring(portfolioId: string): Promise<PortfolioMonitoringResponse | null> {
+export async function fetchPortfolioMonitoring(
+  portfolioId: string,
+): Promise<PortfolioMonitoringResponse | null> {
   const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/monitoring`, {
     headers: getHeaders(),
   });
@@ -1538,19 +1787,29 @@ export async function fetchPortfolioMonitoring(portfolioId: string): Promise<Por
   return res.json();
 }
 
-export async function checkPortfolioDriftAndTrigger(portfolioId: string): Promise<RebalancePreviewResponse | null> {
-  const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/check-drift-and-trigger`, {
-    method: "POST",
-    headers: getHeaders(),
-  });
+export async function checkPortfolioDriftAndTrigger(
+  portfolioId: string,
+): Promise<RebalancePreviewResponse | null> {
+  const res = await fetch(
+    `${API_BASE}/portfolios/${portfolioId}/check-drift-and-trigger`,
+    {
+      method: "POST",
+      headers: getHeaders(),
+    },
+  );
   if (!res.ok) return null;
   return res.json();
 }
 
-export async function fetchRebalancePreview(portfolioId: string): Promise<RebalancePreviewResponse | null> {
-  const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/rebalance-preview`, {
-    headers: getHeaders(),
-  });
+export async function fetchRebalancePreview(
+  portfolioId: string,
+): Promise<RebalancePreviewResponse | null> {
+  const res = await fetch(
+    `${API_BASE}/portfolios/${portfolioId}/rebalance-preview`,
+    {
+      headers: getHeaders(),
+    },
+  );
   if (!res.ok) return null;
   return res.json();
 }
@@ -1558,16 +1817,21 @@ export async function fetchRebalancePreview(portfolioId: string): Promise<Rebala
 export async function applyPortfolioRebalance(
   portfolioId: string,
   stockDriftThreshold?: number,
-  sectorDriftThreshold?: number
+  sectorDriftThreshold?: number,
 ): Promise<PortfolioVersion> {
   const params = new URLSearchParams();
-  if (stockDriftThreshold !== undefined) params.append("stock_drift_threshold", stockDriftThreshold.toString());
-  if (sectorDriftThreshold !== undefined) params.append("sector_drift_threshold", sectorDriftThreshold.toString());
+  if (stockDriftThreshold !== undefined)
+    params.append("stock_drift_threshold", stockDriftThreshold.toString());
+  if (sectorDriftThreshold !== undefined)
+    params.append("sector_drift_threshold", sectorDriftThreshold.toString());
   const qs = params.toString() ? `?${params.toString()}` : "";
-  const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/apply-rebalance${qs}`, {
-    method: "POST",
-    headers: getHeaders(),
-  });
+  const res = await fetch(
+    `${API_BASE}/portfolios/${portfolioId}/apply-rebalance${qs}`,
+    {
+      method: "POST",
+      headers: getHeaders(),
+    },
+  );
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || "Failed to apply rebalance to portfolio");
@@ -1575,7 +1839,214 @@ export async function applyPortfolioRebalance(
   return res.json();
 }
 
+// =============================================================================
+// DIFFERENTIATING FEATURES: FR-D02, FR-D03, FR-D05, FR-D07, FR-D08
+// =============================================================================
 
+export interface HistoricalCrisisReplayItem {
+  episode_id: string;
+  title: string;
+  period: string;
+  nifty50_drawdown_pct: number;
+  portfolio_estimated_drawdown_pct: number;
+  capital_preservation_vs_benchmark_pct: number;
+  estimated_stressed_value: number;
+  recovery_months: number;
+  most_resilient_holdings: Array<{
+    symbol: string;
+    sector_name: string;
+    weight_pct: number;
+    estimated_drawdown_pct: number;
+  }>;
+  most_sensitive_holdings: Array<{
+    symbol: string;
+    sector_name: string;
+    weight_pct: number;
+    estimated_drawdown_pct: number;
+  }>;
+  play_book: string;
+}
 
+export interface PortfolioCrisisReplayResponse {
+  portfolio_id: string;
+  version_id: string;
+  investment_amount: number;
+  portfolio_weighted_beta: number;
+  current_regime: {
+    regime: string;
+    india_vix: number;
+    cash_buffer_pct: number;
+    guidance: string;
+    market_direction: string;
+  };
+  strategic_posture: string;
+  recommended_sector_tilt: string;
+  tactical_guidance: string;
+  episode_replays: HistoricalCrisisReplayItem[];
+}
 
+export interface AlternativeScenarioVariant {
+  strategy_key: "defensive" | "balanced" | "aggressive" | string;
+  label: string;
+  risk_category: string;
+  summary: string;
+  is_current_risk: boolean;
+  max_single_stock_pct: number;
+  max_sector_pct: number;
+  expected_return_pct: number;
+  expected_volatility_pct: number;
+  sharpe_ratio: number;
+  diversification_score: number;
+  total_invested: number;
+  unallocated_cash: number;
+  holdings_count: number;
+  overlap_with_current: number;
+  sector_breakdown: Record<string, number>;
+  holdings: Array<{
+    symbol: string;
+    security_name: string;
+    sector_name: string;
+    target_weight_pct: number;
+    target_amount: number;
+    shares_quantity: number;
+    latest_price: number;
+  }>;
+}
 
+export interface PortfolioAlternativesResponse {
+  portfolio_id: string;
+  base_version_id: string;
+  base_version_number: number;
+  investment_amount: number;
+  alternatives: AlternativeScenarioVariant[];
+}
+
+export interface PortfolioChangeLogResponse {
+  portfolio_id: string;
+  portfolio_name?: string;
+  versions_count?: number;
+  entries: NarratedChangeLogEntry[];
+}
+
+export interface CorporateRiskAlertItem {
+  news_article_id: string;
+  symbols: string[];
+  company_names: string[];
+  headline: string;
+  summary?: string | null;
+  article_url?: string | null;
+  published_at?: string | null;
+  risk_category: string;
+  severity: "CRITICAL" | "HIGH" | "ELEVATED" | string;
+  sentiment_score: number;
+  auto_exclude_recommended: boolean;
+  recommended_action: string;
+}
+
+export interface CorporateRiskScanResponse {
+  scan_timestamp: string;
+  scanned_articles_count: number;
+  live_rss_ingested_count: number;
+  alerts_count: number;
+  flagged_symbols: string[];
+  notifications_dispatched?: number;
+  alerts: CorporateRiskAlertItem[];
+}
+
+export async function fetchMarketDataHealth(): Promise<{
+  status: string;
+  data_freshness?: DataFreshnessMetadata;
+} | null> {
+  try {
+    const res = await fetch(`${API_BASE}/market-data/health`, {
+      headers: getHeaders(),
+    });
+    if (!res.ok) return null;
+    return res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPortfolioCrisisReplay(
+  portfolioId: string,
+): Promise<PortfolioCrisisReplayResponse | null> {
+  const res = await fetch(
+    `${API_BASE}/portfolios/${portfolioId}/crisis-replay`,
+    { headers: getHeaders() },
+  );
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function fetchPortfolioAlternatives(
+  portfolioId: string,
+): Promise<PortfolioAlternativesResponse | null> {
+  const res = await fetch(
+    `${API_BASE}/portfolios/${portfolioId}/alternatives`,
+    { headers: getHeaders() },
+  );
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function adoptPortfolioAlternative(
+  portfolioId: string,
+  strategyKey: string,
+): Promise<PortfolioVersion> {
+  const res = await fetch(
+    `${API_BASE}/portfolios/${portfolioId}/adopt-alternative`,
+    {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify({ strategy_key: strategyKey }),
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(
+      err.detail || "Failed to adopt alternative portfolio scenario",
+    );
+  }
+  return res.json();
+}
+
+export async function fetchPortfolioChangeLog(
+  portfolioId: string,
+): Promise<PortfolioChangeLogResponse | null> {
+  const res = await fetch(`${API_BASE}/portfolios/${portfolioId}/change-log`, {
+    headers: getHeaders(),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function fetchCorporateRiskAlerts(
+  symbols?: string[],
+  scanLive = false,
+): Promise<CorporateRiskScanResponse | null> {
+  const params = new URLSearchParams();
+  if (symbols && symbols.length > 0)
+    params.append("symbols", symbols.join(","));
+  if (scanLive) params.append("scan_live", "true");
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${API_BASE}/market-data/risk-alerts${qs}`, {
+    headers: getHeaders(),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function triggerCorporateNewsRiskScan(
+  scanLive = true,
+): Promise<CorporateRiskScanResponse | null> {
+  const res = await fetch(
+    `${API_BASE}/market-data/scan-news-risks?scan_live=${scanLive}`,
+    {
+      method: "POST",
+      headers: getHeaders(),
+    },
+  );
+  if (!res.ok) return null;
+  return res.json();
+}

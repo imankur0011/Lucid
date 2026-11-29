@@ -31,10 +31,20 @@ function Update-SessionPath {
     $env:Path = "$userPath;$machinePath"
     
     $extraPaths = @(
-        "$env:LOCALAPPDATA\Programs\Python\Python311",
-        "$env:LOCALAPPDATA\Programs\Python\Python311\Scripts",
+        "$env:LOCALAPPDATA\Programs\Python\Python314",
+        "$env:LOCALAPPDATA\Programs\Python\Python314\Scripts",
+        "$env:LOCALAPPDATA\Programs\Python\Python313",
+        "$env:LOCALAPPDATA\Programs\Python\Python313\Scripts",
         "$env:LOCALAPPDATA\Programs\Python\Python312",
         "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts",
+        "$env:LOCALAPPDATA\Programs\Python\Python311",
+        "$env:LOCALAPPDATA\Programs\Python\Python311\Scripts",
+        "C:\Program Files\Python314",
+        "C:\Program Files\Python314\Scripts",
+        "C:\Program Files\Python313",
+        "C:\Program Files\Python313\Scripts",
+        "C:\Program Files\Python312",
+        "C:\Program Files\Python312\Scripts",
         "C:\Program Files\Python311",
         "C:\Program Files\Python311\Scripts",
         "C:\Program Files\Git\cmd",
@@ -42,12 +52,14 @@ function Update-SessionPath {
         "$env:LOCALAPPDATA\Programs\Git\cmd",
         "C:\Program Files\nodejs",
         "$env:APPDATA\npm",
+        "C:\Program Files\PostgreSQL\17\bin",
         "C:\Program Files\PostgreSQL\16\bin",
         "C:\Program Files\PostgreSQL\15\bin",
+        "C:\Program Files\PostgreSQL\14\bin",
         "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin"
     )
     foreach ($p in $extraPaths) {
-        if ((Test-Path $p) -and ($env:Path -notlike "*$p*")) {
+        if ((Test-Path "$p") -and ($env:Path -notlike "*$p*")) {
             $env:Path = "$p;$env:Path"
         }
     }
@@ -248,33 +260,43 @@ Write-Host "`n[3/10] Preparing Python Virtual Environment..." -ForegroundColor W
 $VenvDir = Join-Path $RootDir ".venv"
 $VenvPy = Join-Path $VenvDir "Scripts\python.exe"
 $VenvPip = Join-Path $VenvDir "Scripts\pip.exe"
-$ReqFile = Join-Path $RootDir "backend\requirements.txt"
+$LockReqFile = Join-Path $RootDir "backend\requirements-lock.txt"
+$ReqFile = if (Test-Path "$LockReqFile") { $LockReqFile } else { Join-Path $RootDir "backend\requirements.txt" }
 $HashFile = Join-Path $VenvDir ".requirements.hash"
 
-if (-not (Test-Path $VenvPy)) {
+if (-not (Test-Path "$VenvPy")) {
     Write-Host "   Creating new virtual environment at .venv..."
-    python -m venv $VenvDir
-    & $VenvPy -m pip install --upgrade pip setuptools wheel | Out-Null
+    & python -m venv "$VenvDir"
+    & "$VenvPy" -m pip install --upgrade pip setuptools wheel | Out-Null
     Write-Host "   [OK] Virtual environment created." -ForegroundColor Green
 } else {
     Write-Host "   [OK] Reusing existing virtual environment at .venv." -ForegroundColor Green
 }
 
-if (-not (Test-Path $ReqFile)) {
-    Write-Host "[FAIL] Missing backend\requirements.txt. Repository files appear incomplete." -ForegroundColor Red
+if (-not (Test-Path "$ReqFile")) {
+    Write-Host "[FAIL] Missing backend requirements file. Repository files appear incomplete." -ForegroundColor Red
     exit 1
 }
 
-$CurrentHash = (Get-FileHash -Path $ReqFile -Algorithm MD5).Hash
+$CurrentHash = (Get-FileHash -Path "$ReqFile" -Algorithm SHA256).Hash
 $PrevHash = ""
-if (Test-Path $HashFile) {
-    $PrevHash = Get-Content $HashFile -Raw
+if (Test-Path "$HashFile") {
+    $PrevHash = Get-Content "$HashFile" -Raw
 }
 
 if ($CurrentHash.Trim() -ne $PrevHash.Trim()) {
-    Write-Host "   Installing backend dependencies from backend\requirements.txt (streaming live logs)..."
-    & $VenvPip install -r $ReqFile | Tee-Object -FilePath (Join-Path $LogDir "pip_install.log")
-    $CurrentHash | Out-File -FilePath $HashFile -Encoding utf8
+    Write-Host "   Installing backend dependencies from $(Split-Path -Leaf $ReqFile) (streaming live logs)..."
+    & "$VenvPip" install -r "$ReqFile" | Tee-Object -FilePath (Join-Path $LogDir "pip_install.log")
+    if ($LASTEXITCODE -ne 0 -and $ReqFile -ne (Join-Path $RootDir "backend\requirements.txt")) {
+        Write-Host "   [WARN] Pinned lock install failed; retrying with backend\requirements.txt..." -ForegroundColor Yellow
+        $ReqFile = Join-Path $RootDir "backend\requirements.txt"
+        & "$VenvPip" install -r "$ReqFile" | Tee-Object -FilePath (Join-Path $LogDir "pip_install.log") -Append
+    }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[FAIL] Backend dependency installation failed. Check logs\pip_install.log." -ForegroundColor Red
+        exit 1
+    }
+    $CurrentHash | Out-File -FilePath "$HashFile" -Encoding utf8
     Write-Host "   [OK] Backend dependencies installed." -ForegroundColor Green
 } else {
     Write-Host "   [OK] Backend dependencies up to date." -ForegroundColor Green
@@ -311,11 +333,22 @@ if ((-not (Test-Path $NodeModules)) -or (-not (Test-Path $NextCliCheck))) {
     $npmInstallLog = Join-Path $LogDir "npm_install.log"
     $oldEAP = $ErrorActionPreference
     $ErrorActionPreference = "SilentlyContinue"
-    npm install --no-audit --no-fund --engine-strict=false --loglevel=error 2>&1 | Tee-Object -FilePath $npmInstallLog
+    $LockJson = Join-Path $FrontendDir "package-lock.json"
+    if (Test-Path "$LockJson") {
+        npm ci --no-audit --no-fund --engine-strict=false --loglevel=error 2>&1 | Tee-Object -FilePath "$npmInstallLog"
+    } else {
+        npm install --no-audit --no-fund --engine-strict=false --loglevel=error 2>&1 | Tee-Object -FilePath "$npmInstallLog"
+    }
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "   [WARN] npm install had issues. Retrying with --legacy-peer-deps..." -ForegroundColor Yellow
+        Write-Host "   [WARN] Locked npm install had issues. Retrying cleanly with npm install..." -ForegroundColor Yellow
         Start-Sleep -Seconds 3
-        npm install --no-audit --no-fund --legacy-peer-deps --engine-strict=false --loglevel=error 2>&1 | Tee-Object -FilePath $npmInstallLog -Append
+        npm install --no-audit --no-fund --legacy-peer-deps --engine-strict=false --loglevel=error 2>&1 | Tee-Object -FilePath "$npmInstallLog" -Append
+    }
+    if ($LASTEXITCODE -ne 0) {
+        $ErrorActionPreference = $oldEAP
+        Pop-Location
+        Write-Host "[FAIL] Frontend dependency installation failed. Check logs\npm_install.log." -ForegroundColor Red
+        exit 1
     }
     $ErrorActionPreference = $oldEAP
     Pop-Location
@@ -384,11 +417,19 @@ if ($Content -match "GEMINI_API_KEY=(.*)" -and ($matches[1].Trim() -eq "" -or $m
 # [6/10] Verify PostgreSQL Service
 Write-Host "`n[6/10] Verifying PostgreSQL Service..." -ForegroundColor White
 
+$ConfiguredPgPort = 5432
+$ConfiguredPgHost = "127.0.0.1"
+$envRawLines = Get-Content "$EnvFile" -ErrorAction SilentlyContinue
+foreach ($ln in $envRawLines) {
+    if ($ln -match "^\s*POSTGRES_PORT\s*=\s*(\d+)") { $ConfiguredPgPort = [int]$matches[1] }
+    if ($ln -match "^\s*POSTGRES_HOST\s*=\s*([^\s#]+)") { $ConfiguredPgHost = $matches[1] }
+}
+
 function Test-PostgresPortOpen {
-    param([int]$port)
+    param([int]$port, [string]$targetHost = "127.0.0.1")
     try {
         $client = New-Object System.Net.Sockets.TcpClient
-        $iar = $client.BeginConnect("127.0.0.1", $port, $null, $null)
+        $iar = $client.BeginConnect($targetHost, $port, $null, $null)
         $wait = $iar.AsyncWaitHandle.WaitOne(1000)
         if ($wait -and $client.Connected) {
             $client.Close()
@@ -399,7 +440,7 @@ function Test-PostgresPortOpen {
     return $false
 }
 
-$pgPortOpen = (Test-PostgresPortOpen 5432) -or (Test-PostgresPortOpen 5433)
+$pgPortOpen = (Test-PostgresPortOpen $ConfiguredPgPort $ConfiguredPgHost) -or (Test-PostgresPortOpen 5432) -or (Test-PostgresPortOpen 5433)
 $pgServices = @(Get-Service -Name "postgresql*", "postgres*" -ErrorAction SilentlyContinue)
 
 if ($pgServices.Count -gt 0) {
@@ -475,21 +516,21 @@ if ($pgServices.Count -gt 0) {
             $pgUrl = "https://get.enterprisedb.com/postgresql/postgresql-16.8-1-windows-x64.exe"
             $pgDest = Join-Path $env:TEMP "postgresql_setup.exe"
             try {
-                Invoke-WebRequest -Uri $pgUrl -OutFile $pgDest -UseBasicParsing
-                Write-Host "   Running PostgreSQL installer silently (password: LucidDevPass123!)..." -ForegroundColor Cyan
-                Start-Process $pgDest -ArgumentList "--unattendedmodeui minimal --mode unattended --superpassword LucidDevPass123! --servicename postgresql-16 --servicepassword LucidDevPass123! --serverport 5432" -Wait
-                Remove-Item $pgDest -Force -ErrorAction SilentlyContinue
+                $PgAutoPass = & $VenvPy -c "import secrets; print(secrets.token_urlsafe(16))"
+                Invoke-WebRequest -Uri $pgUrl -OutFile "$pgDest" -UseBasicParsing
+                Write-Host "   Running PostgreSQL installer silently (generated local credential)..." -ForegroundColor Cyan
+                Start-Process "$pgDest" -ArgumentList "--unattendedmodeui minimal --mode unattended --superpassword $PgAutoPass --servicename postgresql-16 --servicepassword $PgAutoPass --serverport $ConfiguredPgPort" -Wait
+                Remove-Item "$pgDest" -Force -ErrorAction SilentlyContinue
                 Update-SessionPath
                 Start-Sleep -Seconds 8
                 $pgService = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue
                 if ($pgService) {
                     try { Start-Service $pgService.Name -ErrorAction SilentlyContinue } catch {}
                     $pgInstalled = $true
-                    # Persist the auto-generated password to .env
-                    $envContent = Get-Content $EnvFile -Raw -ErrorAction SilentlyContinue
+                    $envContent = Get-Content "$EnvFile" -Raw -ErrorAction SilentlyContinue
                     if ($envContent) {
-                        $envContent = $envContent -replace "POSTGRES_PASSWORD=.*", "POSTGRES_PASSWORD=LucidDevPass123!"
-                        $envContent | Set-Content $EnvFile
+                        $envContent = $envContent -replace "POSTGRES_PASSWORD=.*", "POSTGRES_PASSWORD=$PgAutoPass"
+                        $envContent | Set-Content "$EnvFile"
                     }
                     Write-Host "   [OK] PostgreSQL 16 installed via direct download." -ForegroundColor Green
                 }
@@ -548,7 +589,7 @@ if (Test-Path $FrontendPidFile) {
     Remove-Item $FrontendPidFile -Force -ErrorAction SilentlyContinue
 }
 
-# Release ports 8000 and 3000 directly from any lingering orphan processes
+# Release ports 8000 and 3000 ONLY when owned by Lucid processes
 function Release-Port {
     param([int]$port, [string]$name)
     try {
@@ -556,8 +597,18 @@ function Release-Port {
         foreach ($c in $conns) {
             $pId = $c.OwningProcess
             if ($pId -gt 0) {
-                Write-Host "   Releasing port $port (PID: $pId - $name)..." -ForegroundColor Yellow
-                Stop-Process -Id $pId -Force -ErrorAction SilentlyContinue
+                $cmdLine = ""
+                try {
+                    $wmi = Get-CimInstance Win32_Process -Filter "ProcessId=$pId" -ErrorAction SilentlyContinue
+                    if ($wmi -and $wmi.CommandLine) { $cmdLine = $wmi.CommandLine }
+                } catch {}
+                if ($cmdLine -match "uvicorn|backend\.main|next|node\.exe.*3000" -or $cmdLine -like "*$RootDir*") {
+                    Write-Host "   Releasing port $port (Lucid PID: $pId - $name)..." -ForegroundColor Yellow
+                    Stop-Process -Id $pId -Force -ErrorAction SilentlyContinue
+                } else {
+                    Write-Host "   [FAIL] Port $port is occupied by an unrelated non-Lucid process (PID: $pId). Free port $port manually and retry." -ForegroundColor Red
+                    exit 1
+                }
             }
         }
     } catch {}

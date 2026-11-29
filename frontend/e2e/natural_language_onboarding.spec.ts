@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
-async function ensureOnboardingChooser(page: any) {
+async function ensureOnboardingChooser(page: Page) {
   test.setTimeout(60000);
   await page.goto('/');
 

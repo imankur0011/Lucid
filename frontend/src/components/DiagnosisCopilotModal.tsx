@@ -5,20 +5,15 @@ import {
   fetchDiagnosisExplanation,
   sendDiagnosisChat,
   DiagnosisCopilotExplanation,
-  DiagnosisTradeExplanation,
 } from "../lib/api";
 import {
   IconX,
   IconSparkles,
-  IconShield,
   IconAlertTriangle,
   IconCheck,
   IconArrowRight,
-  IconTrendingUp,
-  IconTrendingDown,
   IconRefresh,
   IconSend,
-  IconScale,
   IconInfo,
 } from "./icons";
 
@@ -45,8 +40,8 @@ export function DiagnosisCopilotModal({
   initialQuery,
 }: DiagnosisCopilotModalProps) {
   const [activeTab, setActiveTab] = useState<"analysis" | "chat">("analysis");
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadedForId, setLoadedForId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ portfolioId: string; message: string } | null>(null);
   const [explanation, setExplanation] = useState<DiagnosisCopilotExplanation | null>(null);
 
   // Chat State
@@ -55,20 +50,23 @@ export function DiagnosisCopilotModal({
   const [isSending, setIsSending] = useState<boolean>(false);
   const [followups, setFollowups] = useState<string[]>([]);
   const chatBottomRef = useRef<HTMLDivElement>(null);
+  const msgCounterRef = useRef<number>(0);
+
+  const error = loadError && loadError.portfolioId === existingPortfolioId ? loadError.message : null;
+  const loading = isOpen && Boolean(existingPortfolioId) && loadedForId !== existingPortfolioId && !error;
 
   useEffect(() => {
     if (!isOpen || !existingPortfolioId) return;
 
     let isMounted = true;
-    setLoading(true);
-    setError(null);
 
     fetchDiagnosisExplanation(existingPortfolioId)
       .then((data) => {
         if (!isMounted) return;
         setExplanation(data);
         setFollowups(data.suggested_followups || []);
-        setLoading(false);
+        setLoadError(null);
+        setLoadedForId(existingPortfolioId);
 
         // Prepopulate first assistant message in chat
         const initialAssistantMsg: ChatMessage = {
@@ -77,23 +75,49 @@ export function DiagnosisCopilotModal({
           text: `### Fiduciary Analysis for ${data.portfolio_name}\n\nI have evaluated your portfolio against your configured single-stock ceiling (**${data.effective_stock_limit.toFixed(1)}%**) and sector cap (**${data.effective_sector_limit.toFixed(1)}%**).\n\n${data.section_1_portfolio_summary}\n\nYou can review the structured 7-section audit or ask any specific question below regarding individual stock trims, additions, or downside scenarios.`,
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         };
-        setMessages([initialAssistantMsg]);
 
-        // If an initial query was passed, send it automatically
         if (initialQuery) {
-          handleSendMessage(initialQuery);
+          msgCounterRef.current += 1;
+          const userMsg: ChatMessage = {
+            id: `u-init-${msgCounterRef.current}`,
+            role: "user",
+            text: initialQuery.trim(),
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          };
+          setMessages([initialAssistantMsg, userMsg]);
+          sendDiagnosisChat(existingPortfolioId, initialQuery.trim(), [
+            { role: initialAssistantMsg.role, content: initialAssistantMsg.text },
+          ])
+            .then((chatRes) => {
+              if (!isMounted) return;
+              msgCounterRef.current += 1;
+              const botMsg: ChatMessage = {
+                id: `a-init-${msgCounterRef.current}`,
+                role: "assistant",
+                text: chatRes.reply,
+                timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              };
+              setMessages((prev) => [...prev, botMsg]);
+              if (chatRes.suggested_followups && chatRes.suggested_followups.length > 0) {
+                setFollowups(chatRes.suggested_followups);
+              }
+            })
+            .catch(() => {});
+        } else {
+          setMessages([initialAssistantMsg]);
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (!isMounted) return;
-        setError(err.message || "Failed to load rebalancing diagnosis explanation.");
-        setLoading(false);
+        const msg = err instanceof Error ? err.message : "Failed to load rebalancing diagnosis explanation.";
+        setLoadError({ portfolioId: existingPortfolioId, message: msg });
+        setLoadedForId(existingPortfolioId);
       });
 
     return () => {
       isMounted = false;
     };
-  }, [isOpen, existingPortfolioId]);
+  }, [isOpen, existingPortfolioId, initialQuery]);
 
   useEffect(() => {
     if (activeTab === "chat") {
@@ -101,14 +125,13 @@ export function DiagnosisCopilotModal({
     }
   }, [messages, activeTab]);
 
-  if (!isOpen) return null;
-
   const handleSendMessage = async (textToSend: string) => {
     const q = textToSend.trim();
     if (!q || isSending) return;
 
+    msgCounterRef.current += 1;
     const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
+      id: `u-${msgCounterRef.current}`,
       role: "user",
       text: q,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
@@ -122,8 +145,9 @@ export function DiagnosisCopilotModal({
       const historyPayload = messages.map((m) => ({ role: m.role, content: m.text }));
       const res = await sendDiagnosisChat(existingPortfolioId, q, historyPayload);
 
+      msgCounterRef.current += 1;
       const botMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
+        id: `a-${msgCounterRef.current}`,
         role: "assistant",
         text: res.reply,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
@@ -133,11 +157,13 @@ export function DiagnosisCopilotModal({
       if (res.suggested_followups && res.suggested_followups.length > 0) {
         setFollowups(res.suggested_followups);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errMessage = err instanceof Error ? err.message : "Network error. Please try again.";
+      msgCounterRef.current += 1;
       const errorMsg: ChatMessage = {
-        id: `err-${Date.now()}`,
+        id: `err-${msgCounterRef.current}`,
         role: "assistant",
-        text: `Unable to complete query: ${err.message || "Network error. Please try again."}`,
+        text: `Unable to complete query: ${errMessage}`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -145,6 +171,8 @@ export function DiagnosisCopilotModal({
       setIsSending(false);
     }
   };
+
+  if (!isOpen) return null;
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat("en-IN", {
@@ -247,16 +275,18 @@ export function DiagnosisCopilotModal({
               <button
                 type="button"
                 onClick={() => {
-                  setLoading(true);
-                  setError(null);
+                  setLoadError(null);
+                  setLoadedForId(null);
                   fetchDiagnosisExplanation(existingPortfolioId)
                     .then((d) => {
                       setExplanation(d);
-                      setLoading(false);
+                      setLoadError(null);
+                      setLoadedForId(existingPortfolioId);
                     })
-                    .catch((err) => {
-                      setError(err.message);
-                      setLoading(false);
+                    .catch((err: unknown) => {
+                      const msg = err instanceof Error ? err.message : "Failed to load rebalancing diagnosis explanation.";
+                      setLoadError({ portfolioId: existingPortfolioId, message: msg });
+                      setLoadedForId(existingPortfolioId);
                     });
                 }}
                 className="px-4 py-2 bg-rose-600 text-white rounded-xl text-xs font-bold hover:bg-rose-700 transition-all cursor-pointer"

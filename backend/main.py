@@ -3,7 +3,9 @@ FastAPI Application Entry Point.
 Integrates SQLAlchemy database, LangGraph orchestrator, and agent pipeline.
 """
 
+import logging
 import sys
+import time
 
 # Ensure UTF-8 output encoding across Windows cp1252 / redirected file streams
 if hasattr(sys.stdout, "reconfigure"):
@@ -166,6 +168,7 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
 @app.middleware("http")
 async def add_security_headers(request, call_next):
     """Adds enterprise security headers to all HTTP responses, guaranteeing CORS headers on exceptions."""
+    _req_start = time.perf_counter()
     try:
         response = await call_next(request)
     except Exception as exc:
@@ -173,6 +176,17 @@ async def add_security_headers(request, call_next):
         traceback.print_exc(file=sys.stderr)
         err_detail = f"{type(exc).__name__}: {str(exc)}" if settings.app_env == "development" else f"{type(exc).__name__}"
         response = _cors_error_response(request, 500, f"Internal server error: {err_detail}")
+
+    _dur_ms = round((time.perf_counter() - _req_start) * 1000, 2)
+    response.headers["X-Process-Time-Ms"] = str(_dur_ms)
+    if _dur_ms > 1500.0:
+        logging.getLogger("lucid.observability").warning(
+            "Slow request detected: method=%s path=%s status=%s duration_ms=%.2f",
+            request.method,
+            request.url.path,
+            response.status_code,
+            _dur_ms,
+        )
 
     origin = request.headers.get("origin", "")
     if origin and "access-control-allow-origin" not in response.headers and "Access-Control-Allow-Origin" not in response.headers:
@@ -198,7 +212,7 @@ app.include_router(api_v1_router)
 
 
 @app.get("/")
-async def root():
+def root():
     """Root health check endpoint."""
     return {
         "status": "healthy",
@@ -210,7 +224,7 @@ async def root():
 
 @app.get("/health")
 @app.get("/api/health")
-async def health(db: Session = Depends(get_db)):
+def health(db: Session = Depends(get_db)):
     """Health check with database connectivity status. Serves both /health (ALB/Nginx) and /api/health."""
     db_status = "unhealthy"
     table_count = 0
@@ -222,10 +236,17 @@ async def health(db: Session = Depends(get_db)):
     except Exception as exc:
         db_status = f"error: {str(exc)}"
 
+    try:
+        from backend.services.llm_governance import llm_governance
+    except ImportError:
+        from services.llm_governance import llm_governance
+
+    gw_status = llm_governance.get_status()
     response = {
         "api": "up",
         "environment": settings.app_env,
         "database": {"status": db_status},
+        "llm_circuit_state": gw_status.get("circuit_state", "CLOSED"),
     }
 
     # Only expose detailed infrastructure metadata in development environment
@@ -238,12 +259,13 @@ async def health(db: Session = Depends(get_db)):
         })
         response["llm_provider"] = settings.llm_provider
         response["llm_model"] = settings.llm_model
+        response["llm_gateway"] = gw_status
 
     return response
 
 
 @app.get("/api/db/stats")
-async def db_stats(db: Session = Depends(get_db)):
+def db_stats(db: Session = Depends(get_db)):
     """Returns database summary statistics across core domain entities (dev diagnostic only)."""
     if settings.app_env in ("production", "staging"):
         raise HTTPException(status_code=403, detail="Diagnostic endpoint disabled in non-development environments.")
@@ -260,7 +282,7 @@ async def db_stats(db: Session = Depends(get_db)):
 
 
 @app.get("/api/securities")
-async def list_securities(db: Session = Depends(get_db)):
+def list_securities(db: Session = Depends(get_db)):
     """List securities with company details and exchange listings."""
     securities = db.query(Security).all()
     result = []

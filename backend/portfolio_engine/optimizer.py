@@ -103,6 +103,7 @@ def optimize_portfolio_allocations(
     candidates: List[Dict[str, Any]],
     risk_category: str = "moderate",
     constraints: Optional[PortfolioConstraints] = None,
+    db: Optional[Any] = None,
 ) -> Tuple[bool, List[Dict[str, Any]], str]:
     """
     Computes optimal allocation weights among eligible candidates.
@@ -122,16 +123,30 @@ def optimize_portfolio_allocations(
     if n < c.min_stocks_count:
         return False, [], f"Insufficient candidates ({n}) to satisfy minimum count of {c.min_stocks_count}"
 
-    # Precedence rule: most restrictive cap wins, bounded by mathematical feasibility
+    # Precedence rule: respect explicit constraints.max_single_stock_pct, while tightening to profile ceiling when feasible
     min_feasible_cap = 100.0 / n if n > 0 else 100.0
     effective_cap = max(profile_policy.max_single_stock_pct, min_feasible_cap)
-    max_stock_pct = min(c.max_single_stock_pct, effective_cap)
+    max_stock_pct = min(float(c.max_single_stock_pct), effective_cap)
     max_stock_frac = max_stock_pct / 100.0
+
     num_sectors = len(set(cand.get("sector_name") or "General" for cand in candidates))
     min_feasible_sector = 100.0 / num_sectors if num_sectors > 0 else 35.0
     effective_sector = max(profile_policy.max_sector_pct, min_feasible_sector)
-    max_sector_pct = min(c.max_sector_pct, effective_sector)
+    max_sector_pct = min(float(c.max_sector_pct), effective_sector)
     max_sector_frac = max_sector_pct / 100.0
+
+    if n * max_stock_pct < 100.0 - 1e-4:
+        return (
+            False,
+            [],
+            f"Optimization infeasible: {n} candidates capped at {max_stock_pct:.2f}% can allocate at most {n * max_stock_pct:.2f}% (< 100%).",
+        )
+    if num_sectors * max_sector_pct < 100.0 - 1e-4:
+        return (
+            False,
+            [],
+            f"Optimization infeasible: {num_sectors} sector(s) capped at {max_sector_pct:.2f}% can allocate at most {num_sectors * max_sector_pct:.2f}% (< 100%).",
+        )
 
     returns_pct_list = []
     volatilities_pct_list = []
@@ -139,25 +154,25 @@ def optimize_portfolio_allocations(
 
     for cand in candidates:
         sym = cand.get("symbol", "")
-        factors = cand.get("fundamental_factors") or get_equity_factors(sym)
+        factors = cand.get("fundamental_factors") or get_equity_factors(sym, db=db, allow_api_fetch=False)
         alpha = float(cand.get("alpha_score", 0.5))
-        beta = float(factors.get("beta", 1.0))
+        beta = float(factors.get("beta", 1.0) or 1.0)
         sec = cand.get("sector_name") or "General"
         sectors_list.append(sec)
 
         exp_ret = profile_policy.target_return_pct + (alpha - 0.5) * 6.0 + (beta - 1.0) * 1.5
         returns_pct_list.append(exp_ret)
 
-        vol = max(9.0, min(10.0 + beta * 4.0, 22.0))
+        vol = max(9.0, min(10.0 + abs(beta) * 4.0, 22.0))
         volatilities_pct_list.append(vol)
 
-    returns_pct = np.array(returns_pct_list)
+    returns_pct = np.array(returns_pct_list, dtype=float)
     returns_dec = returns_pct / 100.0
 
-    volatilities_pct = np.array(volatilities_pct_list)
+    volatilities_pct = np.array(volatilities_pct_list, dtype=float)
     volatilities_dec = volatilities_pct / 100.0
 
-    corr = np.full((n, n), 0.20)
+    corr = np.full((n, n), 0.20, dtype=float)
     for i in range(n):
         for j in range(n):
             if i != j and sectors_list[i] == sectors_list[j]:
@@ -165,6 +180,24 @@ def optimize_portfolio_allocations(
     np.fill_diagonal(corr, 1.0)
 
     cov_dec = np.outer(volatilities_dec, volatilities_dec) * corr
+
+    # Blend with empirical DB covariance when >= 20 overlapping days exist
+    if db is not None:
+        try:
+            try:
+                from backend.portfolio_engine.risk_metrics import _compute_empirical_moments
+            except ImportError:
+                from portfolio_engine.risk_metrics import _compute_empirical_moments
+            emp = _compute_empirical_moments([cand.get("symbol", "") for cand in candidates], db)
+            if emp is not None:
+                emp_ret_pct, emp_cov_pct2 = emp
+                emp_cov_dec = emp_cov_pct2 / (100.0 ** 2)
+                # Shrinkage blend (50% empirical sample covariance + 50% structured prior)
+                cov_dec = 0.5 * emp_cov_dec + 0.5 * cov_dec
+                returns_dec = 0.5 * (emp_ret_pct / 100.0) + 0.5 * returns_dec
+        except Exception:
+            pass
+
     cov_dec += np.eye(n) * 1e-6
 
     risk_aversion = profile_policy.risk_aversion
@@ -201,7 +234,17 @@ def optimize_portfolio_allocations(
         options={"maxiter": 250, "ftol": 1e-7},
     )
 
-    if res.success and np.all(res.x >= -1e-6) and np.all(res.x <= (max_stock_frac + 1e-4)):
+    slsqp_sector_ok = all(
+        float(np.sum(res.x[idxs])) <= (max_sector_frac + 1e-4)
+        for idxs in sectors.values()
+    )
+    if (
+        res.success
+        and np.all(res.x >= -1e-6)
+        and np.all(res.x <= (max_stock_frac + 1e-4))
+        and abs(float(np.sum(res.x)) - 1.0) <= 1e-4
+        and slsqp_sector_ok
+    ):
         w_res_frac = res.x
         convergence_mode = "SLSQP_OPTIMAL_CONVERGED"
     else:
@@ -274,37 +317,47 @@ def optimize_portfolio_allocations(
     diff = round(100.0 - float(np.sum(rounded)), 4)
     if abs(diff) > 0:
         if diff > 0:
-            placed = False
+            # Distribute positive residual ONLY into holdings with slack under BOTH stock and sector caps
+            rem = diff
             for i in range(len(rounded)):
+                if rem <= 0:
+                    break
                 s = sec_names[i]
                 s_sum = sum(rounded[j] for j, name in enumerate(sec_names) if name == s)
-                if (rounded[i] + diff <= cap + 1e-6) and (s_sum + diff <= sector_cap + 1e-6):
-                    rounded[i] = round(rounded[i] + diff, 4)
-                    placed = True
-                    break
-            if not placed:
-                best_i = min(range(len(rounded)), key=lambda i: sum(rounded[j] for j, name in enumerate(sec_names) if name == sec_names[i]))
-                rounded[best_i] = round(rounded[best_i] + diff, 4)
+                room = min(cap - rounded[i], sector_cap - s_sum)
+                if room > 1e-6:
+                    add_amt = round(min(rem, room), 4)
+                    rounded[i] = round(rounded[i] + add_amt, 4)
+                    rem = round(rem - add_amt, 4)
         else:
+            rem = diff
             for i in range(len(rounded)):
-                if rounded[i] + diff >= 0.0:
-                    rounded[i] = round(rounded[i] + diff, 4)
+                if rem >= 0:
                     break
+                if rounded[i] > 1e-6:
+                    sub_amt = round(min(abs(rem), rounded[i]), 4)
+                    rounded[i] = round(rounded[i] - sub_amt, 4)
+                    rem = round(rem + sub_amt, 4)
 
     for idx, a in enumerate(filtered_allocations):
         a["target_weight_pct"] = float(rounded[idx])
         a["optimization_provenance"] = convergence_mode
 
-    # Final post-optimization validation
+    # Final post-optimization validation aligned with PortfolioConstraints.tolerance_pct
+    tol = float(c.tolerance_pct)
+    total_w_final = sum(a["target_weight_pct"] for a in filtered_allocations)
+    if abs(total_w_final - 100.0) > max(tol, 0.01):
+        return False, [], f"Post-optimization check failed: total weight {total_w_final:.4f}% deviates from 100%"
+
     sector_sums_final: Dict[str, float] = {}
     for a in filtered_allocations:
         s = a.get("sector_name") or "General"
         sector_sums_final[s] = sector_sums_final.get(s, 0.0) + a["target_weight_pct"]
-        if a["target_weight_pct"] > (max_stock_pct + 0.15):
+        if a["target_weight_pct"] > (max_stock_pct + tol):
             return False, [], f"Post-optimization check failed: {a.get('symbol')} weight {a['target_weight_pct']}% exceeds cap of {max_stock_pct}%"
 
     for s_name, s_sum in sector_sums_final.items():
-        if s_sum > (max_sector_pct + 0.25):
+        if s_sum > (max_sector_pct + tol):
             return False, [], f"Post-optimization check failed: sector {s_name} weight {s_sum:.2f}% exceeds sector cap of {max_sector_pct}%"
 
     return True, filtered_allocations, f"Optimization succeeded via {convergence_mode}"

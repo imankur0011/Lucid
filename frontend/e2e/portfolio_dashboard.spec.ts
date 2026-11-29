@@ -1,7 +1,7 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 // Helper to ensure page is loaded directly in Dashboard view
-async function ensureInDashboard(page: any) {
+async function ensureInDashboard(page: Page) {
   await page.goto('/');
   if (await page.locator('text=Your Money, in Perspective').isVisible({ timeout: 3000 }).catch(() => false)) {
     return;

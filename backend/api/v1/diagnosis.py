@@ -3,7 +3,7 @@ Portfolio Diagnosis, Multi-Source Import (CSV, Manual, Paste), and Rebalancing P
 Accepts existing investor investments, diagnoses concentration risks, and provides buy/sell/hold previews.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile, Response
+from fastapi import APIRouter, Depends, HTTPException, status, File, Form, UploadFile, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from typing import List, Optional, Dict, Any, Tuple
@@ -29,6 +29,7 @@ try:
         MarketPrice,
     )
     from backend.diagnosis.service import PortfolioDiagnosisService
+    from backend.diagnosis.cas_parser import parse_cas_pdf_holdings, CasPasswordRequiredError
     from backend.services.account_deletion_service import delete_existing_portfolio
 except ImportError:
     from database import get_db
@@ -44,6 +45,7 @@ except ImportError:
         MarketPrice,
     )
     from diagnosis.service import PortfolioDiagnosisService
+    from diagnosis.cas_parser import parse_cas_pdf_holdings, CasPasswordRequiredError
     from services.account_deletion_service import delete_existing_portfolio
 
 router = APIRouter(prefix="/diagnosis", tags=["Portfolio Diagnosis & Rebalancing"])
@@ -146,8 +148,22 @@ class DiagnosisDetailRead(BaseModel):
     created_at: datetime
 
 
-def resolve_listing_and_price(raw_symbol: str, db: Session) -> Optional[Tuple[InstrumentListing, Security, float]]:
-    """Normalizes symbol, strips broker/exchange artifacts, and retrieves active listing and closing price."""
+def resolve_listing_and_price(
+    raw_symbol: str,
+    db: Session,
+    isin: Optional[str] = None,
+) -> Optional[Tuple[InstrumentListing, Security, float]]:
+    """Normalizes symbol or ISIN, strips broker/exchange artifacts, and retrieves active listing and closing price."""
+    listing: Optional[InstrumentListing] = None
+
+    if isin:
+        sec_by_isin = db.query(Security).filter(Security.isin == isin.strip().upper()).first()
+        if sec_by_isin and sec_by_isin.listings:
+            listing = next(
+                (l for l in sec_by_isin.listings if l.trading_status == "active"),
+                sec_by_isin.listings[0],
+            )
+
     clean_sym = (raw_symbol or "").strip().upper()
     for pfx in ("NSE:", "BSE:"):
         if clean_sym.startswith(pfx):
@@ -156,14 +172,33 @@ def resolve_listing_and_price(raw_symbol: str, db: Session) -> Optional[Tuple[In
         if clean_sym.endswith(sfx):
             clean_sym = clean_sym[:-len(sfx)].strip()
 
-    listing = (
-        db.query(InstrumentListing)
-        .filter(
-            (InstrumentListing.symbol == clean_sym)
-            | (InstrumentListing.symbol == raw_symbol.strip().upper())
+    if not listing and clean_sym:
+        listing = (
+            db.query(InstrumentListing)
+            .filter(
+                (InstrumentListing.symbol == clean_sym)
+                | (InstrumentListing.symbol == raw_symbol.strip().upper())
+            )
+            .first()
         )
-        .first()
-    )
+
+    # Fallback: resolve company name / alias via SecurityMaster company resolution (helpful for CAS PDFs)
+    if not listing and clean_sym:
+        try:
+            try:
+                from backend.services.company_resolution_service import company_resolution_service
+            except ImportError:
+                from services.company_resolution_service import company_resolution_service
+            comp_res = company_resolution_service.resolve_company(raw_symbol)
+            if comp_res and comp_res.matched_symbol:
+                listing = (
+                    db.query(InstrumentListing)
+                    .filter(InstrumentListing.symbol == comp_res.matched_symbol.upper())
+                    .first()
+                )
+        except Exception:
+            pass
+
     if not listing or not listing.security:
         return None
 
@@ -177,8 +212,62 @@ def resolve_listing_and_price(raw_symbol: str, db: Session) -> Optional[Tuple[In
     return listing, listing.security, price
 
 
+def _append_resolved_holding(
+    row_idx: int,
+    raw_sym: str,
+    qty_val: float,
+    price_val: Optional[float],
+    db: Session,
+    valid_holdings: List[ParsedHoldingPreview],
+    invalid_rows: List[InvalidRowError],
+    isin: Optional[str] = None,
+) -> float:
+    """Resolves a parsed holding row against DB universe and appends preview/error item."""
+    res = resolve_listing_and_price(raw_sym, db, isin=isin)
+    if not res:
+        label = f"{raw_sym} ({isin})" if isin and raw_sym != isin else raw_sym
+        invalid_rows.append(InvalidRowError(
+            row_number=row_idx,
+            raw_symbol=label,
+            error=f"Symbol '{label}' is not recognized in active NSE/BSE universe.",
+        ))
+        return 0.0
+
+    listing, sec, mkt_price = res
+    cur_val = round(qty_val * mkt_price, 2)
+
+    unrealized_pnl = None
+    unrealized_pnl_pct = None
+    if price_val is not None:
+        inv_amt = round(qty_val * price_val, 2)
+        unrealized_pnl = round(cur_val - inv_amt, 2)
+        if inv_amt > 0:
+            unrealized_pnl_pct = round(((cur_val / inv_amt) - 1.0) * 100.0, 2)
+
+    sec_sector = "General Equity"
+    if sec.company and sec.company.industries:
+        ind = sec.company.industries[0].industry
+        if ind and ind.sector:
+            sec_sector = ind.sector.sector_name
+
+    valid_holdings.append(ParsedHoldingPreview(
+        row_number=row_idx,
+        symbol=listing.symbol,
+        security_name=sec.security_name,
+        exchange=(listing.exchange.exchange_code if listing.exchange else "NSE") or "NSE",
+        quantity=qty_val,
+        average_purchase_price=price_val,
+        latest_market_price=mkt_price,
+        current_market_value=cur_val,
+        unrealized_pnl=unrealized_pnl,
+        unrealized_pnl_pct=unrealized_pnl_pct,
+        sector_name=sec_sector,
+    ))
+    return cur_val
+
+
 @router.get("/csv-template")
-async def download_csv_template():
+def download_csv_template():
     """Returns a downloadable CSV template with standard column headers for holdings import."""
     template_content = (
         "symbol,exchange,quantity,average_buy_price,purchase_date\n"
@@ -197,7 +286,7 @@ async def download_csv_template():
 
 
 @router.post("/upload-csv", response_model=PortfolioImportPreviewResponse)
-async def upload_holdings_csv(
+def upload_holdings_csv(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
@@ -214,7 +303,7 @@ async def upload_holdings_csv(
             detail="Invalid file format. Please upload a standard .csv file.",
         )
 
-    content = await file.read()
+    content = file.file.read()
     if not content:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -298,46 +387,15 @@ async def upload_holdings_csv(
                 except ValueError:
                     price_val = None
 
-        res = resolve_listing_and_price(raw_sym, db)
-        if not res:
-            invalid_rows.append(InvalidRowError(
-                row_number=row_idx,
-                raw_symbol=raw_sym,
-                error=f"Symbol '{raw_sym}' is not recognized in active NSE/BSE universe.",
-            ))
-            continue
-
-        listing, sec, mkt_price = res
-        cur_val = round(qty_val * mkt_price, 2)
-        total_val += cur_val
-
-        unrealized_pnl = None
-        unrealized_pnl_pct = None
-        if price_val is not None:
-            inv_amt = round(qty_val * price_val, 2)
-            unrealized_pnl = round(cur_val - inv_amt, 2)
-            if inv_amt > 0:
-                unrealized_pnl_pct = round(((cur_val / inv_amt) - 1.0) * 100.0, 2)
-
-        sec_sector = "General Equity"
-        if sec.company and sec.company.industries:
-            ind = sec.company.industries[0].industry
-            if ind and ind.sector:
-                sec_sector = ind.sector.sector_name
-
-        valid_holdings.append(ParsedHoldingPreview(
-            row_number=row_idx,
-            symbol=listing.symbol,
-            security_name=sec.security_name,
-            exchange=(listing.exchange.exchange_code if listing.exchange else "NSE") or "NSE",
-            quantity=qty_val,
-            average_purchase_price=price_val,
-            latest_market_price=mkt_price,
-            current_market_value=cur_val,
-            unrealized_pnl=unrealized_pnl,
-            unrealized_pnl_pct=unrealized_pnl_pct,
-            sector_name=sec_sector,
-        ))
+        total_val += _append_resolved_holding(
+            row_idx=row_idx,
+            raw_sym=raw_sym,
+            qty_val=qty_val,
+            price_val=price_val,
+            db=db,
+            valid_holdings=valid_holdings,
+            invalid_rows=invalid_rows,
+        )
 
     can_commit = len(valid_holdings) > 0 and len(invalid_rows) == 0
 
@@ -355,8 +413,94 @@ async def upload_holdings_csv(
     )
 
 
+@router.post("/upload-cas", response_model=PortfolioImportPreviewResponse)
+def upload_cas_pdf(
+    file: UploadFile = File(...),
+    password: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    """
+    Demat CAS PDF Statement Parser & Holdings Import (FR-C10).
+    Accepts CDSL e-CAS, NSDL CAS, or Indian broker holdings PDF files (including
+    password-protected statements), extracts ISINs/tickers/quantities, resolves against
+    the PostgreSQL NSE/BSE universe, and returns a structured preview.
+    """
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid file format. Please upload a Demat CAS or holdings .pdf statement.",
+        )
+
+    content = file.file.read()
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The uploaded PDF file is empty.",
+        )
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="PDF file size exceeds the 10 MB limit.",
+        )
+
+    try:
+        parsed_doc = parse_cas_pdf_holdings(content, password=password)
+    except CasPasswordRequiredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    extracted_rows = parsed_doc.get("rows", [])
+    if not extracted_rows:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"No equity holdings could be extracted from '{file.filename}'. "
+                "Ensure the PDF contains selectable CDSL/NSDL CAS or broker holding rows."
+            ),
+        )
+
+    valid_holdings: List[ParsedHoldingPreview] = []
+    invalid_rows: List[InvalidRowError] = []
+    total_val = 0.0
+
+    for item in extracted_rows:
+        total_val += _append_resolved_holding(
+            row_idx=int(item["row_number"]),
+            raw_sym=str(item.get("raw_symbol") or ""),
+            qty_val=float(item["quantity"]),
+            price_val=item.get("average_purchase_price"),
+            db=db,
+            valid_holdings=valid_holdings,
+            invalid_rows=invalid_rows,
+            isin=item.get("isin"),
+        )
+
+    can_commit = len(valid_holdings) > 0 and len(invalid_rows) == 0
+
+    return PortfolioImportPreviewResponse(
+        status="parsed",
+        source_type="file_import",
+        filename=file.filename,
+        total_rows=len(extracted_rows),
+        valid_count=len(valid_holdings),
+        error_count=len(invalid_rows),
+        can_commit=can_commit,
+        total_estimated_value=round(total_val, 2),
+        valid_holdings=valid_holdings,
+        invalid_rows=invalid_rows,
+    )
+
+
 @router.post("/parse-text", response_model=PortfolioImportPreviewResponse)
-async def parse_holdings_text(
+def parse_holdings_text(
     payload: ParseTextRequest,
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
@@ -473,7 +617,7 @@ async def parse_holdings_text(
 
 
 @router.post("/portfolios", status_code=status.HTTP_201_CREATED)
-async def create_existing_portfolio(
+def create_existing_portfolio(
     payload: ExistingPortfolioCreate,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -523,7 +667,7 @@ async def create_existing_portfolio(
 
 
 @router.get("/portfolios")
-async def list_existing_portfolios(
+def list_existing_portfolios(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -548,7 +692,7 @@ async def list_existing_portfolios(
 
 
 @router.delete("/portfolios/{existing_portfolio_id}")
-async def delete_imported_portfolio(
+def delete_imported_portfolio(
     existing_portfolio_id: uuid.UUID,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -565,7 +709,7 @@ async def delete_imported_portfolio(
 
 
 @router.post("/analyze/{existing_portfolio_id}", response_model=DiagnosisDetailRead)
-async def analyze_and_rebalance_portfolio(
+def analyze_and_rebalance_portfolio(
     existing_portfolio_id: uuid.UUID,
     risk_category: str = "moderate",
     current_user: AppUser = Depends(get_current_user),
@@ -595,7 +739,7 @@ class DiagnosisChatRequest(BaseModel):
 
 
 @router.get("/{existing_portfolio_id}/explanation")
-async def get_diagnosis_explanation(
+def get_diagnosis_explanation(
     existing_portfolio_id: uuid.UUID,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -618,7 +762,7 @@ async def get_diagnosis_explanation(
 
 
 @router.post("/{existing_portfolio_id}/chat")
-async def chat_diagnosis(
+def chat_diagnosis(
     existing_portfolio_id: uuid.UUID,
     payload: DiagnosisChatRequest,
     current_user: AppUser = Depends(get_current_user),

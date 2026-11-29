@@ -149,11 +149,11 @@ To make the system easy to understand, each requirement is explained below from 
         \item \textit{PDF Parser}: \texttt{cas\_parser.py}
         \item \textit{UI Component}: \texttt{DiagnosisView.tsx}
         \item \textit{Database Tables}: \texttt{existing\_portfolios}, \texttt{portfolio\_diagnoses}
-        \item \textit{Test Suite}: Verified by \path{test_diagnosis_copilot.py}
+        \item \textit{Test Suite}: Verified by \path{test_diagnosis_copilot.py} and \path{test_cas_pdf_parser.py}
     \end{itemize}
 \end{itemize}
 
-\section{Differentiating Requirement: Stock-Why Explanations}
+\section{Differentiating Requirements: Advanced Wealth Intelligence}
 
 \subsection{FR-D01: Dual-Level Fiduciary Explainability}
 \begin{itemize}
@@ -171,6 +171,16 @@ To make the system easy to understand, each requirement is explained below from 
         \item \textit{Database Tables}: \texttt{recommendation\_explanations}, \texttt{evidence\_items}
         \item \textit{Test Suite}: Verified by \path{test_stock_why_experience.py}
     \end{itemize}
+\end{itemize}
+
+\subsection{FR-D02 -- FR-D08: Completed Differentiating Capabilities}
+All remaining differentiating capabilities were engineered end-to-end across FastAPI, PostgreSQL, and Next.js:
+\begin{itemize}
+    \item \textbf{FR-D02 (Regime-Aware Crisis Replay)}: Maps active India VIX and Nifty 50 moving-average regimes to canonical Indian crisis shocks (2008 GFC, 2013 Taper Tantrum, 2016 Demonetization, 2020 COVID-19 Crash, and 2022 RBI Rate Cycle) via \path{regime_context_service.py} and \path{StressScenariosView.tsx}.
+    \item \textbf{FR-D03 (Alternative Scenarios)}: Executes parallel SLSQP solver passes for Defensive, Balanced Core, and High-Conviction Growth mandates (\path{alternatives_service.py}), allowing 1-click adoption into an immutable new portfolio version inside \path{HoldingsView.tsx}.
+    \item \textbf{FR-D05 (Data Freshness Badges)}: Computes live IST exchange session status, latest OHLCV price observation dates, and India VIX posture via \path{freshness.py}, rendered across navigation, diagnosis, and Stock-Why headers.
+    \item \textbf{FR-D07 (Narrated Change Log)}: Synthesizes plain-English summaries, added/exited position actions, and risk/return impacts across version transitions (\path{changelog_service.py}), surfaced inside \path{VersionComparisonModal.tsx} and \path{HoldingsView.tsx}.
+    \item \textbf{FR-D08 (Dynamic Corporate News Risk Monitor)}: Scans stored disclosures and live financial RSS feeds via \path{news_risk_monitor.py} to flag SEBI orders, fraud probes, and credit defaults in the multi-agent pipeline and dispatch user alerts.
 \end{itemize}
 
 \clearpage
@@ -204,9 +214,19 @@ Table~\ref{tab:traceability_matrix} establishes complete end-to-end traceability
 \addlinespace[4pt]
 \textbf{FR-C09} & \makecell[l]{\texttt{Notifications}\\\texttt{Panel.tsx}} & \texttt{api/v1/notifications.py} & \texttt{notifications} & \makecell[l]{\texttt{test\_notifications\_system.py}} & \textbf{Verified} \\
 \addlinespace[4pt]
-\textbf{FR-C10} & \texttt{DiagnosisView.tsx} & \texttt{api/v1/diagnosis.py} & \makecell[l]{\texttt{existing\_portfolios},\\ \texttt{portfolio\_diagnoses}} & \texttt{test\_diagnosis\_copilot.py} & \textbf{Verified} \\
+\textbf{FR-C10} & \texttt{DiagnosisView.tsx} & \texttt{api/v1/diagnosis.py} & \makecell[l]{\texttt{existing\_portfolios},\\ \texttt{portfolio\_diagnoses}} & \makecell[l]{\texttt{test\_cas\_pdf\_parser.py},\\ \texttt{test\_diagnosis\_copilot.py}} & \textbf{Verified} \\
 \addlinespace[4pt]
 \textbf{FR-D01} & \texttt{StockWhyModal.tsx} & \texttt{api/v1/portfolios.py} & \makecell[l]{\texttt{explanations},\\ \texttt{evidence\_items}} & \texttt{test\_stock\_why\_experience.py} & \textbf{Verified} \\
+\addlinespace[4pt]
+\textbf{FR-D02} & \makecell[l]{\texttt{StressScenarios}\\\texttt{View.tsx}} & \texttt{api/v1/market\_data.py} & \makecell[l]{\texttt{economic\_obs},\\ \texttt{market\_prices}} & \makecell[l]{\texttt{test\_differentiating\_}\\\texttt{features.py}} & \textbf{Verified} \\
+\addlinespace[4pt]
+\textbf{FR-D03} & \texttt{HoldingsView.tsx} & \texttt{api/v1/portfolios.py} & \makecell[l]{\texttt{portfolio\_versions},\\ \texttt{decisions}} & \makecell[l]{\texttt{test\_differentiating\_}\\\texttt{features.py}} & \textbf{Verified} \\
+\addlinespace[4pt]
+\textbf{FR-D05} & \texttt{Navbar.tsx} & \texttt{api/v1/market\_data.py} & \makecell[l]{\texttt{market\_prices},\\ \texttt{ingestion\_runs}} & \makecell[l]{\texttt{test\_differentiating\_}\\\texttt{features.py}} & \textbf{Verified} \\
+\addlinespace[4pt]
+\textbf{FR-D07} & \makecell[l]{\texttt{VersionComparison}\\\texttt{Modal.tsx}} & \texttt{api/v1/portfolios.py} & \makecell[l]{\texttt{portfolio\_versions}} & \makecell[l]{\texttt{test\_differentiating\_}\\\texttt{features.py}} & \textbf{Verified} \\
+\addlinespace[4pt]
+\textbf{FR-D08} & \texttt{HoldingsView.tsx} & \texttt{api/v1/market\_data.py} & \makecell[l]{\texttt{market\_news\_articles},\\ \texttt{notifications}} & \makecell[l]{\texttt{test\_differentiating\_}\\\texttt{features.py}} & \textbf{Verified} \\
 \bottomrule
 \end{tabular}%
 }

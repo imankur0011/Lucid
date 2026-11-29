@@ -236,7 +236,7 @@ class SecurityMasterRepository:
 
             for r in records:
                 sym = r.symbol.upper()
-                c_name = r.common_name or r.legal_name or r.security_name or sym
+                c_name = r.legal_name or r.security_name or r.common_name or sym
                 if c_name.endswith(" Equity"):
                     c_name = c_name[:-7].strip()
 

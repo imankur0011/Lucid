@@ -166,46 +166,71 @@ def test_rate_limiting_on_auth_endpoint():
 
 
 def test_email_and_mobile_verification_flow():
-    """Verify requesting and submitting OTP codes for email and mobile."""
-    # 1. Request verification code for email
-    req_email = client.post(
-        "/api/v1/auth/request-verification",
-        json={"recipient": "investor.verify@example.com", "code_type": "email_verification"},
-    )
-    assert req_email.status_code == 200, req_email.text
-    email_code = req_email.json()["demo_code"]
-    assert len(email_code) == 6
+    """Verify requesting and submitting OTP codes for email and mobile using an isolated user."""
+    from backend.middleware.rate_limit import InMemoryRateLimiterMiddleware
+    InMemoryRateLimiterMiddleware.reset()
 
-    # 2. Verify with valid code
-    verify_email = client.post(
-        "/api/v1/auth/verify-code",
-        json={"recipient": "investor.verify@example.com", "code": email_code, "code_type": "email_verification"},
+    pwd = "VerifyFlowPassword#2026"
+    initial_email = f"investor.verify.{uuid4().hex[:8]}@example.com"
+    reg_res = client.post(
+        "/api/v1/auth/register",
+        json={"email": initial_email, "password": pwd},
     )
-    assert verify_email.status_code == 200, verify_email.text
-    assert verify_email.json()["status"] == "verified"
+    assert reg_res.status_code == 200, reg_res.text
+    headers = {"Authorization": f"Bearer {reg_res.json()['access_token']}"}
+    verified_email = f"investor.verified.{uuid4().hex[:8]}@example.com"
 
-    # 3. Request verification code for mobile
-    req_mobile = client.post(
-        "/api/v1/auth/request-verification",
-        json={"recipient": "+919876543210", "code_type": "mobile_verification"},
-    )
-    assert req_mobile.status_code == 200, req_mobile.text
-    mobile_code = req_mobile.json()["demo_code"]
+    try:
+        # 1. Request verification code for email
+        req_email = client.post(
+            "/api/v1/auth/request-verification",
+            json={"recipient": verified_email, "code_type": "email_verification"},
+            headers=headers,
+        )
+        assert req_email.status_code == 200, req_email.text
+        email_code = req_email.json()["demo_code"]
+        assert len(email_code) == 6
 
-    # 4. Verify invalid code fails
-    invalid_verify = client.post(
-        "/api/v1/auth/verify-code",
-        json={"recipient": "+919876543210", "code": "000000", "code_type": "mobile_verification"},
-    )
-    assert invalid_verify.status_code == 400
+        # 2. Verify with valid code
+        verify_email = client.post(
+            "/api/v1/auth/verify-code",
+            json={"recipient": verified_email, "code": email_code, "code_type": "email_verification"},
+            headers=headers,
+        )
+        assert verify_email.status_code == 200, verify_email.text
+        assert verify_email.json()["status"] == "verified"
 
-    # 5. Verify valid code succeeds
-    verify_mobile = client.post(
-        "/api/v1/auth/verify-code",
-        json={"recipient": "+919876543210", "code": mobile_code, "code_type": "mobile_verification"},
-    )
-    assert verify_mobile.status_code == 200
-    assert verify_mobile.json()["status"] == "verified"
+        # 3. Request verification code for mobile
+        req_mobile = client.post(
+            "/api/v1/auth/request-verification",
+            json={"recipient": "+919876543210", "code_type": "mobile_verification"},
+            headers=headers,
+        )
+        assert req_mobile.status_code == 200, req_mobile.text
+        mobile_code = req_mobile.json()["demo_code"]
+
+        # 4. Verify invalid code fails
+        invalid_verify = client.post(
+            "/api/v1/auth/verify-code",
+            json={"recipient": "+919876543210", "code": "000000", "code_type": "mobile_verification"},
+            headers=headers,
+        )
+        assert invalid_verify.status_code == 400
+
+        # 5. Verify valid code succeeds
+        verify_mobile = client.post(
+            "/api/v1/auth/verify-code",
+            json={"recipient": "+919876543210", "code": mobile_code, "code_type": "mobile_verification"},
+            headers=headers,
+        )
+        assert verify_mobile.status_code == 200
+        assert verify_mobile.json()["status"] == "verified"
+    finally:
+        client.post(
+            "/api/v1/auth/delete-account",
+            json={"password": pwd, "confirmation_phrase": "DELETE MY ACCOUNT"},
+            headers=headers,
+        )
 
 
 def test_password_recovery_and_logout_revocation():

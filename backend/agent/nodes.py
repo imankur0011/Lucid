@@ -22,9 +22,10 @@ Authoritative Date: 2026-11-05
 import uuid
 import logging
 import math
+import time
 from decimal import Decimal
 from datetime import datetime, date
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from sqlalchemy.orm import Session
 
 try:
@@ -196,33 +197,89 @@ except ImportError:
 
 try:
     from backend.config import settings
+    from backend.services.llm_governance import llm_governance
 except ImportError:
     try:
         from config import settings
+        from services.llm_governance import llm_governance
     except ImportError:
         settings = None
+        from backend.services.llm_governance import llm_governance
 
 logger = logging.getLogger(__name__)
 
 
 def get_llm():
-    """Returns ChatGoogleGenerativeAI instance if API key is provided, else None."""
+    """Returns ChatGoogleGenerativeAI instance if API key is provided and circuit breaker is closed, else None."""
     if not settings:
+        return None
+    allowed, reason = llm_governance.is_available()
+    if not allowed:
+        llm_governance.record_fallback(reason or "quota_exceeded")
         return None
     api_key = getattr(settings, "gemini_api_key", None)
     if api_key and api_key != "your_gemini_api_key_here" and len(api_key) > 10:
         try:
+            llm_governance.cooldown_seconds = int(getattr(settings, "llm_quota_cooldown_seconds", 180))
+            llm_governance.daily_cost_budget_usd = float(getattr(settings, "llm_daily_cost_budget_usd", 5.0))
+            llm_governance.daily_user_request_limit = int(getattr(settings, "llm_daily_user_limit", 200))
             from langchain_google_genai import ChatGoogleGenerativeAI
             return ChatGoogleGenerativeAI(
                 model=getattr(settings, "llm_model", "gemini-3.8-flash") or "gemini-3.8-flash",
                 google_api_key=api_key,
                 temperature=0.2,
-                timeout=5,
-                max_retries=1,
+                timeout=float(getattr(settings, "llm_timeout_seconds", 8.0)),
+                max_retries=int(getattr(settings, "llm_max_retries", 1)),
             )
         except Exception:
             return None
     return None
+
+
+def _invoke_governed_llm(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    node_name: str,
+    min_len: int = 20,
+    user_id: Optional[str] = None,
+) -> Tuple[Optional[str], Optional[str], str]:
+    """
+    Shared governed LLM invocation helper across specialist nodes.
+    Returns (response_text_or_None, fallback_reason_or_None, model_name).
+    """
+    llm = get_llm()
+    if not llm:
+        _, cb_reason = llm_governance.is_available(user_id=user_id)
+        return None, (cb_reason or "no_api_key_configured"), "fiduciary-rule-engine"
+
+    model_name = getattr(llm, "model", None) or (getattr(settings, "llm_model", "gemini-3.8-flash") if settings else "gemini-3.8-flash")
+    t0 = time.perf_counter()
+    llm_governance.record_attempt(user_id=user_id)
+    try:
+        from langchain_core.messages import SystemMessage, HumanMessage
+        resp = llm.invoke([
+            SystemMessage(content=system_prompt),
+            HumanMessage(content=user_prompt),
+        ])
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+        text = str(resp.content).strip() if resp and getattr(resp, "content", None) else ""
+        if len(text) >= min_len:
+            llm_governance.record_success(
+                resp,
+                node_name=node_name,
+                model=str(model_name),
+                latency_ms=latency_ms,
+                user_id=user_id,
+            )
+            return text, None, str(model_name)
+        llm_governance.record_fallback("malformed_or_empty_response")
+        return None, "malformed_or_empty_response", str(model_name)
+    except Exception as exc:
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+        reason = llm_governance.record_failure(exc, node_name=node_name, latency_ms=latency_ms)
+        logger.debug("%s LLM synthesis fallback (%s): %s", node_name, reason, exc)
+        return None, reason, str(model_name)
 
 
 # ==============================================================================
@@ -359,31 +416,26 @@ def macro_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any
     registry = dict(state.get("evidence_registry") or {})
     res: MacroAnalystOutput = macro_data_tool(db)
 
-    # Dynamic LLM qualitative reasoning if configured
-    llm = get_llm()
-    if llm:
-        try:
-            from langchain_core.messages import SystemMessage, HumanMessage
-            prompt = (
-                f"You are a senior Indian macroeconomic analyst. Synthesize the current macro environment:\n"
-                f"- Market Regime: {res.regime}\n"
-                f"- India VIX: {res.vix}\n"
-                f"- RBI Policy Repo Rate: {res.rbi_repo_rate}%\n"
-                f"- CPI Headline Inflation: {res.cpi_inflation}%\n"
-                f"- Real GDP Growth: {res.gdp_growth}%\n"
-                f"- 10-Year G-Sec Yield: {res.gsec_10y_yield}%\n"
-                f"Provide a concise 2-sentence fiduciary macroeconomic summary highlighting policy rate expectations and sector tailwinds."
-            )
-            resp = llm.invoke([
-                SystemMessage(content="You are an expert Indian macroeconomic strategist. Provide factual, concise commentary."),
-                HumanMessage(content=prompt),
-            ])
-            text = str(resp.content).strip() if resp and resp.content else ""
-            if len(text) >= 20:
-                res.macro_summary = text
-                res.model_name = getattr(llm, "model", "gemini-3.8-flash")
-        except Exception as e:
-            logger.debug(f"Macro LLM synthesis fallback: {e}")
+    # Dynamic LLM qualitative reasoning with quota/cost governance
+    macro_prompt = (
+        f"You are a senior Indian macroeconomic analyst. Synthesize the current macro environment:\n"
+        f"- Market Regime: {res.regime}\n"
+        f"- India VIX: {res.vix}\n"
+        f"- RBI Policy Repo Rate: {res.rbi_repo_rate}%\n"
+        f"- CPI Headline Inflation: {res.cpi_inflation}%\n"
+        f"- Real GDP Growth: {res.gdp_growth}%\n"
+        f"- 10-Year G-Sec Yield: {res.gsec_10y_yield}%\n"
+        f"Provide a concise 2-sentence fiduciary macroeconomic summary highlighting policy rate expectations and sector tailwinds."
+    )
+    macro_text, _, macro_model = _invoke_governed_llm(
+        "You are an expert Indian macroeconomic strategist. Provide factual, concise commentary.",
+        macro_prompt,
+        node_name="macro_analyst",
+        user_id=state.get("user_id"),
+    )
+    if macro_text:
+        res.macro_summary = macro_text
+        res.model_name = macro_model
 
     for ev in res.evidence_items:
         registry[ev.evidence_id] = ev.model_dump()
@@ -418,32 +470,27 @@ def market_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[str, An
     candidates = state.get("eligible_candidates", [])
     res: MarketAnalystOutput = market_technical_tool(candidates, db)
 
-    # Dynamic LLM qualitative reasoning if configured
-    llm = get_llm()
-    if llm:
-        try:
-            from langchain_core.messages import SystemMessage, HumanMessage
-            sec_counts = list(res.sector_distribution.items())[:4]
-            sectors_summary = ", ".join(f"{s}: {cnt}" for s, cnt in sec_counts)
-            prompt = (
-                f"You are a technical market technician for NSE/BSE equities. Review current market metrics:\n"
-                f"- Candidates Evaluated: {res.candidates_evaluated}\n"
-                f"- Top Sectors Represented: {sectors_summary}\n"
-                f"- Market Breadth Score: {res.market_breadth_score}/100\n"
-                f"- 30-Day Realized Volatility: {res.avg_30d_volatility_pct}%\n"
-                f"- High-Beta Ratio: {res.high_beta_ratio}\n"
-                f"Provide a concise 2-sentence market posture assessment evaluating market breadth and risk sentiment relative to NIFTY 50."
-            )
-            resp = llm.invoke([
-                SystemMessage(content="You are an expert market breadth and technical analyst for Indian equities."),
-                HumanMessage(content=prompt),
-            ])
-            text = str(resp.content).strip() if resp and resp.content else ""
-            if len(text) >= 20:
-                res.market_summary = text
-                res.model_name = getattr(llm, "model", "gemini-3.8-flash")
-        except Exception as e:
-            logger.debug(f"Market LLM synthesis fallback: {e}")
+    # Dynamic LLM qualitative reasoning with quota/cost governance
+    sec_counts = list(res.sector_distribution.items())[:4]
+    sectors_summary = ", ".join(f"{s}: {cnt}" for s, cnt in sec_counts)
+    market_prompt = (
+        f"You are a technical market technician for NSE/BSE equities. Review current market metrics:\n"
+        f"- Candidates Evaluated: {res.candidates_evaluated}\n"
+        f"- Top Sectors Represented: {sectors_summary}\n"
+        f"- Market Breadth Score: {res.market_breadth_score}/100\n"
+        f"- 30-Day Realized Volatility: {res.avg_30d_volatility_pct}%\n"
+        f"- High-Beta Ratio: {res.high_beta_ratio}\n"
+        f"Provide a concise 2-sentence market posture assessment evaluating market breadth and risk sentiment relative to NIFTY 50."
+    )
+    market_text, _, market_model = _invoke_governed_llm(
+        "You are an expert market breadth and technical analyst for Indian equities.",
+        market_prompt,
+        node_name="market_analyst",
+        user_id=state.get("user_id"),
+    )
+    if market_text:
+        res.market_summary = market_text
+        res.model_name = market_model
 
     for ev in res.evidence_items:
         registry[ev.evidence_id] = ev.model_dump()
@@ -476,35 +523,29 @@ def fundamental_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[st
     candidates = state.get("eligible_candidates", [])
     res: FundamentalAnalystOutput = fundamental_research_tool(candidates, db)
 
-    # Dynamic LLM qualitative reasoning if configured
-    llm = get_llm()
-    if llm:
-        try:
-            from langchain_core.messages import SystemMessage, HumanMessage
-            tickers = [c.ticker for c in res.companies_analyzed[:6]]
-            prompt = (
-                f"You are an equity research analyst reviewing top candidate companies for an Indian portfolio: {', '.join(tickers)}.\n"
-                f"Provide a concise 2-sentence qualitative audit of their balance sheet quality, ROE strength, and business moats."
+    # Dynamic LLM qualitative reasoning with quota/cost governance
+    tickers = [c.ticker for c in res.companies_analyzed[:6]]
+    fund_text, _, fund_model = _invoke_governed_llm(
+        "You are a senior equity research analyst specializing in Indian corporate fundamentals.",
+        (
+            f"You are an equity research analyst reviewing top candidate companies for an Indian portfolio: {', '.join(tickers)}.\n"
+            f"Provide a concise 2-sentence qualitative audit of their balance sheet quality, ROE strength, and business moats."
+        ),
+        node_name="fundamental_analyst",
+        user_id=state.get("user_id"),
+    )
+    if fund_text:
+        res.model_name = fund_model
+        res.findings.append(
+            AgentFinding(
+                finding_id=f"FIND-FUND-LLM-{uuid.uuid4().hex[:6]}",
+                category="QUALITY",
+                severity="INFO",
+                title="AI Fundamental Moat Evaluation",
+                description=fund_text,
+                affected_tickers=tickers,
             )
-            resp = llm.invoke([
-                SystemMessage(content="You are a senior equity research analyst specializing in Indian corporate fundamentals."),
-                HumanMessage(content=prompt),
-            ])
-            text = str(resp.content).strip() if resp and resp.content else ""
-            if len(text) >= 20:
-                res.model_name = getattr(llm, "model", "gemini-3.8-flash")
-                res.findings.append(
-                    AgentFinding(
-                        finding_id=f"FIND-FUND-LLM-{uuid.uuid4().hex[:6]}",
-                        category="QUALITY",
-                        severity="INFO",
-                        title="AI Fundamental Moat Evaluation",
-                        description=text,
-                        affected_tickers=tickers,
-                    )
-                )
-        except Exception as e:
-            logger.debug(f"Fundamental LLM synthesis fallback: {e}")
+        )
 
     for ev in res.evidence_items:
         registry[ev.evidence_id] = ev.model_dump()
@@ -535,28 +576,23 @@ def news_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]
     symbols = [c.get("symbol", "") for c in candidates if c.get("symbol")]
     res: NewsAnalystOutput = news_filings_audit_tool(symbols, db)
 
-    # Dynamic LLM qualitative reasoning if configured
-    llm = get_llm()
-    if llm:
-        try:
-            from langchain_core.messages import SystemMessage, HumanMessage
-            prompt = (
-                f"You are a corporate governance and news intelligence analyst. Review disclosures for {', '.join(symbols[:6])}:\n"
-                f"- Sentiment Score: {res.sentiment_score} ({res.sentiment_label})\n"
-                f"- Disclosures Reviewed: {res.corporate_disclosures_reviewed}\n"
-                f"- Headlines: {res.headlines_analyzed[:3]}\n"
-                f"Provide a concise 2-sentence corporate governance and regulatory compliance summary."
-            )
-            resp = llm.invoke([
-                SystemMessage(content="You are an expert in corporate governance disclosures and Indian financial regulatory filings."),
-                HumanMessage(content=prompt),
-            ])
-            text = str(resp.content).strip() if resp and resp.content else ""
-            if len(text) >= 20:
-                res.news_summary = text
-                res.model_name = getattr(llm, "model", "gemini-3.8-flash")
-        except Exception as e:
-            logger.debug(f"News LLM synthesis fallback: {e}")
+    # Dynamic LLM qualitative reasoning with quota/cost governance
+    news_prompt = (
+        f"You are a corporate governance and news intelligence analyst. Review disclosures for {', '.join(symbols[:6])}:\n"
+        f"- Sentiment Score: {res.sentiment_score} ({res.sentiment_label})\n"
+        f"- Disclosures Reviewed: {res.corporate_disclosures_reviewed}\n"
+        f"- Headlines: {res.headlines_analyzed[:3]}\n"
+        f"Provide a concise 2-sentence corporate governance and regulatory compliance summary."
+    )
+    news_text, _, news_model = _invoke_governed_llm(
+        "You are an expert in corporate governance disclosures and Indian financial regulatory filings.",
+        news_prompt,
+        node_name="news_analyst",
+        user_id=state.get("user_id"),
+    )
+    if news_text:
+        res.news_summary = news_text
+        res.model_name = news_model
 
     for ev in res.evidence_items:
         registry[ev.evidence_id] = ev.model_dump()
@@ -593,41 +629,19 @@ def analyst_node(state: PortfolioAgentState) -> Dict[str, Any]:
     amount = float(state.get("investment_amount", 100000))
     horizon = int(state.get("investment_horizon_months", 60))
 
-    # Attempt dynamic LLM reasoning if configured, with graceful fallback
-    llm = get_llm()
-    llm_reasoning = None
-    fallback_reason = None
-
-    if llm:
-        try:
-            from langchain_core.messages import SystemMessage, HumanMessage
-            prompt_content = f"Evaluate strategy for {risk} investor with amount INR {amount} and candidates: {[c.get('symbol') for c in candidates]}"
-            resp = llm.invoke([
-                SystemMessage(content="You are an expert quantitative Indian equities strategist. Return concise actionable insights."),
-                HumanMessage(content=prompt_content),
-            ])
-            raw_text = str(resp.content).strip() if resp and resp.content else ""
-            if len(raw_text) >= 10:
-                llm_reasoning = raw_text
-            else:
-                fallback_reason = "malformed_or_empty_response"
-        except TimeoutError:
-            fallback_reason = "timeout_exceeded"
-        except Exception as e:
-            err_str = str(e).lower()
-            if "quota" in err_str or "429" in err_str or "resource_exhausted" in err_str:
-                fallback_reason = "quota_exceeded"
-            elif "timeout" in err_str or "timed out" in err_str:
-                fallback_reason = "timeout_exceeded"
-            else:
-                fallback_reason = f"error: {type(e).__name__}"
-    else:
-        fallback_reason = "no_api_key_configured"
+    # Attempt dynamic LLM reasoning with governance, falling back deterministically cleanly
+    llm_reasoning, fallback_reason, resolved_model = _invoke_governed_llm(
+        "You are an expert quantitative Indian equities strategist. Return concise actionable insights.",
+        f"Evaluate strategy for {risk} investor with amount INR {amount} and candidates: {[c.get('symbol') for c in candidates]}",
+        node_name="strategist_agent",
+        min_len=10,
+        user_id=state.get("user_id"),
+    )
 
     ai_provider = "gemini" if llm_reasoning else "dynamic_heuristic_fallback"
     model_name = (
-        getattr(settings, "llm_model", "gemini-3.8-flash")
-        if (llm_reasoning and settings)
+        resolved_model
+        if llm_reasoning
         else "fiduciary-strategist-engine-v2"
     )
 
@@ -792,28 +806,24 @@ def critic_node(state: PortfolioAgentState) -> Dict[str, Any]:
         iteration=iteration,
     )
 
-    # Dynamic LLM qualitative risk critique if configured
-    llm = get_llm()
-    if llm and critic_res.can_proceed:
-        try:
-            from langchain_core.messages import SystemMessage, HumanMessage
-            syms = [c.get("symbol") for c in candidates[:6] if c.get("symbol")]
-            prompt = (
-                f"You are an independent risk critic and SEBI fiduciary compliance auditor. "
-                f"Audit a proposed equity portfolio of INR {amount:,.0f} for a {risk} risk posture with candidates: {syms}. "
-                f"Current verdict: {critic_res.decision}. "
-                f"Provide a concise 2-sentence risk challenge evaluating single-stock concentration, sector tilt, and downside capital protection."
-            )
-            resp = llm.invoke([
-                SystemMessage(content="You are an independent fiduciary risk critic and compliance auditor."),
-                HumanMessage(content=prompt),
-            ])
-            text = str(resp.content).strip() if resp and resp.content else ""
-            if len(text) >= 20:
-                critic_res.critic_summary += f" [Independent Risk Critique: {text}]"
-                critic_res.model_name = getattr(llm, "model", "gemini-3.8-flash")
-        except Exception as e:
-            logger.debug(f"Critic LLM synthesis fallback: {e}")
+    # Dynamic LLM qualitative risk critique with governance
+    if critic_res.can_proceed:
+        syms = [c.get("symbol") for c in candidates[:6] if c.get("symbol")]
+        critic_prompt = (
+            f"You are an independent risk critic and SEBI fiduciary compliance auditor. "
+            f"Audit a proposed equity portfolio of INR {amount:,.0f} for a {risk} risk posture with candidates: {syms}. "
+            f"Current verdict: {critic_res.decision}. "
+            f"Provide a concise 2-sentence risk challenge evaluating single-stock concentration, sector tilt, and downside capital protection."
+        )
+        critic_text, _, critic_model = _invoke_governed_llm(
+            "You are an independent fiduciary risk critic and compliance auditor.",
+            critic_prompt,
+            node_name="critic_agent",
+            user_id=state.get("user_id"),
+        )
+        if critic_text:
+            critic_res.critic_summary += f" [Independent Risk Critique: {critic_text}]"
+            critic_res.model_name = critic_model
 
     is_approved = critic_res.can_proceed and critic_res.decision == "APPROVED"
 
@@ -869,16 +879,33 @@ def critic_node(state: PortfolioAgentState) -> Dict[str, Any]:
 # ==============================================================================
 
 def strategist_rework_node(state: PortfolioAgentState) -> Dict[str, Any]:
-    """9. Strategist Rework: Replaces defective candidates flagged by Critic with healthy industry peers."""
+    """9. Strategist Rework: Replaces defective candidates flagged by Critic or trims optimizer-congested picks."""
     trace = state.get("execution_trace", [])
     rework_count = state.get("rework_count", 0) + 1
     candidates = list(state.get("eligible_candidates") or [])
-    removals = set(state.get("removable_tickers") or [])
+    removals = {str(r).upper() for r in (state.get("removable_tickers") or []) if r}
+    err_code = state.get("error_code")
 
-    # Filter out flagged tickers
-    filtered = [c for c in candidates if c.get("symbol", "").upper() not in removals]
-    if len(filtered) < 3:
-        filtered = candidates  # Safety fallback to prevent empty pool
+    if removals:
+        filtered = [c for c in candidates if str(c.get("symbol", "")).upper() not in removals]
+    elif err_code in ("OPTIMIZER_FAILURE", "VALIDATION_FAILED") and len(candidates) > 4:
+        # Optimizer failed on current slice (e.g. sector clustering): drop most over-represented sector's lowest-score stock
+        sector_counts: Dict[str, int] = {}
+        for c in candidates:
+            sec = c.get("sector_name") or "General"
+            sector_counts[sec] = sector_counts.get(sec, 0) + 1
+        crowded_sec = max(sector_counts, key=lambda k: sector_counts[k])
+        drop_cand = min(
+            [c for c in candidates if (c.get("sector_name") or "General") == crowded_sec],
+            key=lambda c: float(c.get("alpha_score", 0.5)),
+        )
+        drop_sym = str(drop_cand.get("symbol", "")).upper()
+        filtered = [c for c in candidates if str(c.get("symbol", "")).upper() != drop_sym]
+        removals = {drop_sym}
+    else:
+        filtered = candidates
+
+    insufficient_after_filter = len(filtered) < 3
 
     trace.append({
         "step": "strategist_rework",
@@ -886,12 +913,25 @@ def strategist_rework_node(state: PortfolioAgentState) -> Dict[str, Any]:
         "rework_count": rework_count,
         "removed_tickers": list(removals),
         "remaining_candidates": len(filtered),
+        "rework_exhausted": insufficient_after_filter,
     })
 
     return {
         "eligible_candidates": filtered,
+        "removable_tickers": [],
         "rework_count": rework_count,
-        "current_stage": "critic",
+        "validation_passed": False,
+        "critic_approved": False,
+        "can_proceed": False,
+        "current_stage": "persistence" if insufficient_after_filter else "critic",
+        "status": "failed" if insufficient_after_filter else "running",
+        "workflow_status": "BLOCKED" if insufficient_after_filter else "RUNNING",
+        "error_code": "INSUFFICIENT_CANDIDATES_AFTER_REWORK" if insufficient_after_filter else None,
+        "error_summary": (
+            "Fewer than 3 compliant candidates remain after removing flagged securities."
+            if insufficient_after_filter
+            else None
+        ),
         "execution_trace": trace,
     }
 
@@ -1059,12 +1099,21 @@ def critic_final_validation_node(state: PortfolioAgentState) -> Dict[str, Any]:
     total_capital = float(state.get("investment_amount", 100000))
     unallocated_cash = float(state.get("unallocated_cash", 0.0))
     risk = state.get("risk_category", "moderate")
+    prefs = state.get("preferences", {}) or {}
+
+    eff_constraints = get_effective_constraints(
+        risk_category=risk,
+        requested_max_stock_pct=prefs.get("max_single_stock_weight_pct"),
+        requested_max_sector_pct=prefs.get("max_sector_weight_pct"),
+    )
 
     final_critic_res: CriticOutput = critic_final_validation_tool(
         allocations=allocations,
         total_capital=total_capital,
         unallocated_cash=unallocated_cash,
         risk_category=risk,
+        max_single_stock_pct=eff_constraints.max_single_stock_pct,
+        max_sector_pct=eff_constraints.max_sector_pct,
     )
 
     is_approved = final_critic_res.can_proceed and final_critic_res.decision == "APPROVED"
@@ -1387,6 +1436,33 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
         db.add(pv)
         db.flush()
 
+        # Persist applied PortfolioVersionConstraint rows alongside security decisions
+        eff_prefs = state.get("preferences") or {}
+        eff_constraints = get_effective_constraints(
+            risk_category=state.get("risk_category", "moderate"),
+            requested_max_stock_pct=eff_prefs.get("max_single_stock_weight_pct"),
+            requested_max_sector_pct=eff_prefs.get("max_sector_weight_pct"),
+            min_stocks_count=max(3, min(len(holdings), 4)),
+        )
+        for c_code, op, val, unit, desc_txt in [
+            ("MAX_SINGLE_STOCK_PCT", "<=", eff_constraints.max_single_stock_pct, "%", f"Enforced single-stock concentration cap <= {eff_constraints.max_single_stock_pct}%."),
+            ("MAX_SECTOR_PCT", "<=", eff_constraints.max_sector_pct, "%", f"Enforced sector exposure ceiling <= {eff_constraints.max_sector_pct}%."),
+            ("MIN_HOLDINGS_COUNT", ">=", eff_constraints.min_stocks_count, "count", f"Enforced minimum portfolio breadth >= {eff_constraints.min_stocks_count} holdings."),
+        ]:
+            db.add(
+                PortfolioVersionConstraint(
+                    portfolio_constraint_id=uuid.uuid4(),
+                    portfolio_version_id=pv.portfolio_version_id,
+                    constraint_code=c_code,
+                    operator=op,
+                    comparison_value=Decimal(str(val)),
+                    unit_code=unit,
+                    is_mandatory=True,
+                    applied=True,
+                    description=desc_txt,
+                )
+            )
+
         decision_map = {}
         for h in holdings:
             sec_id = uuid.UUID(str(h["security_id"]))
@@ -1403,6 +1479,24 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
             db.add(psd)
             db.flush()
             decision_map[str(sec_id)] = psd.decision_id
+
+        selected_sec_ids = set(decision_map.keys())
+        rejected_snapshot = []
+        for cand in (state.get("eligible_candidates") or [])[:15]:
+            c_sec_id = str(cand.get("security_id") or "")
+            if not c_sec_id or c_sec_id in selected_sec_ids:
+                continue
+            selected_sec_ids.add(c_sec_id)
+            rejected_snapshot.append({
+                "security_id": c_sec_id,
+                "symbol": cand.get("symbol"),
+                "sector_name": cand.get("sector_name", "General"),
+                "reason": f"Alternative candidate in {cand.get('sector_name', 'General')} excluded by constrained Sharpe optimizer.",
+            })
+        if rejected_snapshot and isinstance(pv.generation_context, dict):
+            ctx_copy = dict(pv.generation_context)
+            ctx_copy["rejected_candidates"] = rejected_snapshot
+            pv.generation_context = ctx_copy
 
         val_out = state.get("validation_output", {})
         val_run = PortfolioValidationRun(

@@ -5,25 +5,18 @@ import {
   fetchStockWhyExplanation,
   sendStockWhyChat,
   StockWhyExplanationResponse,
-  TwoLevelParameterExplanation,
 } from "../lib/api";
 import {
   IconX,
   IconShield,
   IconTarget,
-  IconChartBar,
-  IconSliders,
   IconAlertTriangle,
   IconArrowUpRight,
   IconCheck,
   IconChevronDown,
   IconChevronUp,
   IconGlobe,
-  IconNewspaper,
   IconSparkles,
-  IconRefresh,
-  IconInfo,
-  IconFileText,
   IconScale,
 } from "./icons";
 
@@ -49,8 +42,8 @@ export function StockWhyModal({
   symbol,
   companyName,
 }: StockWhyModalProps) {
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string>("");
+  const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null);
   const [data, setData] = useState<StockWhyExplanationResponse | null>(null);
 
   // Active section tab
@@ -65,33 +58,37 @@ export function StockWhyModal({
   const [isSendingChat, setIsSendingChat] = useState<boolean>(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
+  const requestKey = isOpen && symbol && portfolioId && versionId ? `${portfolioId}:${versionId}:${symbol}` : "";
+  const error = loadError && loadError.key === requestKey ? loadError.message : null;
+  const loading = Boolean(requestKey) && loadedKey !== requestKey && !error;
+
   useEffect(() => {
-    if (!isOpen || !symbol || !portfolioId || !versionId) return;
+    if (!requestKey || !symbol) return;
 
     let isMounted = true;
-    setLoading(true);
-    setError(null);
-    setChatMessages([]);
-    setExpandedParams({});
 
     fetchStockWhyExplanation(portfolioId, versionId, symbol)
       .then((res) => {
         if (isMounted) {
           setData(res);
-          setLoading(false);
+          setLoadError(null);
+          setChatMessages([]);
+          setExpandedParams({});
+          setLoadedKey(requestKey);
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (isMounted) {
-          setError(err.message || "Failed to load equity research explanation");
-          setLoading(false);
+          const msg = err instanceof Error ? err.message : "Failed to load equity research explanation";
+          setLoadError({ key: requestKey, message: msg });
+          setLoadedKey(requestKey);
         }
       });
 
     return () => {
       isMounted = false;
     };
-  }, [isOpen, symbol, portfolioId, versionId]);
+  }, [requestKey, portfolioId, versionId, symbol]);
 
   useEffect(() => {
     if (chatMessages.length > 0 && chatEndRef.current) {
@@ -118,12 +115,13 @@ export function StockWhyModal({
       const historyPayload = newMessages.map((m) => ({ role: m.role, content: m.content }));
       const res = await sendStockWhyChat(portfolioId, versionId, symbol, textToSend, historyPayload);
       setChatMessages((prev) => [...prev, { role: "assistant", content: res.reply }]);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Network error";
       setChatMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: `Unable to complete analysis inquiry: ${err.message || "Network error"}. Please retry.`,
+          content: `Unable to complete analysis inquiry: ${msg}. Please retry.`,
         },
       ]);
     } finally {
@@ -146,6 +144,14 @@ export function StockWhyModal({
               <span className="text-xs font-bold text-[#142A3B]">{data?.sector || "Equities"}</span>
               <span className="text-xs text-[#94A3B8]">&bull;</span>
               <span className="text-xs font-mono font-bold text-[#66758A]">NSE/BSE Listed</span>
+              {data?.data_freshness && (
+                <>
+                  <span className="text-xs text-[#94A3B8]">&bull;</span>
+                  <span className="text-[11px] font-semibold text-[#166534] bg-[#DCFCE7] border border-[#86EFAC] px-2 py-0.5 rounded">
+                    {data.data_freshness.badge_label}
+                  </span>
+                </>
+              )}
             </div>
             <h2 className="text-xl sm:text-2xl font-bold font-editorial text-[#142A3B] flex items-center gap-2">
               <span>{data?.company_name || companyName || symbol}</span>
@@ -227,16 +233,19 @@ export function StockWhyModal({
               <button
                 type="button"
                 onClick={() => {
-                  setLoading(true);
-                  setError(null);
-                  fetchStockWhyExplanation(portfolioId, versionId, symbol!)
+                  if (!symbol) return;
+                  setLoadError(null);
+                  setLoadedKey("");
+                  fetchStockWhyExplanation(portfolioId, versionId, symbol)
                     .then((res) => {
                       setData(res);
-                      setLoading(false);
+                      setLoadError(null);
+                      setLoadedKey(requestKey);
                     })
-                    .catch((err) => {
-                      setError(err.message);
-                      setLoading(false);
+                    .catch((err: unknown) => {
+                      const msg = err instanceof Error ? err.message : "Failed to load equity research explanation";
+                      setLoadError({ key: requestKey, message: msg });
+                      setLoadedKey(requestKey);
                     });
                 }}
                 className="mt-2 text-xs font-bold px-3 py-1.5 bg-red-600 text-white rounded-lg hover:bg-red-700 cursor-pointer"
@@ -566,7 +575,7 @@ export function StockWhyModal({
                       <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
                         Tail-Risk Crash Simulation:
                       </div>
-                      {Object.values(data.section_6_risk_analysis.stress_test_simulations).map((sim: any, idx: number) => (
+                      {Object.values(data.section_6_risk_analysis.stress_test_simulations).map((sim: { scenario: string; projected_stock_impact_pct?: string | number; projected_portfolio_impact_pct?: string | number; containment_strategy?: string }, idx: number) => (
                         <div key={idx} className="p-3 rounded-lg bg-[#FAF9F5] border border-[#E5E3DA] space-y-1 text-xs">
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-[#142A3B]">{sim.scenario}</span>
@@ -689,7 +698,7 @@ export function StockWhyModal({
                         9
                       </span>
                       <h3 className="text-base font-bold font-editorial text-[#142A3B]">
-                        Thesis Invalidation Criteria ("What Could Make This Recommendation Wrong?")
+                        Thesis Invalidation Criteria (&ldquo;What Could Make This Recommendation Wrong?&rdquo;)
                       </h3>
                     </div>
                     <span className="text-xs font-bold text-[#991B1B] bg-red-50 px-2.5 py-0.5 rounded border border-red-200">

@@ -200,10 +200,21 @@ def run_all_active_portfolios_monitoring(
     lock_acquired = try_acquire_scheduler_lock(db)
     if not lock_acquired:
         logger.info("Another scheduler worker holds distributed advisory lock. Skipping concurrent execution.")
+        duration_ms = round((pytime.perf_counter() - start_t) * 1000, 2)
+        LAST_SCHEDULER_RUN_SUMMARY.update({
+            "last_run_timestamp": datetime.now(timezone.utc).isoformat(),
+            "last_run_duration_ms": duration_ms,
+            "status": "SKIPPED_LOCK_HELD",
+            "portfolios_scanned": 0,
+            "portfolios_monitored": 0,
+            "drifts_detected": 0,
+            "rebalances_recommended": 0,
+            "worker_pid": os.getpid(),
+        })
         return {
             "status": "SKIPPED_LOCK_HELD",
             "message": "Distributed lock held by another active worker process.",
-            "execution_duration_ms": round((pytime.perf_counter() - start_t) * 1000, 2),
+            "execution_duration_ms": duration_ms,
             "portfolios_scanned": 0,
             "portfolios_monitored": 0,
             "drifts_detected": 0,

@@ -15,6 +15,14 @@ class Settings(BaseSettings):
     gemini_api_key: Optional[str] = None
     llm_provider: str = "gemini"
     llm_model: str = "gemini-3.8-flash"
+    llm_timeout_seconds: float = 8.0
+    llm_max_retries: int = 1
+    llm_quota_cooldown_seconds: int = 180
+    llm_daily_cost_budget_usd: float = 5.0
+    llm_daily_user_limit: int = 200
+
+    # --- Market Data Provider ---
+    market_data_provider: str = "yfinance"
 
     # --- PostgreSQL 16 (Authoritative Relational Database) ---
     postgres_host: str = "127.0.0.1"
@@ -32,8 +40,23 @@ class Settings(BaseSettings):
     app_port: int = 8000
     app_secret_key: str = "change-me-in-production"
     jwt_secret_key: str = "change-me-in-production-jwt-key-32-chars-minimum"
+    admin_emails: str = ""
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001"
     risk_free_rate_pct: float = 7.0  # Configurable benchmark yield (India 10Y G-Sec)
+
+    def is_admin_user(
+        self,
+        email: Optional[str],
+        identity_subject: Optional[str] = None,
+        is_admin_flag: bool = False,
+    ) -> bool:
+        """Determines explicit administrator authorization using configured allowlist or database flag."""
+        if is_admin_flag:
+            return True
+        if not self.admin_emails:
+            return False
+        allowed = {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
+        return bool(email and email.strip().lower() in allowed)
 
     # --- Database URL (Overrides component settings if provided) ---
     database_url: Optional[str] = None

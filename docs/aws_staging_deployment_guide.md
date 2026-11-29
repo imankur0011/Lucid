@@ -91,8 +91,8 @@ DATABASE_URL="postgresql://db_user:db_pass@staging-rds.czx.ap-south-1.rds.amazon
   ./.venv/bin/alembic upgrade head
 
 # Seed initial securities, listings, sectors, and benchmark data
-DATABASE_URL="postgresql://db_user:db_pass@staging-rds.czx.ap-south-1.rds.amazonaws.com:5432/portfolio_staging" \
-  ./.venv/bin/python -m backend.seed.seed_data
+PYTHONPATH=. DATABASE_URL="postgresql://db_user:db_pass@staging-rds.czx.ap-south-1.rds.amazonaws.com:5432/portfolio_staging" \
+  ./.venv/bin/python database/seed_reference_data.py
 ```
 
 ### Database Recovery Testing Protocol (AWS Reliability Pillar)
@@ -169,6 +169,15 @@ Proves continuous write-ahead log (WAL) restoration to an arbitrary second withi
 4. **Security Group (`sg-ec2-backend`):**
    - Inbound 22: Restricted to Administrator IP or via AWS Systems Manager Session Manager (recommended, requires zero open inbound ports).
    - Inbound 443 / 80: Restricted to Application Load Balancer (or Nginx with Let's Encrypt).
+
+### Secret Bootstrap & Pinned Backend Install
+For deterministic production/staging deployments on EC2, always install the pinned dependency lockfile (`backend/requirements-lock.txt`) into `/opt/portfolio-app/.venv`:
+```bash
+python3 -m venv /opt/portfolio-app/.venv
+/opt/portfolio-app/.venv/bin/pip install --upgrade pip
+/opt/portfolio-app/.venv/bin/pip install -r /opt/portfolio-app/backend/requirements-lock.txt
+```
+*(Note: Local Windows/macOS installers also auto-prefer `backend/requirements-lock.txt` when present and auto-generate random local PostgreSQL credentials via `secrets.token_urlsafe(16)` during unattended Windows PostgreSQL setup; for AWS staging, always use strong Secrets Manager / SSM managed RDS credentials.)*
 
 ### Secret Bootstrap Script (`/opt/portfolio-app/scripts/bootstrap_env.sh`)
 Pulls encrypted secrets from AWS Systems Manager Parameter Store into the application environment file:

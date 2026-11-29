@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import {
   loginDemoUser,
   getAuthToken,
@@ -67,7 +67,7 @@ export default function Home() {
   };
 
   // Authentication & Profile State
-  const [mounted, setMounted] = useState<boolean>(false);
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [jwtToken, setJwtToken] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [goals, setGoals] = useState<FinancialGoal[]>([]);
@@ -93,9 +93,23 @@ export default function Home() {
 
   // Benchmark State
   const [benchmarkData, setBenchmarkData] = useState<BenchmarkComparison | null>(null);
+  const [benchmarkLoading, setBenchmarkLoading] = useState<boolean>(false);
+
+  const handleBenchmarkRiskChange = async (riskCat: string) => {
+    setBenchmarkLoading(true);
+    try {
+      const cap = Number(portfolio?.investment_amount || 250000);
+      const res = await fetchBenchmarkEvaluation(riskCat, cap);
+      setBenchmarkData(res);
+    } catch (err) {
+      console.warn("Benchmark refresh warning:", err);
+    } finally {
+      setBenchmarkLoading(false);
+    }
+  };
 
   // Helper to load all authenticated user data
-  const loadUserData = useCallback(async () => {
+  const loadUserData = useCallback(async (options?: { skipBenchmark?: boolean }) => {
     try {
       const [prof, userGoals, qList, latestAss, ports, bench] = await Promise.allSettled([
         fetchProfile(),
@@ -103,7 +117,7 @@ export default function Home() {
         fetchRiskQuestions(),
         fetchLatestAssessment(),
         fetchPortfolios(),
-        fetchBenchmarkEvaluation("moderate", 250000),
+        options?.skipBenchmark ? Promise.resolve(null) : fetchBenchmarkEvaluation("moderate", 250000),
       ]);
 
       if (prof.status === "fulfilled") setProfile(prof.value);
@@ -116,32 +130,43 @@ export default function Home() {
           setPortfolio(ports.value[0].latest_version);
         }
       }
-      if (bench.status === "fulfilled") setBenchmarkData(bench.value);
+      if (bench.status === "fulfilled" && bench.value) setBenchmarkData(bench.value);
     } catch (err: unknown) {
       console.error("Error loading user data:", err);
     }
   }, []);
 
+  const hydrateDefaultBenchmark = useCallback(() => {
+    fetchBenchmarkEvaluation("moderate", 250000)
+      .then((b) => setBenchmarkData(b))
+      .catch(() => {});
+  }, []);
+
   // Check initial authentication token on load
   useEffect(() => {
-    setMounted(true);
+    let active = true;
     const existingToken = getAuthToken();
-    if (existingToken) {
-      setJwtToken(existingToken);
-      loadUserData();
-    } else {
-      // In local development / first-time launch, auto-obtain a demo session token silently in background
-      // so all API requests (profile, risk assessment, portfolio generation) are authenticated immediately
-      loginDemoUser()
-        .then((res) => {
-          setJwtToken(res.access_token);
-          loadUserData();
-        })
-        .catch((err) => {
-          console.warn("Background demo login initialization note:", err);
-        });
-    }
-  }, [loadUserData]);
+    const tokenPromise = existingToken
+      ? Promise.resolve(existingToken)
+      : loginDemoUser().then((res) => res.access_token);
+
+    tokenPromise
+      .then((tok) => {
+        if (!active) return;
+        setJwtToken(tok);
+        return loadUserData({ skipBenchmark: true });
+      })
+      .then(() => {
+        if (active) hydrateDefaultBenchmark();
+      })
+      .catch((err) => {
+        console.warn("Background demo login initialization note:", err);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadUserData, hydrateDefaultBenchmark]);
 
   // Derived client-safe auth flags to prevent SSR/client hydration mismatches
   const isUserAuthenticated = mounted && Boolean(jwtToken);
@@ -154,8 +179,9 @@ export default function Home() {
     try {
       const res = await loginDemoUser();
       setJwtToken(res.access_token);
-      await loadUserData();
+      await loadUserData({ skipBenchmark: true });
       setAppView("onboarding");
+      hydrateDefaultBenchmark();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to load demo account";
       setErrorMessage(message);
@@ -546,7 +572,12 @@ export default function Home() {
             {/* Tab 5: Backtesting & Benchmarks Evaluation */}
             {activeTab === "benchmarks" && (
               <div key="benchmarks" className="view-transition">
-                <BenchmarksView benchmarkData={benchmarkData} />
+                <BenchmarksView
+                  benchmarkData={benchmarkData}
+                  selectedRiskCategory={benchmarkData?.risk_category || portfolio?.risk_category || assessment?.risk_category}
+                  loadingBenchmark={benchmarkLoading}
+                  onChangeRiskCategory={handleBenchmarkRiskChange}
+                />
               </div>
             )}
           </div>

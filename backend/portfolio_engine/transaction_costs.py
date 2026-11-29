@@ -30,6 +30,7 @@ Statutory and Regulatory References:
    - DP charges apply per scrip debited on delivery SELL (CDSL/NSDL charge ~₹13.50 + GST = ₹15.93).
 """
 
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
 from typing import List, Dict, Any, Optional
@@ -104,18 +105,69 @@ DEFAULT_BROKER_PROFILES: Dict[str, BrokerProfile] = {
     ),
 }
 
-# Statutory Fee Schedule (Authoritative Constants)
-STT_RATE_DELIVERY_BUY = Decimal("0.001")          # 0.10%
-STT_RATE_DELIVERY_SELL = Decimal("0.001")         # 0.10%
+class StatutoryFeeSchedule(BaseModel):
+    """Effective-dated centralized Indian equity delivery statutory tariff schedule."""
 
-NSE_TRANSACTION_CHARGE_RATE = Decimal("0.0000297") # ₹2.97 per lakh = 0.00297% (SEBI true-to-label Oct 2024)
-BSE_TRANSACTION_CHARGE_RATE = Decimal("0.0000375") # ₹3.75 per lakh = 0.00375% (Group A & B Equities Oct 2024)
+    schedule_id: str
+    effective_from: date
+    stt_rate_delivery_buy: Decimal
+    stt_rate_delivery_sell: Decimal
+    nse_transaction_charge_rate: Decimal
+    bse_transaction_charge_rate: Decimal
+    sebi_turnover_fee_rate: Decimal
+    stamp_duty_buy_rate: Decimal
+    stamp_duty_sell_rate: Decimal
+    gst_rate: Decimal
+    sebi_max_brokerage_pct: Decimal = Decimal("0.025")
+    citations: Dict[str, str] = Field(default_factory=dict)
 
-SEBI_TURNOVER_FEE_RATE = Decimal("0.000001")       # ₹10 per crore = 0.0001% (SEBI Stock Broker Regs)
-STAMP_DUTY_BUY_RATE = Decimal("0.00015")           # 0.015% on BUY delivery only (Indian Stamp Act)
-STAMP_DUTY_SELL_RATE = Decimal("0.00000")          # 0% on SELL
 
-GST_RATE = Decimal("0.18")                         # 18% on financial services
+STATUTORY_FEE_SCHEDULES: List[StatutoryFeeSchedule] = [
+    StatutoryFeeSchedule(
+        schedule_id="IN_EQUITY_DELIVERY_2024_10_01",
+        effective_from=date(2024, 10, 1),
+        stt_rate_delivery_buy=Decimal("0.001"),
+        stt_rate_delivery_sell=Decimal("0.001"),
+        nse_transaction_charge_rate=Decimal("0.0000297"),
+        bse_transaction_charge_rate=Decimal("0.0000375"),
+        sebi_turnover_fee_rate=Decimal("0.000001"),
+        stamp_duty_buy_rate=Decimal("0.00015"),
+        stamp_duty_sell_rate=Decimal("0.00000"),
+        gst_rate=Decimal("0.18"),
+        citations={
+            "stt": "Finance (No. 2) Act, 2004 read with Finance Act, 2024 (0.10% Buy & Sell delivery)",
+            "exchange": "SEBI Circular SEBI/HO/MRD/MRD-PoD-1/P/CIR/2024/90 effective Oct 1, 2024 (NSE 0.00297%, BSE 0.00375%)",
+            "sebi_fee": "SEBI (Stock Brokers) Regulations, 1992 Schedule IV (₹10/crore = 0.0001%)",
+            "stamp_duty": "Indian Stamp Act, 1899 amended by Finance Act, 2019 effective Jul 1, 2020 (0.015% Buy only)",
+            "gst": "Central/Integrated GST Act, 2017 (18% on Brokerage + Exchange Charges + SEBI Fees)",
+        },
+    ),
+]
+
+
+def get_active_statutory_schedule(as_of: Optional[date] = None) -> StatutoryFeeSchedule:
+    """Returns the statutory tariff schedule effective on `as_of` (defaults to today)."""
+    ref = as_of or date.today()
+    eligible = [s for s in STATUTORY_FEE_SCHEDULES if s.effective_from <= ref]
+    if not eligible:
+        return STATUTORY_FEE_SCHEDULES[0]
+    return max(eligible, key=lambda s: s.effective_from)
+
+
+ACTIVE_STATUTORY_SCHEDULE = get_active_statutory_schedule()
+
+# Statutory Fee Schedule (Authoritative Constants mapped to effective-dated active schedule)
+STT_RATE_DELIVERY_BUY = ACTIVE_STATUTORY_SCHEDULE.stt_rate_delivery_buy
+STT_RATE_DELIVERY_SELL = ACTIVE_STATUTORY_SCHEDULE.stt_rate_delivery_sell
+
+NSE_TRANSACTION_CHARGE_RATE = ACTIVE_STATUTORY_SCHEDULE.nse_transaction_charge_rate
+BSE_TRANSACTION_CHARGE_RATE = ACTIVE_STATUTORY_SCHEDULE.bse_transaction_charge_rate
+
+SEBI_TURNOVER_FEE_RATE = ACTIVE_STATUTORY_SCHEDULE.sebi_turnover_fee_rate
+STAMP_DUTY_BUY_RATE = ACTIVE_STATUTORY_SCHEDULE.stamp_duty_buy_rate
+STAMP_DUTY_SELL_RATE = ACTIVE_STATUTORY_SCHEDULE.stamp_duty_sell_rate
+
+GST_RATE = ACTIVE_STATUTORY_SCHEDULE.gst_rate
 
 
 def _round2(val: Decimal) -> Decimal:
@@ -253,11 +305,11 @@ class TransactionCostEngine:
                 t_stt = trade_val * STT_RATE_DELIVERY_BUY
                 t_stamp = trade_val * STAMP_DUTY_BUY_RATE
 
-                # Brokerage on BUY
+                # Brokerage on BUY (SEBI statutory brokerage cap <= 2.5% of trade value)
                 if profile.model == BrokerageModel.ZERO_DELIVERY:
                     t_brokerage = Decimal("0.00")
                 elif profile.model == BrokerageModel.FLAT_PER_ORDER:
-                    t_brokerage = profile.flat_rate_per_order
+                    t_brokerage = min(profile.flat_rate_per_order, trade_val * Decimal("0.025"))
                 elif profile.model == BrokerageModel.DISCOUNT_CAPPED:
                     t_brokerage = min(trade_val * profile.percentage_rate, profile.max_cap_per_order)
                 elif profile.model == BrokerageModel.PERCENTAGE_FULL_SERVICE:
@@ -268,11 +320,11 @@ class TransactionCostEngine:
                 t_stt = trade_val * STT_RATE_DELIVERY_SELL
                 t_stamp = Decimal("0.00") # No stamp duty on sell
 
-                # Brokerage on SELL
+                # Brokerage on SELL (SEBI statutory brokerage cap <= 2.5% of trade value)
                 if profile.model == BrokerageModel.ZERO_DELIVERY:
                     t_brokerage = Decimal("0.00")
                 elif profile.model == BrokerageModel.FLAT_PER_ORDER:
-                    t_brokerage = profile.flat_rate_per_order
+                    t_brokerage = min(profile.flat_rate_per_order, trade_val * Decimal("0.025"))
                 elif profile.model == BrokerageModel.DISCOUNT_CAPPED:
                     t_brokerage = min(trade_val * profile.percentage_rate, profile.max_cap_per_order)
                 elif profile.model == BrokerageModel.PERCENTAGE_FULL_SERVICE:

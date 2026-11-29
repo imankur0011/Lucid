@@ -14,7 +14,7 @@ Authoritative Date: 2026-11-05
 """
 
 from typing import Dict, Any, List, Optional, Tuple
-from datetime import datetime, date
+from datetime import datetime, date, timedelta, timezone
 from decimal import Decimal
 import logging
 import re
@@ -900,10 +900,14 @@ def news_filings_audit_tool(
 
                 events.append(
                     NewsEventAssessment(
-                        event_id=f"NEWS-{a.market_news_article_id if hasattr(a, 'market_news_article_id') else len(events)+1}",
+                        event_id=f"NEWS-{getattr(a, 'news_article_id', len(events)+1)}",
                         headline=a.headline or "Exchange Regulatory Filing",
-                        publisher=getattr(a, "source_name", "NSE/BSE Corporate Filings") or "NSE/BSE Announcements",
-                        published_at=a.published_at if hasattr(a.published_at, 'strftime') else None,
+                        publisher=(
+                            a.data_source.display_name
+                            if getattr(a, "data_source", None) and getattr(a.data_source, "display_name", None)
+                            else "Market Disclosures Feed"
+                        ),
+                        published_at=a.published_at if hasattr(a.published_at, "strftime") else None,
                         affected_tickers=symbols[:3],
                         event_category="REGULATORY",
                         sentiment="POSITIVE" if (a.sentiment_score or 0) > 0.1 else ("NEGATIVE" if (a.sentiment_score or 0) < -0.1 else "NEUTRAL"),
@@ -918,6 +922,27 @@ def news_filings_audit_tool(
         except Exception as e:
             logger.debug(f"Error querying news articles: {e}")
 
+        # Dynamic corporate scandal, SEBI enforcement, and governance risk scan (FR-D08)
+        try:
+            try:
+                from backend.services.news_risk_monitor import scan_corporate_news_risks
+            except ImportError:
+                from services.news_risk_monitor import scan_corporate_news_risks
+            risk_scan = scan_corporate_news_risks(db, symbols=symbols, lookback_days=max_age_days, scan_live_rss=False)
+            for al in risk_scan.get("alerts", []):
+                governance_flags.append({
+                    "symbols": al.get("symbols", []),
+                    "risk_category": al.get("risk_category"),
+                    "severity": al.get("severity"),
+                    "headline": al.get("headline"),
+                    "auto_exclude_recommended": al.get("auto_exclude_recommended", False),
+                    "recommended_action": al.get("recommended_action"),
+                })
+        except Exception as e:
+            logger.debug(f"Corporate news risk scan warning: {e}")
+
+    used_db_news = len(events) > 0
+
     if not headlines:
         headlines = [
             "RBI maintains steady monetary policy rate supporting capital investment and domestic credit expansion",
@@ -931,7 +956,6 @@ def news_filings_audit_tool(
                 event_id="EVT-RBI-MPC",
                 headline="RBI maintains steady monetary policy rate supporting capital investment and domestic credit expansion",
                 publisher="Reserve Bank of India Press Release",
-                event_date=date.today(),
                 affected_tickers=symbols[:3],
                 event_category="MACROECONOMIC",
                 sentiment="POSITIVE",
@@ -942,7 +966,6 @@ def news_filings_audit_tool(
                 event_id="EVT-EARNINGS-FY26",
                 headline="Indian blue-chip earnings demonstrate resilient balance sheet deleveraging and robust ROCE margins",
                 publisher="NSE/BSE Corporate Filings Feed",
-                event_date=date.today(),
                 affected_tickers=symbols[:3],
                 event_category="EARNINGS",
                 sentiment="POSITIVE",
@@ -959,18 +982,23 @@ def news_filings_audit_tool(
     else:
         sentiment_label = "neutral"
 
-    is_live_data = bool(db and disclosures_reviewed > 0)
+    is_live_data = bool(db and used_db_news)
     data_sufficiency = "LIVE_AUDITED" if is_live_data else "FALLBACK_ASSUMPTION"
 
+    governance_notice = (
+        f"Detected {len(governance_flags)} corporate governance/regulatory alert(s) requiring exclusion or heightened monitoring."
+        if governance_flags
+        else "Zero critical regulatory alerts or auditor qualifications detected."
+    )
     news_summary = (
         f"Corporate disclosures and market filings reflect a {sentiment_label} tone (sentiment score: {avg_sentiment:+.2f}) "
-        f"across {disclosures_reviewed} verified market publications. Zero critical regulatory alerts or auditor qualifications detected."
+        f"across {disclosures_reviewed} verified market publications. {governance_notice}"
     )
     if not is_live_data:
         news_summary += " [Note: Live news feed database entries unavailable; baseline market disclosures referenced under neutral assumptions.]"
 
     source_documents = [
-        {"title": ev.headline, "source": ev.publisher, "published_at": ev.published_at.isoformat() if ev.published_at else "2026-11-01"}
+        {"title": ev.headline, "source": ev.publisher, "published_at": ev.published_at.isoformat() if ev.published_at else date.today().isoformat()}
         for ev in events
     ]
 
@@ -1269,6 +1297,7 @@ def critic_final_validation_tool(
     }
 
     sector_totals: Dict[str, float] = {}
+    realized_sector_totals: Dict[str, float] = {}
     total_allocated = 0.0
 
     for h in allocations:
@@ -1278,20 +1307,23 @@ def critic_final_validation_tool(
         shares = h.get("shares_quantity", 0)
         price = float(h.get("latest_price", 0.0))
         amt = float(h.get("actual_invested_amount") or (shares * price))
+        realized_wt = ((amt / total_capital) * 100.0) if total_capital > 0 else 0.0
 
         total_allocated += amt
         sector_totals[sec] = sector_totals.get(sec, 0.0) + wt
+        realized_sector_totals[sec] = realized_sector_totals.get(sec, 0.0) + realized_wt
 
-        # 1. Single stock ceiling check (25.0% + 0.5% rounding tolerance)
-        if wt > (max_single_stock_pct + 0.5):
+        # 1. Single stock ceiling check on BOTH target weight and realized integer-share weight
+        if wt > (max_single_stock_pct + 0.05) or realized_wt > (max_single_stock_pct + 0.05):
             audited_constraints["final_single_stock_cap"] = False
+            breached_wt = max(wt, realized_wt)
             objections.append(
                 CriticObjection(
                     objection_id=f"OBJ-FINAL-WEIGHT-{sym}",
                     category="CONCENTRATION_RISK",
                     severity="CRITICAL",
                     affected_tickers=[sym],
-                    objection=f"{sym} final weight of {wt:.2f}% exceeds the strict {max_single_stock_pct:.1f}% single-stock limit.",
+                    objection=f"{sym} weight of {breached_wt:.2f}% exceeds the strict {max_single_stock_pct:.1f}% single-stock limit.",
                     required_correction="Rebalance optimizer weights to enforce hard ceiling.",
                 )
             )
@@ -1310,16 +1342,18 @@ def critic_final_validation_tool(
                 )
             )
 
-    # 3. Sector ceiling check (40.0% + 0.5% tolerance)
-    for sec, sec_wt in sector_totals.items():
-        if sec_wt > (max_sector_pct + 0.5):
+    # 3. Sector ceiling check on BOTH target and realized sector totals
+    all_secs = set(sector_totals.keys()) | set(realized_sector_totals.keys())
+    for sec in all_secs:
+        sec_wt = max(sector_totals.get(sec, 0.0), realized_sector_totals.get(sec, 0.0))
+        if sec_wt > (max_sector_pct + 0.05):
             audited_constraints["final_sector_cap"] = False
             objections.append(
                 CriticObjection(
                     objection_id=f"OBJ-FINAL-SECTOR-{re.sub(r'[^A-Z0-9]', '', sec.upper())}",
                     category="CONCENTRATION_RISK",
                     severity="CRITICAL",
-                    objection=f"Sector '{sec}' has cumulative weight of {sec_wt:.2f}%, exceeding the 40.0% regulatory ceiling.",
+                    objection=f"Sector '{sec}' has cumulative weight of {sec_wt:.2f}%, exceeding the {max_sector_pct:.1f}% policy ceiling.",
                     required_correction="Constrain sector exposure in optimizer.",
                 )
             )
@@ -1345,7 +1379,7 @@ def critic_final_validation_tool(
         summary = (
             f"Critic Final Validation: APPROVED. Mathematical allocation of ₹{total_allocated:,.2f} across "
             f"{len(allocations)} securities verified. All single-stock weights (max: {max([float(h.get('target_weight_pct', 0)) for h in allocations] or [0]):.1f}%) "
-            f"and sector exposures strictly conform to Lucid internal 25%/40% concentration ceilings with ₹{unallocated_cash:,.2f} liquid cash buffer."
+            f"and sector exposures strictly conform to Lucid internal {max_single_stock_pct:.0f}%/{max_sector_pct:.0f}% concentration ceilings with ₹{unallocated_cash:,.2f} liquid cash buffer."
         )
     else:
         decision = "BLOCKED_VIOLATION"

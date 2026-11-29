@@ -6,9 +6,25 @@ import { IconTrendingUp, IconShield, IconCheck } from "./icons";
 
 interface BenchmarksViewProps {
   benchmarkData: BenchmarkComparison | null;
+  selectedRiskCategory?: string;
+  loadingBenchmark?: boolean;
+  onChangeRiskCategory?: (riskCategory: string) => void;
 }
 
-export function BenchmarksView({ benchmarkData }: BenchmarksViewProps) {
+const RISK_OPTIONS = [
+  { id: "very_conservative", label: "Very Conservative" },
+  { id: "conservative", label: "Conservative" },
+  { id: "moderate", label: "Moderate" },
+  { id: "growth", label: "Growth" },
+  { id: "aggressive", label: "Aggressive" },
+];
+
+export function BenchmarksView({
+  benchmarkData,
+  selectedRiskCategory,
+  loadingBenchmark = false,
+  onChangeRiskCategory,
+}: BenchmarksViewProps) {
   if (!benchmarkData) {
     return (
       <div className="p-12 text-center rounded-2xl bg-white border border-[#E5E3DA] shadow-sm max-w-xl mx-auto my-8">
@@ -17,31 +33,111 @@ export function BenchmarksView({ benchmarkData }: BenchmarksViewProps) {
         </div>
         <h3 className="text-lg font-bold text-[#142A3B] mb-2">Loading Benchmark Data...</h3>
         <p className="text-xs text-[#66758A]">
-          Fetching 252-day empirical backtest results comparing SLSQP Mean-Variance Optimizer against 1/N and NIFTY 50 baselines.
+          Fetching empirical backtest results comparing SLSQP Mean-Variance Optimizer against 1/N and NIFTY 50 baselines.
         </p>
       </div>
     );
   }
 
+  const activeRisk = (selectedRiskCategory || benchmarkData.risk_category || "moderate").toLowerCase();
+  const optCurve = benchmarkData.strategies.optimized?.equity_curve || [];
+  const eqCurve = benchmarkData.strategies.equal_weight?.equity_curve || [];
+  const mktCurve = benchmarkData.strategies.market_index?.equity_curve || [];
+
+  const allCurveVals = [...optCurve, ...eqCurve, ...mktCurve].map((pt) => pt.value);
+  const minVal = allCurveVals.length > 0 ? Math.min(...allCurveVals) * 0.99 : 0;
+  const maxVal = allCurveVals.length > 0 ? Math.max(...allCurveVals) * 1.01 : 100;
+  const valRange = Math.max(1, maxVal - minVal);
+
+  const buildPolyline = (pts: Array<{ value: number }>) => {
+    if (pts.length < 2) return "";
+    return pts
+      .map((pt, i) => {
+        const x = (i / (pts.length - 1)) * 680 + 20;
+        const y = 175 - ((pt.value - minVal) / valRange) * 145;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ");
+  };
+
   return (
     <div className="space-y-6">
-      {/* Header Panel */}
-      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-xs font-bold text-[#4338CA] uppercase tracking-wider">
-            Quantitative Performance Evaluation
-          </span>
-          <span className="text-[#94A3B8]">&bull;</span>
-          <span className="text-xs text-[#66758A]">252-Day Horizon Empirical Comparison</span>
+      {/* Header Panel with Interactive Risk Switcher */}
+      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <span className="text-xs font-bold text-[#4338CA] uppercase tracking-wider">
+                Quantitative Performance Evaluation
+              </span>
+              <span className="text-[#94A3B8]">&bull;</span>
+              <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]">
+                {benchmarkData.strategies.optimized?.backtest_mode === "EMPIRICAL_DB_HISTORY"
+                  ? `Empirical DB History (${benchmarkData.strategies.optimized?.trading_days_evaluated || 0} trading days)`
+                  : "252-Day Horizon Comparison"}
+              </span>
+            </div>
+            <h2 className="text-xl font-bold text-[#142A3B] flex items-center gap-2">
+              <IconTrendingUp className="w-5 h-5 text-[#142A3B]" />
+              <span>Backtesting &amp; Benchmark Comparative Evaluation</span>
+            </h2>
+            <p className="text-xs sm:text-sm text-[#66758A] mt-1 leading-relaxed">
+              Evaluating the AI Disciplined Quadratic Programming Engine (₹{Number(benchmarkData.investment_capital).toLocaleString("en-IN")})
+              against Equal-Weight (1/N) and Market Proxy (NIFTY 50 Proxy) baselines.
+            </p>
+          </div>
+          {onChangeRiskCategory && (
+            <div className="flex flex-wrap gap-1.5">
+              {RISK_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={loadingBenchmark}
+                  onClick={() => onChangeRiskCategory(opt.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    activeRisk === opt.id
+                      ? "bg-[#142A3B] text-white shadow-xs"
+                      : "bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA] hover:bg-white"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <h2 className="text-xl font-bold text-[#142A3B] flex items-center gap-2">
-          <IconTrendingUp className="w-5 h-5 text-[#142A3B]" />
-          <span>Backtesting &amp; Benchmark Comparative Evaluation</span>
-        </h2>
-        <p className="text-xs sm:text-sm text-[#66758A] mt-1 leading-relaxed">
-          Rigorous empirical comparison evaluating the AI Disciplined Quadratic Programming Engine against Equal-Weight (1/N)
-          and Market Proxy (NIFTY 50 Proxy) baselines over a 252-day trading horizon.
-        </p>
+
+        {/* Cumulative Trajectory SVG Comparison Chart */}
+        {optCurve.length >= 2 && (
+          <div className="pt-3 border-t border-[#EFECE4]">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs">
+              <span className="font-bold text-[#142A3B]">Cumulative Portfolio Growth Trajectory</span>
+              <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold">
+                <span className="flex items-center gap-1.5 text-[#166534]">
+                  <span className="w-3 h-0.5 bg-[#166534] inline-block" /> AI Optimizer
+                </span>
+                <span className="flex items-center gap-1.5 text-[#4338CA]">
+                  <span className="w-3 h-0.5 bg-[#4338CA] inline-block" /> Equal Weight (1/N)
+                </span>
+                <span className="flex items-center gap-1.5 text-[#B45309]">
+                  <span className="w-3 h-0.5 bg-[#B45309] inline-block" /> NIFTY 50 Proxy
+                </span>
+              </div>
+            </div>
+            <svg viewBox="0 0 720 190" className="w-full h-44 bg-[#FAF9F5] rounded-xl border border-[#EFECE4]">
+              <line x1="20" y1="30" x2="700" y2="30" stroke="#E5E3DA" strokeDasharray="3 3" />
+              <line x1="20" y1="102" x2="700" y2="102" stroke="#E5E3DA" strokeDasharray="3 3" />
+              <line x1="20" y1="175" x2="700" y2="175" stroke="#E5E3DA" />
+              {mktCurve.length >= 2 && (
+                <polyline fill="none" stroke="#B45309" strokeWidth="2" strokeDasharray="5 3" points={buildPolyline(mktCurve)} />
+              )}
+              {eqCurve.length >= 2 && (
+                <polyline fill="none" stroke="#4338CA" strokeWidth="2" points={buildPolyline(eqCurve)} />
+              )}
+              <polyline fill="none" stroke="#166534" strokeWidth="3" points={buildPolyline(optCurve)} />
+            </svg>
+          </div>
+        )}
       </div>
 
       {/* 3 Strategy Comparison Cards */}

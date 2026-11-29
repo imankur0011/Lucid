@@ -37,19 +37,21 @@ export function ExplainabilityView({
   const [activeSection, setActiveSection] = useState<
     "stocks" | "safety" | "rebalancing"
   >("stocks");
-  const [filterSector, setFilterSector] = useState<string>("ALL");
+  const [filterSector, setFilterSector] = useState<string>(() => {
+    if (initialSymbol && portfolio) {
+      const match = portfolio.holdings.find(
+        (h) => h.symbol.toUpperCase() === initialSymbol.toUpperCase()
+      );
+      if (match?.sector_name) return match.sector_name;
+    }
+    return "ALL";
+  });
+  const [prevInitialSymbol, setPrevInitialSymbol] = useState<string | null | undefined>(initialSymbol);
   const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
   const [expandedMetrics, setExpandedMetrics] = useState<Record<string, boolean>>({});
 
-  const toggleAgentNotes = (symbol: string) => {
-    setExpandedNotes((prev) => ({ ...prev, [symbol]: !prev[symbol] }));
-  };
-
-  const toggleMetric = (key: string) => {
-    setExpandedMetrics((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  React.useEffect(() => {
+  if (initialSymbol !== prevInitialSymbol) {
+    setPrevInitialSymbol(initialSymbol);
     if (initialSymbol && portfolio) {
       const match = portfolio.holdings.find(
         (h) => h.symbol.toUpperCase() === initialSymbol.toUpperCase()
@@ -59,7 +61,15 @@ export function ExplainabilityView({
       }
       setActiveSection("stocks");
     }
-  }, [initialSymbol, portfolio]);
+  }
+
+  const toggleAgentNotes = (symbol: string) => {
+    setExpandedNotes((prev) => ({ ...prev, [symbol]: !prev[symbol] }));
+  };
+
+  const toggleMetric = (key: string) => {
+    setExpandedMetrics((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   if (!portfolio) {
     return (
@@ -95,6 +105,12 @@ export function ExplainabilityView({
 
   const sectorsSorted = Object.entries(sectorMap).sort((a, b) => b[1] - a[1]);
   const uniqueSectors = Array.from(new Set(holdings.map((h) => h.sector_name || "Diversified")));
+
+  const riskKey = (portfolio.risk_category || "moderate").toLowerCase();
+  const stockCapPct =
+    riskKey === "very_conservative" ? 15 : riskKey === "conservative" ? 20 : 25;
+  const sectorCapPct =
+    riskKey === "very_conservative" || riskKey === "conservative" ? 35 : 40;
 
   const filteredHoldings =
     filterSector === "ALL"
@@ -160,10 +176,10 @@ export function ExplainabilityView({
                   <IconGlobe className="w-3.5 h-3.5 text-[#285C4D]" />
                   <span>Macro Agent</span>
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">6.5% Repo</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">Regime Active</span>
               </div>
               <div className="text-xs text-[#4A5568] leading-tight">
-                Analyzes India GDP (7.2%), RBI monetary stance, and sector demand tailwinds.
+                Analyzes India VIX, RBI monetary policy stance, inflation, and sector demand tailwinds.
               </div>
             </div>
 
@@ -216,7 +232,7 @@ export function ExplainabilityView({
                   <IconShield className="w-3.5 h-3.5 text-[#285C4D]" />
                   <span>Critic Agent</span>
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">&le;25% Cap</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">&le;{stockCapPct}% Cap</span>
               </div>
               <div className="text-xs text-[#4A5568] leading-tight">
                 Enforces SEBI caps, whole shares execution, and stress-tests -20% crash shocks.
@@ -262,7 +278,7 @@ export function ExplainabilityView({
             </div>
             <div className="text-sm font-bold text-[#142A3B]">Safety Guardrails &amp; Lucid Risk Policies</div>
             <div className="text-xs text-[#4A5568] mt-0.5">
-              How 25% single-stock &amp; 40% sector limits protect you from major losses
+              How {stockCapPct}% single-stock &amp; {sectorCapPct}% sector limits protect you from major losses
             </div>
           </button>
 
@@ -429,7 +445,7 @@ export function ExplainabilityView({
                             <IconChartBar className="w-3.5 h-3.5 text-[#285C4D]" /> Fundamentals: <strong className="text-[#285C4D]">Passed Audit</strong>
                           </span>
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E5E3DA] text-[#142A3B]">
-                            <IconShield className="w-3.5 h-3.5 text-[#B45309]" /> Critic: <strong className="text-[#B45309]">≤25% Safety Verified</strong>
+                            <IconShield className="w-3.5 h-3.5 text-[#B45309]" /> Critic: <strong className="text-[#B45309]">&le;{stockCapPct}% Safety Verified</strong>
                           </span>
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E5E3DA] text-[#142A3B]">
                             <IconGlobe className="w-3.5 h-3.5 text-[#285C4D]" /> Macro: <strong className="text-[#285C4D]">Favorable</strong>
@@ -762,7 +778,7 @@ export function ExplainabilityView({
               <div className="text-xs font-bold uppercase tracking-wider text-[#285C4D]">
                 Single Stock Concentration Cap
               </div>
-              <div className="text-xl font-bold text-[#142A3B]">Maximum 25.0% Per Company</div>
+              <div className="text-xl font-bold text-[#142A3B]">Maximum {stockCapPct.toFixed(1)}% Per Company</div>
               <p className="text-xs text-[#4A5568] leading-relaxed">
                 Prevents catastrophic drawdowns if an individual corporation suffers unexpected management turmoil, earnings misses, or operational setbacks.
               </p>
@@ -772,7 +788,7 @@ export function ExplainabilityView({
               <div className="text-xs font-bold uppercase tracking-wider text-[#285C4D]">
                 Macro Sector Ceiling
               </div>
-              <div className="text-xl font-bold text-[#142A3B]">Maximum 40.0% Per Economic Sector</div>
+              <div className="text-xl font-bold text-[#142A3B]">Maximum {sectorCapPct.toFixed(1)}% Per Economic Sector</div>
               <p className="text-xs text-[#4A5568] leading-relaxed">
                 Ensures capital is spread across banking, technology, consumer goods, healthcare, and infrastructure rather than clustered in a single cyclical industry.
               </p>
@@ -793,10 +809,10 @@ export function ExplainabilityView({
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">PASSED</span>
                 </div>
                 <div className="text-base font-bold text-[#142A3B] tabular-nums">
-                  {Math.max(...holdings.map(h => Number(h.target_weight_pct) || 0)).toFixed(1)}% / 25.0%
+                  {Math.max(...holdings.map(h => Number(h.target_weight_pct) || 0)).toFixed(1)}% / {stockCapPct.toFixed(1)}%
                 </div>
                 <p className="text-xs text-[#4A5568]">
-                  All individual positions are strictly capped under the 25.0% ceiling.
+                  All individual positions are strictly capped under the {stockCapPct.toFixed(1)}% ceiling.
                 </p>
               </div>
 
@@ -806,7 +822,7 @@ export function ExplainabilityView({
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">PASSED</span>
                 </div>
                 <div className="text-base font-bold text-[#142A3B] tabular-nums">
-                  {(sectorsSorted[0]?.[1] || 0).toFixed(1)}% / 40.0%
+                  {(sectorsSorted[0]?.[1] || 0).toFixed(1)}% / {sectorCapPct.toFixed(1)}%
                 </div>
                 <p className="text-xs text-[#4A5568]">
                   Capital distributed across {uniqueSectors.length} distinct economic sectors.
@@ -878,7 +894,7 @@ export function ExplainabilityView({
                 Cap Breach &amp; Concentration Risk
               </h3>
               <p className="text-sm text-[#4A5568] leading-relaxed">
-                If an individual stock gains substantial value and grows past the 25% single-stock ceiling (e.g. rising to 28% of your overall capital), you should trim the excess profit and reallocate the proceeds across underweight defensive holdings.
+                If an individual stock gains substantial value and grows past your {stockCapPct}% single-stock ceiling (e.g. rising above {(stockCapPct + 3)}% of your overall capital), you should trim the excess profit and reallocate the proceeds across underweight defensive holdings.
               </p>
             </div>
 

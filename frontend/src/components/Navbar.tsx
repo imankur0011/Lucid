@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { BRAND, NavigationTab } from "../lib/brand";
 import {
   IconShield,
@@ -8,14 +8,13 @@ import {
   IconLightbulb,
   IconRefresh,
   IconBolt,
-  IconLock,
   IconMenu,
   IconX,
   IconUser,
   IconArrowUpRight,
   IconTrendingUp,
 } from "./icons";
-import { RiskAssessment } from "../lib/api";
+import { RiskAssessment, DataFreshnessMetadata, fetchMarketDataHealth } from "../lib/api";
 import { NotificationsPanel } from "./NotificationsPanel";
 
 interface NavbarProps {
@@ -46,6 +45,22 @@ export function Navbar({
   hasPortfolio,
 }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [freshness, setFreshness] = useState<DataFreshnessMetadata | null>(null);
+
+  useEffect(() => {
+    if (appView !== "dashboard") return;
+    let active = true;
+    fetchMarketDataHealth()
+      .then((res) => {
+        if (active && res?.data_freshness) {
+          setFreshness(res.data_freshness);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [appView]);
 
   const tabIcons: Record<string, React.ReactNode> = {
     results: <IconChartBar className="w-4 h-4" />,
@@ -148,6 +163,23 @@ export function Navbar({
           {/* Dashboard View Header Controls */}
           {appView === "dashboard" && (
             <div className="flex items-center gap-2 sm:gap-3">
+              {/* Live Market Regime & Data Freshness Chip */}
+              {freshness && (
+                <div
+                  className="hidden xl:flex items-center gap-1.5 text-[11px] bg-[#F7F6F1] border border-[#E5E3DA] px-2.5 py-1.5 rounded-lg text-[#4A5568] font-semibold"
+                  title={`${freshness.market_session_label} • ${freshness.source_label}`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      freshness.market_open ? "bg-[#16A34A]" : "bg-[#285C4D]"
+                    }`}
+                  />
+                  <span>{freshness.market_regime}</span>
+                  <span className="text-[#CBD5E1]">&bull;</span>
+                  <span>VIX {freshness.india_vix.toFixed(1)}</span>
+                </div>
+              )}
+
               {/* Active Risk Profile Pill */}
               {assessment && (
                 <div className="hidden md:flex items-center gap-1.5 text-xs bg-[#ECF3F0] border border-[#C6D8D1] px-3 py-1.5 rounded-lg text-[#285C4D] font-bold uppercase tracking-wide">

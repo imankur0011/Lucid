@@ -49,12 +49,12 @@ router = APIRouter(prefix="/market-data", tags=["Market Data"])
 
 
 def require_admin_or_dev(user: AppUser = Depends(get_current_user)) -> AppUser:
-    """Restricts access in staging/production to authorized administrators."""
-    if settings.app_env in ("staging", "production"):
-        is_admin = (
-            getattr(user, "is_admin", False)
-            or "admin" in (user.email or "").lower()
-            or (user.identity_subject or "").startswith("admin-")
+    """Restricts access in non-development environments to explicitly authorized administrators."""
+    if settings.app_env.lower() not in ("development", "dev", "local"):
+        is_admin = settings.is_admin_user(
+            email=user.email,
+            identity_subject=user.identity_subject,
+            is_admin_flag=bool(getattr(user, "is_admin", False)),
         )
         if not is_admin:
             raise HTTPException(
@@ -65,16 +65,21 @@ def require_admin_or_dev(user: AppUser = Depends(get_current_user)) -> AppUser:
 
 
 @router.get("/health")
-async def market_data_health():
+def market_data_health(db: Session = Depends(get_db)):
     """
     Evaluates market data provider connectivity, quote latency, freshness,
-    and returns provider inventory status.
+    and returns provider inventory status plus live IST regime metadata.
     """
     yf = YFinanceProvider()
     sim = SimulatedMarketProvider()
 
     yf_health = yf.check_health()
     sim_health = sim.check_health()
+
+    try:
+        from backend.market_data.freshness import get_data_freshness_metadata
+    except ImportError:
+        from market_data.freshness import get_data_freshness_metadata
 
     return {
         "status": yf_health.get("status", "UNKNOWN"),
@@ -84,6 +89,7 @@ async def market_data_health():
             "yfinance": yf_health,
             "simulated": sim_health,
         },
+        "data_freshness": get_data_freshness_metadata(db=db),
         "disclaimer": "Simulated data is restricted to offline testing and isolated CI environments.",
     }
 
@@ -96,7 +102,7 @@ class IngestRequest(BaseModel):
 
 
 @router.post("/ingest", response_model=IngestionRunRead, status_code=status.HTTP_201_CREATED)
-async def trigger_ingestion(
+def trigger_ingestion(
     payload: IngestRequest,
     db: Session = Depends(get_db),
     admin: AppUser = Depends(require_admin_or_dev),
@@ -143,7 +149,7 @@ async def trigger_ingestion(
 
 
 @router.get("/ingestion-runs", response_model=List[IngestionRunRead])
-async def list_ingestion_runs(
+def list_ingestion_runs(
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     admin: AppUser = Depends(require_admin_or_dev),
@@ -175,7 +181,7 @@ async def list_ingestion_runs(
 
 
 @router.get("/prices/{symbol}")
-async def get_symbol_prices(
+def get_symbol_prices(
     symbol: str,
     days: int = Query(30, ge=1, le=365),
     db: Session = Depends(get_db),
@@ -212,7 +218,7 @@ async def get_symbol_prices(
 
 
 @router.get("/regime")
-async def get_market_regime(
+def get_market_regime(
     vix: Optional[float] = Query(None, ge=5.0, le=90.0, description="Optional override for India VIX level"),
     db: Session = Depends(get_db),
 ):
@@ -223,8 +229,25 @@ async def get_market_regime(
     return detect_market_regime(db=db, current_vix=vix)
 
 
+@router.get("/regime-context")
+def get_regime_historical_context(
+    vix: Optional[float] = Query(None, ge=5.0, le=90.0, description="Optional India VIX level"),
+    db: Session = Depends(get_db),
+):
+    """
+    FR-D02 Regime-Aware Context: Maps active India VIX & Nifty 50 trend to historical
+    Indian crisis episodes (2008 GFC, 2013 Taper Tantrum, 2016 Demonetization,
+    2020 COVID Shock, 2022 RBI Rate Cycle) and recommended defensive sector tilts.
+    """
+    try:
+        from backend.portfolio_engine.regime_context_service import get_regime_aware_context
+    except ImportError:
+        from portfolio_engine.regime_context_service import get_regime_aware_context
+    return get_regime_aware_context(db=db, current_vix=vix)
+
+
 @router.get("/macro-indicators")
-async def get_macro_indicators(
+def get_macro_indicators(
     db: Session = Depends(get_db),
 ):
     """
@@ -256,7 +279,7 @@ async def get_macro_indicators(
 
 
 @router.get("/news")
-async def get_market_news(
+def get_market_news(
     symbol: Optional[str] = Query(None, description="Optional stock symbol filter"),
     limit: int = Query(20, ge=1, le=50),
     db: Session = Depends(get_db),
@@ -297,8 +320,51 @@ async def get_market_news(
     return {"count": len(results), "articles": results}
 
 
+@router.get("/risk-alerts")
+def get_corporate_news_risk_alerts(
+    symbols: Optional[str] = Query(None, description="Comma-separated NSE ticker filter"),
+    scan_live: bool = Query(False, description="Fetch & classify live Indian market RSS feeds"),
+    db: Session = Depends(get_db),
+):
+    """
+    FR-D08 Corporate Scandal, SEBI Enforcement & Credit Risk Radar.
+    Audits stored disclosures and optional live RSS feeds for governance risk flags.
+    """
+    try:
+        from backend.services.news_risk_monitor import scan_corporate_news_risks
+    except ImportError:
+        from services.news_risk_monitor import scan_corporate_news_risks
+
+    seed_macro_and_news_data(db)
+    sym_list = [s.strip().upper() for s in symbols.split(",")] if symbols else None
+    return scan_corporate_news_risks(db=db, symbols=sym_list, scan_live_rss=scan_live)
+
+
+@router.post("/scan-news-risks")
+def scan_portfolio_news_risks(
+    scan_live: bool = Query(True, description="Scan live Indian financial RSS feeds in addition to DB articles"),
+    current_user: AppUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    FR-D08 Triggers an on-demand corporate risk & governance scan, dispatching in-app
+    notifications if CRITICAL/HIGH risk flags affect the investor's held equities.
+    """
+    try:
+        from backend.services.news_risk_monitor import scan_corporate_news_risks
+    except ImportError:
+        from services.news_risk_monitor import scan_corporate_news_risks
+
+    seed_macro_and_news_data(db)
+    return scan_corporate_news_risks(
+        db=db,
+        scan_live_rss=scan_live,
+        notify_user_id=current_user.user_id,
+    )
+
+
 @router.get("/universe-stats")
-async def get_market_universe_stats(db: Session = Depends(get_db)):
+def get_market_universe_stats(db: Session = Depends(get_db)):
     """
     Returns live statistics on the active listed securities universe,
     including sector distribution, active listings count, and price freshness.
@@ -323,7 +389,7 @@ async def get_market_universe_stats(db: Session = Depends(get_db)):
 
 
 @router.post("/sync-universe")
-async def sync_exchange_universe(
+def sync_exchange_universe(
     mode: str = Query("full", description="Sync scope: 'full' (all 2,630+ NSE/BSE equities) or 'benchmark' (Nifty 500)"),
     populate_prices: bool = Query(True, description="Whether to populate recent historical prices for benchmark equities"),
     db: Session = Depends(get_db),
@@ -343,7 +409,7 @@ async def sync_exchange_universe(
 
 
 @router.get("/reconcile-universe")
-async def reconcile_exchange_universe(
+def reconcile_exchange_universe(
     db: Session = Depends(get_db),
 ):
     """
@@ -359,7 +425,7 @@ class TextExpressionRequest(BaseModel):
 
 
 @router.get("/securities/search")
-async def search_securities(
+def search_securities(
     q: str = Query(..., min_length=1, description="Company name, ticker, alias, or ISIN to resolve"),
     limit: int = Query(10, ge=1, le=50),
 ):
@@ -391,7 +457,7 @@ async def search_securities(
 
 
 @router.post("/securities/resolve-text")
-async def resolve_text_entities(payload: TextExpressionRequest):
+def resolve_text_entities(payload: TextExpressionRequest):
     """
     Extracts all company and security mentions from freeform natural language text.
     Resolves each entity against the dynamic NSE/BSE security master repository.
@@ -410,7 +476,7 @@ async def resolve_text_entities(payload: TextExpressionRequest):
 
 
 @router.post("/parse-financial-expression")
-async def parse_financial_expression(payload: TextExpressionRequest):
+def parse_financial_expression(payload: TextExpressionRequest):
     """
     Parses complex natural language financial expressions into structured values.
     Supports Indian & international scales, comparison operators (LTE, GTE, BETWEEN),

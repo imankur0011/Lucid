@@ -56,7 +56,13 @@ esac
 
 echo -e "   Operating System : ${GREEN}$OS_DESC${NC}"
 
-echo -e "   Internet Access  : ${GREEN}✓ Connected${NC}"
+if curl -fsIL --max-time 5 https://github.com >/dev/null 2>&1; then
+    INTERNET_OK=1
+    echo -e "   Internet Access  : ${GREEN}✓ Connected${NC}"
+else
+    INTERNET_OK=0
+    echo -e "   Internet Access  : ${YELLOW}⚠️ Offline or restricted (existing local cache required)${NC}"
+fi
 
 # [2/5] Package Manager & Core Tools Auto-Installation
 echo -e "\n${BOLD}[2/5] Ensuring Package Manager & Core Prerequisites...${NC}"

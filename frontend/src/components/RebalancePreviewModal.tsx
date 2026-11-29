@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import {
   RebalancePreviewResponse,
-  RebalanceTradeItem,
   PortfolioVersion,
   applyPortfolioRebalance,
 } from "../lib/api";
@@ -184,7 +183,7 @@ export function RebalancePreviewModal({
         {isLoading ? (
           <div className="py-16 text-center">
             <div className="w-10 h-10 border-4 border-[#285C4D] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-            <p className="text-sm font-semibold text-[#142A3B]">Evaluating Real-Time Price Drift &amp; Whole Shares...</p>
+            <p className="text-sm font-semibold text-[#142A3B]">Evaluating Latest Research Quote Drift &amp; Whole Shares...</p>
             <p className="text-xs text-[#66758A] mt-1">Inspecting 5% single-stock drift and 10% sector thresholds</p>
           </div>
         ) : !previewData ? (

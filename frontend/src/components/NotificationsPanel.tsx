@@ -9,11 +9,10 @@ import {
   markAllNotificationsRead,
   dismissNotification,
 } from "../lib/api";
-import { BRAND, NavigationTab } from "../lib/brand";
+import { NavigationTab } from "../lib/brand";
 import {
   IconBell,
   IconX,
-  IconCheck,
   IconAlertTriangle,
   IconRefresh,
   IconShield,
@@ -31,25 +30,37 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [loading, setLoading] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(0);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const loadData = async () => {
-    try {
-      const [count, notifs] = await Promise.all([
-        fetchUnreadNotificationCount(),
-        fetchNotifications(false),
-      ]);
-      setUnreadCount(count);
-      setNotifications(notifs);
-    } catch {
-      // Quiet fail in background polling
-    }
-  };
-
   useEffect(() => {
-    loadData();
-    const interval = setInterval(loadData, 30000);
-    return () => clearInterval(interval);
+    let active = true;
+    const poll = async () => {
+      try {
+        const [count, notifs] = await Promise.all([
+          fetchUnreadNotificationCount(),
+          fetchNotifications(false),
+        ]);
+        if (!active) return;
+        setUnreadCount(count);
+        setNotifications(notifs);
+        setNowMs(Date.now());
+      } catch {
+        // Quiet fail in background polling
+      }
+    };
+
+    const initTimer = setTimeout(() => {
+      void poll();
+    }, 0);
+    const interval = setInterval(() => {
+      void poll();
+    }, 30000);
+    return () => {
+      active = false;
+      clearTimeout(initTimer);
+      clearInterval(interval);
+    };
   }, []);
 
   // Close on outside click
@@ -110,9 +121,9 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
   };
 
   const formatTimeAgo = (isoString: string) => {
-    if (!isoString) return "";
+    if (!isoString || !nowMs) return "";
     try {
-      const diffMs = Date.now() - new Date(isoString).getTime();
+      const diffMs = nowMs - new Date(isoString).getTime();
       const diffMins = Math.floor(diffMs / 60000);
       if (diffMins < 1) return "Just now";
       if (diffMins < 60) return `${diffMins}m ago`;
@@ -143,8 +154,17 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
       {/* Bell Trigger Button */}
       <button
         onClick={() => {
-          setIsOpen(!isOpen);
-          if (!isOpen) loadData();
+          const nextOpen = !isOpen;
+          setIsOpen(nextOpen);
+          if (nextOpen) {
+            Promise.all([fetchUnreadNotificationCount(), fetchNotifications(false)])
+              .then(([count, notifs]) => {
+                setUnreadCount(count);
+                setNotifications(notifs);
+                setNowMs(Date.now());
+              })
+              .catch(() => {});
+          }
         }}
         type="button"
         aria-label="Open notifications"

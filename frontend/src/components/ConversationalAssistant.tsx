@@ -190,14 +190,8 @@ function renderFormattedInline(raw: string) {
 
 export function ConversationalAssistant({ portfolio, initialQuery, existingPortfolioId }: ConversationalAssistantProps) {
   const stock1 = portfolio?.holdings?.[0]?.symbol || "Reliance";
-  const stock2 = portfolio?.holdings?.[1]?.symbol || "TCS";
-  const stock3 = portfolio?.holdings?.[2]?.symbol || "HDFC Bank";
-
-  const [sessionId, setSessionId] = useState<string>("sess_init");
-
-  useEffect(() => {
-    setSessionId(`sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
-  }, []);
+  const instanceId = React.useId();
+  const [sessionId, setSessionId] = useState<string>(() => `sess_${instanceId.replace(/:/g, "")}`);
 
   const [messages, setMessages] = useState<MessageItem[]>([
     {
@@ -341,7 +335,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
         setTimeout(() => scrollToBottom(true), 60);
       }
     },
-    [inputQuery, portfolio, loading, scrollToBottom, messages, sessionId]
+    [inputQuery, portfolio, loading, scrollToBottom, messages, sessionId, existingPortfolioId]
   );
 
   // Handle external stock-click triggers

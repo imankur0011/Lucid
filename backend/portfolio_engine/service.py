@@ -110,6 +110,7 @@ class PortfolioEngineService:
             candidates=selected_candidates,
             risk_category=risk_category,
             constraints=constraints,
+            db=self.db,
         )
 
         if not opt_success or not raw_allocations:
@@ -127,7 +128,7 @@ class PortfolioEngineService:
         )
 
         # 5. Compute risk & diversification metrics
-        metrics = compute_portfolio_metrics(enriched_holdings)
+        metrics = compute_portfolio_metrics(enriched_holdings, db=self.db)
 
         # 6. Run hard mathematical validation
         validator = PortfolioValidator(constraints=constraints)

@@ -23,9 +23,15 @@ def calculate_integer_shares_and_amounts(
         weight_pct = Decimal(str(item.get("target_weight_pct", 0.0)))
         target_amt = round((total_investment_amount * weight_pct) / Decimal("100.0"), 2)
 
-        price = Decimal(str(item.get("latest_price", 1.0)))
+        price_raw = item.get("latest_price")
+        if price_raw is None:
+            raise ValueError(f"Missing verified latest_price for security '{item.get('symbol', 'UNKNOWN')}'.")
+        price = Decimal(str(price_raw))
         if price <= 0:
-            price = Decimal("1.0")
+            raise ValueError(
+                f"Non-positive latest_price ({price}) for security '{item.get('symbol', 'UNKNOWN')}'; "
+                "cannot allocate integer shares safely."
+            )
 
         # Floor division to get integer shares
         shares = math.floor(target_amt / price)

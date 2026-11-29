@@ -15,79 +15,84 @@ Lucid solves this dilemma by introducing a novel, decoupled architecture:
     \item \textbf{Real-World Whole-Share Lot Sizing}: To comply with Indian exchange regulations, Lucid converts mathematical percentages into exact whole shares, accounting for share prices and conserving every rupee of unallocated cash.
     \item \textbf{Automatic Market-Hours Monitoring}: Instead of leaving an investor stranded after portfolio creation, Lucid's background monitoring service watches stock prices during active trading hours, detects when price movements cause a portfolio to drift by 5\% or more, and prepares transparent rebalancing previews.
     \item \textbf{Fiduciary Transparency}: Lucid eliminates the robo-advisory black box by providing dual-level ``Stock-Why'' explanations for every recommended stock, teaching investors why each company fits their personal financial goals.
-    \item \textbf{Production-Ready Web Application}: The complete platform is deployed as a modern web application with a Next.js 16 frontend, a high-speed FastAPI backend, a PostgreSQL 16 database with 62 domain application tables, and an automated verification suite of 216 tests with a 100\% pass rate.
+    \item \textbf{Production-Ready Web Application}: The complete platform is deployed as a modern web application with a Next.js 16 frontend, a high-speed FastAPI backend (90 OpenAPI routes), a PostgreSQL 16 database with 62 domain application tables, and an automated verification suite comprising 240 backend tests across 31 test suites and 25 Playwright end-to-end browser tests (265 total) with a 100\% pass rate.
 \end{enumerate}
 
-\section{Completed Advanced Differentiators}
-In addition to standard portfolio features (user onboarding, risk profiling, stock screening, and whole-share allocation), an architectural audit verifies that three advanced differentiating capabilities are fully implemented in code:
+\section{Completed Advanced Differentiators (FR-D01 through FR-D08)}
+In addition to all core requirements (FR-C01 through FR-C10, including Demat CAS PDF parsing via \path{cas_parser.py}), an end-to-end audit confirms that all eight differentiating capabilities are completely implemented, wired into the user interface, and verified by automated tests (Table~\ref{tab:fr_audit_matrix}):
 
 \begin{itemize}
-    \item \textbf{FR-D01: Reasoning Trace and Transparent Critic}: Every portfolio recommendation includes an auditable 13-node execution trace, showing the reasoning of each specialist agent and the explicit critique of the Adversarial Critic agent.
-    \item \textbf{FR-D04: Rebalance Impact Preview}: When stock price movements cause an active portfolio to drift away from its target by 5\% or more, Lucid generates a transparent before-and-after comparison. The user can see current holdings versus proposed trades, along with an itemized breakdown of all statutory Indian transaction taxes and exchange charges (STT, stamp duty, exchange turnover fees, SEBI charges, and GST).
-    \item \textbf{FR-D06: Conversational ``What-If'' Stress Testing}: Investors can ask hypothetical questions in natural language (such as \textit{``What happens to my portfolio if crude oil spikes to \$100 a barrel?''} or \textit{``How would my savings handle an unexpected interest rate hike?''}). Lucid calculates the mathematical impact on each holding and renders an interactive simulation card explaining the potential risks and protective cushions.
+    \item \textbf{FR-D01: Reasoning Trace and Transparent Critic}: Every portfolio recommendation includes an auditable 13-node execution trace, dual-level ``Stock-Why'' explanations, and explicit Adversarial Critic validation checks.
+    \item \textbf{FR-D02: Regime-Aware Historical Crisis Replay}: Maps live India VIX and Nifty 50 moving-average regimes to canonical Indian market shocks (2008 GFC, 2013 Taper Tantrum, 2016 Demonetization, 2020 COVID-19 Crash, and 2022 RBI Tightening Cycle) with portfolio beta drawdown modeling.
+    \item \textbf{FR-D03: Alternative Portfolio Scenarios}: Runs parallel constrained optimizer passes generating Defensive Capital Shield, Balanced Core Equilibrium, and High-Conviction Growth variants with 1-click version promotion.
+    \item \textbf{FR-D04: Rebalance Impact Preview}: Generates transparent before-and-after comparison with whole-share order sizing and itemized statutory Indian transaction taxes (STT, stamp duty, exchange turnover fees, SEBI charges, and GST).
+    \item \textbf{FR-D05: Data Freshness \& Market Session Badges}: Surfaces real-time IST session status, observation dates, database verification state, and India VIX posture across dashboards and research modals.
+    \item \textbf{FR-D06: Conversational ``What-If'' Stress Testing}: Evaluates hypothetical macro shocks interactively in plain English alongside quantified per-holding drawdown and protection analysis.
+    \item \textbf{FR-D07: Narrated Change Log}: Generates plain-English evolution summaries, holding add/trim/exit deltas, and risk/return impact bullets across portfolio versions.
+    \item \textbf{FR-D08: Dynamic Corporate News \& Governance Risk Monitor}: Scans exchange disclosures and live financial RSS feeds to flag SEBI enforcement actions, fraud probes, and credit defaults in agent audits and user alerts.
 \end{itemize}
-
-\section{Future Differentiating Features}
-A thorough code audit of the remaining advanced differentiating requirements identifies five features planned for future updates. Table~\ref{tab:fr_audit_matrix} documents their current status and remaining implementation scope:
 
 \begin{table}[H]
 \centering
 \small
-\caption{Audit and Scope Matrix: Outstanding Differentiators for Future Roadmap}
+\caption{Audit and Completion Matrix: All Advanced Differentiators Implemented and Verified}
 \label{tab:fr_audit_matrix}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{llllll}
 \toprule
-\textbf{Req ID} & \textbf{Feature Name} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} & \makecell[l]{\textbf{Remaining Implementation Scope}} \\
+\textbf{Req ID} & \textbf{Feature Name} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} & \makecell[l]{\textbf{Implemented Module / Endpoint}} \\
 \midrule
-\textbf{FR-D02} & Regime-Aware Context & Regime Tag & Historical episodes & \textbf{Pending} & Knowledge graph retrieval of past Indian crises (e.g., 2008 GFC, 2020 COVID shock). \\
+\textbf{FR-D01} & Dual-Level Explainability & Selected Holdings & 10-Section Thesis & \textbf{Verified} & \texttt{stock\_why\_service.py}, \texttt{StockWhyModal.tsx} \\
 \addlinespace[4pt]
-\textbf{FR-D03} & Alternative Scenarios & Base Portfolio & Defensive / Aggressive & \textbf{Pending} & Automated parallel solver passes with adjusted risk penalties ($\lambda$). \\
+\textbf{FR-D02} & Regime-Aware Context & Regime Tag + VIX & Historical crisis replay & \textbf{Verified} & \texttt{regime\_context\_service.py}, \texttt{/crisis-replay} \\
 \addlinespace[4pt]
-\textbf{FR-D05} & Data Freshness Badges & API Timestamps & UI freshness chips & \textbf{Partial} & Real-time UI indicator badges (e.g., ``Live NSE Feed'', ``15-min Delayed''). \\
+\textbf{FR-D03} & Alternative Scenarios & Base Portfolio & Defensive / Balanced / Growth & \textbf{Verified} & \texttt{alternatives\_service.py}, \texttt{/alternatives} \\
 \addlinespace[4pt]
-\textbf{FR-D07} & Narrated Change Log & Version History & Plain-English log & \textbf{Partial} & Automated AI summary explaining why specific stocks were added or trimmed over time. \\
+\textbf{FR-D04} & Rebalance Impact Preview & Drift / Existing Holdings & Whole-share trades + taxes & \textbf{Verified} & \texttt{rebalancing\_service.py}, \texttt{RebalancePreviewModal} \\
 \addlinespace[4pt]
-\textbf{FR-D08} & Dynamic News Exclusion & Real-Time News & Corporate risk flags & \textbf{Partial} & Real-time automated news monitor to flag emerging corporate scandals. \\
+\textbf{FR-D05} & Data Freshness Badges & MarketPrice + IST Clock & UI freshness \& regime chips & \textbf{Verified} & \texttt{freshness.py}, \texttt{Navbar.tsx}, \texttt{HoldingsView.tsx} \\
+\addlinespace[4pt]
+\textbf{FR-D06} & Conversational Stress Test & Natural-language shock & Loss \& cushion breakdown & \textbf{Verified} & \texttt{conversational\_assistant.py}, \texttt{/chat} \\
+\addlinespace[4pt]
+\textbf{FR-D07} & Narrated Change Log & Version History & Plain-English diff & \textbf{Verified} & \texttt{changelog\_service.py}, \texttt{/change-log} \\
+\addlinespace[4pt]
+\textbf{FR-D08} & Dynamic News Exclusion & Disclosures + RSS Feeds & Governance alerts \& flags & \textbf{Verified} & \texttt{news\_risk\_monitor.py}, \texttt{/risk-alerts} \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\noindent \textbf{Reconciliation Summary}: Across the five future roadmap differentiators, \textbf{0 are fully implemented} (as completed features FR-D01, FR-D04, and FR-D06 are established in Section 12.2), \textbf{3 are partially implemented} (FR-D05, FR-D07, FR-D08), \textbf{2 are pending implementation} (FR-D02, FR-D03), and \textbf{0 are blocked} ($0 + 3 + 2 + 0 = 5$).
+\noindent \textbf{Reconciliation Summary}: Across all eight differentiating requirements (FR-D01 through FR-D08), \textbf{all 8 are fully implemented and verified} alongside all 10 core requirements (FR-C01 through FR-C10), with zero pending technical items.
 
-\section{Future Roadmap and Deployment Strategy}
-To advance Lucid from a validated research platform into an enterprise-grade commercial wealth platform for Indian retail investors, future work is organized into five structured execution phases:
+\section{Future Commercial Deployment Strategy}
+With all core and differentiating technical capabilities complete, commercial deployment outside the academic environment is organized into four execution phases:
 
 \begin{enumerate}
-    \item \textbf{Phase 1: Completion of Outstanding Technical Differentiators}: Complete the five pending features identified in Table~\ref{tab:fr_audit_matrix}, including historical crisis case retrieval (FR-D02), automated defensive and aggressive scenario generation (FR-D03), live data freshness badges (FR-D05), narrated change logs (FR-D07), and real-time corporate scandal monitoring (FR-D08).
-    \item \textbf{Phase 2: Regulatory Certification and Legal Compliance}: Engage SEBI regulatory counsel to determine the optimal licensing framework (Registered Investment Adviser vs. Research Analyst), fulfill capital adequacy guidelines, and submit an application for testing under SEBI's Regulatory Sandbox.
-    \item \textbf{Phase 3: Secure Payment and Billing Integration}: Integrate authorized Indian digital payment systems, including the Unified Payments Interface (UPI) and Google Pay API, backed by automated webhook reconciliation and encrypted transaction ledgers.
-    \item \textbf{Phase 4: Cloud Infrastructure Hardening}: Transition from the local development server to an institutional cloud deployment using containerized Kubernetes clusters, PostgreSQL read replicas, PgBouncer connection pooling, and continuous security monitoring.
-    \item \textbf{Phase 5: Commercial Pilot and Nationwide Rollout}: Conduct a closed-beta trial with 500 verified retail investors to evaluate live execution accuracy and user satisfaction, followed by an open public launch across web and mobile platforms.
+    \item \textbf{Phase 1: Regulatory Certification and Legal Compliance}: Engage SEBI regulatory counsel to determine the optimal licensing framework (Registered Investment Adviser vs. Research Analyst), fulfill capital adequacy guidelines, and submit an application for testing under SEBI's Regulatory Sandbox.
+    \item \textbf{Phase 2: Secure Payment and Billing Integration}: Integrate authorized Indian digital payment systems, including the Unified Payments Interface (UPI) and Google Pay API, backed by automated webhook reconciliation and encrypted transaction ledgers.
+    \item \textbf{Phase 3: Cloud Infrastructure Hardening}: Transition from the local development server to an institutional cloud deployment using containerized Kubernetes clusters, PostgreSQL read replicas, PgBouncer connection pooling, and continuous security monitoring.
+    \item \textbf{Phase 4: Commercial Pilot and Nationwide Rollout}: Conduct a closed-beta trial with 500 verified retail investors to evaluate live execution accuracy and user satisfaction, followed by an open public launch across web and mobile platforms.
 \end{enumerate}
 
-Table~\ref{tab:consolidated_roadmap} synthesizes this five-phase commercial deployment roadmap:
+Table~\ref{tab:consolidated_roadmap} synthesizes this four-phase commercial deployment roadmap:
 
 \begin{table}[H]
 \centering
 \small
 \setlength{\tabcolsep}{4pt}
-\caption{Lucid Phased Future Roadmap and Production Strategy}
+\caption{Lucid Phased Commercial Deployment Roadmap}
 \label{tab:consolidated_roadmap}
-\begin{tabularx}{\textwidth}{l >{\RaggedRight\arraybackslash}p{2.2cm} >{\RaggedRight\arraybackslash}X >{\RaggedRight\arraybackslash}p{3.0cm}}
+\begin{tabularx}{\textwidth}{l >{\RaggedRight\arraybackslash}p{2.5cm} >{\RaggedRight\arraybackslash}X >{\RaggedRight\arraybackslash}p{3.0cm}}
 \toprule
 \textbf{Phase} & \textbf{Strategic Focus} & \textbf{Key Implementations and Milestones} & \textbf{Primary Outcome / Deliverable} \\
 \midrule
-\textbf{Phase 1} & Remaining Differentiators & Develop historical crisis retrieval (FR-D02), alternative scenarios (FR-D03), data freshness badges (FR-D05), narrated change logs (FR-D07), and scandal filters (FR-D08). & Full completion of all advanced differentiating capabilities. \\
+\textbf{Phase 1} & Regulatory Readiness & Determine SEBI licensing route (RIA vs. RA), establish legal disclosures, and apply for SEBI Regulatory Sandbox testing. & Legal authorization and regulatory compliance. \\
 \addlinespace[4pt]
-\textbf{Phase 2} & Regulatory Readiness & Determine SEBI licensing route (RIA vs. RA), establish legal disclosures, and apply for SEBI Regulatory Sandbox testing. & Legal authorization and regulatory compliance. \\
+\textbf{Phase 2} & Payment Integration & Register merchant accounts, integrate UPI / Google Pay checkouts, and implement secure payment reconciliation. & Commercial billing and payment infrastructure. \\
 \addlinespace[4pt]
-\textbf{Phase 3} & Payment Integration & Register merchant accounts, integrate UPI / Google Pay checkouts, and implement secure payment reconciliation. & Commercial billing and payment infrastructure. \\
+\textbf{Phase 3} & Production Hardening & Deploy containerized cloud architecture, database replicas, PgBouncer pooling, TLS 1.3 encryption, and live health monitoring. & Resilient, high-availability commercial server infrastructure. \\
 \addlinespace[4pt]
-\textbf{Phase 4} & Production Hardening & Deploy containerized cloud architecture, database replicas, PgBouncer pooling, TLS 1.3 encryption, and live health monitoring. & Resilient, high-availability commercial server infrastructure. \\
-\addlinespace[4pt]
-\textbf{Phase 5} & Commercial Launch & Execute a 500-user closed beta pilot, audit real-world performance, and launch nationwide retail service. & Public commercial availability across India. \\
+\textbf{Phase 4} & Commercial Launch & Execute a 500-user closed beta pilot, audit real-world performance, and launch nationwide retail service. & Public commercial availability across India. \\
 \bottomrule
 \end{tabularx}
 \end{table}

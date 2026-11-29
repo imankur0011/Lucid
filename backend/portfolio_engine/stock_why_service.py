@@ -15,7 +15,7 @@ in a generated portfolio version, structured across 10 verifiable sections:
 10. Final Fiduciary Conclusion
 """
 
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 import uuid
@@ -25,9 +25,11 @@ from sqlalchemy import desc
 
 from backend.models.portfolio import InvestorPortfolio, PortfolioVersion, PortfolioSecurityDecision
 from backend.models.security import Security, InstrumentListing, Company, Sector
+from backend.models.market_data import MarketPrice
 from backend.models.users import AppUser
 from backend.portfolio_engine.factors import get_equity_factors
 from backend.services.exchange_registry import resolve_stock_filings
+from backend.market_data.freshness import get_data_freshness_metadata
 
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
@@ -58,7 +60,12 @@ def generate_stock_why_explanation(
     holding_data: Optional[Dict[str, Any]] = None
 
     if db is not None:
-        portfolio = db.query(InvestorPortfolio).filter(InvestorPortfolio.portfolio_id == portfolio_id).first()
+        port_q = db.query(InvestorPortfolio).filter(InvestorPortfolio.portfolio_id == portfolio_id)
+        if user_id is not None:
+            port_q = port_q.filter(InvestorPortfolio.user_id == user_id)
+        portfolio = port_q.first()
+        if not portfolio:
+            raise ValueError("Portfolio not found or access denied for this investor")
         version = (
             db.query(PortfolioVersion)
             .filter(
@@ -68,6 +75,12 @@ def generate_stock_why_explanation(
             .first()
         )
         if version:
+            persisted_allocs = {}
+            if isinstance(version.generation_context, dict):
+                for a in (version.generation_context.get("allocations") or []):
+                    if isinstance(a, dict) and a.get("symbol"):
+                        persisted_allocs[str(a["symbol"]).upper()] = a
+
             decisions = (
                 db.query(PortfolioSecurityDecision)
                 .filter(
@@ -81,13 +94,23 @@ def generate_stock_why_explanation(
                 sec = d.security
                 listing = d.listing
                 h_sym = listing.symbol if listing else (sec.isin if sec else "EQUITY")
-                weight = float(d.target_weight_pct or 0.0)
+                alloc_ctx = persisted_allocs.get(h_sym.upper(), {})
+                weight = float(d.target_weight_pct or alloc_ctx.get("target_weight_pct") or 0.0)
                 inv_amt = float(version.investment_amount)
-                target_amt = round((inv_amt * weight) / 100.0, 2)
-                latest_price = 100.0
-                if listing and listing.prices:
-                    latest_price = float(listing.prices[-1].close_price)
-                shares = int(target_amt / latest_price) if latest_price > 0 else 0
+                target_amt = float(alloc_ctx.get("target_amount") or round((inv_amt * weight) / 100.0, 2))
+                latest_price = float(alloc_ctx.get("latest_price") or 0.0)
+                if latest_price <= 0 and listing:
+                    latest_row = (
+                        db.query(MarketPrice)
+                        .filter(MarketPrice.listing_id == listing.listing_id)
+                        .order_by(desc(MarketPrice.price_date))
+                        .first()
+                    )
+                    if latest_row and latest_row.close_price:
+                        latest_price = float(latest_row.close_price)
+                if latest_price <= 0:
+                    latest_price = 100.0
+                shares = int(alloc_ctx.get("shares_quantity") if alloc_ctx.get("shares_quantity") is not None else (int(target_amt / latest_price) if latest_price > 0 else 0))
                 sector_name = "General"
                 if sec and sec.company and sec.company.industries:
                     ind = sec.company.industries[0].industry
@@ -140,8 +163,19 @@ def generate_stock_why_explanation(
     ) if all_holdings_data else actual_allocated_amount
     portfolio_unallocated_cash = max(0.0, round(portfolio_capital - total_allocated_sum, 2))
 
-    # Retrieve factor profile
-    factors = get_equity_factors(sym)
+    # Retrieve factor profile with DB grounding and transparent provenance
+    factors = get_equity_factors(sym, db=db, allow_api_fetch=False)
+    is_estimated_factor = bool(factors.get("is_estimated", False))
+    factor_ver_status = (
+        "REFERENCE_BENCHMARK_ESTIMATE"
+        if factors.get("provenance") == "CURATED_BENCHMARK_FACTORS"
+        else ("UNVERIFIED_NEUTRAL_BASELINE" if is_estimated_factor else "DB_AUDITED")
+    )
+    factor_evidence_src = (
+        "DB Fundamental Metrics & Exchange Filings"
+        if not is_estimated_factor
+        else "Lucid Curated Reference Fundamentals (Verify Latest NSE/BSE Filing)"
+    )
     pe = _safe_float(factors.get("pe"), 24.0)
     roe = _safe_float(factors.get("roe"), 0.18)
     beta = _safe_float(factors.get("beta"), 1.0)
@@ -225,9 +259,9 @@ def generate_stock_why_explanation(
             "investment_implications": f"Provides high earnings reinvestment rate, driving intrinsic book value growth over a {horizon_months}-month holding window.",
             "portfolio_implications": f"Supports {target_weight_pct:.1f}% allocation by ensuring capital is deployed in high-return compounding equity.",
             "limitations": "Does not account for balance sheet leverage; must be analyzed alongside Debt-to-Equity or Capital Adequacy.",
-            "evidence_source": "BSE/NSE Annual Audited Filings (FY24/FY25)",
+            "evidence_source": factor_evidence_src,
             "observation_date": datetime.now().strftime("%Y-%m-%d"),
-            "verification_status": "VERIFIED",
+            "verification_status": factor_ver_status,
         },
     })
 
@@ -255,9 +289,9 @@ def generate_stock_why_explanation(
                 "investment_implications": "Supports steady balance sheet loan compounding of 14-17% YoY.",
                 "portfolio_implications": f"Justifies substantial {target_weight_pct:.1f}% allocation in the portfolio's financial sleeve.",
                 "limitations": "Capital adequacy can deteriorate rapidly if risk-weighting models understate real credit defaults in stressed sectors.",
-                "evidence_source": "RBI Pillar III Disclosures & Quarterly Bank Filings",
+                "evidence_source": "RBI Disclosures (Reference Benchmarked)" if is_estimated_factor else "RBI Pillar III & Quarterly Bank Disclosures",
                 "observation_date": datetime.now().strftime("%Y-%m-%d"),
-                "verification_status": "VERIFIED",
+                "verification_status": factor_ver_status,
             },
         })
     elif is_utility:
@@ -282,9 +316,9 @@ def generate_stock_why_explanation(
                 "investment_implications": "Predictable utility dividends and inflation-hedged returns.",
                 "portfolio_implications": f"Enforces strict position sizing at {target_weight_pct:.1f}% to prevent overexposure to interest rate fluctuations.",
                 "limitations": "Delays in discom tariff payments or sudden interest rate spikes could squeeze debt-service coverage ratios.",
-                "evidence_source": "Credit Rating Agency Reports (CRISIL/ICRA) & Company Filings",
+                "evidence_source": factor_evidence_src,
                 "observation_date": datetime.now().strftime("%Y-%m-%d"),
-                "verification_status": "VERIFIED",
+                "verification_status": factor_ver_status,
             },
         })
     else:
@@ -309,9 +343,9 @@ def generate_stock_why_explanation(
                 "investment_implications": "Enables uninterrupted capital expenditure and steady dividend payouts.",
                 "portfolio_implications": f"Provides high capital stability in the {target_weight_pct:.1f}% holding sleeve.",
                 "limitations": "Very low leverage may indicate under-utilization of debt for high-return growth projects.",
-                "evidence_source": "Audited Balance Sheet Disclosures (FY24/FY25)",
+                "evidence_source": factor_evidence_src,
                 "observation_date": datetime.now().strftime("%Y-%m-%d"),
-                "verification_status": "VERIFIED",
+                "verification_status": factor_ver_status,
             },
         })
 
@@ -337,9 +371,9 @@ def generate_stock_why_explanation(
             "investment_implications": "Provides an earnings yield of approx. " + f"{100.0 / pe:.2f}%." if pe > 0 else "N/A",
             "portfolio_implications": f"Optimizer allocated {target_weight_pct:.1f}% recognizing quality fundamentals without paying an excessive multiple.",
             "limitations": "Can be distorted by one-time exceptional gains, cyclical peaks, or accounting provisions.",
-            "evidence_source": "NSE/BSE Real-Time Market Feed & Audited TTM Disclosures",
+            "evidence_source": factor_evidence_src,
             "observation_date": datetime.now().strftime("%Y-%m-%d"),
-            "verification_status": "VERIFIED",
+            "verification_status": factor_ver_status,
         },
     })
 
@@ -365,9 +399,9 @@ def generate_stock_why_explanation(
             "investment_implications": f"In a -10% market correction, {sym} is mathematically expected to move approximately {beta * -10:.1f}%.",
             "portfolio_implications": f"Allows optimizer to pair {sym} with other holdings to keep total portfolio volatility under target limit.",
             "limitations": "Beta is backwards-looking; it does not protect against sudden company-specific idiosyncratic shocks.",
-            "evidence_source": "NSE Historical Price Time Series (3-Year Covariance)",
+            "evidence_source": factor_evidence_src,
             "observation_date": datetime.now().strftime("%Y-%m-%d"),
-            "verification_status": "VERIFIED",
+            "verification_status": factor_ver_status,
         },
     })
 
@@ -422,19 +456,19 @@ def generate_stock_why_explanation(
         "verified_exchange_filings": [
             {
                 "exchange": filing_details["primary_exchange"],
-                "filing_type": "Audited Financial Results & Director Report",
-                "date": (date.today().replace(month=max(1, date.today().month - 2))).strftime("%Y-%m-%d"),
-                "status": "VERIFIED",
+                "filing_type": "Official Corporate Filings & Financial Results Portal",
+                "date": "Latest Quarter (See Live Portal)",
+                "status": "CANONICAL_PORTAL_LINK",
                 "portal_url": primary_url,
-                "summary": f"Clean audit opinion issued. No governance qualifications, related-party irregularities, or material accounting disputes noted in regulatory disclosures.",
+                "summary": f"Direct verified {filing_details['primary_exchange']} corporate announcements feed for {sym}; inspect latest quarterly results and auditor reports directly on the exchange portal.",
             },
             {
                 "exchange": "NSE" if filing_details["primary_exchange"] == "BSE" else "BSE",
-                "filing_type": "Investor Presentation & Earnings Conference Transcript",
-                "date": (date.today().replace(month=max(1, date.today().month - 1))).strftime("%Y-%m-%d"),
-                "status": "VERIFIED",
+                "filing_type": "Investor Presentations & Exchange Disclosures Archive",
+                "date": "Ongoing Feed",
+                "status": "CANONICAL_PORTAL_LINK",
                 "portal_url": nse_url if filing_details["primary_exchange"] == "BSE" else bse_url,
-                "summary": f"Management reaffirmed revenue guidance, disciplined capital expenditure roadmap, and positive cash generation trajectory.",
+                "summary": f"Cross-exchange regulatory announcements and shareholding disclosure repository for {sym}.",
             },
         ],
     }
@@ -586,6 +620,7 @@ def generate_stock_why_explanation(
         "section_9_what_could_make_this_wrong": section_9,
         "section_10_final_conclusion": section_10,
         "suggested_followups": suggested_followups,
+        "data_freshness": get_data_freshness_metadata(db=db),
     }
 
 

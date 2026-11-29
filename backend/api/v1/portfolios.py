@@ -4,7 +4,7 @@ Coordinates requests, agent execution, version retrieval, explanations, and scen
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Response
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import desc
 from sqlalchemy.exc import IntegrityError
 from typing import List, Optional, Dict, Any
@@ -32,7 +32,11 @@ try:
         RecommendationExplanation,
         PortfolioScenario,
         RiskAssessment,
+        FinancialGoal,
         Security,
+        Company,
+        CompanyIndustry,
+        Industry,
         InstrumentListing,
     )
     from backend.agent.graph import create_portfolio_graph
@@ -70,7 +74,11 @@ except ImportError:
         RecommendationExplanation,
         PortfolioScenario,
         RiskAssessment,
+        FinancialGoal,
         Security,
+        Company,
+        CompanyIndustry,
+        Industry,
         InstrumentListing,
     )
     from services.account_deletion_service import delete_investor_portfolio
@@ -123,7 +131,7 @@ def evaluate_portfolio_benchmark(
 
 
 @router.post("/portfolio-generation-requests", response_model=PortfolioVersionDetail, status_code=status.HTTP_201_CREATED)
-async def create_portfolio_generation_request(
+def create_portfolio_generation_request(
     payload: PortfolioGenerationRequestCreate,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -298,11 +306,11 @@ async def create_portfolio_generation_request(
     else:
         version_id = uuid.UUID(str(version_id_str))
 
-    return await get_portfolio_version(portfolio.portfolio_id, version_id, current_user, db)
+    return get_portfolio_version(portfolio.portfolio_id, version_id, current_user, db)
 
 
 @router.get("/portfolio-generation-requests/{request_id}", response_model=PortfolioGenerationRequestRead)
-async def get_generation_request(
+def get_generation_request(
     request_id: uuid.UUID,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -322,7 +330,7 @@ async def get_generation_request(
 
 
 @router.get("/portfolios", response_model=List[PortfolioSummary])
-async def list_portfolios(
+def list_portfolios(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -344,7 +352,7 @@ async def list_portfolios(
         )
         ver_detail = None
         if latest_ver:
-            ver_detail = await get_portfolio_version(p.portfolio_id, latest_ver.portfolio_version_id, current_user, db)
+            ver_detail = get_portfolio_version(p.portfolio_id, latest_ver.portfolio_version_id, current_user, db)
 
         summaries.append(
             PortfolioSummary(
@@ -364,7 +372,7 @@ class BatchDeletePortfoliosRequest(BaseModel):
 
 
 @router.post("/portfolios/batch-delete")
-async def batch_delete_portfolios(
+def batch_delete_portfolios(
     payload: BatchDeletePortfoliosRequest,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -394,7 +402,7 @@ async def batch_delete_portfolios(
 
 
 @router.delete("/portfolios")
-async def delete_all_portfolios(
+def delete_all_portfolios(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -419,7 +427,7 @@ async def delete_all_portfolios(
 
 
 @router.delete("/portfolios/{portfolio_id}")
-async def delete_portfolio(
+def delete_portfolio(
     portfolio_id: uuid.UUID,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -437,7 +445,7 @@ async def delete_portfolio(
 
 
 @router.get("/portfolios/{portfolio_id}/versions/{version_id}", response_model=PortfolioVersionDetail)
-async def get_portfolio_version(
+def get_portfolio_version(
     portfolio_id: uuid.UUID,
     version_id: uuid.UUID,
     current_user: AppUser = Depends(get_current_user),
@@ -467,9 +475,17 @@ async def get_portfolio_version(
     if not version:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Portfolio version not found")
 
-    # Load holdings
+    # Load holdings with eager-loaded security/sector joins to avoid N+1 queries
     decisions = (
         db.query(PortfolioSecurityDecision)
+        .options(
+            joinedload(PortfolioSecurityDecision.listing),
+            joinedload(PortfolioSecurityDecision.security)
+            .joinedload(Security.company)
+            .selectinload(Company.industries)
+            .joinedload(CompanyIndustry.industry)
+            .joinedload(Industry.sector),
+        )
         .filter(
             PortfolioSecurityDecision.portfolio_version_id == version_id,
             PortfolioSecurityDecision.decision_status == "selected",
@@ -477,6 +493,37 @@ async def get_portfolio_version(
         .order_by(desc(PortfolioSecurityDecision.target_weight_pct))
         .all()
     )
+
+    # Batch fetch ONLY the latest MarketPrice per listing instead of scanning all historical rows
+    listing_ids = [d.listing_id for d in decisions if d.listing_id]
+    latest_price_by_lid: Dict[uuid.UUID, float] = {}
+    if listing_ids:
+        from sqlalchemy import func as sa_func
+        try:
+            from backend.models import MarketPrice
+        except ImportError:
+            from models import MarketPrice
+        max_dt_sq = (
+            db.query(
+                MarketPrice.listing_id,
+                sa_func.max(MarketPrice.price_date).label("max_dt"),
+            )
+            .filter(MarketPrice.listing_id.in_(listing_ids))
+            .group_by(MarketPrice.listing_id)
+            .subquery()
+        )
+        price_rows = (
+            db.query(MarketPrice.listing_id, MarketPrice.close_price)
+            .join(
+                max_dt_sq,
+                (MarketPrice.listing_id == max_dt_sq.c.listing_id)
+                & (MarketPrice.price_date == max_dt_sq.c.max_dt),
+            )
+            .all()
+        )
+        for lid, cprice in price_rows:
+            if cprice is not None and float(cprice) > 0:
+                latest_price_by_lid[lid] = float(cprice)
 
     ctx = version.generation_context or {}
     ctx_allocs = {
@@ -493,10 +540,7 @@ async def get_portfolio_version(
         weight = float(d.target_weight_pct or 0.0)
         target_amt = round((version.investment_amount * Decimal(str(weight))) / Decimal("100.0"), 2)
 
-        # Get latest price
-        latest_price = 100.0
-        if listing and listing.prices:
-            latest_price = float(listing.prices[-1].close_price)
+        latest_price = latest_price_by_lid.get(listing.listing_id, 0.0) if listing else 0.0
         shares = int(float(target_amt) / latest_price) if latest_price > 0 else 0
 
         # Prioritize exact whole shares and reference price from optimizer / rebalancer if available
@@ -624,7 +668,7 @@ async def get_portfolio_version(
 
 
 @router.get("/portfolios/{portfolio_id}/versions", response_model=List[PortfolioVersionDetail])
-async def list_portfolio_versions(
+def list_portfolio_versions(
     portfolio_id: uuid.UUID,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -649,12 +693,12 @@ async def list_portfolio_versions(
     )
     details = []
     for v in versions:
-        details.append(await get_portfolio_version(portfolio_id, v.portfolio_version_id, current_user, db))
+        details.append(get_portfolio_version(portfolio_id, v.portfolio_version_id, current_user, db))
     return details
 
 
 @router.post("/portfolios/{portfolio_id}/scenarios", response_model=ScenarioRunResult)
-async def run_portfolio_scenario(
+def run_portfolio_scenario(
     portfolio_id: uuid.UUID,
     payload: ScenarioRunRequest,
     current_user: AppUser = Depends(get_current_user),
@@ -691,16 +735,48 @@ async def run_portfolio_scenario(
         loss_pct = payload.drop_pct
         summary = f"Simulated {payload.drop_pct}% broad market correction. Portfolio value declines by ₹{loss_amt:,.2f}."
     elif payload.scenario_type == "sector_shock":
-        # Sector-specific shock
-        affected_sec = payload.affected_sector or "Information Technology"
-        # Calculate weight of affected sector
-        sector_weight = Decimal("0.25")  # default estimated exposure
+        # Sector-specific shock computed against actual portfolio exposure to the target sector
+        affected_sec = (payload.affected_sector or "Information Technology").strip()
+        target_low = affected_sec.lower()
+        gen_ctx = latest_ver.generation_context if isinstance(latest_ver.generation_context, dict) else {}
+        allocs = gen_ctx.get("allocations") or gen_ctx.get("positions") or []
+
+        sec_weight_pct = Decimal("0.0")
+        if allocs:
+            for item in allocs:
+                if not isinstance(item, dict):
+                    continue
+                item_sec = str(item.get("sector_name") or item.get("sector") or "").strip().lower()
+                if item_sec and (item_sec == target_low or target_low in item_sec or item_sec in target_low):
+                    sec_weight_pct += Decimal(str(item.get("target_weight_pct") or 0.0))
+        else:
+            # Fallback to persisted PortfolioSecurityDecision weights
+            decs = (
+                db.query(PortfolioSecurityDecision)
+                .filter(
+                    PortfolioSecurityDecision.portfolio_version_id == latest_ver.portfolio_version_id,
+                    PortfolioSecurityDecision.decision_status == "selected",
+                )
+                .all()
+            )
+            for d in decs:
+                item_sec = ""
+                if d.security and d.security.company and d.security.company.industries:
+                    ind = d.security.company.industries[0].industry
+                    if ind and ind.sector:
+                        item_sec = (ind.sector.sector_name or "").strip().lower()
+                if item_sec and (item_sec == target_low or target_low in item_sec or item_sec in target_low):
+                    sec_weight_pct += Decimal(str(d.target_weight_pct or 0.0))
+
+        sector_weight = min(Decimal("1.0"), max(Decimal("0.0"), sec_weight_pct / Decimal("100.0")))
         stressed_val = round(baseline_val * (Decimal("1.0") - (sector_weight * drop_fraction)), 2)
         loss_amt = round(baseline_val - stressed_val, 2)
-        loss_pct = round(float(loss_amt / baseline_val * Decimal("100.0")), 2)
+        loss_pct = round(float(loss_amt / baseline_val * Decimal("100.0")), 2) if baseline_val > 0 else 0.0
+        exposure_pct_disp = round(float(sector_weight * Decimal("100.0")), 2)
         summary = (
-            f"Simulated {payload.drop_pct}% shock to {affected_sec} sector. "
-            f"Due to sector diversification caps, overall portfolio impact is contained to -{loss_pct}% (₹{loss_amt:,.2f})."
+            f"Simulated {payload.drop_pct}% shock to {affected_sec} sector "
+            f"(actual portfolio exposure: {exposure_pct_disp:.1f}%). "
+            f"Portfolio impact is -{loss_pct:.2f}% (₹{loss_amt:,.2f})."
         )
     else:
         # Interest rate hike
@@ -794,7 +870,7 @@ class PortfolioCompareRequest(BaseModel):
 
 
 @router.get("/portfolios/{portfolio_id}/versions/{version_id}/explanations")
-async def get_portfolio_version_explanations(
+def get_portfolio_version_explanations(
     portfolio_id: uuid.UUID,
     version_id: uuid.UUID,
     current_user: AppUser = Depends(get_current_user),
@@ -864,7 +940,7 @@ class StockWhyChatResponse(BaseModel):
 
 
 @router.get("/portfolios/{portfolio_id}/versions/{version_id}/stocks/{symbol}/why")
-async def get_stock_why(
+def get_stock_why(
     portfolio_id: uuid.UUID,
     version_id: uuid.UUID,
     symbol: str,
@@ -877,7 +953,10 @@ async def get_stock_why(
     """
     portfolio = (
         db.query(InvestorPortfolio)
-        .filter(InvestorPortfolio.portfolio_id == portfolio_id)
+        .filter(
+            InvestorPortfolio.portfolio_id == portfolio_id,
+            InvestorPortfolio.user_id == current_user.user_id,
+        )
         .first()
     )
     if not portfolio:
@@ -894,7 +973,7 @@ async def get_stock_why(
 
 
 @router.post("/portfolios/{portfolio_id}/versions/{version_id}/stocks/{symbol}/chat", response_model=StockWhyChatResponse)
-async def chat_stock_why(
+def chat_stock_why(
     portfolio_id: uuid.UUID,
     version_id: uuid.UUID,
     symbol: str,
@@ -908,7 +987,10 @@ async def chat_stock_why(
     """
     portfolio = (
         db.query(InvestorPortfolio)
-        .filter(InvestorPortfolio.portfolio_id == portfolio_id)
+        .filter(
+            InvestorPortfolio.portfolio_id == portfolio_id,
+            InvestorPortfolio.user_id == current_user.user_id,
+        )
         .first()
     )
     if not portfolio:
@@ -926,7 +1008,7 @@ async def chat_stock_why(
     return StockWhyChatResponse(**result)
 
 
-async def _get_version_for_user(
+def _get_version_for_user(
     version_id: uuid.UUID,
     current_user: AppUser,
     db: Session,
@@ -946,7 +1028,7 @@ async def _get_version_for_user(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Portfolio version {version_id} not found or unauthorized.",
         )
-    return await get_portfolio_version(version.portfolio_id, version.portfolio_version_id, current_user, db)
+    return get_portfolio_version(version.portfolio_id, version.portfolio_version_id, current_user, db)
 
 
 def _build_comparison_result(
@@ -984,43 +1066,54 @@ def _build_comparison_result(
             "status": status_code,
         })
 
+    version_a_snap = {
+        "portfolio_id": str(ver_a.portfolio_id),
+        "portfolio_name": portfolio_name_a,
+        "version_id": str(ver_a.portfolio_version_id),
+        "version_number": ver_a.version_number,
+        "risk_category": ver_a.risk_category,
+        "investment_amount": float(ver_a.investment_amount),
+        "expected_return_pct": ver_a.expected_return_pct,
+        "expected_volatility_pct": ver_a.expected_volatility_pct,
+        "diversification_score": ver_a.diversification_score,
+        "holdings_count": len(ver_a.holdings),
+    }
+    version_b_snap = {
+        "portfolio_id": str(ver_b.portfolio_id),
+        "portfolio_name": portfolio_name_b,
+        "version_id": str(ver_b.portfolio_version_id),
+        "version_number": ver_b.version_number,
+        "risk_category": ver_b.risk_category,
+        "investment_amount": float(ver_b.investment_amount),
+        "expected_return_pct": ver_b.expected_return_pct,
+        "expected_volatility_pct": ver_b.expected_volatility_pct,
+        "diversification_score": ver_b.diversification_score,
+        "holdings_count": len(ver_b.holdings),
+    }
+    deltas = {
+        "delta_return_pct": round((ver_b.expected_return_pct or 0.0) - (ver_a.expected_return_pct or 0.0), 2),
+        "delta_volatility_pct": round((ver_b.expected_volatility_pct or 0.0) - (ver_a.expected_volatility_pct or 0.0), 2),
+        "delta_diversification": round((ver_b.diversification_score or 0.0) - (ver_a.diversification_score or 0.0), 2),
+    }
+
+    try:
+        from backend.portfolio_engine.changelog_service import build_narrated_change_log
+    except ImportError:
+        from portfolio_engine.changelog_service import build_narrated_change_log
+    change_log = build_narrated_change_log(version_a_snap, version_b_snap, deltas, holdings_comp)
+
     return {
         "portfolio_id": str(ver_a.portfolio_id),
-        "version_a": {
-            "portfolio_id": str(ver_a.portfolio_id),
-            "portfolio_name": portfolio_name_a,
-            "version_id": str(ver_a.portfolio_version_id),
-            "version_number": ver_a.version_number,
-            "risk_category": ver_a.risk_category,
-            "investment_amount": float(ver_a.investment_amount),
-            "expected_return_pct": ver_a.expected_return_pct,
-            "expected_volatility_pct": ver_a.expected_volatility_pct,
-            "diversification_score": ver_a.diversification_score,
-            "holdings_count": len(ver_a.holdings),
-        },
-        "version_b": {
-            "portfolio_id": str(ver_b.portfolio_id),
-            "portfolio_name": portfolio_name_b,
-            "version_id": str(ver_b.portfolio_version_id),
-            "version_number": ver_b.version_number,
-            "risk_category": ver_b.risk_category,
-            "investment_amount": float(ver_b.investment_amount),
-            "expected_return_pct": ver_b.expected_return_pct,
-            "expected_volatility_pct": ver_b.expected_volatility_pct,
-            "diversification_score": ver_b.diversification_score,
-            "holdings_count": len(ver_b.holdings),
-        },
-        "deltas": {
-            "delta_return_pct": round((ver_b.expected_return_pct or 0.0) - (ver_a.expected_return_pct or 0.0), 2),
-            "delta_volatility_pct": round((ver_b.expected_volatility_pct or 0.0) - (ver_a.expected_volatility_pct or 0.0), 2),
-            "delta_diversification": round((ver_b.diversification_score or 0.0) - (ver_a.diversification_score or 0.0), 2),
-        },
+        "version_a": version_a_snap,
+        "version_b": version_b_snap,
+        "deltas": deltas,
         "holdings_comparison": holdings_comp,
+        "change_log": change_log,
     }
 
 
 @router.post("/portfolios/compare")
-async def universal_compare_portfolios(
+def universal_compare_portfolios(
     payload: PortfolioCompareRequest,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1029,8 +1122,8 @@ async def universal_compare_portfolios(
     Compare any two portfolio versions owned by the investor (within the same or across different portfolios).
     Computes holding weight deltas, return/volatility deltas, and diversification score deltas.
     """
-    ver_a = await _get_version_for_user(payload.version_a_id, current_user, db)
-    ver_b = await _get_version_for_user(payload.version_b_id, current_user, db)
+    ver_a = _get_version_for_user(payload.version_a_id, current_user, db)
+    ver_b = _get_version_for_user(payload.version_b_id, current_user, db)
 
     pa = db.query(InvestorPortfolio).filter_by(portfolio_id=ver_a.portfolio_id).first()
     pb = db.query(InvestorPortfolio).filter_by(portfolio_id=ver_b.portfolio_id).first()
@@ -1044,7 +1137,7 @@ async def universal_compare_portfolios(
 
 
 @router.post("/portfolios/{portfolio_id}/compare")
-async def compare_portfolio_versions(
+def compare_portfolio_versions(
     portfolio_id: uuid.UUID,
     payload: PortfolioCompareRequest,
     current_user: AppUser = Depends(get_current_user),
@@ -1052,14 +1145,14 @@ async def compare_portfolio_versions(
 ):
     """Compare two portfolio versions side-by-side (weights, metrics, and sector deltas)."""
     try:
-        ver_a = await get_portfolio_version(portfolio_id, payload.version_a_id, current_user, db)
+        ver_a = get_portfolio_version(portfolio_id, payload.version_a_id, current_user, db)
     except HTTPException:
-        ver_a = await _get_version_for_user(payload.version_a_id, current_user, db)
+        ver_a = _get_version_for_user(payload.version_a_id, current_user, db)
 
     try:
-        ver_b = await get_portfolio_version(portfolio_id, payload.version_b_id, current_user, db)
+        ver_b = get_portfolio_version(portfolio_id, payload.version_b_id, current_user, db)
     except HTTPException:
-        ver_b = await _get_version_for_user(payload.version_b_id, current_user, db)
+        ver_b = _get_version_for_user(payload.version_b_id, current_user, db)
 
     pa = db.query(InvestorPortfolio).filter_by(portfolio_id=ver_a.portfolio_id).first()
     pb = db.query(InvestorPortfolio).filter_by(portfolio_id=ver_b.portfolio_id).first()
@@ -1097,7 +1190,7 @@ class PortfolioChatResponse(BaseModel):
 
 
 @router.post("/portfolios/{portfolio_id}/chat", response_model=PortfolioChatResponse)
-async def chat_with_portfolio_assistant(
+def chat_with_portfolio_assistant(
     portfolio_id: uuid.UUID,
     payload: PortfolioChatRequest,
     current_user: AppUser = Depends(get_current_user),
@@ -1109,7 +1202,10 @@ async def chat_with_portfolio_assistant(
     """
     portfolio = (
         db.query(InvestorPortfolio)
-        .filter(InvestorPortfolio.portfolio_id == portfolio_id)
+        .filter(
+            InvestorPortfolio.portfolio_id == portfolio_id,
+            InvestorPortfolio.user_id == current_user.user_id,
+        )
         .first()
     )
     if not portfolio:
@@ -1124,9 +1220,8 @@ async def chat_with_portfolio_assistant(
     if not latest_ver:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Portfolio has no generated versions")
 
-    # Load version detail to get complete holdings list
-    owner_user = db.query(AppUser).filter(AppUser.user_id == portfolio.user_id).first() or current_user
-    ver_detail = await get_portfolio_version(portfolio_id, latest_ver.portfolio_version_id, owner_user, db)
+    # Enforce strict ownership by passing authenticated current_user directly
+    ver_detail = get_portfolio_version(portfolio_id, latest_ver.portfolio_version_id, current_user, db)
 
     holdings_dicts = [
         {
@@ -1191,7 +1286,7 @@ class GeneralChatRequest(BaseModel):
 
 
 @router.post("/chat", response_model=PortfolioChatResponse)
-async def general_chat_with_assistant(
+def general_chat_with_assistant(
     payload: GeneralChatRequest,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1273,6 +1368,17 @@ async def general_chat_with_assistant(
 
     extra_metrics = None
     if target_pid:
+        owned_target = (
+            db.query(InvestorPortfolio)
+            .filter(
+                InvestorPortfolio.portfolio_id == target_pid,
+                InvestorPortfolio.user_id == current_user.user_id,
+            )
+            .first()
+        )
+        if not owned_target:
+            target_pid = None
+    if target_pid:
         latest_ver = (
             db.query(PortfolioVersion)
             .filter(PortfolioVersion.portfolio_id == target_pid)
@@ -1281,7 +1387,7 @@ async def general_chat_with_assistant(
         )
         if latest_ver:
             try:
-                ver_detail = await get_portfolio_version(target_pid, latest_ver.portfolio_version_id, current_user, db)
+                ver_detail = get_portfolio_version(target_pid, latest_ver.portfolio_version_id, current_user, db)
                 total_capital = float(ver_detail.investment_amount)
                 holdings_dicts = [
                     {
@@ -1328,7 +1434,7 @@ async def general_chat_with_assistant(
 
 
 @router.get("/portfolios/{portfolio_id}/versions/{version_id}/export-orders")
-async def export_portfolio_orders(
+def export_portfolio_orders(
     portfolio_id: uuid.UUID,
     version_id: uuid.UUID,
     export_format: str = Query("json", description="Export format: 'json', 'csv', or 'zerodha_csv'"),
@@ -1339,7 +1445,7 @@ async def export_portfolio_orders(
     Exports executable trade order basket for broker execution (Zerodha / Groww / Upstox / Angel One).
     Calculates whole-share buy orders, limit prices, target amounts, and unallocated cash reserves.
     """
-    ver_detail = await get_portfolio_version(portfolio_id, version_id, current_user, db)
+    ver_detail = get_portfolio_version(portfolio_id, version_id, current_user, db)
 
     orders = []
     total_invested = Decimal("0.0")
@@ -1365,24 +1471,37 @@ async def export_portfolio_orders(
     unallocated_cash = round(ver_detail.investment_amount - total_invested, 2)
 
     if export_format in ("csv", "zerodha_csv"):
+        def _sanitize_csv_cell(val: Any) -> Any:
+            if isinstance(val, str) and val and val[0] in ("=", "+", "-", "@", "\t", "\r"):
+                return f"'{val}"
+            return val
+
         output = io.StringIO()
         if export_format == "zerodha_csv":
             # Zerodha Kite Basket Format
             writer = csv.writer(output)
             writer.writerow(["Instrument", "Exchange", "Action", "Order Type", "Quantity", "Price", "Product"])
             for o in orders:
-                writer.writerow([o["symbol"], o["exchange"], o["action"], o["order_type"], o["shares_quantity"], o["limit_price"], o["product"]])
+                writer.writerow([
+                    _sanitize_csv_cell(o["symbol"]),
+                    _sanitize_csv_cell(o["exchange"]),
+                    _sanitize_csv_cell(o["action"]),
+                    _sanitize_csv_cell(o["order_type"]),
+                    o["shares_quantity"],
+                    o["limit_price"],
+                    _sanitize_csv_cell(o["product"]),
+                ])
         else:
             # Standard Investor Execution Slip Format
             writer = csv.writer(output)
             writer.writerow(["Symbol", "Security Name", "Sector", "Exchange", "Action", "Shares Quantity", "Limit Price (INR)", "Order Amount (INR)", "Target Weight (%)"])
             for o in orders:
                 writer.writerow([
-                    o["symbol"],
-                    o["security_name"],
-                    o["sector_name"],
-                    o["exchange"],
-                    o["action"],
+                    _sanitize_csv_cell(o["symbol"]),
+                    _sanitize_csv_cell(o["security_name"]),
+                    _sanitize_csv_cell(o["sector_name"]),
+                    _sanitize_csv_cell(o["exchange"]),
+                    _sanitize_csv_cell(o["action"]),
                     o["shares_quantity"],
                     f"{o['limit_price']:.2f}",
                     f"{o['allocated_amount']:.2f}",
@@ -1415,7 +1534,7 @@ async def export_portfolio_orders(
 
 
 @router.get("/portfolios/{portfolio_id}/monitoring")
-async def get_portfolio_monitoring(
+def get_portfolio_monitoring(
     portfolio_id: uuid.UUID,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1463,7 +1582,7 @@ async def get_portfolio_monitoring(
 
 
 @router.post("/portfolios/{portfolio_id}/monitor-now")
-async def monitor_portfolio_now(
+def monitor_portfolio_now(
     portfolio_id: uuid.UUID,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1471,11 +1590,11 @@ async def monitor_portfolio_now(
     """
     FR-C07: Forces real-time price retrieval, revaluation, drift recalculation, and snapshot persistence.
     """
-    return await get_portfolio_monitoring(portfolio_id, current_user, db)
+    return get_portfolio_monitoring(portfolio_id, current_user, db)
 
 
 @router.get("/portfolios/{portfolio_id}/rebalance-preview")
-async def get_portfolio_rebalance_preview(
+def get_portfolio_rebalance_preview(
     portfolio_id: uuid.UUID,
     stock_drift_threshold: float = Query(5.0, ge=1.0, le=25.0),
     sector_drift_threshold: float = Query(10.0, ge=1.0, le=40.0),
@@ -1527,7 +1646,7 @@ async def get_portfolio_rebalance_preview(
 
 
 @router.post("/portfolios/{portfolio_id}/check-drift-and-trigger")
-async def check_drift_and_trigger(
+def check_drift_and_trigger(
     portfolio_id: uuid.UUID,
     stock_drift_threshold: float = Query(5.0, ge=1.0, le=25.0),
     sector_drift_threshold: float = Query(10.0, ge=1.0, le=40.0),
@@ -1537,7 +1656,7 @@ async def check_drift_and_trigger(
     """
     FR-C08 & FR-C09: Evaluates drift and triggers an automated in-app rebalancing alert if thresholds are crossed.
     """
-    return await get_portfolio_rebalance_preview(
+    return get_portfolio_rebalance_preview(
         portfolio_id=portfolio_id,
         stock_drift_threshold=stock_drift_threshold,
         sector_drift_threshold=sector_drift_threshold,
@@ -1547,7 +1666,7 @@ async def check_drift_and_trigger(
 
 
 @router.post("/portfolios/{portfolio_id}/apply-rebalance", response_model=PortfolioVersionDetail)
-async def apply_portfolio_rebalance(
+def apply_portfolio_rebalance(
     portfolio_id: uuid.UUID,
     stock_drift_threshold: float = Query(5.0, ge=1.0, le=25.0),
     sector_drift_threshold: float = Query(10.0, ge=1.0, le=40.0),
@@ -1646,12 +1765,19 @@ async def apply_portfolio_rebalance(
                     sec_id = sec.security_id
                     list_id = None
                 else:
-                    first_sec = db.query(Security).first()
-                    sec_id = first_sec.security_id if first_sec else uuid.uuid4()
-                    list_id = None
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Cannot persist rebalance trade: unresolved security '{sym}'",
+                    )
 
         target_qty = int(t.get("target_quantity", 0))
-        ref_price = float(t.get("latest_price") or t.get("reference_price") or 100.0)
+        ref_price_raw = t.get("latest_price") or t.get("reference_price")
+        if ref_price_raw is None or float(ref_price_raw) <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot persist rebalance trade: missing valid market price for '{sym}'",
+            )
+        ref_price = float(ref_price_raw)
         post_wt = float(t.get("post_rebalance_weight_pct") or 0.0)
         action = t.get("action", "HOLD")
         rat = t.get("rationale") or f"Rebalanced {sym} allocation in {t.get('sector', 'General')}"
@@ -1693,7 +1819,8 @@ async def apply_portfolio_rebalance(
             })
 
     total_val = float(preview.get("total_portfolio_value") or float(latest_ver.investment_amount))
-    post_cash = float(preview.get("post_rebalance_cash") or 0.0)
+    est_post_cash = preview.get("estimated_post_trade_cash")
+    post_cash = float(est_post_cash if est_post_cash is not None else (preview.get("post_rebalance_cash") or 0.0))
 
     # 6. Create revised generation request
     gen_req = PortfolioGenerationRequest(
@@ -1808,8 +1935,9 @@ async def apply_portfolio_rebalance(
         title="Transaction Costs & Fiduciary Conservation",
         explanation_text=(
             f"Statutory Indian equity transaction costs estimated at ₹{float(tx_costs.get('total_estimated_costs', 0.0)):,.2f} "
-            f"(STT: ₹{float(tx_costs.get('stt_ctt', 0.0)):,.2f}, Stamp Duty & Exchange fees: ₹{float(tx_costs.get('stamp_duty', 0.0)) + float(tx_costs.get('exchange_turnover_charges', 0.0)):,.2f}, "
-            f"GST: ₹{float(tx_costs.get('gst', 0.0)):,.2f}). Remaining liquid cash reserve: ₹{post_cash:,.2f}."
+            f"(STT: ₹{float(tx_costs.get('stt', 0.0)):,.2f}, Stamp Duty & Exchange fees: "
+            f"₹{float(tx_costs.get('stamp_duty', 0.0)) + float(tx_costs.get('exchange_charges', 0.0)):,.2f}, "
+            f"GST: ₹{float(tx_costs.get('gst', 0.0)):,.2f}). Net liquid cash reserve after costs: ₹{post_cash:,.2f}."
         ),
         display_order=2,
     )
@@ -1874,7 +2002,7 @@ async def apply_portfolio_rebalance(
     port.updated_at = now
     db.commit()
 
-    return await get_portfolio_version(
+    return get_portfolio_version(
         portfolio_id=portfolio_id,
         version_id=new_pv.portfolio_version_id,
         current_user=current_user,
@@ -1883,7 +2011,7 @@ async def apply_portfolio_rebalance(
 
 
 @router.post("/portfolios/monitoring/run-scheduler-cycle")
-async def trigger_scheduler_cycle(
+def trigger_scheduler_cycle(
     force_run: bool = Query(True, description="Force run even outside 09:15-15:30 IST market hours"),
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1897,7 +2025,7 @@ async def trigger_scheduler_cycle(
 
 
 @router.get("/portfolios/monitoring/scheduler-status")
-async def get_scheduler_telemetry(
+def get_scheduler_telemetry(
     current_user: AppUser = Depends(get_current_user),
 ):
     """
@@ -1906,6 +2034,195 @@ async def get_scheduler_telemetry(
     """
     from backend.services.monitoring_scheduler import get_scheduler_status
     return get_scheduler_status()
+
+
+class AdoptAlternativeRequest(BaseModel):
+    strategy_key: str
+
+
+@router.get("/portfolios/{portfolio_id}/change-log")
+def get_portfolio_change_log(
+    portfolio_id: uuid.UUID,
+    current_user: AppUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    FR-D07 Narrated Change Log: Returns plain-English evolution summaries across all
+    versions (v1 -> v2 -> ...) of a portfolio alongside initial construction summary.
+    """
+    port = (
+        db.query(InvestorPortfolio)
+        .filter(InvestorPortfolio.portfolio_id == portfolio_id, InvestorPortfolio.user_id == current_user.user_id)
+        .first()
+    )
+    if not port:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+
+    versions = (
+        db.query(PortfolioVersion)
+        .filter(PortfolioVersion.portfolio_id == portfolio_id)
+        .order_by(PortfolioVersion.version_number.asc())
+        .all()
+    )
+    if not versions:
+        return {"portfolio_id": str(portfolio_id), "entries": []}
+
+    details = [get_portfolio_version(portfolio_id, v.portfolio_version_id, current_user, db) for v in versions]
+    entries = []
+
+    v1 = details[0]
+    entries.append({
+        "from_version_number": None,
+        "to_version_number": v1.version_number,
+        "generated_at": v1.generated_at.isoformat() if v1.generated_at else None,
+        "headline": f"Initial Construction (v{v1.version_number}): {len(v1.holdings)} core holdings at ₹{float(v1.investment_amount):,.0f}",
+        "summary_text": (
+            f"Constructed initial {v1.risk_category.replace('_', ' ').title()} portfolio with {len(v1.holdings)} whole-share NSE holdings "
+            f"(Expected Return {v1.expected_return_pct:.2f}%, Volatility {v1.expected_volatility_pct:.2f}%, Diversification {v1.diversification_score:.1f}/100)."
+        ),
+        "counts": {"added": len(v1.holdings), "removed": 0, "increased": 0, "trimmed": 0, "unchanged": 0},
+        "metric_impacts": [],
+        "position_actions": [],
+    })
+
+    for idx in range(1, len(details)):
+        comp = _build_comparison_result(
+            details[idx - 1],
+            details[idx],
+            portfolio_name_a=port.portfolio_name,
+            portfolio_name_b=port.portfolio_name,
+        )
+        cl = comp["change_log"]
+        entries.append({
+            "from_version_number": details[idx - 1].version_number,
+            "to_version_number": details[idx].version_number,
+            "generated_at": details[idx].generated_at.isoformat() if details[idx].generated_at else None,
+            **cl,
+        })
+
+    return {
+        "portfolio_id": str(portfolio_id),
+        "portfolio_name": port.portfolio_name,
+        "versions_count": len(details),
+        "entries": list(reversed(entries)),
+    }
+
+
+@router.get("/portfolios/{portfolio_id}/crisis-replay")
+def get_portfolio_crisis_replay(
+    portfolio_id: uuid.UUID,
+    current_user: AppUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    FR-D02 Regime-Aware Crisis Replay: Evaluates the portfolio's active holdings across
+    canonical Indian crisis episodes (2008 GFC, 2013 Taper Tantrum, 2016 Demonetization,
+    2020 COVID Shock, 2022 RBI Tightening Cycle).
+    """
+    port = (
+        db.query(InvestorPortfolio)
+        .filter(InvestorPortfolio.portfolio_id == portfolio_id, InvestorPortfolio.user_id == current_user.user_id)
+        .first()
+    )
+    if not port:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+
+    latest_ver = (
+        db.query(PortfolioVersion)
+        .filter(PortfolioVersion.portfolio_id == portfolio_id)
+        .order_by(desc(PortfolioVersion.version_number))
+        .first()
+    )
+    if not latest_ver:
+        raise HTTPException(status_code=404, detail="No generated version found for portfolio")
+
+    try:
+        from backend.portfolio_engine.regime_context_service import compute_portfolio_crisis_replay
+    except ImportError:
+        from portfolio_engine.regime_context_service import compute_portfolio_crisis_replay
+
+    return compute_portfolio_crisis_replay(latest_ver, db=db)
+
+
+@router.get("/portfolios/{portfolio_id}/alternatives")
+def get_portfolio_alternatives(
+    portfolio_id: uuid.UUID,
+    current_user: AppUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    FR-D03 Alternative Scenarios: Generates parallel Defensive, Balanced Core, and
+    High-Conviction Growth portfolio alternatives using the investor's capital budget.
+    """
+    port = (
+        db.query(InvestorPortfolio)
+        .filter(InvestorPortfolio.portfolio_id == portfolio_id, InvestorPortfolio.user_id == current_user.user_id)
+        .first()
+    )
+    if not port:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+
+    latest_ver = (
+        db.query(PortfolioVersion)
+        .filter(PortfolioVersion.portfolio_id == portfolio_id)
+        .order_by(desc(PortfolioVersion.version_number))
+        .first()
+    )
+    if not latest_ver:
+        raise HTTPException(status_code=404, detail="No generated version found for portfolio")
+
+    try:
+        from backend.portfolio_engine.alternatives_service import generate_alternative_scenarios
+    except ImportError:
+        from portfolio_engine.alternatives_service import generate_alternative_scenarios
+
+    return generate_alternative_scenarios(latest_ver, db=db)
+
+
+@router.post("/portfolios/{portfolio_id}/adopt-alternative", response_model=PortfolioVersionDetail)
+def adopt_portfolio_alternative(
+    portfolio_id: uuid.UUID,
+    payload: AdoptAlternativeRequest,
+    current_user: AppUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    FR-D03 Adopts a generated alternative scenario (defensive | balanced | aggressive)
+    as a new tracked PortfolioVersion (vN -> vN+1) so the investor can switch posture cleanly.
+    """
+    port = (
+        db.query(InvestorPortfolio)
+        .filter(InvestorPortfolio.portfolio_id == portfolio_id, InvestorPortfolio.user_id == current_user.user_id)
+        .first()
+    )
+    if not port:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+
+    latest_ver = (
+        db.query(PortfolioVersion)
+        .filter(PortfolioVersion.portfolio_id == portfolio_id)
+        .order_by(desc(PortfolioVersion.version_number))
+        .first()
+    )
+    if not latest_ver:
+        raise HTTPException(status_code=404, detail="No generated version found for portfolio")
+
+    try:
+        from backend.portfolio_engine.alternatives_service import adopt_alternative_scenario
+    except ImportError:
+        from portfolio_engine.alternatives_service import adopt_alternative_scenario
+
+    try:
+        new_pv = adopt_alternative_scenario(port, latest_ver, payload.strategy_key, current_user, db)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return get_portfolio_version(
+        portfolio_id=portfolio_id,
+        version_id=new_pv.portfolio_version_id,
+        current_user=current_user,
+        db=db,
+    )
 
 
 

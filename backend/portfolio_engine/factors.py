@@ -828,24 +828,28 @@ def get_equity_factors(
                 db.close()
 
     if factors is None:
-        # Check static baseline if present
+        # Check curated baseline reference metrics if present
         if sym in EQUITY_FACTORS:
             factors = dict(EQUITY_FACTORS[sym])
+            factors["provenance"] = "CURATED_BENCHMARK_FACTORS"
+            factors["is_estimated"] = True
         else:
-            # Deterministic hash profile based on symbol
-            h = abs(hash(sym))
+            # Neutral unverified factor profile when DB & curated benchmarks lack fundamentals.
+            # Never fabricate symbol-dependent random values with Python hash().
             factors = {
-                "dividend_yield": round(0.008 + ((h % 20) / 1000.0), 4),
-                "roe": round(0.12 + ((h % 18) / 100.0), 4),
-                "beta": round(0.70 + ((h % 60) / 100.0), 2),
-                "pe": round(18.0 + (h % 25), 1),
-                "pb": round(2.0 + ((h % 40) / 10.0), 2),
-                "debt_to_equity": round(((h % 50) / 100.0), 2),
-                "three_year_cagr": round(0.10 + ((h % 15) / 100.0), 4),
-                "profit_margins": round(0.10 + ((h % 15) / 100.0), 4),
-                "revenue_growth": round(0.08 + ((h % 18) / 100.0), 4),
-                "market_cap": float((50000 + (h % 500000)) * 10000000.0),
-                "keywords": {sym.lower()},
+                "dividend_yield": 0.010,
+                "roe": 0.140,
+                "beta": 1.00,
+                "pe": 22.0,
+                "pb": 3.0,
+                "debt_to_equity": 0.40,
+                "three_year_cagr": 0.120,
+                "profit_margins": 0.100,
+                "revenue_growth": 0.100,
+                "market_cap": None,
+                "keywords": {sym.lower()} if sym else set(),
+                "provenance": "MISSING_FUNDAMENTALS_NEUTRAL_BASELINE",
+                "is_estimated": True,
             }
 
     _FACTORS_CACHE[sym] = factors

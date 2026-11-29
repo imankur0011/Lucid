@@ -133,6 +133,32 @@ class PortfolioValidator:
                         "details": {},
                     })
 
+            # Audit invested-equity concentration skew caused by high-price lot cash drag
+            if realized_total > 0 and inv_amt_float > 0:
+                equity_cap_warn_thresh = max(
+                    self.constraints.max_single_stock_pct * 1.15,
+                    self.constraints.max_single_stock_pct + 3.0,
+                )
+                for a in allocations:
+                    shares = a.get("shares_quantity")
+                    price = a.get("latest_price")
+                    if shares is not None and price is not None:
+                        eq_w = ((float(shares) * float(price)) / realized_total) * 100.0
+                        if eq_w > equity_cap_warn_thresh:
+                            has_warnings = True
+                            results.append({
+                                "rule_code": "POST_ROUNDING_EQUITY_SKEW",
+                                "result_status": "warning",
+                                "severity": "warning",
+                                "actual_value": round(eq_w, 2),
+                                "threshold_value": self.constraints.max_single_stock_pct,
+                                "result_message": (
+                                    f"Due to uninvested lot-rounding cash drag, {a.get('symbol')} accounts for {eq_w:.2f}% of "
+                                    f"deployed equity (target cap {self.constraints.max_single_stock_pct}% of total capital)."
+                                ),
+                                "details": {},
+                            })
+
             # Verify unallocated cash reserve is non-negative and budget is preserved
             unallocated_cash = inv_amt_float - realized_total
             if unallocated_cash < -0.01:

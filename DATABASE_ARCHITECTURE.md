@@ -6,7 +6,7 @@ This document provides the authoritative structural and relational specification
 
 ## 1. Master Relational Topology & Database Summary
 
-Lucid's operational persistence layer consists of **62 relational tables** containing **565 structured attributes** connected by **102 foreign-key constraints** partitioned across **8 functional domains**:
+Lucid's operational persistence layer consists of **62 relational domain tables** (**63 total PostgreSQL tables** including `alembic_version`) containing **565 structured attributes** connected by **102 foreign-key constraints** partitioned across **8 functional domains**, at Alembic revision **`9a4f8b2c1d0e`** (including performance indexes `ix_instrument_listings_symbol`, `ix_instrument_listings_upper_symbol`, `ix_verification_codes_lookup`, `ix_market_prices_listing_date_desc`, and `ix_revoked_tokens_expires`):
 
 | Domain # | Functional Domain Name | Table Count | Attribute Count | Primary Purpose |
 |---|---|---|---|---|

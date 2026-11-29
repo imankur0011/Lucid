@@ -73,8 +73,8 @@ export function ProfileAuthModal({
 
   // User account state from /auth/me and /profile
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(profile);
-  const [loadingUser, setLoadingUser] = useState(false);
+  const [fetchedUserProfile, setFetchedUserProfile] = useState<UserProfile | null>(null);
+  const userProfile = fetchedUserProfile ?? profile;
 
   // Edit Profile mode state
   const [isEditing, setIsEditing] = useState(false);
@@ -85,8 +85,12 @@ export function ProfileAuthModal({
 
   // Edit Preferences mode state
   const [isEditingPreferences, setIsEditingPreferences] = useState(false);
-  const [prefExpInput, setPrefExpInput] = useState<string>("beginner");
-  const [prefKnowledgeInput, setPrefKnowledgeInput] = useState<string>("basic");
+  const [prefExpInput, setPrefExpInput] = useState<string>(
+    (profile?.investment_experience || "beginner").toLowerCase()
+  );
+  const [prefKnowledgeInput, setPrefKnowledgeInput] = useState<string>(
+    (profile?.investment_knowledge_level || "basic").toLowerCase()
+  );
   const [savingPreferences, setSavingPreferences] = useState(false);
   const [preferencesMessage, setPreferencesMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -117,35 +121,36 @@ export function ProfileAuthModal({
   const [exportErrorMessage, setExportErrorMessage] = useState<string | null>(null);
 
   // Portfolio Management & Deletion state
-  const [portfoliosList, setPortfoliosList] = useState<PortfolioSummary[]>(allPortfolios || []);
+  const [fetchedPortfolios, setFetchedPortfolios] = useState<PortfolioSummary[] | null>(null);
+  const portfoliosList = fetchedPortfolios ?? (allPortfolios || []);
   const [selectedPortfolioIds, setSelectedPortfolioIds] = useState<string[]>([]);
   const [deleteTargets, setDeleteTargets] = useState<PortfolioSummary[]>([]);
   const [isDeleteAllMode, setIsDeleteAllMode] = useState<boolean>(false);
   const [isDeletePortfolioModalOpen, setIsDeletePortfolioModalOpen] = useState(false);
   const [portfolioNotice, setPortfolioNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // Sync portfolios list with parent prop
-  useEffect(() => {
-    if (allPortfolios) {
-      setPortfoliosList(allPortfolios);
-    }
-  }, [allPortfolios]);
-
   // Load fresh portfolios when tab switches to account
   const refreshPortfolios = useCallback(async () => {
     try {
       const data = await fetchPortfolios();
-      setPortfoliosList(data);
+      setFetchedPortfolios(data);
     } catch {
       // Non-blocking
     }
   }, []);
 
   useEffect(() => {
-    if (isOpen && activeTab === "account") {
-      refreshPortfolios();
-    }
-  }, [isOpen, activeTab, refreshPortfolios]);
+    if (!isOpen || activeTab !== "account") return;
+    let active = true;
+    fetchPortfolios()
+      .then((data) => {
+        if (active) setFetchedPortfolios(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, activeTab]);
 
   // Portfolio Selection Handlers
   const handleToggleSelectPortfolio = (id: string) => {
@@ -196,67 +201,49 @@ export function ProfileAuthModal({
     if (onPortfolioDeleted) onPortfolioDeleted();
   };
 
-  // Keep userProfile synced with parent profile prop
   useEffect(() => {
-    if (profile) {
-      setUserProfile(profile);
-      setPrefExpInput((profile.investment_experience || "beginner").toLowerCase());
-      setPrefKnowledgeInput((profile.investment_knowledge_level || "basic").toLowerCase());
-    }
-  }, [profile]);
+    if (!isOpen) return;
+    let active = true;
+    Promise.all([fetchCurrentUser().catch(() => null), fetchProfile().catch(() => null)])
+      .then(([u, p]) => {
+        if (!active) return;
+        setIsEditing(false);
+        setIsEditingPreferences(false);
+        setProfileMessage(null);
+        setPreferencesMessage(null);
+        setPasswordStatusMessage(null);
+        setVerifyStatusMessage(null);
+        if (u) {
+          setCurrentUser(u);
+          setDisplayNameInput(u.profile?.display_name || p?.display_name || profile?.display_name || "Investor");
+          setMobileInput(u.mobile_number || u.profile?.mobile_number || p?.mobile_number || profile?.mobile_number || "");
+          setVerifyRecipient(u.email || "");
+        }
+        const resolvedProf = p ?? u?.profile ?? profile;
+        if (resolvedProf) {
+          setFetchedUserProfile(resolvedProf);
+          setPrefExpInput((resolvedProf.investment_experience || "beginner").toLowerCase());
+          setPrefKnowledgeInput((resolvedProf.investment_knowledge_level || "basic").toLowerCase());
+        } else {
+          setDisplayNameInput(profile?.display_name || "Investor");
+          setMobileInput(profile?.mobile_number || "");
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setDisplayNameInput(profile?.display_name || "Investor");
+        setMobileInput(profile?.mobile_number || "");
+        if (profile) {
+          setFetchedUserProfile(profile);
+          setPrefExpInput((profile.investment_experience || "beginner").toLowerCase());
+          setPrefKnowledgeInput((profile.investment_knowledge_level || "basic").toLowerCase());
+        }
+      });
 
-  // Load authenticated user details on modal open
-  const loadUser = useCallback(async () => {
-    setLoadingUser(true);
-    try {
-      const [u, p] = await Promise.all([
-        fetchCurrentUser().catch(() => null),
-        fetchProfile().catch(() => null),
-      ]);
-      if (u) {
-        setCurrentUser(u);
-        setDisplayNameInput(u.profile?.display_name || p?.display_name || profile?.display_name || "Investor");
-        setMobileInput(u.mobile_number || u.profile?.mobile_number || p?.mobile_number || profile?.mobile_number || "");
-        setVerifyRecipient(u.email || "");
-      }
-      if (p) {
-        setUserProfile(p);
-        setPrefExpInput((p.investment_experience || "beginner").toLowerCase());
-        setPrefKnowledgeInput((p.investment_knowledge_level || "basic").toLowerCase());
-      } else if (u?.profile) {
-        setUserProfile(u.profile);
-        setPrefExpInput((u.profile.investment_experience || "beginner").toLowerCase());
-        setPrefKnowledgeInput((u.profile.investment_knowledge_level || "basic").toLowerCase());
-      } else if (profile) {
-        setUserProfile(profile);
-        setPrefExpInput((profile.investment_experience || "beginner").toLowerCase());
-        setPrefKnowledgeInput((profile.investment_knowledge_level || "basic").toLowerCase());
-      }
-    } catch {
-      // Fallback to local profile props
-      setDisplayNameInput(profile?.display_name || "Investor");
-      setMobileInput(profile?.mobile_number || "");
-      if (profile) {
-        setUserProfile(profile);
-        setPrefExpInput((profile.investment_experience || "beginner").toLowerCase());
-        setPrefKnowledgeInput((profile.investment_knowledge_level || "basic").toLowerCase());
-      }
-    } finally {
-      setLoadingUser(false);
-    }
-  }, [profile]);
-
-  useEffect(() => {
-    if (isOpen) {
-      loadUser();
-      setIsEditing(false);
-      setIsEditingPreferences(false);
-      setProfileMessage(null);
-      setPreferencesMessage(null);
-      setPasswordStatusMessage(null);
-      setVerifyStatusMessage(null);
-    }
-  }, [isOpen, loadUser]);
+    return () => {
+      active = false;
+    };
+  }, [isOpen, profile]);
 
   if (!isOpen) return null;
 
@@ -270,7 +257,7 @@ export function ProfileAuthModal({
         display_name: displayNameInput.trim() || undefined,
         mobile_number: mobileInput.trim() || undefined,
       });
-      setUserProfile(updated);
+      setFetchedUserProfile(updated);
       setIsEditing(false);
       setProfileMessage({ type: "success", text: "Your profile information has been updated." });
       if (currentUser) {
@@ -299,7 +286,7 @@ export function ProfileAuthModal({
         investment_experience: prefExpInput as "beginner" | "intermediate" | "experienced",
         investment_knowledge_level: prefKnowledgeInput as "basic" | "intermediate" | "advanced",
       });
-      setUserProfile(updated);
+      setFetchedUserProfile(updated);
       setIsEditingPreferences(false);
       setPreferencesMessage({
         type: "success",
@@ -364,7 +351,13 @@ export function ProfileAuthModal({
       setVerifyRequested(false);
       setVerifyDemoCode(null);
       setVerifyCodeInput("");
-      await loadUser();
+      const [u, p] = await Promise.all([
+        fetchCurrentUser().catch(() => null),
+        fetchProfile().catch(() => null),
+      ]);
+      if (u) setCurrentUser(u);
+      const resolvedProf = p ?? u?.profile ?? profile;
+      if (resolvedProf) setFetchedUserProfile(resolvedProf);
       onTokenUpdated(jwtToken);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Invalid or expired verification code";
@@ -1413,7 +1406,7 @@ export function ProfileAuthModal({
                   User Data Management &amp; Privacy Rights
                 </h4>
                 <p className="text-xs text-[#66758A] leading-relaxed">
-                  Lucid operates with non-custodial fiduciary transparency. You maintain full ownership and control over your personal data, saved portfolios, and account lifecycle under SEBI advisory norms and GDPR standards.
+                  Lucid operates with non-custodial fiduciary transparency. You maintain full ownership and control over your personal data, saved portfolios, self-service JSON export, and permanent cascade deletion under India&apos;s DPDP Act, 2023, SEBI fiduciary standards, and GDPR data portability principles.
                 </p>
               </div>
 

@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import { BRAND, formatINR } from "../lib/brand";
 import {
   RiskQuestion,
   RiskAssessment,
-  FinancialGoal,
   UserProfile,
   createGoal,
   updateProfile,
@@ -18,9 +17,7 @@ import {
 import {
   IconShield,
   IconCheck,
-  IconTarget,
   IconAlertTriangle,
-  IconSliders,
   IconArrowUpRight,
   IconSparkles,
   IconFileText,
@@ -164,14 +161,12 @@ export function OnboardingWizard({
     if (!extractedNLPResult) return;
     const p = extractedNLPResult.extracted_profile;
 
-    let savedGoalId: string | undefined = undefined;
     try {
-      const newGoal = await createGoal({
+      await createGoal({
         goal_name: p.goal_name,
         goal_type: p.goal_type,
         target_amount: p.target_corpus,
       });
-      savedGoalId = newGoal.goal_id;
     } catch {
       // Continue even if goal creation fails
     }
@@ -227,28 +222,23 @@ export function OnboardingWizard({
     onComplete(config);
   };
 
-  // Synchronize Question 4 answer if knowledge is chosen in Stage 1
-  useEffect(() => {
-    if (questions && questions.length > 0) {
-      const knowQ = questions.find((q) => q.question_code === "INVESTMENT_KNOWLEDGE");
-      if (knowQ && !answers[knowQ.question_id]) {
-        const codeMap: Record<string, string> = {
-          basic: "EXP_NONE",
-          intermediate: "EXP_MUTUAL_FUNDS",
-          advanced: "EXP_DIRECT_EQUITY",
-        };
-        const targetOpt = knowQ.options.find((o) => o.option_code === codeMap[knowledge]);
-        if (targetOpt) {
-          setAnswers((prev) => {
-            if (!prev[knowQ.question_id]) {
-              return { ...prev, [knowQ.question_id]: targetOpt.option_id };
-            }
-            return prev;
-          });
-        }
+  // Synchronize Question 4 answer if knowledge is chosen in Stage 1 without effect cascading
+  const resolvedAnswers = useMemo(() => {
+    if (!questions || questions.length === 0) return answers;
+    const knowQ = questions.find((q) => q.question_code === "INVESTMENT_KNOWLEDGE");
+    if (knowQ && !answers[knowQ.question_id]) {
+      const codeMap: Record<string, string> = {
+        basic: "EXP_NONE",
+        intermediate: "EXP_MUTUAL_FUNDS",
+        advanced: "EXP_DIRECT_EQUITY",
+      };
+      const targetOpt = knowQ.options.find((o) => o.option_code === codeMap[knowledge]);
+      if (targetOpt) {
+        return { ...answers, [knowQ.question_id]: targetOpt.option_id };
       }
     }
-  }, [questions, knowledge]);
+    return answers;
+  }, [questions, knowledge, answers]);
 
   // Helper for step progression
   const handleNext = () => {
@@ -385,8 +375,8 @@ export function OnboardingWizard({
     return RANK_TO_CAT[finalRank] || "moderate";
   };
 
-  const handleSelectAnswer = (questionId: string, optionId: string, score: number) => {
-    const updated = { ...answers, [questionId]: optionId };
+  const handleSelectAnswer = (questionId: string, optionId: string) => {
+    const updated = { ...resolvedAnswers, [questionId]: optionId };
     setAnswers(updated);
 
     // Sync knowledge level if this is the INVESTMENT_KNOWLEDGE question
@@ -451,8 +441,8 @@ export function OnboardingWizard({
     }
 
     let savedAssessmentId: string | undefined = undefined;
-    const answeredPairs = Object.entries(answers)
-      .filter(([_, optId]) => Boolean(optId))
+    const answeredPairs = Object.entries(resolvedAnswers)
+      .filter(([, optId]) => Boolean(optId))
       .map(([qId, optId]) => ({ question_id: qId, selected_option_id: optId }));
 
     if (answeredPairs.length > 0) {
@@ -481,7 +471,7 @@ export function OnboardingWizard({
       targetCorpus: targetCorpus,
       riskCategory: calculatedRisk,
       riskAssessmentId: savedAssessmentId,
-      selectedAnswers: answers,
+      selectedAnswers: resolvedAnswers,
     };
 
     onComplete(config);
@@ -1043,7 +1033,7 @@ export function OnboardingWizard({
                         };
                         const targetOpt = knowQ.options.find((o) => o.option_code === codeMap[item.id]);
                         if (targetOpt) {
-                          handleSelectAnswer(knowQ.question_id, targetOpt.option_id, targetOpt.score);
+                          handleSelectAnswer(knowQ.question_id, targetOpt.option_id);
                         }
                       }
                     }}
@@ -1374,12 +1364,12 @@ export function OnboardingWizard({
 
                   <div className="grid grid-cols-1 gap-2">
                     {q.options.map((opt) => {
-                      const isSelected = answers[q.question_id] === opt.option_id;
+                      const isSelected = resolvedAnswers[q.question_id] === opt.option_id;
                       return (
                         <button
                           key={opt.option_id}
                           type="button"
-                          onClick={() => handleSelectAnswer(q.question_id, opt.option_id, opt.score)}
+                          onClick={() => handleSelectAnswer(q.question_id, opt.option_id)}
                           className={`p-3.5 rounded-lg border text-left text-sm font-medium transition-all cursor-pointer flex items-center justify-between ${
                             isSelected
                               ? "border-[#142A3B] bg-white text-[#142A3B] font-bold shadow-xs"
@@ -1554,7 +1544,7 @@ export function OnboardingWizard({
               </div>
 
               <p className="text-sm text-[#4A5568] leading-relaxed">
-                Rather than forcing a manual stock count, Lucid's multi-agent optimization engine dynamically determines the optimal number of companies for your exact capital budget (<strong>{formatINR(capital)}</strong>). This prevents integer-share cash drag on NSE/BSE, aligns candidate selection with your stated goal, and strictly enforces Lucid risk policy guardrails (&le;25% single stock, &le;40% single sector, under SEBI suitability norms).
+                Rather than forcing a manual stock count, Lucid&apos;s multi-agent optimization engine dynamically determines the optimal number of companies for your exact capital budget (<strong>{formatINR(capital)}</strong>). This prevents integer-share cash drag on NSE/BSE, aligns candidate selection with your stated goal, and strictly enforces Lucid risk policy guardrails (&le;25% single stock, &le;40% single sector, under SEBI suitability norms).
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs text-[#142A3B]">

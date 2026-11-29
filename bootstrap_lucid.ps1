@@ -42,20 +42,53 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls13
 } catch {}
 
-Write-Host "   Internet Access  : [OK] Connected" -ForegroundColor Green
+$IsAdmin = $false
+try {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    $IsAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+} catch {}
+
+$BootstrapLog = Join-Path $env:TEMP "lucid_bootstrap.log"
+function Write-BootstrapLog {
+    param([string]$Message)
+    try {
+        Add-Content -Path "$BootstrapLog" -Value ("[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Message) -ErrorAction SilentlyContinue
+    } catch {}
+}
+Write-BootstrapLog "Bootstrap started (Arch=$Arch, Admin=$IsAdmin)"
+
+$InternetConnected = $false
+try {
+    $null = Invoke-WebRequest -Uri "https://github.com" -Method Head -TimeoutSec 5 -UseBasicParsing -ErrorAction Stop
+    $InternetConnected = $true
+    Write-Host "   Internet Access  : [OK] Connected" -ForegroundColor Green
+} catch {
+    Write-Host "   Internet Access  : [WARN] Offline or restricted (existing local cache / manual prereqs required)" -ForegroundColor Yellow
+}
+Write-BootstrapLog "InternetConnected=$InternetConnected"
 
 # Function to refresh environment PATH in the current PowerShell process
 function Update-SessionPath {
     $machinePath = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
     $userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
-    $env:Path = "$userPath;$machinePath"
-    
-    # Common software directories that might have just been installed
+    $env:Path = ($userPath, $machinePath | Where-Object { $_ }) -join ";"
+
     $extraPaths = @(
-        "$env:LOCALAPPDATA\Programs\Python\Python311",
-        "$env:LOCALAPPDATA\Programs\Python\Python311\Scripts",
+        "$env:LOCALAPPDATA\Programs\Python\Python314",
+        "$env:LOCALAPPDATA\Programs\Python\Python314\Scripts",
+        "$env:LOCALAPPDATA\Programs\Python\Python313",
+        "$env:LOCALAPPDATA\Programs\Python\Python313\Scripts",
         "$env:LOCALAPPDATA\Programs\Python\Python312",
         "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts",
+        "$env:LOCALAPPDATA\Programs\Python\Python311",
+        "$env:LOCALAPPDATA\Programs\Python\Python311\Scripts",
+        "C:\Program Files\Python314",
+        "C:\Program Files\Python314\Scripts",
+        "C:\Program Files\Python313",
+        "C:\Program Files\Python313\Scripts",
+        "C:\Program Files\Python312",
+        "C:\Program Files\Python312\Scripts",
         "C:\Program Files\Python311",
         "C:\Program Files\Python311\Scripts",
         "C:\Program Files\Git\cmd",
@@ -63,12 +96,14 @@ function Update-SessionPath {
         "$env:LOCALAPPDATA\Programs\Git\cmd",
         "C:\Program Files\nodejs",
         "$env:APPDATA\npm",
+        "C:\Program Files\PostgreSQL\17\bin",
         "C:\Program Files\PostgreSQL\16\bin",
         "C:\Program Files\PostgreSQL\15\bin",
+        "C:\Program Files\PostgreSQL\14\bin",
         "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin"
     )
     foreach ($p in $extraPaths) {
-        if ((Test-Path $p) -and ($env:Path -notlike "*$p*")) {
+        if ((Test-Path "$p") -and ($env:Path -notlike "*$p*")) {
             $env:Path = "$p;$env:Path"
         }
     }
@@ -116,57 +151,63 @@ if (-not $repoPresent) {
     }
     
     if ($hasGit) {
-        Write-Host "   Cloning Lucid repository via Git into $TargetDir..." -ForegroundColor Cyan
-        if (Test-Path $TargetDir) {
-            Remove-Item -Path $TargetDir -Recurse -Force -ErrorAction SilentlyContinue
+        if ((Test-Path "$TargetDir") -and (Get-ChildItem -Path "$TargetDir" -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+            Write-Host "   [WARN] Target '$TargetDir' is not empty; skipping destructive overwrite. Cloning or extracting safely into subfolder if empty only." -ForegroundColor Yellow
+        } else {
+            Write-Host "   Cloning Lucid repository via Git into '$TargetDir'..." -ForegroundColor Cyan
+            try {
+                & git clone https://github.com/imankur0011/Lucid.git "$TargetDir"
+                if (Test-Path (Join-Path $TargetDir "backend\requirements.txt")) {
+                    Write-Host "   [OK] Repository cloned successfully." -ForegroundColor Green
+                    $repoPresent = $true
+                }
+            } catch {}
         }
-        try {
-            git clone https://github.com/imankur0011/Lucid.git "$TargetDir"
-            if (Test-Path (Join-Path $TargetDir "backend\requirements.txt")) {
-                Write-Host "   [OK] Repository cloned successfully." -ForegroundColor Green
-                $repoPresent = $true
-            }
-        } catch {}
     }
     
     # If still no repository, download ZIP directly from GitHub
     if (-not $repoPresent) {
+        if (-not $InternetConnected) {
+            Write-Host "[FAIL] Cannot download Lucid repository while offline and '$TargetDir' is incomplete." -ForegroundColor Red
+            exit 1
+        }
         Write-Host "   Downloading Lucid repository as ZIP directly from GitHub..." -ForegroundColor Cyan
         $zipUrl = "https://github.com/imankur0011/Lucid/archive/refs/heads/main.zip"
         $zipDest = Join-Path $env:TEMP "Lucid-main.zip"
         $extractDir = Join-Path $env:TEMP "Lucid-extracted"
         
-        Invoke-WebRequest -Uri $zipUrl -OutFile $zipDest -UseBasicParsing
-        Write-Host "   Extracting archive to $TargetDir..." -ForegroundColor Cyan
+        Invoke-WebRequest -Uri $zipUrl -OutFile "$zipDest" -UseBasicParsing
+        Write-Host "   Extracting archive to '$TargetDir'..." -ForegroundColor Cyan
         
-        if (Test-Path $extractDir) { Remove-Item -Path $extractDir -Recurse -Force -ErrorAction SilentlyContinue }
-        Expand-Archive -Path $zipDest -DestinationPath $extractDir -Force
+        if (Test-Path "$extractDir") { Remove-Item -Path "$extractDir" -Recurse -Force -ErrorAction SilentlyContinue }
+        Expand-Archive -Path "$zipDest" -DestinationPath "$extractDir" -Force
         
-        if (-not (Test-Path $TargetDir)) { New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null }
+        if (-not (Test-Path "$TargetDir")) { New-Item -ItemType Directory -Path "$TargetDir" -Force | Out-Null }
         $innerFolder = Join-Path $extractDir "Lucid-main"
-        if (Test-Path $innerFolder) {
-            Get-ChildItem -Path $innerFolder -Force | Copy-Item -Destination $TargetDir -Recurse -Force
+        if (Test-Path "$innerFolder") {
+            Get-ChildItem -Path "$innerFolder" -Force | Copy-Item -Destination "$TargetDir" -Recurse -Force
         }
-        Remove-Item -Path $zipDest -Force -ErrorAction SilentlyContinue
-        Remove-Item -Path $extractDir -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -Path "$zipDest" -Force -ErrorAction SilentlyContinue
+        Remove-Item -Path "$extractDir" -Recurse -Force -ErrorAction SilentlyContinue
         Write-Host "   [OK] Lucid repository downloaded and extracted successfully." -ForegroundColor Green
         $repoPresent = $true
     }
 } else {
-    # If already cloned via Git, pull latest updates
-    if (Test-Path (Join-Path $TargetDir ".git")) {
-        Write-Host "   Updating repository via git pull..." -ForegroundColor Cyan
-        try { git -C $TargetDir pull origin main | Out-Null } catch {}
+    # If already cloned via Git, avoid clobbering local/uncommitted changes
+    if ((Test-Path (Join-Path $TargetDir ".git")) -and $InternetConnected) {
+        $dirty = & git -C "$TargetDir" status --porcelain 2>$null
+        if (-not $dirty) {
+            Write-Host "   Updating clean Git checkout via fast-forward pull..." -ForegroundColor Cyan
+            try { & git -C "$TargetDir" pull --ff-only origin main | Out-Null } catch {}
+        } else {
+            Write-Host "   [INFO] Local repository changes detected; preserving current checkout." -ForegroundColor Cyan
+        }
     }
 }
 
-# Ensure launcher scripts are up to date with pure ASCII versions
-try {
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/imankur0011/Lucid/main/start_lucid.ps1" -OutFile (Join-Path $TargetDir "start_lucid.ps1") -UseBasicParsing
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/imankur0011/Lucid/main/status_lucid.ps1" -OutFile (Join-Path $TargetDir "status_lucid.ps1") -UseBasicParsing
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/imankur0011/Lucid/main/stop_lucid.ps1" -OutFile (Join-Path $TargetDir "stop_lucid.ps1") -UseBasicParsing
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/imankur0011/Lucid/main/logs_lucid.ps1" -OutFile (Join-Path $TargetDir "logs_lucid.ps1") -UseBasicParsing
-} catch {}
+if (-not $IsAdmin) {
+    Write-Host "   [INFO] Running without Administrator elevation; user-scope installers will be used where supported." -ForegroundColor Yellow
+}
 
 # [3/6] Check and Auto-Install Python 3.11+
 Write-Host "`n[3/6] Verifying Python Runtime..." -ForegroundColor White
@@ -301,17 +342,15 @@ if ($pgService) {
 
 # [6/6] Launching Main Lucid Launcher (start_lucid.ps1)
 Write-Host "`n[6/6] Transferring Execution to Lucid Application Launcher..." -ForegroundColor White
-Set-Location $TargetDir
+Set-Location "$TargetDir"
 
 $LauncherScript = Join-Path $TargetDir "start_lucid.ps1"
-if (Test-Path $LauncherScript) {
-    # Ensure launcher is the guaranteed latest pure ASCII version from GitHub
-    try {
-        Invoke-WebRequest -Uri "https://raw.githubusercontent.com/imankur0011/Lucid/main/start_lucid.ps1" -OutFile $LauncherScript -UseBasicParsing
-    } catch {}
+if (Test-Path "$LauncherScript") {
     Write-Host "   Executing: $LauncherScript`n" -ForegroundColor Green
-    powershell -ExecutionPolicy Bypass -File $LauncherScript
+    Write-BootstrapLog "Handing off to $LauncherScript"
+    & powershell -ExecutionPolicy Bypass -File "$LauncherScript"
+    exit $LASTEXITCODE
 } else {
-    Write-Host "[FAIL] Launcher script not found at $LauncherScript." -ForegroundColor Red
+    Write-Host "[FAIL] Launcher script not found at '$LauncherScript'." -ForegroundColor Red
     exit 1
 }

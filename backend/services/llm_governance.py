@@ -1,0 +1,240 @@
+"""
+LLM Cost, Quota, Circuit-Breaker, and Telemetry Governance Manager for Lucid.
+
+Enforces bounded failure handling across all LangGraph agent nodes, NLP extraction,
+and conversational AI:
+1. Prevents repeated calls to quota-exhausted providers via a thread-safe circuit breaker.
+2. Classifies failure modes (quota exhaustion, rate limit, timeout, invalid key, outage).
+3. Tracks input/output token counts, estimated USD cost, and per-user daily call limits
+   for full cost observability without leaking secrets.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+from datetime import date, datetime, timezone
+from typing import Any, Dict, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+# Standard Gemini Flash pricing estimate (USD per 1M tokens) used strictly for internal budget telemetry.
+_DEFAULT_INPUT_USD_PER_M = 0.075
+_DEFAULT_OUTPUT_USD_PER_M = 0.300
+
+
+class LLMGovernanceManager:
+    """Thread-safe quota guard, circuit breaker, and token/cost telemetry tracker."""
+
+    def __init__(
+        self,
+        cooldown_seconds: int = 180,
+        daily_cost_budget_usd: float = 5.0,
+        daily_user_request_limit: int = 200,
+    ) -> None:
+        self._lock = threading.Lock()
+        self.cooldown_seconds = cooldown_seconds
+        self.daily_cost_budget_usd = daily_cost_budget_usd
+        self.daily_user_request_limit = daily_user_request_limit
+        self._reset_locked()
+
+    def _reset_locked(self) -> None:
+        self._usage_date: date = datetime.now(timezone.utc).date()
+        self._circuit_open_until: float = 0.0
+        self._circuit_reason: Optional[str] = None
+        self._last_error_reason: Optional[str] = None
+        self._last_error_at: Optional[str] = None
+        self._requests_attempted: int = 0
+        self._requests_succeeded: int = 0
+        self._requests_fallback: int = 0
+        self._input_tokens: int = 0
+        self._output_tokens: int = 0
+        self._estimated_cost_usd: float = 0.0
+        self._user_daily_counts: Dict[str, int] = {}
+
+    def _roll_day_if_needed_locked(self) -> None:
+        today = datetime.now(timezone.utc).date()
+        if today != self._usage_date:
+            self._usage_date = today
+            self._requests_attempted = 0
+            self._requests_succeeded = 0
+            self._requests_fallback = 0
+            self._input_tokens = 0
+            self._output_tokens = 0
+            self._estimated_cost_usd = 0.0
+            self._user_daily_counts.clear()
+            if self._circuit_reason in ("daily_budget_exceeded", "quota_exceeded"):
+                self._circuit_open_until = 0.0
+                self._circuit_reason = None
+
+    def reset(self) -> None:
+        """Resets all circuit breaker and daily usage counters (intended for isolated unit tests)."""
+        with self._lock:
+            self._reset_locked()
+
+    def is_available(self, user_id: Optional[str] = None) -> Tuple[bool, Optional[str]]:
+        """
+        Returns (True, None) if a live LLM request is permitted,
+        else (False, fallback_reason) so callers switch deterministically immediately.
+        """
+        with self._lock:
+            self._roll_day_if_needed_locked()
+            now = time.monotonic()
+            if now < self._circuit_open_until:
+                return False, self._circuit_reason or "quota_exceeded"
+            if self._circuit_open_until > 0.0 and now >= self._circuit_open_until:
+                # Half-open recovery once cooldown expires
+                self._circuit_open_until = 0.0
+                self._circuit_reason = None
+
+            if self._estimated_cost_usd >= self.daily_cost_budget_usd:
+                return False, "daily_cost_budget_exceeded"
+
+            if user_id and self._user_daily_counts.get(str(user_id), 0) >= self.daily_user_request_limit:
+                return False, "user_daily_llm_limit_exceeded"
+
+            return True, None
+
+    @staticmethod
+    def classify_error(exc: Exception) -> str:
+        """Maps raw SDK exceptions to deterministic internal failure reasons."""
+        if isinstance(exc, TimeoutError):
+            return "timeout_exceeded"
+        msg = str(exc).lower()
+        if any(tok in msg for tok in ("resource_exhausted", "quota exceeded", "free_tier_requests", "daily limit")):
+            return "quota_exceeded"
+        if "429" in msg or "rate limit" in msg or "too many requests" in msg:
+            return "rate_limited"
+        if any(tok in msg for tok in ("api_key_invalid", "invalid api key", "unauthorized", "permission denied", "401", "403")):
+            return "invalid_api_key"
+        if any(tok in msg for tok in ("timeout", "timed out", "deadline exceeded")):
+            return "timeout_exceeded"
+        if any(tok in msg for tok in ("connection", "unavailable", "503", "502", "network")):
+            return "provider_outage"
+        return f"error: {type(exc).__name__}"
+
+    @staticmethod
+    def _extract_tokens(response: Any) -> Tuple[int, int]:
+        """Extracts (input_tokens, output_tokens) across LangChain response metadata variants."""
+        in_tok = 0
+        out_tok = 0
+        usage = getattr(response, "usage_metadata", None)
+        if isinstance(usage, dict):
+            in_tok = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
+            out_tok = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
+            return max(0, in_tok), max(0, out_tok)
+        rmeta = getattr(response, "response_metadata", None)
+        if isinstance(rmeta, dict):
+            tok_info = rmeta.get("token_usage") or rmeta.get("usage_metadata") or {}
+            if isinstance(tok_info, dict):
+                in_tok = int(tok_info.get("prompt_tokens") or tok_info.get("input_tokens") or 0)
+                out_tok = int(tok_info.get("completion_tokens") or tok_info.get("output_tokens") or 0)
+        return max(0, in_tok), max(0, out_tok)
+
+    def record_attempt(self, user_id: Optional[str] = None) -> None:
+        with self._lock:
+            self._roll_day_if_needed_locked()
+            self._requests_attempted += 1
+            if user_id:
+                uid = str(user_id)
+                self._user_daily_counts[uid] = self._user_daily_counts.get(uid, 0) + 1
+
+    def record_success(
+        self,
+        response: Any,
+        *,
+        node_name: str,
+        model: str,
+        latency_ms: float = 0.0,
+        user_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        in_tok, out_tok = self._extract_tokens(response)
+        cost_usd = ((in_tok / 1_000_000.0) * _DEFAULT_INPUT_USD_PER_M) + (
+            (out_tok / 1_000_000.0) * _DEFAULT_OUTPUT_USD_PER_M
+        )
+        with self._lock:
+            self._roll_day_if_needed_locked()
+            self._requests_succeeded += 1
+            self._input_tokens += in_tok
+            self._output_tokens += out_tok
+            self._estimated_cost_usd = round(self._estimated_cost_usd + cost_usd, 6)
+            self._circuit_open_until = 0.0
+            self._circuit_reason = None
+        return {
+            "node": node_name,
+            "model": model,
+            "input_tokens": in_tok,
+            "output_tokens": out_tok,
+            "total_tokens": in_tok + out_tok,
+            "estimated_cost_usd": round(cost_usd, 6),
+            "latency_ms": round(latency_ms, 2),
+        }
+
+    def record_failure(
+        self,
+        exc: Exception,
+        *,
+        node_name: str,
+        latency_ms: float = 0.0,
+    ) -> str:
+        reason = self.classify_error(exc)
+        msg = str(exc)
+        cooldown = 0
+        if reason in ("quota_exceeded", "invalid_api_key"):
+            cooldown = self.cooldown_seconds
+            m = re.search(r"retryDelay[\"']?\s*[:=]\s*[\"']?(\d+)s", msg)
+            if m:
+                cooldown = max(self.cooldown_seconds, min(int(m.group(1)), 900))
+        elif reason in ("rate_limited", "provider_outage"):
+            cooldown = min(60, self.cooldown_seconds)
+
+        with self._lock:
+            self._roll_day_if_needed_locked()
+            self._requests_fallback += 1
+            self._last_error_reason = reason
+            self._last_error_at = datetime.now(timezone.utc).isoformat()
+            if cooldown > 0:
+                self._circuit_open_until = time.monotonic() + cooldown
+                self._circuit_reason = reason
+                logger.warning(
+                    "LLM circuit breaker opened (%s) on node=%s for %ss; switching to deterministic fallback.",
+                    reason,
+                    node_name,
+                    cooldown,
+                )
+        return reason
+
+    def record_fallback(self, reason: str) -> None:
+        with self._lock:
+            self._roll_day_if_needed_locked()
+            self._requests_fallback += 1
+            self._last_error_reason = reason
+            self._last_error_at = datetime.now(timezone.utc).isoformat()
+
+    def get_status(self) -> Dict[str, Any]:
+        with self._lock:
+            self._roll_day_if_needed_locked()
+            now = time.monotonic()
+            rem = max(0, int(round(self._circuit_open_until - now))) if self._circuit_open_until > now else 0
+            return {
+                "usage_date_utc": self._usage_date.isoformat(),
+                "circuit_state": "OPEN" if rem > 0 else "CLOSED",
+                "cooldown_remaining_seconds": rem,
+                "circuit_reason": self._circuit_reason if rem > 0 else None,
+                "requests_attempted_today": self._requests_attempted,
+                "requests_succeeded_today": self._requests_succeeded,
+                "requests_fallback_today": self._requests_fallback,
+                "input_tokens_today": self._input_tokens,
+                "output_tokens_today": self._output_tokens,
+                "total_tokens_today": self._input_tokens + self._output_tokens,
+                "estimated_cost_usd_today": round(self._estimated_cost_usd, 6),
+                "daily_cost_budget_usd": self.daily_cost_budget_usd,
+                "cost_estimation_basis": "ESTIMATED_FLASH_TARIFF_USD",
+                "last_error_reason": self._last_error_reason,
+                "last_error_at": self._last_error_at,
+            }
+
+
+llm_governance = LLMGovernanceManager()

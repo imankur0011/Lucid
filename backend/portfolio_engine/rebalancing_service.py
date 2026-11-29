@@ -161,34 +161,13 @@ class RebalancingService:
             total_post_rebalance_invested -= price
             post_cash = round(total_cap - total_post_rebalance_invested, 2)
 
-        # Audit post-trade sector exposures
-        post_sector_weights: Dict[str, float] = {}
-        for s in suggestions:
-            sec = s["sector"]
-            post_sector_weights[sec] = post_sector_weights.get(sec, 0.0) + s["post_rebalance_weight_pct"]
-        post_sector_summary = [
-            {
-                "sector": sec,
-                "post_rebalance_weight_pct": round(wt, 2),
-                "policy_cap_pct": MAX_PERMITTED_SECTOR_PCT,
-                "within_limit": wt <= MAX_PERMITTED_SECTOR_PCT,
-            }
-            for sec, wt in sorted(post_sector_weights.items(), key=lambda x: -x[1])
-        ]
-
-        turnover_pct = round(
-            sum(abs(s["post_rebalance_weight_pct"] - s["current_weight_pct"]) for s in suggestions) / 2.0,
-            2,
-        )
-
-        # Compute statutory Indian equity transaction costs with broker and exchange awareness
+        # Account for transaction costs in net cash conservation BEFORE summarizing sectors & turnover
         tx_costs = estimate_indian_equity_transaction_costs(
             suggestions,
             exchange=exchange,
             broker_profile_id=broker_profile_id,
         )
 
-        # Account for transaction costs in net cash conservation
         total_costs = float(tx_costs.get("total_estimated_costs", 0.0))
         estimated_post_trade_cash = round(post_cash - total_costs, 2)
         while estimated_post_trade_cash < 0:
@@ -214,6 +193,36 @@ class RebalancingService:
             )
             total_costs = float(tx_costs.get("total_estimated_costs", 0.0))
             estimated_post_trade_cash = round(post_cash - total_costs, 2)
+
+        # Sort trade execution order: SELL first (generate liquidity), then BUY, then HOLD
+        _action_order = {"SELL": 0, "BUY": 1, "HOLD": 2}
+        suggestions.sort(key=lambda s: (_action_order.get(s.get("action", "HOLD"), 2), -float(s.get("trade_value", 0.0))))
+
+        # Audit FINAL post-cost-trimmed sector exposures using profile-specific cap
+        policy_limits = mon.get("policy_limits") or {}
+        effective_sector_cap = float(policy_limits.get("max_sector_pct", MAX_PERMITTED_SECTOR_PCT))
+        post_sector_weights: Dict[str, float] = {}
+        for s in suggestions:
+            sec = s["sector"]
+            post_sector_weights[sec] = post_sector_weights.get(sec, 0.0) + s["post_rebalance_weight_pct"]
+        post_sector_summary = [
+            {
+                "sector": sec,
+                "post_rebalance_weight_pct": round(wt, 2),
+                "policy_cap_pct": effective_sector_cap,
+                "within_limit": wt <= effective_sector_cap,
+            }
+            for sec, wt in sorted(post_sector_weights.items(), key=lambda x: -x[1])
+        ]
+
+        turnover_pct = round(
+            sum(abs(s["post_rebalance_weight_pct"] - s["current_weight_pct"]) for s in suggestions) / 2.0,
+            2,
+        )
+        if estimated_post_trade_cash < 0:
+            drift_warnings = list(drift_warnings) + [
+                f"Estimated transaction fees (₹{total_costs:,.2f}) exceed available residual cash after exhausting BUY reductions (shortfall ₹{abs(estimated_post_trade_cash):,.2f})."
+            ]
 
         rebalance_status = "rebalance_recommended" if trigger_breached else "no_trades_required"
 

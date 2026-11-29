@@ -110,3 +110,13 @@ This release closes all critical gaps and prepares the Lucid platform for commer
 | **TypeScript Check** | `tsc --noEmit` | — | **PASSED** | Zero static type errors |
 | **Next.js Build** | `npm run build` | — | **PASSED** | Compiled with Turbopack in 195ms |
 | **TOTAL** | **Full System Regression** | **232** | **100% PASSED** | Zero defects remaining |
+
+---
+
+## 4. Release 2026.11-v2.2 (Production-Readiness Finalization — Nov 28, 2026)
+
+- **Zero-Lint Frontend Cleanup**: Eliminated all 76 pre-existing ESLint findings (`34` errors, `42` warnings) across `frontend/src` and `frontend/e2e` cleanly at source (React 19 hook/effect purity, strict TypeScript types, entity escaping) with zero rule suppressions.
+- **Supply-Chain & SAST Zero-Defect Hardening**: Upgraded 6 vulnerable Python dependencies + 2 npm transitive packages (`0` CVEs in `pip-audit` & `npm audit`), pinned `backend/requirements-lock.txt` (`159` packages), replaced `hashlib.md5` (`regime.py`), replaced `urllib.request.urlopen` (`exchange_universe_sync.py`), and enforced 5-hop redirect-SSRF validation (`link_verification_service.py`) yielding `0` High/Medium Bandit issues across `29,047` LOC.
+- **LLM Governance, Statutory Versioning & Market Data Licensing Metadata**: Created `backend/services/llm_governance.py` (`LLMGovernanceManager`), wired `/api/health` (`llm_gateway`) & `X-Process-Time-Ms` slow-request logging (`backend/main.py`), formalized `StatutoryFeeSchedule` (`transaction_costs.py`), and added `commercial_redistribution_permitted` / `provider_tier` metadata (`adapter.py`).
+- **Database DR Verification & CI Gates**: Added non-interactive `--yes` & `ON_ERROR_STOP=1` + `.env` credential loading to `database/backup.sh` and `database/restore.sh` (verified against isolated `portfolio_restore_verify`), updated non-custodial DPDP Act 2023 disclosures (`Footer.tsx`, `DiagnosisView.tsx`, `ProfileAuthModal.tsx`), added CI gates (`.github/workflows/ci.yml`), and added `backend/tests/test_independent_math_and_llm_ops.py` & `backend/tests/test_release_validation_suite.py` (`240` backend tests across `31` suites, `25` Playwright E2E tests).
+- **Security IDOR, Performance & Safe-Uninstall Hardening (Nov 29, 2026)**: Fixed 4 portfolio IDOR ownership gaps on Stock-Why & conversational assistant endpoints (`portfolios.py`, `stock_why_service.py`), converted 65 blocking route handlers from `async def` to `def`, added thread-safe TTL caches (`regime.py`, `backtest.py`) + N+1 price prefetching, clarified delayed/EOD research-quote labels & `executable_quote=false` (`freshness.py`, UI modals), and made `uninstall_lucid.sh` / `uninstall_lucid.ps1` safe-by-default (`--purge-data` / `-PurgeData` opt-in with pre-drop SQL backups and `.env` credential loading).

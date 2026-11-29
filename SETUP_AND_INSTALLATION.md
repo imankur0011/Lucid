@@ -163,8 +163,8 @@ chmod +x start_lucid.sh
 
 1. **System & Architecture Detection**: Detects Darwin (`arm64`/`x86_64`), Linux, or Windows to apply the appropriate process and environment semantics.
 2. **Prerequisites & Toolchain Validation**: Checks for `git`, `python3`, `node`, `npm`, and `psql`. On macOS with Homebrew, missing prerequisites and VS Code are auto-installed.
-3. **Python Virtual Environment (`.venv`)**: Creates `.venv` in the project root, upgrades `pip`, and installs packages from `backend/requirements.txt` using MD5 hash caching to avoid slow reinstalls.
-4. **Frontend Dependency Preparation**: Enters `frontend/` and runs `npm install` for Next.js 16 and React 19 packages.
+3. **Python Virtual Environment (`.venv`)**: Creates `.venv` in the project root, upgrades `pip`, and installs packages. When `backend/requirements-lock.txt` is present (pinned production dependencies), it is preferred over `backend/requirements.txt` for deterministic installs. The hash of the requirements file is SHA-256 cached to skip reinstallation on repeat launches.
+4. **Frontend Dependency Preparation**: Enters `frontend/` and runs `npm ci` (preferred for reproducible installs from `package-lock.json`) or falls back to `npm install` for Next.js 16 and React 19 packages.
 5. **Environment Configuration (`.env`)**: If `.env` is absent, copies `.env.example` and generates 32-character cryptographically secure keys for `APP_SECRET_KEY` and `JWT_SECRET_KEY` using Python's `secrets` module.
 6. **PostgreSQL Verification**: Tests connection on configured host and port (`5432` default); automatically starts the service via Homebrew on macOS if stopped.
 7. **Database Provisioning, Migrations & Seeding**: Executes `PYTHONPATH=. python scripts/init_database.py`. Creates `portfolio_dev`, installs `pgcrypto` and `uuid-ossp`, applies Alembic migration `429fa263363c`, and seeds ~2,639 NSE/BSE equities.
@@ -176,6 +176,7 @@ chmod +x start_lucid.sh
 The launcher script automatically configures all local dependencies, but it cannot register for external third-party API accounts on your behalf.
 - **Google Gemini API**: During Stage 5, the launcher prompts you in the terminal for a `GEMINI_API_KEY` with a **30-second timeout**. If you press Enter or wait 30 seconds without typing, Lucid defaults to its deterministic rule-based engine.
 - **FRED & NewsAPI**: Optional keys that can be added to `.env` later if global macro or secondary news feeds are desired.
+- **Market Data (yfinance)**: Lucid uses `yfinance` to download publicly available quote data with **no API key required**. These are **delayed/end-of-day research quotes**, not live executable ticks — they carry a typical 15-minute or end-of-day delay. The application UI labels all prices as "Research Quote (Delayed/EOD)" and sets `executable_quote: false` in every data freshness response. These quotes are **not licensed for commercial redistribution**. For a production commercial deployment, a licensed real-time data feed from NSE/BSE or an authorised data vendor must be integrated.
 
 ### After Setup: URLs & Verification
 Once the script displays `🎉 LUCID IS RUNNING & READY!`:
@@ -815,7 +816,7 @@ Pre-configured debug targets are defined in `.vscode/launch.json`:
 
 ## Section 10: Running Tests
 
-Lucid includes 216 unit and integration test suites covering authentication, mathematical SLSQP optimization invariants, multi-agent workflows, and database transaction rollbacks.
+Lucid includes 240 unit and integration tests across 31 suites covering authentication, mathematical SLSQP optimization invariants, multi-agent workflows, database transaction rollbacks, security (IDOR/ownership checks), and release-gate validation.
 
 Run from the project root **with your virtual environment active (`(.venv)`)**:
 
@@ -823,14 +824,17 @@ Run from the project root **with your virtual environment active (`(.venv)`)**:
   ```bash
   source .venv/bin/activate
   
-  # 1. Run full backend test suite (216 tests)
+  # 1. Run full backend test suite
   PYTHONPATH=. pytest backend/tests -v
   
   # 2. Run specific test modules
   PYTHONPATH=. pytest backend/tests/test_portfolio_engine.py -v
   PYTHONPATH=. pytest backend/tests/test_auth_and_security.py -v
   
-  # 3. Run automated 12-point end-to-end system verification
+  # 3. Run the release-gate validation suite (security, edge cases, caches)
+  PYTHONPATH=. pytest backend/tests/test_release_validation_suite.py -v
+  
+  # 4. Run automated 12-point end-to-end system verification
   python3 scripts/verify_e2e.py
   ```
 
@@ -838,19 +842,25 @@ Run from the project root **with your virtual environment active (`(.venv)`)**:
   ```powershell
   .\.venv\Scripts\Activate.ps1
   
-  # 1. Run full backend test suite (216 tests)
+  # 1. Run full backend test suite
   python -m pytest backend/tests -v
   
   # 2. Run specific test modules
   python -m pytest backend/tests/test_portfolio_engine.py -v
   python -m pytest backend/tests/test_auth_and_security.py -v
   
-  # 3. Run automated 12-point end-to-end system verification
+  # 3. Run the release-gate validation suite (security, edge cases, caches)
+  python -m pytest backend/tests/test_release_validation_suite.py -v
+  
+  # 4. Run automated 12-point end-to-end system verification
   python scripts\verify_e2e.py
   ```
 
 > [!NOTE]
 > Backend integration tests connect to the PostgreSQL database to verify transactions and foreign-key constraints. Ensure PostgreSQL is running and migrated before running `pytest`.
+
+> [!TIP]
+> `backend/requirements-lock.txt` contains pinned production dependency versions. Use `pip install -r backend/requirements-lock.txt` for a fully reproducible install in CI or staging environments instead of the loose-bound `requirements.txt`.
 
 ---
 
@@ -927,25 +937,49 @@ PYTHONPATH=. python scripts/init_database.py
 ```
 
 ### 11.6 Complete System Teardown & Clean-Slate Reset (One-Command)
-When you need to completely erase the installation and return to a 100% pristine baseline (stops all services, frees ports 8000 and 3000, drops `portfolio_dev` database, and wipes `.venv`, `node_modules`, `.next`, `.env`, and logs):
+When you want to stop services and remove virtual environments/build caches — or explicitly perform a full data-wiping reset (dropping `portfolio_dev`, deleting `.env` and logs):
+
+> **Safe-by-default:** The uninstall scripts **preserve your database, `.env`, `database/backups/`, and `logs/` by default**. User portfolio data is kept intact unless you explicitly pass the purge flag and type `'DELETE LUCID DATA'`. A pre-drop safety SQL backup is always attempted before dropping `portfolio_dev`.
 
 - **Windows 10 / 11 (PowerShell)**:
   ```powershell
-  # Remote one-liner:
+  # Remote one-liner (safe uninstall — preserves DB & .env):
   powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/imankur0011/Lucid/main/uninstall_lucid.ps1 | Out-String | iex"
 
-  # Or locally from project directory:
+  # Safe uninstall locally — removes .venv, node_modules, .next; PRESERVES DB, .env & logs:
   powershell -ExecutionPolicy Bypass -File .\uninstall_lucid.ps1
+
+  # Purge everything including database (interactive confirmation required):
+  powershell -ExecutionPolicy Bypass -File .\uninstall_lucid.ps1 -PurgeData
+
+  # Non-interactive full purge (CI/automation — no confirmation prompt):
+  powershell -ExecutionPolicy Bypass -File .\uninstall_lucid.ps1 -PurgeData -ForcePurgeData
   ```
 
 - **macOS & Linux (Terminal)**:
   ```bash
-  # Remote one-liner:
+  # Remote one-liner (safe uninstall — preserves DB & .env):
   curl -fsSL https://raw.githubusercontent.com/imankur0011/Lucid/main/uninstall_lucid.sh | bash
 
-  # Or locally from project directory:
+  # Safe uninstall locally — removes .venv, node_modules, .next; PRESERVES DB, .env & logs:
   chmod +x uninstall_lucid.sh && ./uninstall_lucid.sh
+
+  # Purge everything including database (interactive confirmation required):
+  ./uninstall_lucid.sh --purge-data
+
+  # Non-interactive full purge (CI/automation — no confirmation prompt):
+  ./uninstall_lucid.sh --purge-data --yes-purge
   ```
+
+> **What is preserved vs. purged:**
+> | Item | Safe Uninstall | `--purge-data` / `-PurgeData` |
+> |---|---|---|
+> | Python `.venv` & `__pycache__` | ✅ Removed | ✅ Removed |
+> | `node_modules` / `.next` | ✅ Removed | ✅ Removed |
+> | `logs/*.log` | ⛔ Preserved | ✅ Removed |
+> | `portfolio_dev` database | ⛔ Preserved | ✅ Dropped (after backup) |
+> | `.env` configuration | ⛔ Preserved | ✅ Deleted |
+> | Pre-drop DB backup | — | ✅ `$HOME/lucid_pre_uninstall_backup_<ts>.sql[.gz]` |
 
 ---
 

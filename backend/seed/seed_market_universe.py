@@ -5,6 +5,7 @@ Idempotent and safe to run multiple times.
 """
 
 import uuid
+import zlib
 from datetime import date, datetime, timedelta
 from sqlalchemy.orm import Session
 
@@ -844,7 +845,7 @@ def seed_market_universe(db: Session) -> int:
                     .first()
                 )
                 if not existing_price:
-                    seed_val = (hash(item["symbol"]) + curr.toordinal()) % 1000
+                    seed_val = (zlib.crc32(item["symbol"].encode("utf-8")) + curr.toordinal()) % 1000
                     delta_pct = (seed_val - 500) / 10000.0
                     close_p = round(item["base_price"] * (1.0 + delta_pct), 2)
                     high_p = round(close_p * 1.015, 2)

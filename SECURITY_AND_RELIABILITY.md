@@ -26,7 +26,14 @@ Implemented across `backend/auth/` and `backend/api/v1/auth.py`:
 - Strongly enforced user roles:
   - `investor`: Standard retail permissions (view own portfolios, run diagnosis, generate recommendations).
   - `advisor`: Professional permissions (review client allocations, audit suitability).
-  - `admin`: Operational permissions (trigger full exchange synchronizations, inspect system telemetry).
+  - `admin`: Operational permissions verified via explicit `ADMIN_EMAILS` allowlist / database admin role in `Settings.is_admin_user(...)` (trigger full exchange synchronizations, inspect telemetry).
+
+### 1.4 Network, Transport, Supply-Chain, Export & Sandbox Guardrails
+- **Strict TLS & Redirect-Hop SSRF Prevention** (`backend/services/link_verification_service.py`): Link verification enforces `requests.get(..., verify=certifi.where(), allow_redirects=False)` with bounded 5-hop traversal where every intermediate redirect `Location` URL and resolved DNS IP is validated against private, loopback, link-local, and non-HTTP(S) targets prior to connection (`0` Bandit High/Medium issues).
+- **Supply-Chain CVE & SAST Enforcement** (`backend/requirements-lock.txt`, `.github/workflows/ci.yml`): Reproducible 159-package Python lockfile paired with CI gates running `pip-audit`, `bandit -r backend -x backend/tests -ll`, `npm audit --omit=dev`, and `npm run lint` (`0` CVEs across Python and JavaScript dependencies).
+- **CSV Formula Injection Protection** (`backend/api/v1/portfolios.py`): Exported broker/order CSV cells starting with `=`, `+`, `-`, `@`, `\t`, or `\r` are neutralized with a leading apostrophe (CWE-1236).
+- **Environment Fail-Closed Defaults** (`backend/auth/dependencies.py`, `backend/api/v1/auth.py`, `backend/middleware/rate_limit.py`): Passwordless login, `demo_user` shortcuts, auto-provisioning, and `x-test-rate-limit-bypass` headers are strictly disallowed outside explicit development/testing modes; unknown `APP_ENV` values fail closed.
+- **Client Token Storage** (`frontend/src/lib/api.ts`): Uses `lucid_jwt` in browser storage with automatic legacy key cleanup.
 
 ---
 
@@ -85,6 +92,11 @@ The application intentionally halts at startup if default, insecure, or truncate
 - **Yahoo Finance Fallback**: Caches historical price data in PostgreSQL `market_prices`. If external endpoints throttle or experience network failure, the platform operates transparently on latest cached closing prices.
 - **RBI Macroeconomic Fallback**: Built-in institutional baseline defaults (Repo Rate: 6.50%, CPI: 5.1%) ensure that monetary policy analysis never stalls during central bank portal updates.
 
-### 4.3 Non-Custodial Advisory Boundary
-- Lucid is strictly an **intelligent advisory platform**, not an automated execution bot.
-- All broker orders (BUY/SELL) generated during initial allocation or rebalancing require explicit, discretionary investor approval in the UI before transmission. Lucid never triggers automated broker executions without user consent.
+### 4.3 Non-Custodial Advisory Boundary & Privacy Controls
+- Lucid is strictly a **non-custodial portfolio decision-support platform** (pre-commercial/academic pilot; formal SEBI RIA registration applies prior to commercial launch), not an automated brokerage execution bot.
+- All broker orders (`SELL -> BUY -> HOLD`) generated during allocation or rebalancing require explicit investor approval before manual brokerage execution.
+- Under India's **DPDP Act, 2023** and GDPR data portability standards, authenticated users can export saved JSON archives (`GET /api/v1/auth/export-data`) or trigger irreversible cascade account deletion (`POST /api/v1/auth/delete-account`).
+
+### 4.4 LLM Governance, Cost Telemetry & Database Recovery
+- **Quota & Outage Circuit Breaker** (`backend/services/llm_governance.py`): All Gemini agent and chat calls route through thread-safe `LLMGovernanceManager`, classifying `quota_exceeded`, `rate_limited`, `timeout_exceeded`, `invalid_api_key`, and `provider_outage`. Quota or outage faults open a cooldown circuit (`llm_quota_cooldown_seconds=180`), switching immediately to deterministic rule engines while logging token counts, per-user daily caps, and daily Flash USD estimates into `/api/health` (`llm_gateway`).
+- **Observability & Backup Recovery** (`backend/main.py`, `database/backup.sh`, `database/restore.sh`): Responses include `X-Process-Time-Ms` with structured warnings above `1500ms`. PostgreSQL backups via `database/backup.sh` exclude ephemeral `revoked_tokens` / `user_verification_codes` tables and restore with `psql -v ON_ERROR_STOP=1` and verified table/data parity.

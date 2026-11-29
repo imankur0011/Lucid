@@ -85,6 +85,14 @@ VERIFIED_STOCKS: Dict[str, Dict[str, str]] = {
     "ZOMATO": {"bse_code": "543320", "nse_symbol": "ZOMATO", "name": "Zomato Ltd.", "ir_url": "https://www.zomato.com/investor-relations"},
 }
 
+# Canonical NSE ticker renamings / demerger symbol mappings
+NSE_SYMBOL_ALIASES: Dict[str, List[str]] = {
+    "MNM": ["M&M"],
+    "ZOMATO": ["ETERNAL"],
+    "LTIM": ["LTM"],
+    "TATAMOTORS": ["TMPV", "TMCV"],
+}
+
 # Standard regulatory and grievance redressal portals
 REGULATORY_REGISTRY: Dict[str, Dict[str, str]] = {
     "SEBI_MAIN": {

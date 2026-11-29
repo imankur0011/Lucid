@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, Security, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 import jwt
 import hashlib
 
@@ -49,7 +50,7 @@ def create_access_token(
     return jwt.encode(payload, settings.jwt_secret_key, algorithm="HS256")
 
 
-async def get_current_user(
+def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
     db: Session = Depends(get_db),
 ) -> AppUser:
@@ -98,9 +99,10 @@ async def get_current_user(
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-    # In non-development environments, require explicit authentication (fail-closed)
+    # Enforce fail-closed authentication in staging, production, or any unrecognized env
+    is_dev = (settings.app_env or "").lower().strip() in ("development", "dev", "local")
     if not user_id:
-        if settings.app_env in ["staging", "production"]:
+        if not is_dev:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Authentication required. Bearer token missing.",
@@ -111,10 +113,10 @@ async def get_current_user(
             user_id = DEMO_USER_ID
 
     user = db.query(AppUser).filter(AppUser.user_id == user_id).first()
-    if not user and settings.app_env == "development":
+    if not user and is_dev:
         # Development fallback: try finding developer@lucid.local or any active user
         user = (
-            db.query(AppUser).filter(AppUser.email == "developer@lucid.local").first()
+            db.query(AppUser).filter(func.lower(AppUser.email) == "developer@lucid.local").first()
             or db.query(AppUser).filter(AppUser.account_status == "active").first()
         )
         if not user:

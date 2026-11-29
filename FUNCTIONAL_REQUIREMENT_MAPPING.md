@@ -61,11 +61,11 @@ $$\text{User Input} \longrightarrow \text{FastAPI Endpoint} \longrightarrow \tex
 - **Status:** **IMPLEMENTED**
 - **User Input:** Approved candidate stock basket and risk category constraints from Agent Graph.
 - **API Endpoint:** `POST /api/v1/portfolio-generation-requests`
-- **Backend Service:** `backend/portfolio_engine/optimizer.py:optimize_portfolio`
+- **Backend Service:** `backend/portfolio_engine/optimizer.py:optimize_portfolio_allocations`
 - **Agent / Engine:** `deterministic_optimizer_node` (`backend/agent/nodes.py`) via `scipy.optimize.minimize(method='SLSQP')`
 - **Database Tables:** `strategy_versions`, `portfolio_versions`, `portfolio_version_constraints`
 - **Output:** Continuous optimal asset weights minimizing negative quadratic utility $0.5 \lambda \mathbf{w}^T \boldsymbol{\Sigma} \mathbf{w} - \mathbf{w}^T \boldsymbol{\mu}$ subject to single-stock and sector limits.
-- **Verification:** `backend/tests/test_portfolio_engine.py`, `scripts/verify_setup.py`
+- **Verification:** `backend/tests/test_portfolio_engine.py`, `backend/tests/test_independent_math_and_llm_ops.py`
 
 ---
 
@@ -73,11 +73,11 @@ $$\text{User Input} \longrightarrow \text{FastAPI Endpoint} \longrightarrow \tex
 - **Status:** **IMPLEMENTED**
 - **User Input:** Total investment capital in INR (e.g., ₹200,000) and optimal continuous weights.
 - **API Endpoint:** `POST /api/v1/portfolio-generation-requests`
-- **Backend Service:** `backend/portfolio_engine/math_engine.py:compute_integer_share_allocation`
+- **Backend Service:** `backend/portfolio_engine/allocation_rounding.py:calculate_integer_shares_and_amounts`
 - **Agent / Engine:** `deterministic_optimizer_node` (`backend/agent/nodes.py`)
 - **Database Tables:** `portfolio_security_decisions` (`allocated_shares`, `allocated_amount`, `weight_pct`)
 - **Output:** Whole-share purchase quantities ($N_i = \lfloor \frac{w_i \cdot C}{P_i} \rfloor$), exact allocated rupee amounts, and transparent unallocated residual cash balance.
-- **Verification:** `backend/tests/test_portfolio_engine.py::test_integer_share_rounding`
+- **Verification:** `backend/tests/test_portfolio_engine.py::test_integer_share_rounding`, `backend/tests/test_independent_math_and_llm_ops.py`
 
 ---
 
@@ -85,11 +85,11 @@ $$\text{User Input} \longrightarrow \text{FastAPI Endpoint} \longrightarrow \tex
 - **Status:** **IMPLEMENTED**
 - **User Input:** Risk profile policy rules and user-defined constraints.
 - **API Endpoint:** `POST /api/v1/portfolio-generation-requests`
-- **Backend Service:** `backend/portfolio_engine/constraints.py:validate_portfolio_constraints`
+- **Backend Service:** `backend/portfolio_engine/constraints.py:check_allocation_constraints`
 - **Agent / Engine:** `critic_node` & `critic_final_validation_node` (`backend/agent/nodes.py`)
 - **Database Tables:** `portfolio_validation_runs`, `portfolio_validation_results`
-- **Output:** Hard enforcement: Single stock cap ($\le 25\%$ moderate, $\le 15\%$ conservative), sector cap ($\le 35\%$), minimum 5 stocks, zero penny-stocks.
-- **Verification:** `backend/tests/test_portfolio_engine.py::test_constraint_validator`
+- **Output:** Hard enforcement: Single stock cap ($\le 25\%$ moderate, $\le 15\%$ conservative), sector cap ($\le 40\%$), minimum 3-5 stocks depending on profile, zero unpriced/penny-stock violations.
+- **Verification:** `backend/tests/test_portfolio_engine.py::test_constraint_validator`, `backend/tests/test_fiduciary_integrity.py`
 
 ---
 
@@ -120,28 +120,43 @@ $$\text{User Input} \longrightarrow \text{FastAPI Endpoint} \longrightarrow \tex
 ### FR-C09: Macroeconomic Stress Testing & Scenario Simulation
 - **Status:** **IMPLEMENTED**
 - **User Input:** Investor selects historical crisis scenario (e.g., 2008 Global Financial Crisis, 2020 COVID Market Crash, 2022 Interest Rate Shock).
-- **API Endpoint:** `GET /api/v1/portfolios/{portfolio_id}/scenarios`
-- **Backend Service:** `backend/portfolio_engine/service.py:simulate_stress_scenarios`
-- **Agent / Engine:** `PortfolioScenarioEngine`
+- **API Endpoint:** `POST /api/v1/portfolios/{portfolio_id}/scenarios`, `GET /api/v1/portfolios/{portfolio_id}/crisis-replay`
+- **Backend Service:** `backend/portfolio_engine/regime_context_service.py:compute_portfolio_crisis_replay`, `backend/api/v1/portfolios.py`
+- **Agent / Engine:** `compute_portfolio_crisis_replay` & scenario impact engine
 - **Database Tables:** `portfolio_scenarios`
 - **Output:** Projected drawdown percentage, estimated rupee portfolio loss, and sector vulnerability breakdown.
-- **Verification:** `backend/tests/test_benchmark_and_comparison.py`, `frontend/src/components/StressScenariosView.tsx`
+- **Verification:** `backend/tests/test_benchmark_and_comparison.py`, `backend/tests/test_differentiating_features.py`, `frontend/src/components/StressScenariosView.tsx`
 
 ---
 
 ### FR-C10: Standardized Benchmark Comparative Backtesting
 - **Status:** **IMPLEMENTED**
 - **User Input:** Target portfolio backtest request.
-- **API Endpoint:** `GET /api/v1/portfolios/benchmark-evaluation`, `GET /api/v1/portfolios/compare`
-- **Backend Service:** `backend/portfolio_engine/service.py:backtest_portfolio`
-- **Agent / Engine:** `compute_portfolio_metrics`
+- **API Endpoint:** `GET /api/v1/portfolios/benchmark-evaluation`, `POST /api/v1/portfolios/compare`
+- **Backend Service:** `backend/portfolio_engine/backtest.py:PortfolioBacktestEngine.run_benchmark_comparison`
+- **Agent / Engine:** `PortfolioBacktestEngine` (`backtest.py`)
 - **Database Tables:** `portfolio_performance_snapshots`
-- **Output:** 3-year historical comparative metrics against NIFTY 50: Annualized Return (CAGR), Annualized Volatility, Sharpe Ratio (7.0% risk-free rate), Maximum Drawdown, Beta, and Alpha.
+- **Output:** Historical comparative metrics against Equal-Weight and NIFTY 50 baselines: Annualized Return (CAGR), Annualized Volatility, Sharpe Ratio (7.0% risk-free rate), Maximum Drawdown, and Turnover.
 - **Verification:** `backend/tests/test_benchmark_and_comparison.py`, `frontend/src/components/BenchmarksView.tsx`
 
 ---
 
-## 3. Supporting Requirements (FR-S01 to FR-S04)
+## 3. Differentiating Requirements (FR-D01 to FR-D08)
+
+| Req ID | Differentiating Feature | Primary Endpoints & Modules | Verification |
+| :--- | :--- | :--- | :--- |
+| **FR-D01** | Conversational Fiduciary Assistant & Agent Trace | `POST /api/v1/portfolios/{portfolio_id}/chat`, `POST /api/v1/chat`, `conversational_assistant.py`, `nodes.py` | `test_conversational_ai.py` |
+| **FR-D02** | Regime-Aware Historical Crisis Context & Replay | `GET /api/v1/market-data/regime-context`, `GET /api/v1/portfolios/{id}/crisis-replay`, `regime_context_service.py` | `test_differentiating_features.py` |
+| **FR-D03** | Alternative Portfolio Scenarios + 1-Click Adoption | `GET /api/v1/portfolios/{id}/alternatives`, `POST /api/v1/portfolios/{id}/adopt-alternative`, `alternatives_service.py` | `test_differentiating_features.py` |
+| **FR-D04** | Multi-Factor Universe Selection & Explainable Ranking | `CandidateUniverseSelector` (`candidate_selection.py`), `factors.py` | `test_market_regime_and_universe.py` |
+| **FR-D05** | Authoritative Data Freshness & Commercial Licensing Telemetry | `GET /api/v1/market-data/health`, `freshness.py`, `adapter.py` | `test_differentiating_features.py` |
+| **FR-D06** | Pre-Trade Rebalance Impact Preview & Statutory Cost Engine | `rebalancing_service.py`, `transaction_costs.py`, `RebalancePreviewModal.tsx` | `test_portfolio_monitoring_and_rebalance.py` |
+| **FR-D07** | Immutable Version History & Narrated Change Log | `GET /api/v1/portfolios/{id}/change-log`, `changelog_service.py`, `VersionComparisonModal.tsx` | `test_differentiating_features.py` |
+| **FR-D08** | Corporate Scandal / SEBI Enforcement Risk Radar | `GET /api/v1/market-data/risk-alerts`, `news_risk_monitor.py`, `agent/tools.py` | `test_differentiating_features.py` |
+
+---
+
+## 4. Supporting Requirements (FR-S01 to FR-S04)
 
 ### FR-S01: Cryptographic Authentication & Multi-Tenant User Isolation
 - **Status:** **IMPLEMENTED**
@@ -165,7 +180,7 @@ $$\text{User Input} \longrightarrow \text{FastAPI Endpoint} \longrightarrow \tex
 
 ---
 
-## 4. Advanced & Out-of-Scope Requirements
+## 5. Advanced & Out-of-Scope Requirements
 
 | Req ID | Requirement Description | Implementation Status | Technical Rationale & Current Behavior |
 |---|---|---|---|

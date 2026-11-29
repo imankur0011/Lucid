@@ -31,7 +31,7 @@ router = APIRouter(prefix="/goals", tags=["Financial Goals"])
 
 
 @router.get("", response_model=List[FinancialGoalRead])
-async def list_goals(
+def list_goals(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -45,7 +45,7 @@ async def list_goals(
 
 
 @router.post("", response_model=FinancialGoalRead, status_code=status.HTTP_201_CREATED)
-async def create_goal(
+def create_goal(
     payload: FinancialGoalCreate,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -71,7 +71,7 @@ async def create_goal(
 
 
 @router.patch("/{goal_id}", response_model=FinancialGoalRead)
-async def update_goal(
+def update_goal(
     goal_id: uuid.UUID,
     payload: FinancialGoalUpdate,
     current_user: AppUser = Depends(get_current_user),
@@ -101,7 +101,7 @@ async def update_goal(
 
 
 @router.delete("/{goal_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_goal(
+def delete_goal(
     goal_id: uuid.UUID,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),

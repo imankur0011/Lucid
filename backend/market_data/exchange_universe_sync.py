@@ -9,6 +9,7 @@ import os
 import io
 import csv
 import uuid
+import zlib
 import urllib.request
 import urllib.parse
 from datetime import date, datetime, timedelta
@@ -88,25 +89,34 @@ def fetch_csv_from_url(url: str, timeout: int = 25) -> List[Dict[str, str]]:
     with transparent local disk caching and offline fallback resilience.
     """
     os.makedirs(CACHE_DIR, exist_ok=True)
-    parsed_path = urllib.parse.urlparse(url).path
-    filename = os.path.basename(parsed_path) or f"cached_{abs(hash(url))}.csv"
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"Unsupported exchange feed URL scheme: {parsed.scheme}")
+    parsed_path = parsed.path
+    filename = os.path.basename(parsed_path) or f"cached_{zlib.crc32(url.encode('utf-8'))}.csv"
     cache_path = os.path.join(CACHE_DIR, filename)
 
     try:
-        req = urllib.request.Request(
+        resp = requests.get(
             url,
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"},
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                )
+            },
+            timeout=timeout,
         )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            content = resp.read().decode("utf-8-sig", errors="replace")
-            # Write through to local disk cache
-            try:
-                with open(cache_path, "w", encoding="utf-8") as f:
-                    f.write(content)
-            except Exception:
-                pass
-            reader = csv.DictReader(io.StringIO(content))
-            return list(reader)
+        resp.raise_for_status()
+        content = resp.content.decode("utf-8-sig", errors="replace")
+        # Write through to local disk cache
+        try:
+            with open(cache_path, "w", encoding="utf-8") as f:
+                f.write(content)
+        except Exception:
+            pass
+        reader = csv.DictReader(io.StringIO(content))
+        return list(reader)
     except Exception as exc:
         # Fall back to disk cache if available
         if os.path.exists(cache_path):
@@ -115,6 +125,118 @@ def fetch_csv_from_url(url: str, timeout: int = 25) -> List[Dict[str, str]]:
             reader = csv.DictReader(io.StringIO(content))
             return list(reader)
         raise exc
+
+
+def _populate_missing_listing_prices(
+    db: Session,
+    data_source: DataSource,
+    lookback_days: int = 35,
+    stale_days: int = 7,
+) -> int:
+    """
+    Populates baseline OHLCV daily price series using deterministic geometric random walk
+    for any active listing that lacks fresh quotes within `stale_days`.
+    Uses bulk batch insertion for millisecond execution across 2,600+ listings.
+    """
+    # Always tag synthetic baseline walk prices under dedicated simulated source, never live NSE feed
+    sim_ds = db.query(DataSource).filter(DataSource.source_code == "simulated_baseline_prices").first()
+    if not sim_ds:
+        sim_ds = DataSource(
+            data_source_id=uuid.uuid4(),
+            source_code="simulated_baseline_prices",
+            display_name="Simulated Baseline OHLCV Seed (Dev/Offline Fallback)",
+            source_type="internal",
+            is_active=True,
+        )
+        db.add(sim_ds)
+        db.flush()
+
+    today = date.today()
+    window_start = today - timedelta(days=lookback_days)
+    fresh_cutoff = today - timedelta(days=stale_days)
+
+    fresh_listing_ids = {
+        row[0]
+        for row in db.query(MarketPrice.listing_id)
+        .filter(MarketPrice.price_date >= fresh_cutoff)
+        .distinct()
+        .all()
+    }
+
+    existing_keys = set(
+        db.query(MarketPrice.listing_id, MarketPrice.price_date)
+        .filter(
+            MarketPrice.price_date >= window_start,
+            MarketPrice.data_source_id == sim_ds.data_source_id,
+        )
+        .all()
+    )
+
+    latest_close_by_listing = {}
+    for row in (
+        db.query(MarketPrice.listing_id, MarketPrice.close_price, MarketPrice.price_date)
+        .order_by(MarketPrice.listing_id, MarketPrice.price_date.desc())
+        .all()
+    ):
+        if row[0] not in latest_close_by_listing:
+            latest_close_by_listing[row[0]] = float(row[1])
+
+    all_active_listings = (
+        db.query(InstrumentListing)
+        .filter(InstrumentListing.trading_status == "active")
+        .all()
+    )
+
+    prices_created = 0
+    batch: List[MarketPrice] = []
+
+    for listing in all_active_listings:
+        if listing.listing_id in fresh_listing_ids:
+            continue
+
+        sym = listing.symbol
+        sym_crc = zlib.crc32(sym.encode("utf-8"))
+        base_p = latest_close_by_listing.get(listing.listing_id) or (50.0 + (sym_crc % 4500))
+        daily_p = float(base_p)
+        vol = 100000 + (sym_crc % 500000)
+
+        for d_offset in range(lookback_days, -1, -1):
+            p_date = today - timedelta(days=d_offset)
+            if p_date.weekday() >= 5:  # Skip weekends
+                continue
+            if (listing.listing_id, p_date) in existing_keys:
+                continue
+            step_crc = zlib.crc32(f"{sym}_{p_date}".encode("utf-8"))
+            noise = ((step_crc % 100) - 48) / 1000.0
+            daily_p = max(5.0, round(daily_p * (1.0 + noise), 2))
+
+            batch.append(
+                MarketPrice(
+                    market_price_id=uuid.uuid4(),
+                    listing_id=listing.listing_id,
+                    data_source_id=sim_ds.data_source_id,
+                    price_date=p_date,
+                    open_price=round(daily_p * 0.995, 2),
+                    high_price=round(daily_p * 1.015, 2),
+                    low_price=round(daily_p * 0.990, 2),
+                    close_price=daily_p,
+                    adjusted_close_price=daily_p,
+                    volume=vol,
+                    currency_code="INR",
+                )
+            )
+            prices_created += 1
+
+        if len(batch) >= 3000:
+            db.bulk_save_objects(batch)
+            db.commit()
+            batch.clear()
+
+    if batch:
+        db.bulk_save_objects(batch)
+        db.commit()
+
+    return prices_created
 
 
 def sync_nifty500_universe(db: Session, populate_prices: bool = True) -> Dict[str, Any]:
@@ -275,59 +397,7 @@ def sync_nifty500_universe(db: Session, populate_prices: bool = True) -> Dict[st
     # 3. Populate market prices if requested
     prices_created = 0
     if populate_prices:
-        all_active_listings = (
-            db.query(InstrumentListing)
-            .filter(InstrumentListing.trading_status == "active")
-            .all()
-        )
-
-        # Batch insert 30 days of prices for listings lacking fresh quotes
-        for listing in all_active_listings:
-            has_fresh = (
-                db.query(MarketPrice)
-                .filter(
-                    MarketPrice.listing_id == listing.listing_id,
-                    MarketPrice.price_date >= today - timedelta(days=7),
-                )
-                .first()
-            )
-            if has_fresh:
-                continue
-
-            # Generate synthetic realistic price series based on symbol hash
-            sym = listing.symbol
-            factors = get_equity_factors(sym)
-            base_p = 50.0 + (abs(hash(sym)) % 4500)
-            daily_p = float(base_p)
-
-            for d_offset in range(35, -1, -1):
-                p_date = today - timedelta(days=d_offset)
-                if p_date.weekday() >= 5:  # Skip weekends
-                    continue
-                # Deterministic smooth walk
-                noise = ((hash(f"{sym}_{p_date}") % 100) - 48) / 1000.0
-                daily_p = max(5.0, round(daily_p * (1.0 + noise), 2))
-
-                mp = MarketPrice(
-                    market_price_id=uuid.uuid4(),
-                    listing_id=listing.listing_id,
-                    data_source_id=data_source.data_source_id,
-                    price_date=p_date,
-                    open_price=round(daily_p * 0.995, 2),
-                    high_price=round(daily_p * 1.015, 2),
-                    low_price=round(daily_p * 0.990, 2),
-                    close_price=daily_p,
-                    adjusted_close_price=daily_p,
-                    volume=100000 + (abs(hash(sym)) % 500000),
-                    currency_code="INR",
-                )
-                db.add(mp)
-                prices_created += 1
-
-            if prices_created % 1000 == 0:
-                db.commit()
-
-        db.commit()
+        prices_created = _populate_missing_listing_prices(db, data_source)
 
     total_active = db.query(Security).filter(Security.security_status == "active").count()
 
@@ -572,6 +642,10 @@ def sync_nse_equity_master(
 
     db.commit()
 
+    prices_created = 0
+    if populate_prices:
+        prices_created = _populate_missing_listing_prices(db, data_source)
+
     total_securities = db.query(Security).count()
     total_listings = db.query(InstrumentListing).filter(InstrumentListing.exchange_id == exchange.exchange_id).count()
 
@@ -585,6 +659,7 @@ def sync_nse_equity_master(
         "companies_added": companies_added,
         "securities_added": securities_added,
         "listings_added": listings_added,
+        "prices_created": prices_created,
         "total_securities_in_db": total_securities,
         "total_nse_listings_in_db": total_listings,
     }
@@ -603,7 +678,7 @@ def sync_full_exchange_universe(
     4. Runs full relational universe reconciliation audit and returns consolidated status.
     """
     nifty_res = sync_nifty500_universe(db, populate_prices=populate_benchmark_prices)
-    nse_master_res = sync_nse_equity_master(db, populate_prices=False, max_records=max_records)
+    nse_master_res = sync_nse_equity_master(db, populate_prices=populate_benchmark_prices, max_records=max_records)
     bse_res = ensure_bse_exchange_and_listings(db)
     audit = reconcile_universe_against_exchanges(db)
 
@@ -665,19 +740,6 @@ def sync_company_fundamentals(
     """
     metric_defs = ensure_metric_definitions(db)
 
-    # Ensure Data Source
-    data_source = db.query(DataSource).filter(DataSource.source_code == "nse_official_feed").first()
-    if not data_source:
-        data_source = DataSource(
-            data_source_id=uuid.uuid4(),
-            source_code="nse_official_feed",
-            display_name="Official National Stock Exchange (NSE) Daily Feed",
-            source_type="market_data",
-            is_active=True,
-        )
-        db.add(data_source)
-        db.flush()
-
     if provider is None:
         try:
             from backend.market_data.adapter import YFinanceProvider
@@ -685,6 +747,27 @@ def sync_company_fundamentals(
         except Exception:
             from backend.market_data.adapter import SimulatedMarketProvider
             provider = SimulatedMarketProvider()
+
+    is_sim_prov = getattr(provider, "is_simulated", False)
+    ds_code = "simulated_fundamentals_seed" if is_sim_prov else "yfinance_fundamentals_feed"
+    ds_name = (
+        "Simulated Fundamentals Seed (Dev/Offline Fallback)"
+        if is_sim_prov
+        else "Yahoo Finance Corporate Fundamentals Feed"
+    )
+    ds_type = "internal" if is_sim_prov else "fundamentals"
+
+    data_source = db.query(DataSource).filter(DataSource.source_code == ds_code).first()
+    if not data_source:
+        data_source = DataSource(
+            data_source_id=uuid.uuid4(),
+            source_code=ds_code,
+            display_name=ds_name,
+            source_type=ds_type,
+            is_active=True,
+        )
+        db.add(data_source)
+        db.flush()
 
     # Query listings
     query = (
@@ -798,9 +881,9 @@ def ensure_bse_exchange_and_listings(db: Session) -> Dict[str, Any]:
     with their corresponding BSE scrip codes and listings.
     """
     try:
-        from backend.services.exchange_registry import VERIFIED_STOCKS
+        from backend.services.exchange_registry import VERIFIED_STOCKS, NSE_SYMBOL_ALIASES
     except ImportError:
-        from services.exchange_registry import VERIFIED_STOCKS
+        from services.exchange_registry import VERIFIED_STOCKS, NSE_SYMBOL_ALIASES
 
     # 1. Ensure BSE Exchange record
     bse = db.query(Exchange).filter(Exchange.exchange_code == "BSE").first()
@@ -816,16 +899,19 @@ def ensure_bse_exchange_and_listings(db: Session) -> Dict[str, Any]:
         db.flush()
 
     bse_listings_created = 0
-    # 2. Map verified stocks to BSE listings
+    # 2. Map verified stocks to BSE listings (including renamed/demerged NSE aliases)
     for nse_sym, info in VERIFIED_STOCKS.items():
         bse_code = info.get("bse_code")
         if not bse_code:
             continue
 
-        # Find existing security by NSE listing symbol
+        candidate_syms = [nse_sym] + NSE_SYMBOL_ALIASES.get(nse_sym, [])
         listing = (
             db.query(InstrumentListing)
-            .filter(InstrumentListing.symbol == nse_sym, InstrumentListing.exchange_id == NSE_EXCHANGE_ID)
+            .filter(
+                InstrumentListing.symbol.in_(candidate_syms),
+                InstrumentListing.exchange_id == NSE_EXCHANGE_ID,
+            )
             .first()
         )
         if not listing:

@@ -1,7 +1,7 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 // Helper to ensure user is authenticated and viewing the dashboard
-async function ensureAuthenticatedDashboard(page: any) {
+async function ensureAuthenticatedDashboard(page: Page) {
   await page.goto('/');
 
   // If already in dashboard

@@ -6,6 +6,8 @@ Provides cryptographic JWT tokens, OTP verification flows, password reset, and s
 from fastapi import APIRouter, Depends, HTTPException, Security, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 from pydantic import BaseModel, Field
@@ -77,9 +79,8 @@ def hash_password(password: str) -> str:
 
 def verify_password(password: str, hashed: Optional[str]) -> bool:
     """Verifies plaintext password against stored Argon2id hash (with legacy bcrypt fallback)."""
-    if not hashed:
-        # If no password has been set yet, permit login in dev mode
-        return settings.app_env == "development"
+    if not hashed or not password:
+        return False
     try:
         if hashed.startswith("$argon2"):
             if _ph:
@@ -109,27 +110,36 @@ class TokenResponse(BaseModel):
 
 @router.post("/token", response_model=TokenResponse)
 @router.post("/login", response_model=TokenResponse)
-async def issue_token(
+def issue_token(
     payload: TokenRequest,
     db: Session = Depends(get_db),
 ):
     """
     Issues a cryptographically signed JWT access token.
-    - If `demo_user=True` or no email provided, issues token for seeded demo user.
-    - If email provided, retrieves user by email or creates user in development.
-    - Validates password if set on account.
+    - In development mode, `demo_user=True` or omitted email issues a token for the seeded demo user.
+    - In staging/production, demo login and passwordless login are disabled (fail-closed).
+    - Validates password hash whenever a user account has a password configured.
     """
+    is_dev = (settings.app_env or "").lower().strip() in ("development", "dev", "local")
     user = None
+    demo_login_used = False
+
     if payload.demo_user or not payload.email:
+        if not is_dev:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Demo authentication is disabled in non-development environments.",
+            )
+        demo_login_used = True
         # 1. Try DEMO_USER_ID
         user = db.query(AppUser).filter(AppUser.user_id == DEMO_USER_ID).first()
         # 2. Try developer@lucid.local
         if not user:
-            user = db.query(AppUser).filter(AppUser.email == "developer@lucid.local").first()
+            user = db.query(AppUser).filter(func.lower(AppUser.email) == "developer@lucid.local").first()
         # 3. Try any active account
         if not user:
             user = db.query(AppUser).filter(AppUser.account_status == "active").first()
-        # 4. If STILL None, auto-provision the demo user immediately on the fly
+        # 4. If STILL None, auto-provision the demo user immediately on the fly (dev only)
         if not user:
             try:
                 user = AppUser(
@@ -162,7 +172,7 @@ async def issue_token(
                 db.rollback()
                 user = (
                     db.query(AppUser).filter(AppUser.user_id == DEMO_USER_ID).first()
-                    or db.query(AppUser).filter(AppUser.email == "developer@lucid.local").first()
+                    or db.query(AppUser).filter(func.lower(AppUser.email) == "developer@lucid.local").first()
                     or db.query(AppUser).first()
                 )
         
@@ -186,9 +196,9 @@ async def issue_token(
                 db.rollback()
     else:
         clean_email = payload.email.lower().strip()
-        user = db.query(AppUser).filter(AppUser.email == clean_email).first()
-        if not user and (clean_email == "developer@lucid.local" or settings.app_env == "development"):
-            # Auto-provision user in dev mode
+        user = db.query(AppUser).filter(func.lower(AppUser.email) == clean_email).first()
+        if not user and is_dev:
+            # Auto-provision user in dev mode only
             try:
                 pwd_hash = hash_password(payload.password) if payload.password else hash_password("LucidDevPass123!")
                 target_id = DEMO_USER_ID if clean_email == "developer@lucid.local" else uuid.uuid4()
@@ -222,7 +232,7 @@ async def issue_token(
                 db.refresh(user)
             except Exception:
                 db.rollback()
-                user = db.query(AppUser).filter(AppUser.email == clean_email).first()
+                user = db.query(AppUser).filter(func.lower(AppUser.email) == clean_email).first()
 
     if not user:
         raise HTTPException(
@@ -231,12 +241,18 @@ async def issue_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # If user has a password set and password was provided, verify it (skip for demo_user requests)
-    if not payload.demo_user and user.password_hash and payload.password:
-        if not verify_password(payload.password, user.password_hash):
+    if not demo_login_used:
+        if user.password_hash:
+            if not payload.password or not verify_password(payload.password, user.password_hash):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Incorrect email or password",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        elif not is_dev:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Incorrect password",
+                detail="Password not configured for this account. Please reset your password.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
@@ -253,7 +269,7 @@ async def issue_token(
 
 
 @router.post("/register", response_model=TokenResponse)
-async def register_user(
+def register_user(
     payload: TokenRequest,
     db: Session = Depends(get_db),
 ):
@@ -263,8 +279,14 @@ async def register_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Valid email address is required for registration",
         )
+    is_dev = (settings.app_env or "").lower().strip() in ("development", "dev", "local")
+    if not is_dev and (not payload.password or len(payload.password) < 8):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password of at least 8 characters is required for registration",
+        )
     email_clean = payload.email.lower().strip()
-    existing = db.query(AppUser).filter(AppUser.email == email_clean).first()
+    existing = db.query(AppUser).filter(func.lower(AppUser.email) == email_clean).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -301,11 +323,17 @@ async def register_user(
         db.add(prof)
         db.commit()
         db.refresh(user)
-    except Exception as exc:
+    except IntegrityError:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Registration failed: {str(exc)}",
+            detail="An account with this email address already exists. Please log in.",
+        )
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Registration failed due to invalid input or database constraint.",
         )
 
     expires_delta = timedelta(days=7)
@@ -320,7 +348,7 @@ async def register_user(
 
 
 @router.post("/request-verification")
-async def request_verification(
+def request_verification(
     payload: RequestVerificationRequest,
     db: Session = Depends(get_db),
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
@@ -347,15 +375,16 @@ async def request_verification(
         except Exception:
             pass
 
+    is_dev = (settings.app_env or "").lower().strip() in ("development", "dev", "local")
     # 2. If unauthenticated, look up matching user by email or mobile
     if not user:
         if "@" in recipient:
-            user = db.query(AppUser).filter(AppUser.email == recipient).first()
+            user = db.query(AppUser).filter(func.lower(AppUser.email) == recipient).first()
         else:
             user = db.query(AppUser).filter(AppUser.mobile_number == recipient).first()
 
-    # 3. Fallback to demo user if recipient is not yet linked
-    if not user:
+    # 3. Development-only fallback to demo user if recipient is not yet linked
+    if not user and is_dev:
         user = db.query(AppUser).filter(AppUser.user_id == DEMO_USER_ID).first()
 
     if not user:
@@ -387,17 +416,19 @@ async def request_verification(
     db.add(ver_rec)
     db.commit()
 
-    return {
+    response_payload: Dict[str, Any] = {
         "status": "success",
         "message": f"Verification code sent to {recipient}",
         "code_type": payload.code_type,
         "expires_in_seconds": 900,
-        "demo_code": otp_code,  # Provided for immediate demonstration and testing
     }
+    if is_dev:
+        response_payload["demo_code"] = otp_code  # Provided only in development for local testing
+    return response_payload
 
 
 @router.post("/verify-code")
-async def verify_code(
+def verify_code(
     payload: VerifyCodeRequest,
     db: Session = Depends(get_db),
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
@@ -439,8 +470,6 @@ async def verify_code(
     )
     if auth_user_id:
         ver_rec = query.filter(UserVerificationCode.user_id == auth_user_id).order_by(UserVerificationCode.created_at.desc()).first()
-        if not ver_rec:
-            ver_rec = query.order_by(UserVerificationCode.created_at.desc()).first()
     else:
         ver_rec = query.order_by(UserVerificationCode.created_at.desc()).first()
 
@@ -475,7 +504,7 @@ async def verify_code(
 
 
 @router.post("/forgot-password")
-async def forgot_password(
+def forgot_password(
     payload: ForgotPasswordRequest,
     db: Session = Depends(get_db),
 ):
@@ -483,7 +512,7 @@ async def forgot_password(
     4.4 Initiates password recovery by sending a 6-digit reset code to user's registered email.
     """
     email_clean = payload.email.strip().lower()
-    user = db.query(AppUser).filter(AppUser.email == email_clean).first()
+    user = db.query(AppUser).filter(func.lower(AppUser.email) == email_clean).first()
     if not user:
         # Standard security practice: Don't reveal whether user exists
         return {
@@ -514,16 +543,19 @@ async def forgot_password(
     db.add(ver_rec)
     db.commit()
 
-    return {
+    is_dev = (settings.app_env or "").lower().strip() in ("development", "dev", "local")
+    response_payload: Dict[str, Any] = {
         "status": "success",
         "message": f"If an account with {email_clean} exists, a password reset code has been sent.",
         "expires_in_seconds": 900,
-        "demo_code": reset_code,  # Provided for immediate demonstration and testing
     }
+    if is_dev:
+        response_payload["demo_code"] = reset_code  # Provided only in development for local testing
+    return response_payload
 
 
 @router.post("/reset-password")
-async def reset_password(
+def reset_password(
     payload: ResetPasswordRequest,
     db: Session = Depends(get_db),
 ):
@@ -571,7 +603,7 @@ async def reset_password(
 
 
 @router.post("/change-password")
-async def change_password(
+def change_password(
     payload: ChangePasswordRequest,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -598,7 +630,7 @@ async def change_password(
 
 
 @router.post("/logout")
-async def logout(
+def logout(
     credentials = Security(security_bearer),
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -636,7 +668,7 @@ async def logout(
 
 
 @router.get("/me", response_model=AppUserRead)
-async def get_current_user_profile(
+def get_current_user_profile(
     current_user: AppUser = Depends(get_current_user),
 ):
     """Get current authenticated user profile and account status."""
@@ -649,7 +681,7 @@ class DeleteAccountPayload(BaseModel):
 
 
 @router.get("/export-data")
-async def export_my_data(
+def export_my_data(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -663,7 +695,7 @@ async def export_my_data(
 
 @router.post("/delete-account")
 @router.delete("/account")
-async def delete_my_account(
+def delete_my_account(
     payload: DeleteAccountPayload,
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
     current_user: AppUser = Depends(get_current_user),

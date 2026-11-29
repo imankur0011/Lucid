@@ -3,23 +3,36 @@ Candidate Selection Module.
 Filters universe of active securities against investor exclusions, sector limits, and data freshness.
 """
 
+import re
 import uuid
 from typing import List, Dict, Any, Set, Optional
 from uuid import UUID
 from datetime import date, datetime, timedelta
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import desc, func
 
 from enum import Enum
 
 try:
-    from backend.models import Security, InstrumentListing, Sector, Company, Industry, MarketPrice
+    from backend.models import Security, InstrumentListing, Sector, Company, CompanyIndustry, Industry, MarketPrice
     from backend.market_data.quality import verify_listing_freshness
     from backend.portfolio_engine.factors import get_equity_factors, determine_optimal_holding_count
 except ImportError:
-    from models import Security, InstrumentListing, Sector, Company, Industry, MarketPrice
+    from models import Security, InstrumentListing, Sector, Company, CompanyIndustry, Industry, MarketPrice
     from market_data.quality import verify_listing_freshness
     from portfolio_engine.factors import get_equity_factors, determine_optimal_holding_count
+
+# Maps user-facing NLP sector labels to authoritative DB Sector names/codes
+SECTOR_EXCLUSION_ALIASES: Dict[str, Set[str]] = {
+    "FINANCIAL SERVICES": {"FINANCIALS", "BANKING & FINANCIAL SERVICES"},
+    "BANKING": {"FINANCIALS", "BANKING & FINANCIAL SERVICES"},
+    "AUTOMOBILE & ANCILLARIES": {"AUTO", "AUTOMOTIVE"},
+    "AUTO": {"AUTO", "AUTOMOTIVE"},
+    "ENERGY & POWER": {"ENERGY", "ENERGY & PETROCHEMICALS", "POWER", "POWER & UTILITIES"},
+    "ENERGY": {"ENERGY", "ENERGY & PETROCHEMICALS", "POWER", "POWER & UTILITIES"},
+    "TELECOMMUNICATION": {"TELECOM", "TELECOMMUNICATIONS"},
+    "CONSTRUCTION & INFRASTRUCTURE": {"INFRA", "INFRASTRUCTURE & CAPITAL GOODS", "REALTY", "REAL ESTATE & INFRASTRUCTURE"},
+}
 
 
 class LiquidityTier(str, Enum):
@@ -59,7 +72,12 @@ class CandidateUniverseSelector:
         self.exclusion_records = []
         self.exclusion_summary = {}
 
-        ex_sectors: Set[str] = {s.strip().upper() for s in (excluded_sectors or [])}
+        ex_sectors: Set[str] = set()
+        for s in (excluded_sectors or []):
+            s_up = s.strip().upper()
+            if s_up:
+                ex_sectors.add(s_up)
+                ex_sectors.update(SECTOR_EXCLUSION_ALIASES.get(s_up, set()))
         ex_instruments: Set[str] = {i.strip().upper() for i in (excluded_instruments or [])}
         target_tiers: Set[str] = set(
             allowed_tiers
@@ -90,10 +108,42 @@ class CandidateUniverseSelector:
 
         securities = (
             self.db.query(Security)
+            .options(
+                selectinload(Security.listings),
+                joinedload(Security.company)
+                .selectinload(Company.industries)
+                .joinedload(CompanyIndustry.industry)
+                .joinedload(Industry.sector),
+            )
             .filter(Security.security_status == "active")
             .all()
         )
         self.last_initial_universe_size = len(securities)
+
+        # Batch-load latest (price_date, close_price) per listing to avoid 2,600+ N+1 queries
+        latest_price_map: Dict[Any, Any] = {}
+        try:
+            max_date_subq = (
+                self.db.query(
+                    MarketPrice.listing_id,
+                    func.max(MarketPrice.price_date).label("max_date"),
+                )
+                .group_by(MarketPrice.listing_id)
+                .subquery()
+            )
+            latest_rows = (
+                self.db.query(MarketPrice.listing_id, MarketPrice.price_date, MarketPrice.close_price)
+                .join(
+                    max_date_subq,
+                    (MarketPrice.listing_id == max_date_subq.c.listing_id)
+                    & (MarketPrice.price_date == max_date_subq.c.max_date),
+                )
+                .all()
+            )
+            for lid, p_date, p_close in latest_rows:
+                latest_price_map[lid] = (p_date, float(p_close) if p_close is not None else None)
+        except Exception:
+            latest_price_map = {}
 
         def _record_exclusion(sec_id: Any, sym: str, reason: str, measured: Any, threshold: Any):
             self.exclusion_records.append({
@@ -148,10 +198,23 @@ class CandidateUniverseSelector:
                 _record_exclusion(sec_id, sym, "USER_EXCLUDED_SECTOR", sector_name, "excluded_by_investor_policy")
                 continue
 
-            # Verify market price freshness and existence
-            is_fresh, price_date, latest_price, reason = verify_listing_freshness(
-                self.db, listing.listing_id, as_of_date=as_of_date, max_stale_days=self.max_stale_days
-            )
+            # Verify market price freshness and existence (use batch lookup when populated)
+            if listing.listing_id in latest_price_map:
+                price_date, latest_price = latest_price_map[listing.listing_id]
+                if latest_price is None or latest_price <= 0:
+                    is_fresh, reason = False, "No valid close price in DB"
+                else:
+                    age_days = (target_date - price_date).days
+                    if age_days > self.max_stale_days:
+                        is_fresh = False
+                        reason = f"Price data is stale ({age_days} days old, max allowed is {self.max_stale_days} days)"
+                    else:
+                        is_fresh = True
+                        reason = "Up to date" if age_days < 0 else "Fresh"
+            else:
+                is_fresh, price_date, latest_price, reason = verify_listing_freshness(
+                    self.db, listing.listing_id, as_of_date=as_of_date, max_stale_days=self.max_stale_days
+                )
             if latest_price is None or latest_price <= 0:
                 _record_exclusion(sec_id, sym, "MISSING_PRICE", reason or "price_missing", "valid positive close price in DB")
                 continue
@@ -264,8 +327,8 @@ class CandidateUniverseSelector:
 
             prompt_matches = sum(1 for kw in keywords if kw in prompt_lower)
             # If explicit ticker or primary company name in prompt, prioritize strongly
-            prompt_words = set(prompt_lower.split())
-            exact_match = (sym.lower() in prompt_words) or any(
+            prompt_tokens = set(re.findall(r"[a-z0-9&]+", prompt_lower))
+            exact_match = (sym.lower() in prompt_tokens) or any(
                 part in prompt_lower for part in [sym.lower(), c_name] if len(part) > 4
             )
             prompt_score = 1.0 if exact_match else min(prompt_matches * 0.35, 0.85)
@@ -307,12 +370,14 @@ class CandidateUniverseSelector:
             # 3. News Sentiment adjustment (slight cyclical boost for high beta if positive news)
             sentiment_adj = (news_sentiment * 0.05) if beta > 1.1 else 0.0
 
-            # 4. Composite Alpha Score (Range: 0.0 to 1.0)
+            # 4. Composite Alpha Score (Range: 0.0 to 1.0; explicit prompt mentions receive priority lift)
             composite_score = (
                 0.65 * goal_score
                 + 0.30 * prompt_score
                 + 0.05 * sentiment_adj
             )
+            if exact_match:
+                composite_score += 1.25
 
             # Prioritized existing portfolio holdings retain placement for rebalancing
             if prioritized_security_ids:

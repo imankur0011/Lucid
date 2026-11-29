@@ -21,6 +21,7 @@ try:
     from backend.models.security import InstrumentListing, Security
     from backend.models.diagnosis import ExistingPortfolio, ExistingPortfolioHolding
     from backend.market_data.adapter import MarketDataProvider, SimulatedMarketProvider, YFinanceProvider
+    from backend.market_data.freshness import get_data_freshness_metadata
     from backend.services.notification_service import NotificationService
 except ImportError:
     from models.portfolio import (
@@ -33,6 +34,7 @@ except ImportError:
     from models.security import InstrumentListing, Security
     from models.diagnosis import ExistingPortfolio, ExistingPortfolioHolding
     from market_data.adapter import MarketDataProvider, SimulatedMarketProvider, YFinanceProvider
+    from market_data.freshness import get_data_freshness_metadata
     from services.notification_service import NotificationService
 
 
@@ -188,7 +190,10 @@ class PortfolioMonitoringService:
         if not raw_positions:
             decisions = (
                 db.query(PortfolioSecurityDecision)
-                .filter(PortfolioSecurityDecision.portfolio_version_id == portfolio_version_id)
+                .filter(
+                    PortfolioSecurityDecision.portfolio_version_id == portfolio_version_id,
+                    PortfolioSecurityDecision.decision_status == "selected",
+                )
                 .all()
             )
             raw_positions = []
@@ -201,7 +206,7 @@ class PortfolioMonitoringService:
                 sym = nse_listing.symbol if nse_listing else "UNKNOWN"
                 target_wt = float(d.target_weight_pct or 0.0)
                 quotes = cls.get_latest_prices_batch(db, [sym], provider)
-                price = quotes.get(sym, {}).get("price", 100.0)
+                price = quotes.get(sym, {}).get("price") or 0.0
                 qty = int((original_investment * (target_wt / 100.0)) // price) if price > 0 else 0
 
                 sec_sector = "General"
@@ -278,6 +283,12 @@ class PortfolioMonitoringService:
         total_portfolio_value = round(total_equity_market_value + unallocated_cash, 2)
 
         # Step 2: Compute current weights w_i = (V_i / V_total) * 100, drift, and sector aggregates
+        policy_limits = get_portfolio_policy_limits(risk_category=pv.risk_category or "moderate")
+        stock_cap_pct = float(policy_limits["max_single_stock_pct"])
+        sector_cap_pct = float(policy_limits["max_sector_pct"])
+        stock_drift_thresh = float(policy_limits["stock_drift_threshold_pct"])
+        sector_drift_thresh = float(policy_limits["sector_drift_threshold_pct"])
+
         sector_weights: Dict[str, Dict[str, float]] = {}
         drift_warnings: List[str] = []
         max_holding_drift = 0.0
@@ -296,15 +307,15 @@ class PortfolioMonitoringService:
             if abs_drift > max_holding_drift:
                 max_holding_drift = abs_drift
 
-            if abs_drift >= DRIFT_THRESHOLD_STOCK_PCT:
+            if abs_drift >= stock_drift_thresh:
                 drift_warnings.append(
                     f"Holding {h['symbol']} has drifted by {drift:+.2f}% ({tgt_wt:.1f}% -> {curr_wt:.1f}%)"
                 )
 
-            # Concentration cap audit
-            if curr_wt > MAX_PERMITTED_SINGLE_STOCK_PCT:
+            # Profile-aware concentration cap audit
+            if curr_wt > stock_cap_pct:
                 drift_warnings.append(
-                    f"Holding {h['symbol']} weight {curr_wt:.1f}% exceeds single-stock concentration cap ({MAX_PERMITTED_SINGLE_STOCK_PCT}%)"
+                    f"Holding {h['symbol']} weight {curr_wt:.1f}% exceeds single-stock concentration cap ({stock_cap_pct}%)"
                 )
 
             # Sector aggregation
@@ -326,20 +337,20 @@ class PortfolioMonitoringService:
                 "current_weight_pct": cur_s,
                 "sector_drift_pct": s_drift,
             })
-            if abs(s_drift) >= DRIFT_THRESHOLD_SECTOR_PCT:
+            if abs(s_drift) >= sector_drift_thresh:
                 drift_warnings.append(
                     f"Sector '{sec}' has drifted by {s_drift:+.2f}% ({tgt_s:.1f}% -> {cur_s:.1f}%)"
                 )
-            if cur_s > MAX_PERMITTED_SECTOR_PCT:
+            if cur_s > sector_cap_pct:
                 drift_warnings.append(
-                    f"Sector '{sec}' exposure {cur_s:.1f}% exceeds sector concentration ceiling ({MAX_PERMITTED_SECTOR_PCT}%)"
+                    f"Sector '{sec}' exposure {cur_s:.1f}% exceeds sector concentration ceiling ({sector_cap_pct}%)"
                 )
 
         # Health status determination
         if len(drift_warnings) == 0:
             health_status = "HEALTHY"
             health_label = "Optimal Alignment"
-        elif max_holding_drift >= DRIFT_THRESHOLD_STOCK_PCT or any("exceeds" in w for w in drift_warnings):
+        elif max_holding_drift >= stock_drift_thresh or any("exceeds" in w for w in drift_warnings):
             health_status = "ACTION_REQUIRED"
             health_label = "Rebalancing Recommended"
         else:
@@ -417,4 +428,6 @@ class PortfolioMonitoringService:
             "drift_warnings": drift_warnings,
             "holdings": holdings_evaluated,
             "sectors": sector_summary,
+            "policy_limits": policy_limits,
+            "data_freshness": get_data_freshness_metadata(db=db),
         }

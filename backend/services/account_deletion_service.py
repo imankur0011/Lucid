@@ -7,7 +7,7 @@ compliant with GDPR/SEBI data rights, ensuring strict ownership isolation.
 import uuid
 import logging
 from typing import Dict, Any, List, Optional
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -567,11 +567,11 @@ def delete_user_account(
     if current_token:
         try:
             thash = hash_token(current_token)
+            now_utc = datetime.now(timezone.utc)
             revoked_record = RevokedToken(
                 token_hash=thash,
-                reason="Account permanently deleted by user",
-                revoked_at=datetime.now(timezone.utc),
-                expires_at=datetime.now(timezone.utc),
+                revoked_at=now_utc,
+                expires_at=now_utc + timedelta(days=30),
             )
             db.add(revoked_record)
             db.flush()

@@ -279,7 +279,11 @@ echo -e "\n${BOLD}[3/10] Preparing Python Virtual Environment...${NC}"
 
 VENV_DIR="$ROOT_DIR/.venv"
 VENV_PY="$VENV_DIR/bin/python"
-REQ_FILE="$ROOT_DIR/backend/requirements.txt"
+if [ -f "$ROOT_DIR/backend/requirements-lock.txt" ]; then
+    REQ_FILE="$ROOT_DIR/backend/requirements-lock.txt"
+else
+    REQ_FILE="$ROOT_DIR/backend/requirements.txt"
+fi
 HASH_FILE="$VENV_DIR/.requirements.hash"
 
 # Check if existing venv uses Python >= 3.11
@@ -322,11 +326,17 @@ PREV_REQ_HASH=""
 [ -f "$HASH_FILE" ] && PREV_REQ_HASH=$(cat "$HASH_FILE")
 
 if [ "$CURRENT_REQ_HASH" != "$PREV_REQ_HASH" ] || [ ! -f "$HASH_FILE" ]; then
-    echo "   Installing backend dependencies from backend/requirements.txt..."
+    echo "   Installing backend dependencies from $(basename "$REQ_FILE")..."
     if command -v uv >/dev/null 2>&1; then
         uv pip install --python "$VENV_PY" -r "$REQ_FILE" > "$ROOT_DIR/logs/pip_install.log" 2>&1 || "$VENV_PY" -m pip install -r "$REQ_FILE" > "$ROOT_DIR/logs/pip_install.log" 2>&1
     else
-        "$VENV_PY" -m pip install -r "$REQ_FILE" > "$ROOT_DIR/logs/pip_install.log" 2>&1
+        "$VENV_PY" -m pip install -r "$REQ_FILE" > "$ROOT_DIR/logs/pip_install.log" 2>&1 || {
+            if [ "$REQ_FILE" != "$ROOT_DIR/backend/requirements.txt" ]; then
+                "$VENV_PY" -m pip install -r "$ROOT_DIR/backend/requirements.txt" > "$ROOT_DIR/logs/pip_install.log" 2>&1
+            else
+                exit 1
+            fi
+        }
     fi
     echo "$CURRENT_REQ_HASH" > "$HASH_FILE"
     echo -e "   ${GREEN}✅ Backend dependencies installed.${NC}"
@@ -340,9 +350,13 @@ fi
 echo -e "\n${BOLD}[4/10] Preparing Frontend Dependencies...${NC}"
 
 cd "$ROOT_DIR/frontend"
-if [ ! -d "node_modules" ] || [ package.json -nt node_modules ]; then
+if [ ! -d "node_modules" ] || [ package.json -nt node_modules ] || [ package-lock.json -nt node_modules ]; then
     echo "   Installing frontend dependencies (Next.js & React 19)..."
-    npm install --silent > "$ROOT_DIR/logs/npm_install.log" 2>&1
+    if [ -f "package-lock.json" ]; then
+        npm ci --no-audit --no-fund --silent > "$ROOT_DIR/logs/npm_install.log" 2>&1 || npm install --silent > "$ROOT_DIR/logs/npm_install.log" 2>&1
+    else
+        npm install --silent > "$ROOT_DIR/logs/npm_install.log" 2>&1
+    fi
     echo -e "   ${GREEN}✅ Frontend dependencies installed.${NC}"
 else
     echo -e "   ${GREEN}✅ Frontend dependencies up to date. Skipping re-installation.${NC}"
@@ -511,12 +525,19 @@ kill_stale_process() {
         rm -f "$pid_file"
     fi
 
-    # Check if port is still occupied
+    # Check if port is still occupied — ONLY stop Lucid-owned processes
     if lsof -i :"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
         local port_pid=$(lsof -i :"$port" -sTCP:LISTEN -t | head -n 1)
-        echo -e "   ${YELLOW}⚠️ Port $port occupied by process $port_pid. Releasing port...${NC}"
-        kill "$port_pid" 2>/dev/null || true
-        sleep 1
+        local cmdline
+        cmdline=$(ps -p "$port_pid" -o command= 2>/dev/null || true)
+        if echo "$cmdline" | grep -qE "uvicorn|backend\.main|next-server|node.*3000|$ROOT_DIR"; then
+            echo -e "   ${YELLOW}⚠️ Port $port occupied by stale Lucid process $port_pid. Releasing port...${NC}"
+            kill "$port_pid" 2>/dev/null || true
+            sleep 1
+        else
+            echo -e "   ${RED}❌ Port $port is already in use by unrelated process $port_pid ($cmdline). Stop it manually and retry.${NC}"
+            exit 1
+        fi
     fi
 }
 

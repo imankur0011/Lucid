@@ -19,7 +19,7 @@ Every document describes the **actual production implementation** in `/Users/ank
 │ Primary Document              │ Scope & Target Audience                       │
 ├───────────────────────────────┼───────────────────────────────────────────────┤
 │ 1. HIGH_LEVEL_DESIGN.md       │ Executive design, scope, NFRs, 12 subsystems  │
-│ 2. LOW_LEVEL_DESIGN.md        │ Classes, functions, 82 APIs, 62 DB tables     │
+│ 2. LOW_LEVEL_DESIGN.md        │ Classes, functions, 90 paths, 62 DB tables    │
 │ 3. SYSTEM_ARCHITECTURE.md     │ 8-layer architecture, runtime topology        │
 │ 4. AGENT_ARCHITECTURE.md      │ LangGraph 13 nodes, state schema, safeguards  │
 │ 5. METHODOLOGY.md             │ 22-step lifecycle, Flows A through H          │
@@ -27,7 +27,9 @@ Every document describes the **actual production implementation** in `/Users/ank
 │ 7. API_CONTRACT.md            │ Every backend API's contract, schema & errors │
 ├───────────────────────────────┴───────────────────────────────────────────────┤
 │ Supporting Documentation & Governance Assets                                  │
-│ - API_INVENTORY.md : Searchable master inventory of all 88 HTTP operations    │
+│ - API_INVENTORY.md : Searchable master inventory of 90 paths / 96 operations   │
+│ - FINAL_PRODUCTION_READINESS_REPORT.md : Audit report & readiness gate (v2.2) │
+│ - RELEASE_GATE_CHECKLIST.md : Verification checklist (Alembic 9a4f8b2c1d0e)    │
 │ - DESIGN_TRACEABILITY_MATRIX.md : Requirements-to-code traceability           │
 │ - FUNCTIONAL_REQUIREMENT_MAPPING.md : Functional requirement mappings         │
 │ - DATABASE_ARCHITECTURE.md : Relational schema & normalization                │
@@ -73,7 +75,7 @@ Every document describes the **actual production implementation** in `/Users/ank
 
 ## 3. Supporting Documentation
 
-- **[API_INVENTORY.md](file:///Users/ankur/Documents/MajorProject/app/API_INVENTORY.md):** Searchable inventory of all 82 paths and 88 operations.
+- **[API_INVENTORY.md](file:///Users/ankur/Documents/MajorProject/app/API_INVENTORY.md):** Searchable inventory covering core endpoints (FastAPI OpenAPI exposes 90 paths and 96 HTTP operations).
 - **[DESIGN_TRACEABILITY_MATRIX.md](file:///Users/ankur/Documents/MajorProject/app/DESIGN_TRACEABILITY_MATRIX.md):** Complete end-to-end matrix mapping all functional requirements to code, UI, APIs, models, and docs.
 - **[DATABASE_ARCHITECTURE.md](file:///Users/ankur/Documents/MajorProject/app/DATABASE_ARCHITECTURE.md):** PostgreSQL schema design, ER models, normalization, indexing strategy.
 - **[SECURITY_AND_RELIABILITY.md](file:///Users/ankur/Documents/MajorProject/app/SECURITY_AND_RELIABILITY.md):** Argon2id parameterization, JWT revocation blacklist, multi-tenant isolation.

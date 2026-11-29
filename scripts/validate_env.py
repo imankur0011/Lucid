@@ -41,7 +41,7 @@ def check_python_dependencies():
         ("yfinance", "Yahoo Finance Market Data"),
         ("langgraph", "LangGraph Agent Framework"),
         ("jwt", "PyJWT Token Handler"),
-        ("passlib", "Passlib Password Security"),
+        ("argon2", "Argon2id Password Security"),
     ]
     all_ok = True
     for module_name, display_name in required:

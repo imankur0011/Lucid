@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   PortfolioSummary,
   PortfolioComparisonResult,
@@ -13,7 +13,6 @@ import {
   IconArrowUpRight,
   IconArrowDownRight,
   IconAlertCircle,
-  IconCheck,
   IconShield,
 } from "./icons";
 
@@ -64,19 +63,16 @@ export function VersionComparisonModal({
     });
   }, [allPortfolios]);
 
-  const [options, setOptions] = useState<ComparisonOption[]>(initialOptions);
-  const [versionAId, setVersionAId] = useState<string>("");
-  const [versionBId, setVersionBId] = useState<string>("");
-  const [loading, setLoading] = useState<boolean>(false);
+  const [fetchedOptions, setFetchedOptions] = useState<ComparisonOption[] | null>(null);
+  const [selectedVersionAId, setVersionAId] = useState<string>("");
+  const [selectedVersionBId, setVersionBId] = useState<string>("");
+  const [loadedComparisonKey, setLoadedComparisonKey] = useState<string>("");
   const [comparisonResult, setComparisonResult] = useState<PortfolioComparisonResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searchFilter, setSearchFilter] = useState<string>("");
   const [activeViewMode, setActiveViewMode] = useState<"stocks" | "sectors">("stocks");
 
-  // Keep options in sync when allPortfolios changes
-  useEffect(() => {
-    setOptions(initialOptions);
-  }, [initialOptions]);
+  const options = fetchedOptions && fetchedOptions.length > 0 ? fetchedOptions : initialOptions;
 
   // Fetch all historical versions for each portfolio to uncover past versions (v1, v2, etc.)
   useEffect(() => {
@@ -125,7 +121,7 @@ export function VersionComparisonModal({
             }
           }
           if (deduped.length > 0) {
-            setOptions(deduped);
+            setFetchedOptions(deduped);
           }
         }
       } catch {
@@ -134,7 +130,7 @@ export function VersionComparisonModal({
     }
 
     if (isOpen) {
-      loadAllVersions();
+      void loadAllVersions();
     }
 
     return () => {
@@ -142,57 +138,55 @@ export function VersionComparisonModal({
     };
   }, [allPortfolios, isOpen]);
 
-  // Initialize defaults: Option 1 vs Option 2 (or Option 1 vs Option 1 if only 1 exists)
-  useEffect(() => {
-    if (!isOpen || options.length === 0) return;
-
-    if (!versionAId || !options.some((o) => o.version_id === versionAId)) {
-      setVersionAId(options[0].version_id);
+  const versionAId = useMemo(() => {
+    if (selectedVersionAId && options.some((o) => o.version_id === selectedVersionAId)) {
+      return selectedVersionAId;
     }
+    return options[0]?.version_id ?? "";
+  }, [options, selectedVersionAId]);
 
-    if (!versionBId || !options.some((o) => o.version_id === versionBId)) {
-      if (options.length > 1) {
-        setVersionBId(options[1].version_id);
-      } else {
-        setVersionBId(options[0].version_id);
-      }
+  const versionBId = useMemo(() => {
+    if (selectedVersionBId && options.some((o) => o.version_id === selectedVersionBId)) {
+      return selectedVersionBId;
     }
-  }, [isOpen, options, versionAId, versionBId]);
+    return options[1]?.version_id ?? options[0]?.version_id ?? "";
+  }, [options, selectedVersionBId]);
 
-  // Comparison execution routine
-  const executeComparison = useCallback(async (vA: string, vB: string) => {
-    if (!vA || !vB) return;
-
-    setLoading(true);
-    setError(null);
-    try {
-      // Find portfolio id if both belong to same portfolio, or null for universal
-      const itemA = options.find((o) => o.version_id === vA);
-      const itemB = options.find((o) => o.version_id === vB);
-      const portId = itemA && itemB && itemA.portfolio_id === itemB.portfolio_id ? itemA.portfolio_id : null;
-
-      const res = await comparePortfolioVersions(portId, vA, vB);
-      setComparisonResult(res);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to compare versions";
-      setError(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [options]);
+  const activeComparisonKey = isOpen && versionAId && versionBId ? `${versionAId}:${versionBId}` : "";
+  const loading = Boolean(activeComparisonKey) && loadedComparisonKey !== activeComparisonKey;
 
   // Automatically trigger comparison when selections change
   useEffect(() => {
-    if (isOpen && versionAId && versionBId) {
-      executeComparison(versionAId, versionBId);
-    }
-  }, [isOpen, versionAId, versionBId, executeComparison]);
+    if (!isOpen || !versionAId || !versionBId) return;
+    let isMounted = true;
+    const itemA = options.find((o) => o.version_id === versionAId);
+    const itemB = options.find((o) => o.version_id === versionBId);
+    const portId = itemA && itemB && itemA.portfolio_id === itemB.portfolio_id ? itemA.portfolio_id : null;
+    const targetKey = `${versionAId}:${versionBId}`;
+
+    comparePortfolioVersions(portId, versionAId, versionBId)
+      .then((res) => {
+        if (!isMounted) return;
+        setError(null);
+        setComparisonResult(res);
+        setLoadedComparisonKey(targetKey);
+      })
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        const message = err instanceof Error ? err.message : "Failed to compare versions";
+        setError(message);
+        setLoadedComparisonKey(targetKey);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen, versionAId, versionBId, options]);
 
   // Swap sides button
   const handleSwapSides = () => {
-    const temp = versionAId;
     setVersionAId(versionBId);
-    setVersionBId(temp);
+    setVersionBId(versionAId);
   };
 
   // Selected option entities
@@ -521,6 +515,43 @@ export function VersionComparisonModal({
                   </div>
                 </div>
               </div>
+
+              {/* Narrated Version-to-Version Change Log (FR-D07) */}
+              {comparisonResult.change_log && (
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#ECF3F0]/60 border border-[#C6D8D1] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider">
+                      Narrated Change Log (v{comparisonResult.version_a.version_number} &rarr; v{comparisonResult.version_b.version_number})
+                    </span>
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                      <span className="px-2 py-0.5 rounded bg-white text-[#166534] border border-[#BBF7D0]">
+                        +{comparisonResult.change_log.counts.added} Added
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white text-[#991B1B] border border-[#FECACA]">
+                        -{comparisonResult.change_log.counts.removed} Exited
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white text-[#142A3B] border border-[#E5E3DA]">
+                        {comparisonResult.change_log.counts.increased + comparisonResult.change_log.counts.trimmed} Adjusted
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-xs sm:text-sm font-bold text-[#142A3B]">
+                    {comparisonResult.change_log.headline}
+                  </p>
+                  <p className="text-xs text-[#334155] leading-relaxed">
+                    {comparisonResult.change_log.summary_text}
+                  </p>
+                  {comparisonResult.change_log.position_actions.length > 0 && (
+                    <ul className="grid grid-cols-1 md:grid-cols-2 gap-1.5 pt-1 text-xs text-[#4A5568]">
+                      {comparisonResult.change_log.position_actions.slice(0, 6).map((act, idx) => (
+                        <li key={idx} className="bg-white/90 px-2.5 py-1.5 rounded-lg border border-[#E5E3DA]">
+                          <strong className="text-[#142A3B]">{act.action}:</strong> {act.narrative}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
 
               {/* Comparison Tabs (Stocks vs Sectors) */}
               <div className="rounded-2xl border border-[#E5E3DA] overflow-hidden bg-white shadow-xs">

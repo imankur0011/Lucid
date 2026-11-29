@@ -67,7 +67,7 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-# Sector normalization dictionary
+# Sector normalization dictionary (canonical user-facing sector taxonomy)
 CANONICAL_SECTORS = {
     "information technology": "Information Technology",
     "technology": "Information Technology",
@@ -87,12 +87,16 @@ CANONICAL_SECTORS = {
     "consumer": "Fast Moving Consumer Goods",
     "consumer goods": "Fast Moving Consumer Goods",
     "energy": "Energy & Power",
+    "oil": "Energy & Power",
+    "petrochemicals": "Energy & Power",
     "power": "Energy & Power",
+    "utilities": "Energy & Power",
     "renewable": "Energy & Power",
     "renewables": "Energy & Power",
     "green energy": "Energy & Power",
     "clean energy": "Energy & Power",
     "automobile": "Automobile & Ancillaries",
+    "automotive": "Automobile & Ancillaries",
     "auto": "Automobile & Ancillaries",
     "vehicles": "Automobile & Ancillaries",
     "ev": "Automobile & Ancillaries",
@@ -104,7 +108,12 @@ CANONICAL_SECTORS = {
     "construction": "Construction & Infrastructure",
     "infra": "Construction & Infrastructure",
     "infrastructure": "Construction & Infrastructure",
+    "capital goods": "Construction & Infrastructure",
     "chemicals": "Specialty Chemicals",
+    "realty": "Real Estate & Infrastructure",
+    "real estate": "Real Estate & Infrastructure",
+    "logistics": "Services & Logistics",
+    "services": "Services & Logistics",
     "tobacco": "Tobacco",
     "cigarettes": "Tobacco",
     "liquor": "Alcohol & Distilleries",
@@ -1009,6 +1018,14 @@ def extract_investor_profile_nlp(text: str, db: Optional[Session] = None) -> Str
     profile = None
 
     if llm:
+        import time as _time
+        try:
+            from backend.services.llm_governance import llm_governance
+        except ImportError:
+            from services.llm_governance import llm_governance
+
+        _t0 = _time.perf_counter()
+        llm_governance.record_attempt()
         try:
             from langchain_core.messages import SystemMessage, HumanMessage
 
@@ -1044,6 +1061,12 @@ def extract_investor_profile_nlp(text: str, db: Optional[Session] = None) -> Str
                 SystemMessage(content=prompt),
                 HumanMessage(content=f"Investor Text:\n'''{text}'''"),
             ])
+            llm_governance.record_success(
+                resp,
+                node_name="nlp_profile_extractor",
+                model=str(getattr(llm, "model", "gemini-3.8-flash")),
+                latency_ms=(_time.perf_counter() - _t0) * 1000.0,
+            )
             raw = resp.content if hasattr(resp, "content") else str(resp)
             clean_json = raw.strip()
             if clean_json.startswith("```"):
@@ -1129,7 +1152,12 @@ def extract_investor_profile_nlp(text: str, db: Optional[Session] = None) -> Str
             det_profile.extraction_method = "gemini-3.8-flash"
             profile = det_profile
         except Exception as exc:
-            logger.warning(f"LLM extraction error ({exc}); using deterministic extractor.")
+            reason = llm_governance.record_failure(
+                exc,
+                node_name="nlp_profile_extractor",
+                latency_ms=(_time.perf_counter() - _t0) * 1000.0,
+            )
+            logger.warning(f"LLM extraction error ({reason}: {exc}); using deterministic extractor.")
             profile = None
 
     if not profile:

@@ -199,8 +199,8 @@ def check_openapi_endpoint_coverage():
         openapi_spec = app.openapi()
         paths = openapi_spec.get("paths", {})
         path_count = len(paths)
-        if path_count != 82:
-            print(f"   {FAIL} Expected exactly 82 endpoints in OpenAPI schema, found {path_count}!")
+        if path_count != 90:
+            print(f"   {FAIL} Expected exactly 90 endpoints in OpenAPI schema, found {path_count}!")
             return False
         print(f"   {PASS} Verified exactly {path_count} unique API paths active in FastAPI router.")
 
@@ -212,6 +212,13 @@ def check_openapi_endpoint_coverage():
             "/api/v1/risk-assessments",
             "/api/v1/portfolio-generation-requests",
             "/api/v1/portfolios/{portfolio_id}/versions/{version_id}/stocks/{symbol}/why",
+            "/api/v1/portfolios/{portfolio_id}/alternatives",
+            "/api/v1/portfolios/{portfolio_id}/adopt-alternative",
+            "/api/v1/portfolios/{portfolio_id}/change-log",
+            "/api/v1/portfolios/{portfolio_id}/crisis-replay",
+            "/api/v1/market-data/regime-context",
+            "/api/v1/market-data/risk-alerts",
+            "/api/v1/diagnosis/upload-cas",
             "/api/v1/diagnosis/analyze/{existing_portfolio_id}",
             "/api/v1/diagnosis/{existing_portfolio_id}/chat",
             "/api/v1/notifications",

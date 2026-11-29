@@ -42,10 +42,19 @@ function Stop-ByPort {
         foreach ($c in $conns) {
             $pId = $c.OwningProcess
             if ($pId -gt 0) {
-                Write-Host "   Releasing port $port (PID: $pId - $serviceName)..."
-                Stop-Process -Id $pId -Force -ErrorAction SilentlyContinue
-                Write-Host "   [OK] Port $port released." -ForegroundColor Green
-                $script:stoppedAnything = $true
+                $cmdLine = ""
+                try {
+                    $wmi = Get-CimInstance Win32_Process -Filter "ProcessId=$pId" -ErrorAction SilentlyContinue
+                    if ($wmi -and $wmi.CommandLine) { $cmdLine = $wmi.CommandLine }
+                } catch {}
+                if ($cmdLine -match "uvicorn|backend\.main|next|node\.exe.*3000" -or $cmdLine -like "*$RootDir*") {
+                    Write-Host "   Releasing port $port (Lucid PID: $pId - $serviceName)..."
+                    Stop-Process -Id $pId -Force -ErrorAction SilentlyContinue
+                    Write-Host "   [OK] Port $port released." -ForegroundColor Green
+                    $script:stoppedAnything = $true
+                } else {
+                    Write-Host "   [WARN] Leaving non-Lucid listener on port $port untouched (PID: $pId)." -ForegroundColor Yellow
+                }
             }
         }
     } catch {}

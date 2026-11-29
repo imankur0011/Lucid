@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { BRAND } from "../lib/brand";
 import { registerUser, loginWithCredentials, loginDemoUser, updateProfile, UserProfile } from "../lib/api";
-import { IconLock, IconShield, IconAlertTriangle, IconBolt } from "./icons";
+import { IconShield, IconAlertTriangle, IconBolt } from "./icons";
 
 interface AuthViewProps {
   onSuccess: () => void;

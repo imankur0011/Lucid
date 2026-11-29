@@ -3283,29 +3283,37 @@ def generate_local_conversational_reply(
     if intent == "NATURAL_LANGUAGE_PROFILE":
         try:
             from backend.portfolio_engine.nlp_profile_extractor import extract_investor_profile_nlp
-            extracted = extract_investor_profile_nlp(query_text)
-            p = extracted["extracted_profile"]
+            prof_obj = extract_investor_profile_nlp(query_text)
+            inv_amt = float(prof_obj.capital.investment_amount or 100000.0)
+            hor_months = int(prof_obj.horizon.horizon_months or 60)
+            risk_cat = prof_obj.risk.assessed_risk_category.value
+            em_status = prof_obj.risk.emergency_fund_status
+            exp_lvl = prof_obj.experience.experience_level
+            know_lvl = prof_obj.experience.knowledge_level
+            pref_secs = prof_obj.preferences.preferred_sectors
+            excl_secs = prof_obj.preferences.excluded_sectors
+            fid_notes = prof_obj.fiduciary_audit_notes
 
-            session.update_context("investment_amount", p["investment_amount"])
-            session.update_context("investment_horizon", f"{p['horizon_months'] // 12} years")
-            session.update_context("risk_category", p["risk_category"])
+            session.update_context("investment_amount", inv_amt)
+            session.update_context("investment_horizon", f"{max(1, hor_months // 12)} years")
+            session.update_context("risk_category", risk_cat)
 
-            pref_str = ", ".join(p["preferred_sectors"]) if p["preferred_sectors"] else "Unconstrained multi-sector diversification"
-            excl_str = ", ".join(p["excluded_sectors"]) if p["excluded_sectors"] else "None (all eligible)"
-            notes_str = "\n".join([f"• {note}" for note in extracted.get("fiduciary_notes", [])])
+            pref_str = ", ".join(pref_secs) if pref_secs else "Unconstrained multi-sector diversification"
+            excl_str = ", ".join(excl_secs) if excl_secs else "None (all eligible)"
+            notes_str = "\n".join([f"• {note}" for note in fid_notes])
 
             reply = (
                 f"**Investor Profile & Preferences Successfully Extracted:**\n\n"
-                f"• **Investment Capital:** ₹{p['investment_amount']:,.0f}\n"
-                f"• **Time Horizon:** {p['horizon_months']} Months ({max(1, p['horizon_months'] // 12)} Years)\n"
-                f"• **Assessed Risk Tier:** {p['risk_category'].upper().replace('_', ' ')}\n"
-                f"• **Emergency Reserve:** {p['emergency_fund_status'].upper()}\n"
-                f"• **Experience Level:** {p['experience_level'].capitalize()} (Knowledge: {p['knowledge_level'].capitalize()})\n"
+                f"• **Investment Capital:** ₹{inv_amt:,.0f}\n"
+                f"• **Time Horizon:** {hor_months} Months ({max(1, hor_months // 12)} Years)\n"
+                f"• **Assessed Risk Tier:** {risk_cat.upper().replace('_', ' ')}\n"
+                f"• **Emergency Reserve:** {em_status.upper()}\n"
+                f"• **Experience Level:** {exp_lvl.capitalize()} (Knowledge: {know_lvl.capitalize()})\n"
                 f"• **Preferred Sectors:** {pref_str}\n"
                 f"• **Excluded Sectors:** {excl_str}\n\n"
                 f"### Fiduciary Suitability & Guardrail Audit:\n"
                 f"{notes_str}\n\n"
-                f"Our 5-agent AI committee is ready to calibrate your allocation using whole-share integer execution and SEBI concentration guardrails (max 25% per stock, max 40% per sector). "
+                f"Our 5-agent AI committee is ready to calibrate your allocation using whole-share integer execution and policy concentration guardrails (up to 25% per stock, 40% per sector depending on risk tier). "
                 f"You can also review or edit these parameters in the **Natural Language AI Setup** wizard anytime!"
             )
             followups = [
@@ -3655,7 +3663,7 @@ def generate_local_conversational_reply(
             "VERY AGGRESSIVE": 22.0,
         }
         target_vol = target_map.get(str(risk_cat).upper().replace("_", " "), 8.0)
-        exp_vol_display = f"{exp_vol:.2f}%" if exp_vol is not None else "9.31%"
+        exp_vol_display = f"{exp_vol:.2f}%" if exp_vol is not None else "calculated at portfolio generation"
 
         reply = (
             "**Target Volatility vs. Expected Volatility:**\n\n"
@@ -3663,12 +3671,11 @@ def generate_local_conversational_reply(
             f"  Your target volatility (e.g. **{target_vol:.1f}%** for {risk_cat.replace('_', ' ').title()}) is calibrated during your investor profile onboarding. "
             "It represents the maximum annualized risk budget that our optimization engine is instructed to stay under based on your financial goals, horizon, and risk tolerance.\n\n"
             "• **2. Expected Volatility (Portfolio Realized Metric):**\n"
-            f"  Expected volatility (e.g. **{exp_vol_display}**) is the mathematical annualized standard deviation of the constructed portfolio's returns: "
-            "$$\\sigma_p = \\sqrt{w^T \\Sigma w} \\times \\sqrt{252}$$, computed from the covariance matrix of daily returns for the selected Indian equities.\n\n"
-            "• **3. Why They Can Differ (e.g. 8.0% target vs 9.31% expected):**\n"
-            "  In real-world equity markets on the NSE/BSE, shares trade in **discrete integer quantities** (you cannot buy 0.35 shares of a high-priced stock like TCS or MRF). "
-            "Our optimizer solves a constrained integer quadratic programming problem. The closest discrete whole-share combination that fulfills diversification and liquidity constraints "
-            "may yield a realized volatility slightly different from the exact target (e.g., 9.31% vs 8.0%), while strictly staying within fiduciary risk tolerances.\n\n"
+            f"  Expected volatility (**{exp_vol_display}**) is the mathematical annualized standard deviation of the constructed portfolio's returns: "
+            "$$\\sigma_p = \\sqrt{w^T \\Sigma w} \\times \\sqrt{252}$$, computed from the covariance matrix of returns for the selected Indian equities.\n\n"
+            "• **3. Why They Can Differ:**\n"
+            "  In real-world equity markets on the NSE/BSE, shares trade in **discrete integer quantities** (you cannot buy fractional shares). "
+            "Our optimizer solves a constrained optimization followed by whole-share rounding, so realized volatility may differ slightly from the target ceiling while remaining within fiduciary risk tolerances.\n\n"
         )
         if exp_vol is not None:
             reply += (
@@ -3773,7 +3780,7 @@ def generate_local_conversational_reply(
     if intent == "FINANCIAL_EDUCATION_RETURNS":
         session.update_context("last_topic", "returns")
         exp_ret = portfolio_data.get("expected_return_pct") if portfolio_data else None
-        ret_str = f"{exp_ret:.2f}%" if exp_ret is not None else "11.49%"
+        ret_str = f"{exp_ret:.2f}%" if exp_ret is not None else "dynamically calibrated from your holdings once generated"
 
         reply = (
             f"**Expected Annual Return & Growth Projections:**\n\n"
@@ -4108,15 +4115,29 @@ def call_configured_llm(
         return None
 
     try:
+        from backend.services.llm_governance import llm_governance
+    except ImportError:
+        from services.llm_governance import llm_governance
+
+    allowed, cb_reason = llm_governance.is_available(user_id=getattr(session, "user_id", None))
+    if not allowed:
+        llm_governance.record_fallback(cb_reason or "quota_exceeded")
+        return None
+
+    import time as _time
+    _t0 = _time.perf_counter()
+    llm_governance.record_attempt(user_id=getattr(session, "user_id", None))
+    try:
         from langchain_google_genai import ChatGoogleGenerativeAI
         from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
+        llm_model_name = getattr(settings, "llm_model", "gemini-3.8-flash") or "gemini-3.8-flash"
         llm = ChatGoogleGenerativeAI(
-            model=getattr(settings, "llm_model", "gemini-3.8-flash") or "gemini-3.8-flash",
+            model=llm_model_name,
             google_api_key=api_key,
             temperature=0.3,
-            timeout=10,
-            max_retries=1,
+            timeout=float(getattr(settings, "llm_timeout_seconds", 8.0)),
+            max_retries=int(getattr(settings, "llm_max_retries", 1)),
         )
 
         # Build grounded system context with real-world calendar & Indian market timings
@@ -4162,6 +4183,13 @@ def call_configured_llm(
         lc_messages.append(HumanMessage(content=query_text))
 
         resp = llm.invoke(lc_messages)
+        llm_governance.record_success(
+            resp,
+            node_name="conversational_assistant",
+            model=str(llm_model_name),
+            latency_ms=(_time.perf_counter() - _t0) * 1000.0,
+            user_id=getattr(session, "user_id", None),
+        )
         text_content = resp.content if hasattr(resp, "content") else str(resp)
 
         # Check if query also calls for a deterministic stress simulation
@@ -4182,7 +4210,12 @@ def call_configured_llm(
         return text_content, sim_data, followups
 
     except Exception as exc:
-        logger.error(f"Configured LLM provider execution failed: {exc}", exc_info=True)
+        reason = llm_governance.record_failure(
+            exc,
+            node_name="conversational_assistant",
+            latency_ms=(_time.perf_counter() - _t0) * 1000.0,
+        )
+        logger.error(f"Configured LLM provider execution failed ({reason}): {exc}", exc_info=True)
         raise exc
 
 
@@ -4277,11 +4310,35 @@ def process_conversational_query(
         "EXPLAIN_METHODOLOGY",
         "STRESS_TEST",
         "NATURAL_LANGUAGE_PROFILE",
+        "PORTFOLIO_CREATION_START",
+        "PORTFOLIO_CREATION_AMOUNT",
+        "PORTFOLIO_CREATION_HORIZON",
+        "AMBIGUOUS_COMPARISON",
+        "TOPIC_CHANGE",
+        "GRATITUDE_COURTESY",
+        "ASSISTANT_IDENTITY",
+        "CASUAL_BANTER",
         "UNSUPPORTED_OPERATION",
     }
 
+    q_lower = clean_query.lower()
+    is_app_policy_or_onboarding_query = intent == "GENERAL_INQUIRY" and any(
+        kw in q_lower
+        for kw in [
+            "advice",
+            "tip",
+            "tips",
+            "how to start",
+            "get started",
+            "getting started",
+            "how do i start",
+            "begin",
+            "new here",
+        ]
+    )
+
     llm_succeeded = False
-    if intent in deterministic_intents:
+    if intent in deterministic_intents or is_app_policy_or_onboarding_query:
         reply, simulation, followups = generate_local_conversational_reply(
             intent=intent,
             query_text=clean_query,

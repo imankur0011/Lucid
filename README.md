@@ -5,7 +5,7 @@
 **Bridging Institutional Wealth Management & Indian Retail Investors via Multi-Agent AI & Deterministic Financial Mathematics**
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115.8-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![Next.js](https://img.shields.io/badge/Next.js-16.4.2-black.svg?logo=next.js&logoColor=white)](https://nextjs.org)
+[![Next.js](https://img.shields.io/badge/Next.js-16.4.6-black.svg?logo=next.js&logoColor=white)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-19.3.0-61DAFB.svg?logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org)
@@ -72,11 +72,11 @@ Visualizes sector distribution, Sharpe ratio, Value-at-Risk (95%), whole-share q
 
 | Layer | Component | Technology | Version | Purpose |
 |---|---|---|---|---|
-| **Frontend** | Framework & UI | Next.js, React, Tailwind CSS | `16.4.2` / `19.3.0` / `4.1` | Responsive investor web application |
+| **Frontend** | Framework & UI | Next.js, React, Tailwind CSS | `16.4.6` / `19.3.0` / `4.1` | Responsive investor web application |
 | **Frontend** | Language | TypeScript | `5.8.0` | End-to-end type safety |
-| **Backend** | API Engine | FastAPI, Uvicorn | `0.115.8` / `0.34.0` | 82 REST endpoints (ASGI) |
+| **Backend** | API Engine | FastAPI, Uvicorn | `0.115.8` / `0.34.0` | 90 REST endpoints / 96 ops (ASGI) |
 | **Backend** | Language | Python | `3.11+` | Business logic, optimizer & agents |
-| **Database** | Core Store | PostgreSQL | `16+` | 60 database tables (59 application tables + 1 alembic table) |
+| **Database** | Core Store | PostgreSQL | `16+` | 63 database tables (62 application tables + 1 alembic table) |
 | **Database** | ORM & Migrations | SQLAlchemy, Alembic | `2.0` / `1.14` | Relational mapping & schema revisions |
 | **Optimization**| Mathematical Solver | SciPy (SLSQP), NumPy | `1.15.2` | Convex portfolio weight optimization |
 | **AI Agents** | Agent Pipeline | LangGraph, Google Gemini | `gemini-3.8-flash` | Qualitative stock research (has rule fallback) |
@@ -119,27 +119,29 @@ curl -fsSL https://raw.githubusercontent.com/imankur0011/Lucid/main/bootstrap_lu
 
 ---
 
-### Clean-Slate Reset & Teardown (One Command)
-If you ever want to completely uninstall or reset everything back to a pristine clean slate — stopping running processes, freeing ports 8000 & 3000, dropping the `portfolio_dev` PostgreSQL database, and deleting `.venv`, `node_modules`, `.next`, `.env`, and logs:
+### Safe Uninstall & Clean-Slate Reset (One Command)
+The uninstall utility stops running Lucid processes safely and removes recreatable build/venv caches (`.venv`, `node_modules`, `.next`) while **preserving your `portfolio_dev` PostgreSQL database, `.env`, backups, and logs by default**. Pass `--purge-data` (macOS/Linux) or `-PurgeData` (Windows) and confirm `DELETE LUCID DATA` if you intentionally want a full destructive reset (a pre-drop backup is saved to `$HOME/lucid_pre_uninstall_backup_*.sql[.gz]`):
 
 #### 🪟 Windows 10 / 11 (PowerShell)
-**Remote One-Liner (Run from anywhere):**
+**Remote One-Liner (Safe uninstall — preserves DB & `.env`):**
 ```powershell
 powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/imankur0011/Lucid/main/uninstall_lucid.ps1 | Out-String | iex"
 ```
 *Or locally from inside the project directory:*
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\uninstall_lucid.ps1
+powershell -ExecutionPolicy Bypass -File .\uninstall_lucid.ps1             # Safe cleanup (DB preserved)
+powershell -ExecutionPolicy Bypass -File .\uninstall_lucid.ps1 -PurgeData  # Interactive DB & .env purge
 ```
 
 #### 🍎 macOS (Mac) & 🐧 Linux (Terminal)
-**Remote One-Liner (Run from anywhere):**
+**Remote One-Liner (Safe uninstall — preserves DB & `.env`):**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/imankur0011/Lucid/main/uninstall_lucid.sh | bash
 ```
 *Or locally from inside the project directory:*
 ```bash
-chmod +x uninstall_lucid.sh && ./uninstall_lucid.sh
+chmod +x uninstall_lucid.sh && ./uninstall_lucid.sh             # Safe cleanup (DB preserved)
+./uninstall_lucid.sh --purge-data                               # Interactive DB & .env purge
 ```
 
 ---
@@ -223,10 +225,10 @@ Open `.env` in any text editor and update:
 ### Step 4: Provision PostgreSQL Database & Seed Equities
 Ensure PostgreSQL service is running (`brew services start postgresql@16` on macOS, or Windows Service):
 ```bash
-# Run database initializer (creates portfolio_dev, extensions, 60 tables & seeds universe)
+# Run database initializer (creates portfolio_dev, extensions, 63 tables & seeds universe)
 python scripts/init_database.py
 ```
-*Expected: Creates `portfolio_dev`, applies Alembic migration `429fa263363c`, seeds 5 SEBI questions, and syncs ~2,639 NSE/BSE equities.*
+*Expected: Creates `portfolio_dev`, applies Alembic migrations through `9a4f8b2c1d0e`, seeds 5 SEBI questions, and syncs ~2,639 NSE/BSE equities.*
 
 ### Step 5: Install Frontend Dependencies
 ```bash
@@ -273,7 +275,7 @@ Once services are running, access Lucid via:
 | Service | URL | Purpose |
 |---|---|---|
 | **Investor Web UI** | [http://localhost:3000](http://localhost:3000) | Main interface for risk assessment, portfolios, and diagnosis |
-| **Backend REST API** | [http://localhost:8000](http://localhost:8000) | Core FastAPI server (82 endpoints) |
+| **Backend REST API** | [http://localhost:8000](http://localhost:8000) | Core FastAPI server (90 endpoints) |
 | **API Health Check** | [http://localhost:8000/api/health](http://localhost:8000/api/health) | Real-time JSON status of API and database |
 | **Swagger UI Docs** | [http://localhost:8000/docs](http://localhost:8000/docs) | Interactive API exploration and testing |
 | **OpenAPI Schema** | [http://localhost:8000/openapi.json](http://localhost:8000/openapi.json) | Complete OpenAPI JSON specification |
@@ -294,7 +296,7 @@ Lucid includes root-level lifecycle scripts for controlling services:
 | **Check System Status**| `./status_lucid.sh` | `powershell -File .\status_lucid.ps1` | Inspect service health and DB counts |
 | **Stream Live Logs** | `./logs_lucid.sh all` | `powershell -File .\logs_lucid.ps1` | Tail backend and frontend logs |
 | **Stop Services** | `./stop_lucid.sh` | `powershell -File .\stop_lucid.ps1` | Graceful shutdown (DB preserved) |
-| **Teardown & Clean Reset** | `./uninstall_lucid.sh` | `powershell -File .\uninstall_lucid.ps1` | Complete reset (wipes DB, .venv, node_modules, .env, logs) |
+| **Safe Uninstall / Purge** | `./uninstall_lucid.sh [--purge-data]` | `powershell -File .\uninstall_lucid.ps1 [-PurgeData]` | Removes venv/node caches cleanly; preserves DB & `.env` unless purge flag confirmed |
 
 ---
 
@@ -314,7 +316,7 @@ A `.env` file in the root directory manages runtime settings (template in `.env.
 | `APP_SECRET_KEY` | **Yes** | *Auto-generated* | Cryptographic application secret key |
 | `JWT_SECRET_KEY` | **Yes** | *Auto-generated* | HMAC-SHA256 key for signing auth tokens (min 32 chars) |
 | `CORS_ORIGINS` | **Yes** | `http://localhost:3000` | Whitelisted frontend origin |
-| `LLM_PROVIDER` | Optional | `gemini` | AI provider (`gemini` or `ollama`) |
+| `LLM_PROVIDER` | Optional | `gemini` | AI provider (`gemini`) |
 | `LLM_MODEL` | Optional | `gemini-3.8-flash` | Model identifier |
 | `GEMINI_API_KEY` | Optional | *Empty* | Google AI Studio key (Lucid falls back to rule-based engine if omitted) |
 | `FRED_API_KEY` | Optional | *Empty* | Federal Reserve Economic Data API key (macro cross-ref) |
@@ -331,10 +333,10 @@ Lucid/
 ├── backend/                  # FastAPI REST API & Financial Python Engines
 │   ├── agent/                # LangGraph Multi-Agent Researcher Nodes & State
 │   ├── alembic/              # Database Migrations (script_location = backend/alembic)
-│   ├── api/v1/               # 82 REST API Endpoints (Auth, Portfolio, Market, etc.)
+│   ├── api/v1/               # 90 REST API Paths / 96 Ops (Auth, Portfolio, Market, etc.)
 │   ├── database/             # SQLAlchemy Engine, Session, & Base Models
 │   ├── market_data/          # NSE/BSE Universe Sync, Ingestion & Financial Ratios
-│   ├── models/               # 59 Relational Domain Table Definitions
+│   ├── models/               # 62 Relational Domain Table Definitions
 │   ├── portfolio_engine/     # SciPy SLSQP Solver & Whole-Share Allocator
 │   ├── requirements.txt      # Python Dependencies (FastAPI, SciPy, LangGraph, etc.)
 │   └── tests/                # Pytest Test Suites (Auth, Math, DB, Integrations)
@@ -362,7 +364,7 @@ Lucid/
 
 ## Postman API Testing
 
-Lucid includes a comprehensive Postman test suite covering all 82 REST endpoints:
+Lucid includes a comprehensive Postman test suite covering REST endpoints across 16 folders:
 - **Collection**: `postman/Lucid_API_Collection.json` (96 requests across 16 folders)
 - **Environment**: `postman/Lucid_Development_Environment.json`
 - **Automated Auth**: Login in folder `02` automatically saves the Bearer JWT token into `{{jwt_token}}` for subsequent requests.
@@ -390,9 +392,11 @@ Lucid includes a comprehensive Postman test suite covering all 82 REST endpoints
 
 ### Security Architecture
 - **Stateless Bearer JWT**: Authenticates requests using HMAC-SHA256 signed tokens (RFC 7518).
-- **Bcrypt Hashing**: Passwords stored salted and hashed via Passlib; never stored plaintext.
+- **Argon2id Hashing**: Passwords stored salted and memory-hard hashed via `argon2-cffi` (64 MiB, 3 iterations); never stored plaintext.
 - **Fail-Closed Secrets**: Startup rejects default secret keys in staging/production modes.
-- **Local Data Privacy**: Investor data, holdings, and risk profiles reside entirely in your local PostgreSQL database.
+- **Supply Chain & Static Verification**: Enforces zero known CVEs (`pip-audit`, `npm audit`), zero High/Medium Bandit SAST issues, strict 0-error/0-warning ESLint, and reproducible `backend/requirements-lock.txt`.
+- **Backup & Recovery**: Sanitized PostgreSQL dumps (`./database/backup.sh` and `./database/restore.sh --yes <file.sql.gz>`) exclude ephemeral tokens and verify cleanly under `ON_ERROR_STOP=1`.
+- **Local Data Privacy**: Investor data, holdings, and risk profiles reside in your local PostgreSQL database with self-service JSON export and permanent cascade account deletion aligned with DPDP Act, 2023.
 
 ### Current Limitations
 - **Academic Research Scope**: Prototype for decision support; does not execute live trades with brokers.

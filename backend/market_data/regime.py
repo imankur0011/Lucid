@@ -4,13 +4,17 @@ Analyzes market conditions (India VIX, realized equity volatility, macro indicat
 and computes canonical regimes: CALM, MODERATE, VOLATILE, and EXTREME.
 """
 
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime, date, timedelta, timezone
 from decimal import Decimal
+import copy
+import threading
+import time
 import numpy as np
 import uuid
+import hashlib
 from sqlalchemy.orm import Session
-from sqlalchemy import text
+from sqlalchemy import text, desc
 
 try:
     from backend.models import (
@@ -36,120 +40,188 @@ except ImportError:
     )
 
 
-def fetch_live_india_vix(db: Optional[Session] = None) -> Dict[str, Any]:
+_VIX_CACHE_LOCK = threading.Lock()
+_VIX_CACHE: Optional[Tuple[float, float, Dict[str, Any]]] = None  # (ts, ttl, payload)
+_NSEI_CACHE_LOCK = threading.Lock()
+_NSEI_CACHE: Optional[Tuple[float, float, Dict[str, Any]]] = None  # (ts, ttl, payload)
+_PERSISTED_VIX_LOCK = threading.Lock()
+_LAST_PERSISTED_VIX_DATE: Optional[date] = None
+
+_VIX_LIVE_TTL_SECONDS = 60.0
+_NSEI_LIVE_TTL_SECONDS = 120.0
+_FALLBACK_TTL_SECONDS = 10.0
+
+
+def clear_regime_caches() -> None:
+    """Clears in-process regime TTL caches cleanly (used in test isolation or admin refresh)."""
+    global _VIX_CACHE, _NSEI_CACHE, _LAST_PERSISTED_VIX_DATE
+    with _VIX_CACHE_LOCK:
+        _VIX_CACHE = None
+    with _NSEI_CACHE_LOCK:
+        _NSEI_CACHE = None
+    with _PERSISTED_VIX_LOCK:
+        _LAST_PERSISTED_VIX_DATE = None
+
+
+def fetch_live_india_vix(db: Optional[Session] = None, use_cache: bool = True) -> Dict[str, Any]:
     """
     Fetches real India VIX (^INDIAVIX) from authoritative exchange feeds or yfinance.
-    Validates observation and records source metadata.
+    Uses a single-flight thread-safe TTL cache (60s live / 10s fallback) so concurrent
+    API requests do not stampede Yahoo Finance while preserving original quote timestamps.
     """
-    now = datetime.now(timezone.utc)
-    today = date.today()
+    global _VIX_CACHE
+    with _VIX_CACHE_LOCK:
+        if use_cache and _VIX_CACHE is not None:
+            cached_at, cached_ttl, cached_payload = _VIX_CACHE
+            age = time.monotonic() - cached_at
+            if age < cached_ttl:
+                out = copy.deepcopy(cached_payload)
+                out["cache_hit"] = True
+                out["cache_age_seconds"] = round(age, 2)
+                return out
 
-    try:
-        import yfinance as yf
-        ticker = yf.Ticker("^INDIAVIX")
-        fi = ticker.fast_info
-        last_p = getattr(fi, "last_price", None)
-        if last_p is not None and 5.0 <= float(last_p) <= 90.0:
-            return {
-                "vix": round(float(last_p), 2),
-                "source": "yfinance_^INDIAVIX",
-                "data_quality": "LIVE_MARKET_OBSERVATION",
-                "observation_date": today.isoformat(),
-                "retrieved_at": now.isoformat(),
-            }
-        hist = ticker.history(period="5d")
-        if not hist.empty and "Close" in hist:
-            vix_close = float(hist["Close"].iloc[-1])
-            if 5.0 <= vix_close <= 90.0:
-                return {
-                    "vix": round(vix_close, 2),
-                    "source": "yfinance_^INDIAVIX_daily_close",
-                    "data_quality": "END_OF_DAY_OBSERVATION",
+        now = datetime.now(timezone.utc)
+        today = date.today()
+        result: Optional[Dict[str, Any]] = None
+        ttl = _VIX_LIVE_TTL_SECONDS
+
+        try:
+            import yfinance as yf
+            ticker = yf.Ticker("^INDIAVIX")
+            fi = ticker.fast_info
+            last_p = getattr(fi, "last_price", None)
+            if last_p is not None and 5.0 <= float(last_p) <= 90.0:
+                result = {
+                    "vix": round(float(last_p), 2),
+                    "source": "yfinance_^INDIAVIX",
+                    "data_quality": "LIVE_MARKET_OBSERVATION",
                     "observation_date": today.isoformat(),
                     "retrieved_at": now.isoformat(),
                 }
-    except Exception:
-        pass
+            else:
+                hist = ticker.history(period="5d")
+                if not hist.empty and "Close" in hist:
+                    vix_close = float(hist["Close"].iloc[-1])
+                    if 5.0 <= vix_close <= 90.0:
+                        result = {
+                            "vix": round(vix_close, 2),
+                            "source": "yfinance_^INDIAVIX_daily_close",
+                            "data_quality": "END_OF_DAY_OBSERVATION",
+                            "observation_date": today.isoformat(),
+                            "retrieved_at": now.isoformat(),
+                        }
+        except Exception:
+            pass
 
-    # Check recent database economic observation
-    if db is not None:
+        if result is None and db is not None:
+            try:
+                obs = (
+                    db.query(EconomicObservation)
+                    .join(EconomicIndicator, EconomicObservation.economic_indicator_id == EconomicIndicator.economic_indicator_id)
+                    .filter(EconomicIndicator.indicator_code == "INDIA_VIX")
+                    .order_by(desc(EconomicObservation.observation_date))
+                    .first()
+                )
+                if obs and obs.observation_value:
+                    ttl = _FALLBACK_TTL_SECONDS
+                    result = {
+                        "vix": round(float(obs.observation_value), 2),
+                        "source": "database_cached_observation",
+                        "data_quality": "CACHED_OBSERVATION",
+                        "observation_date": obs.observation_date.isoformat(),
+                        "retrieved_at": now.isoformat(),
+                    }
+            except Exception:
+                pass
+
+        if result is None:
+            ttl = _FALLBACK_TTL_SECONDS
+            result = {
+                "vix": 15.50,
+                "source": "historical_baseline_fallback",
+                "data_quality": "FALLBACK_ESTIMATE",
+                "observation_date": today.isoformat(),
+                "retrieved_at": now.isoformat(),
+            }
+
+        result["cache_hit"] = False
+        result["cache_age_seconds"] = 0.0
+        if use_cache:
+            _VIX_CACHE = (time.monotonic(), ttl, copy.deepcopy(result))
+        return result
+
+
+def fetch_nifty50_trend(db: Optional[Session] = None, use_cache: bool = True) -> Dict[str, Any]:
+    """
+    Evaluates market direction using Nifty 50 (^NSEI) closing prices,
+    50-day and 200-day moving averages, and 20-day price return slope.
+    Uses a single-flight thread-safe TTL cache (120s live / 10s fallback).
+    """
+    global _NSEI_CACHE
+    with _NSEI_CACHE_LOCK:
+        if use_cache and _NSEI_CACHE is not None:
+            cached_at, cached_ttl, cached_payload = _NSEI_CACHE
+            age = time.monotonic() - cached_at
+            if age < cached_ttl:
+                out = copy.deepcopy(cached_payload)
+                out["cache_hit"] = True
+                out["cache_age_seconds"] = round(age, 2)
+                return out
+
+        result: Optional[Dict[str, Any]] = None
+        ttl = _NSEI_LIVE_TTL_SECONDS
         try:
-            obs = (
-                db.query(EconomicObservation)
-                .join(EconomicIndicator, EconomicObservation.economic_indicator_id == EconomicIndicator.economic_indicator_id)
-                .filter(EconomicIndicator.indicator_code == "INDIA_VIX")
-                .order_by(desc(EconomicObservation.observation_date))
-                .first()
-            )
-            if obs and obs.observation_value:
-                return {
-                    "vix": round(float(obs.observation_value), 2),
-                    "source": "database_cached_observation",
-                    "data_quality": "CACHED_OBSERVATION",
-                    "observation_date": obs.observation_date.isoformat(),
-                    "retrieved_at": now.isoformat(),
+            import yfinance as yf
+            nsei = yf.Ticker("^NSEI")
+            hist = nsei.history(period="1y")
+            if not hist.empty and len(hist) >= 50:
+                close = hist["Close"]
+                cur_p = float(close.iloc[-1])
+                dma_50 = float(close.rolling(50).mean().iloc[-1])
+                dma_200 = float(close.rolling(min(200, len(close))).mean().iloc[-1])
+                slope_20d = float((close.iloc[-1] - close.iloc[-min(20, len(close))]) / close.iloc[-min(20, len(close))] * 100)
+
+                if cur_p >= dma_200 and cur_p >= dma_50:
+                    trend = "UPTREND"
+                    direction_summary = "Nifty 50 is trading above both 50-DMA and 200-DMA with positive momentum."
+                elif cur_p < dma_200 and cur_p < dma_50:
+                    trend = "DOWNTREND"
+                    direction_summary = "Nifty 50 is trading below both 50-DMA and 200-DMA indicating broader market weakness."
+                else:
+                    trend = "SIDEWAYS"
+                    direction_summary = "Nifty 50 is consolidating near medium-term moving averages with mixed directional bias."
+
+                result = {
+                    "trend": trend,
+                    "current_price": round(cur_p, 2),
+                    "dma_50": round(dma_50, 2),
+                    "dma_200": round(dma_200, 2),
+                    "slope_20d_pct": round(slope_20d, 2),
+                    "direction_summary": direction_summary,
+                    "source": "yfinance_^NSEI_1y",
+                    "data_quality": "LIVE_MARKET_OBSERVATION",
                 }
         except Exception:
             pass
 
-    # Labeled fallback
-    return {
-        "vix": 15.50,
-        "source": "historical_baseline_fallback",
-        "data_quality": "FALLBACK_ESTIMATE",
-        "observation_date": today.isoformat(),
-        "retrieved_at": now.isoformat(),
-    }
-
-
-def fetch_nifty50_trend(db: Optional[Session] = None) -> Dict[str, Any]:
-    """
-    Evaluates market direction using Nifty 50 (^NSEI) closing prices,
-    50-day and 200-day moving averages, and 20-day price return slope.
-    """
-    today = date.today()
-    try:
-        import yfinance as yf
-        nsei = yf.Ticker("^NSEI")
-        hist = nsei.history(period="1y")
-        if not hist.empty and len(hist) >= 50:
-            close = hist["Close"]
-            cur_p = float(close.iloc[-1])
-            dma_50 = float(close.rolling(50).mean().iloc[-1])
-            dma_200 = float(close.rolling(min(200, len(close))).mean().iloc[-1])
-            slope_20d = float((close.iloc[-1] - close.iloc[-min(20, len(close))]) / close.iloc[-min(20, len(close))] * 100)
-
-            if cur_p >= dma_200 and cur_p >= dma_50:
-                trend = "UPTREND"
-                direction_summary = "Nifty 50 is trading above both 50-DMA and 200-DMA with positive momentum."
-            elif cur_p < dma_200 and cur_p < dma_50:
-                trend = "DOWNTREND"
-                direction_summary = "Nifty 50 is trading below both 50-DMA and 200-DMA indicating broader market weakness."
-            else:
-                trend = "SIDEWAYS"
-                direction_summary = "Nifty 50 is consolidating near medium-term moving averages with mixed directional bias."
-
-            return {
-                "trend": trend,
-                "current_price": round(cur_p, 2),
-                "dma_50": round(dma_50, 2),
-                "dma_200": round(dma_200, 2),
-                "slope_20d_pct": round(slope_20d, 2),
-                "direction_summary": direction_summary,
-                "source": "yfinance_^NSEI_1y",
+        if result is None:
+            ttl = _FALLBACK_TTL_SECONDS
+            result = {
+                "trend": "UPTREND",
+                "current_price": 24500.0,
+                "dma_50": 24100.0,
+                "dma_200": 23800.0,
+                "slope_20d_pct": 2.1,
+                "direction_summary": "Fallback baseline trend (live ^NSEI feed unavailable; verify exchange session feed).",
+                "source": "historical_macro_baseline",
+                "data_quality": "FALLBACK_ESTIMATE",
             }
-    except Exception:
-        pass
 
-    return {
-        "trend": "UPTREND",
-        "current_price": 24500.0,
-        "dma_50": 23500.0,
-        "dma_200": 23800.0,
-        "slope_20d_pct": 3.5,
-        "direction_summary": "Baseline secular uptrend based on Indian macro growth parameters.",
-        "source": "historical_macro_baseline",
-    }
+        result["cache_hit"] = False
+        result["cache_age_seconds"] = 0.0
+        if use_cache:
+            _NSEI_CACHE = (time.monotonic(), ttl, copy.deepcopy(result))
+        return result
 
 
 def detect_market_regime(
@@ -227,8 +299,11 @@ def detect_market_regime(
         )
         guidance = "Disciplined multi-sector allocation adhering to standard fiduciary bounds."
 
-    # Persist VIX observation to DB if session provided
-    if db is not None:
+    # Persist VIX observation to DB once per day (avoid repeated SQL overhead on cached requests)
+    global _LAST_PERSISTED_VIX_DATE
+    today = date.today()
+    should_persist = db is not None and not (vix_info.get("cache_hit") and _LAST_PERSISTED_VIX_DATE == today)
+    if should_persist:
         try:
             vix_ind = db.query(EconomicIndicator).filter(EconomicIndicator.indicator_code == "INDIA_VIX").first()
             if not vix_ind:
@@ -244,9 +319,11 @@ def detect_market_regime(
                 db.add(vix_ind)
                 db.flush()
 
-            ds = db.query(DataSource).filter(DataSource.source_code == "rbi_official").first()
+            ds = (
+                db.query(DataSource).filter(DataSource.source_code == "baseline_macro_seed").first()
+                or db.query(DataSource).filter(DataSource.source_code == "rbi_official").first()
+            )
             if ds:
-                today = date.today()
                 existing_obs = (
                     db.query(EconomicObservation)
                     .filter(
@@ -267,6 +344,8 @@ def detect_market_regime(
                     )
                     db.add(new_obs)
                     db.commit()
+                with _PERSISTED_VIX_LOCK:
+                    _LAST_PERSISTED_VIX_DATE = today
         except Exception:
             db.rollback()
 
@@ -295,13 +374,13 @@ def seed_macro_and_news_data(db: Session) -> Dict[str, int]:
     now = datetime.now(timezone.utc)
     today = date.today()
 
-    # Ensure system DataSource exists
-    ds = db.query(DataSource).filter(DataSource.source_code == "rbi_official").first()
+    # Ensure reference seed DataSources exist (clearly marked as baseline reference seeds)
+    ds = db.query(DataSource).filter(DataSource.source_code == "baseline_macro_seed").first()
     if not ds:
         ds = DataSource(
             data_source_id=uuid.uuid4(),
-            source_code="rbi_official",
-            display_name="Reserve Bank of India & Ministry of Statistics (MOSPI)",
+            source_code="baseline_macro_seed",
+            display_name="Lucid Baseline Macroeconomic Seed (Reference)",
             source_type="economic",
             base_url="https://www.rbi.org.in",
             is_active=True,
@@ -309,14 +388,14 @@ def seed_macro_and_news_data(db: Session) -> Dict[str, int]:
         db.add(ds)
         db.flush()
 
-    news_ds = db.query(DataSource).filter(DataSource.source_code == "financial_express_feed").first()
+    news_ds = db.query(DataSource).filter(DataSource.source_code == "baseline_news_seed").first()
     if not news_ds:
         news_ds = DataSource(
             data_source_id=uuid.uuid4(),
-            source_code="financial_express_feed",
-            display_name="Indian Financial News & Disclosures Feed",
+            source_code="baseline_news_seed",
+            display_name="Lucid Baseline Market Disclosures Seed (Reference)",
             source_type="news",
-            base_url="https://www.financialexpress.com",
+            base_url="https://www.nseindia.com",
             is_active=True,
         )
         db.add(news_ds)
@@ -442,7 +521,8 @@ def seed_macro_and_news_data(db: Session) -> Dict[str, int]:
 
     seeded_news = 0
     for n in news_items:
-        art_url = n.get("url", f"https://www.financialexpress.com/market/{abs(hash(n['headline'])) % 1000000}/")
+        stable_slug = hashlib.sha256(n["headline"].encode("utf-8")).hexdigest()[:12]
+        art_url = n.get("url", f"https://www.nseindia.com/market/{stable_slug}/")
         existing_art = (
             db.query(MarketNewsArticle)
             .filter(
@@ -458,7 +538,7 @@ def seed_macro_and_news_data(db: Session) -> Dict[str, int]:
             art = MarketNewsArticle(
                 news_article_id=uuid.uuid4(),
                 data_source_id=news_ds.data_source_id,
-                provider_article_id=f"art-{abs(hash(n['headline'])) % 1000000}",
+                provider_article_id=f"art-{stable_slug}",
                 article_url=art_url,
                 headline=n["headline"],
                 summary=n["summary"],

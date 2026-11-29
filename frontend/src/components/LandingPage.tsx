@@ -4,12 +4,10 @@ import React from "react";
 import { BRAND } from "../lib/brand";
 import {
   IconShield,
-  IconChartBar,
   IconLightbulb,
   IconArrowUpRight,
   IconCheck,
   IconTrendingUp,
-  IconTarget,
   IconDownload,
   IconBolt,
 } from "./icons";
@@ -157,26 +155,24 @@ export function LandingPage({
               <IconArrowUpRight className="w-4 h-4 text-white" />
             </button>
 
-            {!isAuthenticated && (
-              <button
-                onClick={onDemoLogin}
-                disabled={isLoading}
-                type="button"
-                className="px-6 py-3.5 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] text-sm font-bold transition-all shadow-2xs cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
-              >
-                {isLoading ? (
-                  <>
-                    <span className="w-4 h-4 border-2 border-[#142A3B]/30 border-t-[#142A3B] rounded-full animate-spin"></span>
-                    <span>Loading Demo...</span>
-                  </>
-                ) : (
-                  <span className="flex items-center gap-1.5">
-                    <IconBolt className="w-4 h-4 text-[#142A3B]" />
-                    <span>Try as Demo Investor</span>
-                  </span>
-                )}
-              </button>
-            )}
+            <button
+              onClick={onDemoLogin}
+              disabled={isLoading}
+              type="button"
+              className="px-6 py-3.5 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] text-sm font-bold transition-all shadow-2xs cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              {isLoading ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-[#142A3B]/30 border-t-[#142A3B] rounded-full animate-spin"></span>
+                  <span>Loading Demo...</span>
+                </>
+              ) : (
+                <span className="flex items-center gap-1.5">
+                  <IconBolt className="w-4 h-4 text-[#142A3B]" />
+                  <span>Try as Demo Investor</span>
+                </span>
+              )}
+            </button>
 
             {!isAuthenticated && (
               <button

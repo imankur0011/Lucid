@@ -7,8 +7,16 @@ import {
   exportPortfolioOrders,
   fetchPortfolioMonitoring,
   checkPortfolioDriftAndTrigger,
+  fetchPortfolioAlternatives,
+  adoptPortfolioAlternative,
+  fetchPortfolioChangeLog,
+  fetchCorporateRiskAlerts,
+  triggerCorporateNewsRiskScan,
   PortfolioMonitoringResponse,
   RebalancePreviewResponse,
+  PortfolioAlternativesResponse,
+  NarratedChangeLogEntry,
+  CorporateRiskScanResponse,
 } from "../lib/api";
 import { AllocationVisualizer } from "./AllocationVisualizer";
 import {
@@ -62,35 +70,93 @@ export function HoldingsView({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [copiedState, setCopiedState] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [portfolioQuery, setPortfolioQuery] = useState("");
 
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
   const [monitoringData, setMonitoringData] = useState<PortfolioMonitoringResponse | null>(null);
-  const [monitoringLoading, setMonitoringLoading] = useState(false);
   const [rebalancePreview, setRebalancePreview] = useState<RebalancePreviewResponse | null>(null);
   const [isRebalanceModalOpen, setIsRebalanceModalOpen] = useState(false);
   const [rebalanceChecking, setRebalanceChecking] = useState(false);
 
+  // FR-D03 Alternative Scenarios, FR-D07 Narrated Change Log, FR-D08 Corporate Risk Radar
+  const [alternativesData, setAlternativesData] = useState<PortfolioAlternativesResponse | null>(null);
+  const [alternativesLoading, setAlternativesLoading] = useState(false);
+  const [adoptingKey, setAdoptingKey] = useState<string | null>(null);
+  const [changeLogEntries, setChangeLogEntries] = useState<NarratedChangeLogEntry[]>([]);
+  const [riskScan, setRiskScan] = useState<CorporateRiskScanResponse | null>(null);
+  const [scanningRisks, setScanningRisks] = useState(false);
+  const [activeInsightTab, setActiveInsightTab] = useState<"alternatives" | "changelog" | "risks">("alternatives");
+
+  const holdingSymbolsKey = (portfolio?.holdings?.map((h) => h.symbol).filter(Boolean) || []).join(",");
+
   useEffect(() => {
     if (!portfolio?.portfolio_id) return;
     let isSubscribed = true;
-    setMonitoringLoading(true);
     fetchPortfolioMonitoring(portfolio.portfolio_id)
       .then((data) => {
         if (isSubscribed && data) {
           setMonitoringData(data);
         }
       })
-      .catch((err) => console.debug("Monitoring fetch error:", err))
-      .finally(() => {
-        if (isSubscribed) setMonitoringLoading(false);
-      });
+      .catch((err) => console.debug("Monitoring fetch error:", err));
+
+    fetchPortfolioChangeLog(portfolio.portfolio_id)
+      .then((res) => {
+        if (isSubscribed && res?.entries) setChangeLogEntries(res.entries);
+      })
+      .catch(() => {});
+
+    const syms = holdingSymbolsKey ? holdingSymbolsKey.split(",") : [];
+    fetchCorporateRiskAlerts(syms, false)
+      .then((res) => {
+        if (isSubscribed && res) setRiskScan(res);
+      })
+      .catch(() => {});
 
     return () => {
       isSubscribed = false;
     };
-  }, [portfolio?.portfolio_id, portfolio?.portfolio_version_id]);
+  }, [portfolio?.portfolio_id, portfolio?.portfolio_version_id, holdingSymbolsKey]);
+
+  const handleLoadAlternatives = async () => {
+    if (!portfolio?.portfolio_id || alternativesLoading) return;
+    setAlternativesLoading(true);
+    try {
+      const res = await fetchPortfolioAlternatives(portfolio.portfolio_id);
+      if (res) setAlternativesData(res);
+    } catch (err) {
+      console.debug("Failed to load alternatives:", err);
+    } finally {
+      setAlternativesLoading(false);
+    }
+  };
+
+  const handleAdoptAlternative = async (strategyKey: string) => {
+    if (!portfolio?.portfolio_id || adoptingKey) return;
+    setAdoptingKey(strategyKey);
+    try {
+      const newVer = await adoptPortfolioAlternative(portfolio.portfolio_id, strategyKey);
+      onSelectVersion(newVer);
+      onPortfolioUpdated?.(newVer);
+      setAlternativesData(null);
+    } catch (err) {
+      console.error("Failed to adopt alternative:", err);
+    } finally {
+      setAdoptingKey(null);
+    }
+  };
+
+  const handleTriggerLiveRiskScan = async () => {
+    setScanningRisks(true);
+    try {
+      const res = await triggerCorporateNewsRiskScan(true);
+      if (res) setRiskScan(res);
+    } catch (err) {
+      console.debug("News risk scan note:", err);
+    } finally {
+      setScanningRisks(false);
+    }
+  };
 
   const handleCheckDriftAndRebalance = async () => {
     if (!portfolio?.portfolio_id) return;
@@ -232,18 +298,26 @@ export function HoldingsView({
             {monitoringData && (
               <span
                 className={`px-2.5 py-0.5 rounded-md text-xs font-bold border ${
-                  monitoringData.health_status === "OPTIMAL"
+                  monitoringData.health_status === "HEALTHY" || monitoringData.health_status === "OPTIMAL"
                     ? "bg-[#DCFCE7] text-[#166534] border-[#86EFAC]"
                     : monitoringData.health_status === "MILD_DRIFT"
                     ? "bg-[#FEF9C3] text-[#854D0E] border-[#FDE047]"
                     : "bg-[#FEE2E2] text-[#991B1B] border-[#FCA5A5]"
                 }`}
               >
-                {monitoringData.health_status === "OPTIMAL"
+                {monitoringData.health_status === "HEALTHY" || monitoringData.health_status === "OPTIMAL"
                   ? "Optimal Alignment (Drift < 5%)"
                   : monitoringData.health_status === "MILD_DRIFT"
                   ? "Mild Drift Detected"
                   : "Rebalancing Recommended"}
+              </span>
+            )}
+            {monitoringData?.data_freshness && (
+              <span
+                className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA]"
+                title={`${monitoringData.data_freshness.market_session_label} • ${monitoringData.data_freshness.source_label}`}
+              >
+                {monitoringData.data_freshness.badge_label}
               </span>
             )}
             {allPortfolios.length > 1 && allPortfolios[0]?.versions_count && allPortfolios[0].versions_count > 1 && (
@@ -809,6 +883,212 @@ export function HoldingsView({
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Institutional Strategy Alternatives, Narrated Change Log & News Risk Radar */}
+      <div className="rounded-2xl bg-white border border-[#E5E3DA] shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#E5E3DA] bg-[#FAF9F5] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="text-[11px] font-bold text-[#285C4D] uppercase tracking-wider">
+              Portfolio Intelligence Suite
+            </span>
+            <h3 className="text-base font-bold text-[#142A3B]">
+              Alternative Scenarios, Version Evolution &amp; Corporate Risk Radar
+            </h3>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: "alternatives" as const, label: "Alternative Scenarios (FR-D03)" },
+              { id: "changelog" as const, label: `Narrated Change Log (${changeLogEntries.length})` },
+              { id: "risks" as const, label: `News & Governance Radar (${riskScan?.alerts_count ?? 0})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveInsightTab(tab.id);
+                  if (tab.id === "alternatives" && !alternativesData && !alternativesLoading) {
+                    handleLoadAlternatives();
+                  }
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  activeInsightTab === tab.id
+                    ? "bg-[#142A3B] text-white shadow-xs"
+                    : "bg-white text-[#4A5568] border border-[#E5E3DA] hover:bg-[#F7F6F1]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="p-5 sm:p-6">
+          {/* Tab 1: Alternative Scenarios (FR-D03) */}
+          {activeInsightTab === "alternatives" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs sm:text-sm text-[#4A5568]">
+                  Compare parallel optimizer runs built on your exact ₹{totalBudget.toLocaleString("en-IN")} capital across Defensive, Balanced Core, and Growth mandates.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleLoadAlternatives}
+                  disabled={alternativesLoading}
+                  className="px-4 py-2 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {alternativesLoading
+                    ? "Solving Parallel Optimizations..."
+                    : alternativesData
+                    ? "Refresh Alternatives"
+                    : "Generate Defensive / Balanced / Growth"}
+                </button>
+              </div>
+
+              {alternativesData && alternativesData.alternatives.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                  {alternativesData.alternatives.map((alt) => (
+                    <div
+                      key={alt.strategy_key}
+                      className={`p-4 rounded-2xl border flex flex-col justify-between space-y-3 ${
+                        alt.is_current_risk
+                          ? "bg-[#ECF3F0]/60 border-[#285C4D] ring-1 ring-[#285C4D]"
+                          : "bg-[#F7F6F1] border-[#E5E3DA]"
+                      }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-[#142A3B]">{alt.label}</span>
+                          {alt.is_current_risk && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#285C4D] text-white uppercase">
+                              Active Mandate
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#4A5568] leading-relaxed">{alt.summary}</p>
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E5E3DA] text-xs">
+                          <div>
+                            <span className="text-[10px] text-[#66758A] uppercase font-bold block">Exp. Return</span>
+                            <span className="font-bold text-[#166534] tabular-nums">{alt.expected_return_pct.toFixed(2)}%</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-[#66758A] uppercase font-bold block">Volatility</span>
+                            <span className="font-bold text-[#B45309] tabular-nums">{alt.expected_volatility_pct.toFixed(2)}%</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-[#66758A] uppercase font-bold block">Sharpe</span>
+                            <span className="font-bold text-[#142A3B] tabular-nums">{alt.sharpe_ratio.toFixed(2)}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-[#66758A] uppercase font-bold block">Diversification</span>
+                            <span className="font-bold text-[#4338CA] tabular-nums">{alt.diversification_score.toFixed(1)}/100</span>
+                          </div>
+                        </div>
+                        <div className="text-[11px] text-[#66758A] pt-1">
+                          Top picks: <strong className="text-[#142A3B]">{alt.holdings.slice(0, 4).map((h) => h.symbol).join(", ")}</strong>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={adoptingKey !== null}
+                        onClick={() => handleAdoptAlternative(alt.strategy_key)}
+                        className="w-full py-2 rounded-xl bg-white hover:bg-[#142A3B] hover:text-white border border-[#142A3B] text-[#142A3B] text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        {adoptingKey === alt.strategy_key
+                          ? "Promoting Version..."
+                          : `Adopt ${alt.label} (New Version)`}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tab 2: Narrated Change Log Timeline (FR-D07) */}
+          {activeInsightTab === "changelog" && (
+            <div className="space-y-3">
+              {changeLogEntries.length === 0 ? (
+                <p className="text-xs text-[#66758A]">Version history logs are being assembled.</p>
+              ) : (
+                changeLogEntries.map((entry, idx) => (
+                  <div key={idx} className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#142A3B]">{entry.headline}</span>
+                      {entry.generated_at && (
+                        <span className="text-[11px] text-[#66758A]">
+                          {new Date(entry.generated_at).toLocaleString("en-IN")}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#334155] leading-relaxed">{entry.summary_text}</p>
+                    {entry.metric_impacts.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {entry.metric_impacts.map((imp, i) => (
+                          <span key={i} className="text-[11px] bg-white px-2.5 py-1 rounded-lg border border-[#E5E3DA] text-[#142A3B]">
+                            {imp}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* Tab 3: Dynamic Corporate News & Governance Risk Radar (FR-D08) */}
+          {activeInsightTab === "risks" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs sm:text-sm text-[#4A5568]">
+                  Automated scanner auditing exchange disclosures &amp; financial news feeds for SEBI orders, fraud investigations, credit defaults, and auditor flags.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleTriggerLiveRiskScan}
+                  disabled={scanningRisks}
+                  className="px-4 py-2 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {scanningRisks ? "Scanning Live RSS & Disclosures..." : "Run Live Governance Risk Scan"}
+                </button>
+              </div>
+
+              {riskScan && riskScan.alerts.length === 0 ? (
+                <div className="p-4 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] font-semibold flex items-center gap-2">
+                  <IconCheck className="w-4 h-4 shrink-0" />
+                  <span>
+                    All Clear across {riskScan.scanned_articles_count} audited disclosures — zero SEBI enforcement bans, defaults, or governance alerts detected on your holdings.
+                  </span>
+                </div>
+              ) : riskScan && riskScan.alerts.length > 0 ? (
+                <div className="space-y-2.5">
+                  {riskScan.alerts.map((al) => (
+                    <div key={al.news_article_id} className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-[#B91C1C] text-white text-[10px] font-bold">
+                            {al.severity} &bull; {al.risk_category}
+                          </span>
+                          <span className="text-xs font-bold text-[#142A3B]">
+                            {al.symbols.join(", ")}
+                          </span>
+                        </div>
+                        {al.auto_exclude_recommended && (
+                          <span className="text-[11px] font-bold text-[#B91C1C]">
+                            Auto-Exclude Flagged
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs font-semibold text-[#142A3B]">{al.headline}</p>
+                      <p className="text-[11px] text-[#4A5568]">Recommended Action: {al.recommended_action}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
       </div>
 

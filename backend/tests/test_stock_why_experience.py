@@ -8,17 +8,45 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import app
+from backend.auth.dependencies import DEMO_USER_ID
 from backend.database import SessionLocal
-from backend.models.portfolio import PortfolioVersion, PortfolioSecurityDecision
+from backend.models.portfolio import InvestorPortfolio, PortfolioVersion, PortfolioSecurityDecision
 
 client = TestClient(app)
+
+
+def _get_demo_portfolio_version(db):
+    pv = (
+        db.query(PortfolioVersion)
+        .join(InvestorPortfolio, PortfolioVersion.portfolio_id == InvestorPortfolio.portfolio_id)
+        .filter(InvestorPortfolio.user_id == DEMO_USER_ID)
+        .first()
+    )
+    if pv:
+        return pv
+    gen = client.post(
+        "/api/v1/portfolio-generation-requests",
+        json={
+            "portfolio_name": "Stock Why Test Portfolio",
+            "investment_amount": 150000.0,
+            "currency_code": "INR",
+            "investment_horizon_months": 60,
+            "risk_category": "moderate",
+        },
+    )
+    assert gen.status_code == 201, gen.text
+    return (
+        db.query(PortfolioVersion)
+        .filter(PortfolioVersion.portfolio_version_id == gen.json()["portfolio_version_id"])
+        .first()
+    )
 
 
 def test_stock_why_ten_section_breakdown():
     """Verifies that the /stocks/{symbol}/why endpoint returns all 10 structured analytical sections."""
     db = SessionLocal()
-    pv = db.query(PortfolioVersion).first()
-    assert pv is not None, "At least one PortfolioVersion must exist in the database for testing"
+    pv = _get_demo_portfolio_version(db)
+    assert pv is not None, "At least one PortfolioVersion must exist for demo user"
 
     dec = (
         db.query(PortfolioSecurityDecision)
@@ -98,7 +126,7 @@ def test_stock_why_ten_section_breakdown():
 def test_stock_why_contextual_follow_up_chat():
     """Verifies that follow-up questions within the stock why experience maintain stock and portfolio context."""
     db = SessionLocal()
-    pv = db.query(PortfolioVersion).first()
+    pv = _get_demo_portfolio_version(db)
     assert pv is not None
 
     dec = (

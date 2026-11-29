@@ -48,7 +48,7 @@ router = APIRouter(prefix="/profile", tags=["Investor Profile"])
 
 
 @router.get("", response_model=UserProfileRead)
-async def get_profile(
+def get_profile(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -72,7 +72,7 @@ async def get_profile(
 
 
 @router.patch("", response_model=UserProfileRead)
-async def update_profile(
+def update_profile(
     payload: UserProfileUpdate,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -166,7 +166,7 @@ async def update_profile(
 
 
 @router.get("/versions", response_model=List[UserProfileVersionRead])
-async def get_profile_version_history(
+def get_profile_version_history(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -184,7 +184,7 @@ async def get_profile_version_history(
 
 
 @router.post("/extract-from-text", response_model=NaturalLanguageProfileResponse)
-async def extract_profile_from_natural_language(
+def extract_profile_from_natural_language(
     payload: NaturalLanguageProfileRequest,
     db: Session = Depends(get_db),
 ):
@@ -277,9 +277,14 @@ async def extract_profile_from_natural_language(
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
     except Exception as e:
+        try:
+            from backend.config import settings
+            is_dev = getattr(settings, "app_env", "development") == "development"
+        except Exception:
+            is_dev = False
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to process natural language profile: {str(e)}",
+            detail=f"Failed to process natural language profile: {str(e)}" if is_dev else "Failed to process natural language profile.",
         )
 
 
@@ -289,7 +294,7 @@ class DeleteAccountRequest(BaseModel):
 
 
 @router.get("/export")
-async def export_investor_data(
+def export_investor_data(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -302,7 +307,7 @@ async def export_investor_data(
 
 @router.post("/delete-account")
 @router.delete("")
-async def delete_account(
+def delete_account(
     payload: DeleteAccountRequest,
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
     current_user: AppUser = Depends(get_current_user),

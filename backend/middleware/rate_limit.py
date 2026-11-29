@@ -57,8 +57,8 @@ class InMemoryRateLimiterMiddleware(BaseHTTPMiddleware):
         if not self.enabled:
             return await call_next(request)
 
-        # Allow test suites or dev bypass via header
-        if request.headers.get("x-test-rate-limit-bypass") == "true":
+        # Allow test suites or dev bypass strictly in development/testing environments
+        if settings.app_env.lower() in ("development", "testing") and request.headers.get("x-test-rate-limit-bypass") == "true":
             return await call_next(request)
 
         client_ip = (

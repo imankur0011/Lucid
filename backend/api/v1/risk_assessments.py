@@ -146,7 +146,7 @@ def calculate_risk_scores(db: Session, answers: list) -> tuple[float, float, str
 
 
 @router.get("/risk-questions", response_model=List[RiskQuestionRead])
-async def get_risk_questions(db: Session = Depends(get_db)):
+def get_risk_questions(db: Session = Depends(get_db)):
     """Retrieve active risk questionnaire questions and options."""
     questions = (
         db.query(RiskQuestion)
@@ -160,7 +160,7 @@ async def get_risk_questions(db: Session = Depends(get_db)):
 
 
 @router.post("/risk-assessments", response_model=RiskAssessmentRead, status_code=status.HTTP_201_CREATED)
-async def submit_risk_assessment(
+def submit_risk_assessment(
     payload: RiskAssessmentSubmit,
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -241,15 +241,20 @@ async def submit_risk_assessment(
         db.refresh(assessment)
     except Exception as exc:
         db.rollback()
+        try:
+            from backend.config import settings
+            is_dev = getattr(settings, "app_env", "development") == "development"
+        except Exception:
+            is_dev = False
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to persist risk assessment: {str(exc)}",
+            detail=f"Failed to persist risk assessment: {str(exc)}" if is_dev else "Failed to persist risk assessment.",
         )
     return assessment
 
 
 @router.get("/risk-assessments/latest", response_model=Optional[RiskAssessmentRead])
-async def get_latest_risk_assessment(
+def get_latest_risk_assessment(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

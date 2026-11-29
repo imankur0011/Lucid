@@ -22,6 +22,39 @@ interface DeletePortfolioModalProps {
   onDeleted: () => void;
 }
 
+function toDeleteItem(raw: PortfolioSummary | PortfolioVersion | DeletePortfolioItem): DeletePortfolioItem {
+  if ("latest_version" in raw) {
+    const lv = raw.latest_version;
+    return {
+      portfolio_id: raw.portfolio_id,
+      portfolio_name: raw.portfolio_name || lv?.portfolio_name || `Portfolio v#${lv?.version_number || 1}`,
+      version_number: lv?.version_number ?? 1,
+      investment_amount: lv?.investment_amount !== undefined ? Number(lv.investment_amount) : 0,
+      holdings_count: Array.isArray(lv?.holdings) ? lv.holdings.length : 0,
+      risk_category: lv?.risk_category || "moderate",
+    };
+  }
+  if ("holdings" in raw) {
+    return {
+      portfolio_id: raw.portfolio_id,
+      portfolio_name: raw.portfolio_name || `Portfolio v#${raw.version_number || 1}`,
+      version_number: raw.version_number ?? 1,
+      investment_amount: raw.investment_amount !== undefined ? Number(raw.investment_amount) : 0,
+      holdings_count: Array.isArray(raw.holdings) ? raw.holdings.length : 0,
+      risk_category: raw.risk_category || "moderate",
+    };
+  }
+  const item = raw as DeletePortfolioItem;
+  return {
+    portfolio_id: item.portfolio_id,
+    portfolio_name: item.portfolio_name || `Portfolio v#${item.version_number || 1}`,
+    version_number: item.version_number ?? 1,
+    investment_amount: item.investment_amount !== undefined ? Number(item.investment_amount) : 0,
+    holdings_count: item.holdings_count ?? 0,
+    risk_category: item.risk_category || "moderate",
+  };
+}
+
 export function DeletePortfolioModal({
   isOpen,
   onClose,
@@ -36,57 +69,11 @@ export function DeletePortfolioModal({
   // Normalize targets into an array of items to delete
   const itemsToDelete: DeletePortfolioItem[] = useMemo(() => {
     if (portfolios && portfolios.length > 0) {
-      return portfolios.map((p) => {
-        const item = p as any;
-        return {
-          portfolio_id: item.portfolio_id,
-          portfolio_name:
-            item.portfolio_name ||
-            item.latest_version?.portfolio_name ||
-            `Portfolio v#${item.latest_version?.version_number || item.version_number || 1}`,
-          version_number: item.version_number ?? item.latest_version?.version_number ?? 1,
-          investment_amount:
-            item.investment_amount !== undefined
-              ? Number(item.investment_amount)
-              : item.latest_version?.investment_amount !== undefined
-              ? Number(item.latest_version.investment_amount)
-              : 0,
-          holdings_count:
-            Array.isArray(item.holdings)
-              ? item.holdings.length
-              : Array.isArray(item.latest_version?.holdings)
-              ? item.latest_version.holdings.length
-              : item.holdings_count ?? 0,
-          risk_category: item.risk_category || item.latest_version?.risk_category || "moderate",
-        };
-      });
+      return portfolios.map(toDeleteItem);
     }
 
     if (portfolio) {
-      const p = portfolio as any;
-      return [
-        {
-          portfolio_id: p.portfolio_id,
-          portfolio_name:
-            p.portfolio_name ||
-            p.latest_version?.portfolio_name ||
-            `Portfolio v#${p.latest_version?.version_number || p.version_number || 1}`,
-          version_number: p.version_number ?? p.latest_version?.version_number ?? 1,
-          investment_amount:
-            p.investment_amount !== undefined
-              ? Number(p.investment_amount)
-              : p.latest_version?.investment_amount !== undefined
-              ? Number(p.latest_version.investment_amount)
-              : 0,
-          holdings_count:
-            Array.isArray(p.holdings)
-              ? p.holdings.length
-              : Array.isArray(p.latest_version?.holdings)
-              ? p.latest_version.holdings.length
-              : p.holdings_count ?? 0,
-          risk_category: p.risk_category || p.latest_version?.risk_category || "moderate",
-        },
-      ];
+      return [toDeleteItem(portfolio)];
     }
 
     return [];
@@ -95,7 +82,6 @@ export function DeletePortfolioModal({
   if (!isOpen || itemsToDelete.length === 0) return null;
 
   const totalCapital = itemsToDelete.reduce((acc, curr) => acc + (curr.investment_amount || 0), 0);
-  const totalHoldings = itemsToDelete.reduce((acc, curr) => acc + (curr.holdings_count || 0), 0);
   const count = itemsToDelete.length;
 
   const handleDelete = async () => {

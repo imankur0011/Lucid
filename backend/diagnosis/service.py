@@ -93,8 +93,8 @@ class PortfolioDiagnosisService:
             listing = h.listing or (sec.listings[0] if sec.listings else None)
             symbol = listing.symbol if listing else (sec.isin or "SECURITY")
 
-            # Lookup latest market price
-            latest_price = Decimal("100.0")
+            # Lookup latest verified market price
+            latest_price: Optional[Decimal] = None
             if listing:
                 price_rec = (
                     self.db.query(MarketPrice)
@@ -102,8 +102,10 @@ class PortfolioDiagnosisService:
                     .order_by(desc(MarketPrice.price_date))
                     .first()
                 )
-                if price_rec:
+                if price_rec and price_rec.close_price and Decimal(str(price_rec.close_price)) > 0:
                     latest_price = Decimal(str(price_rec.close_price))
+            if latest_price is None:
+                raise ValueError(f"Missing verified market price in database for holding '{symbol}'.")
 
             qty = Decimal(str(h.quantity))
             holding_val = round(qty * latest_price, 2)
@@ -191,7 +193,12 @@ class PortfolioDiagnosisService:
             tgt = target_holdings_by_id.get(sec_id)
 
             cur_qty = int(cur["quantity"]) if cur else 0
-            cur_price = cur["latest_price"] if cur else (Decimal(str(tgt["latest_price"])) if tgt else Decimal("100.0"))
+            if cur:
+                cur_price = cur["latest_price"]
+            elif tgt and tgt.get("latest_price"):
+                cur_price = Decimal(str(tgt["latest_price"]))
+            else:
+                raise ValueError(f"Missing verified market price for rebalance security '{sec_id}'.")
             cur_val = cur["current_value"] if cur else Decimal("0.0")
 
             tgt_qty = int(tgt["shares_quantity"]) if tgt else 0

@@ -68,14 +68,20 @@ stop_by_port() {
     if [ -n "$port_pids" ]; then
         for pid in $port_pids; do
             if kill -0 "$pid" 2>/dev/null; then
-                echo -e "   Releasing port ${port} (PID: ${pid} - ${service_name})..."
-                kill "$pid" 2>/dev/null || true
-                sleep 1
-                if kill -0 "$pid" 2>/dev/null; then
-                    kill -9 "$pid" 2>/dev/null || true
+                local cmdline
+                cmdline=$(ps -p "$pid" -o command= 2>/dev/null || true)
+                if echo "$cmdline" | grep -qE "uvicorn|backend\.main|next-server|node.*3000|$ROOT_DIR"; then
+                    echo -e "   Releasing port ${port} (Lucid PID: ${pid} - ${service_name})..."
+                    kill "$pid" 2>/dev/null || true
+                    sleep 1
+                    if kill -0 "$pid" 2>/dev/null; then
+                        kill -9 "$pid" 2>/dev/null || true
+                    fi
+                    echo -e "   ${GREEN}✓ Port ${port} released.${NC}"
+                    stopped_anything=1
+                else
+                    echo -e "   ${YELLOW}⚠️ Port ${port} is held by an unrelated process (PID: ${pid}); leaving untouched.${NC}"
                 fi
-                echo -e "   ${GREEN}✓ Port ${port} released.${NC}"
-                stopped_anything=1
             fi
         done
     fi
