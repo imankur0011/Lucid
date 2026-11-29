@@ -43,6 +43,8 @@ class InMemoryRateLimiterMiddleware(BaseHTTPMiddleware):
             # Chat assistant — LLM backed, protect from overuse
             # Note: /api/v1/portfolios/{id}/chat — catch by suffix pattern checked in dispatch
             ("POST", "/api/v1/portfolios", 30, 60),
+            # Backtesting runs — protect expensive multi-year historical simulations
+            ("POST", "/api/v1/backtests", 15, 60),
             # Market data ingestion
             ("POST", "/api/v1/market-data/ingest", 10, 60),
         ]

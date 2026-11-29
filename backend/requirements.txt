@@ -46,8 +46,9 @@ pyasn1>=0.6.5
 setuptools>=84.2.1
 soupsieve>=4.1.3
 
-# --- PDF CAS Statement Parsing ---
+# --- PDF CAS Statement Parsing & Report Export ---
 pdfplumber>=0.11.5
+reportlab>=5.0.0
 
 # --- Logging & Telemetry ---
 loguru>=0.7.0

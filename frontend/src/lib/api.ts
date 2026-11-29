@@ -2056,3 +2056,542 @@ export async function triggerCorporateNewsRiskScan(
   if (!res.ok) return null;
   return res.json();
 }
+
+
+// ============================================================
+// Portfolio Backtesting & Nifty 50/500 TRI Benchmark APIs
+// ============================================================
+
+export interface BacktestHoldingItem {
+  symbol: string;
+  company_name?: string;
+  security_name?: string;
+  exchange?: string;
+  isin?: string | null;
+  sector_name?: string;
+  weight_pct?: number | null;
+}
+
+export interface BacktestMetadataResponse {
+  enabled: boolean;
+  public_sharing_enabled: boolean;
+  timezone: string;
+  ist_today: string;
+  min_date: string;
+  max_date: string;
+  max_years: number;
+  default_initial_capital: number;
+  risk_free_rate_pct: number;
+  presets: string[];
+  rebalance_options: Array<{
+    id: string;
+    label: string;
+    description: string;
+  }>;
+  broker_profiles: Array<{
+    broker_id: string;
+    broker_name: string;
+    notes: string;
+    dp_charge_per_sell_scrip: number;
+  }>;
+  modes: {
+    MODE_A_HISTORICAL_BASKET: { available: boolean; label: string; description: string };
+    MODE_B_POINT_IN_TIME: { available: boolean; label: string; description: string };
+  };
+  engine_version: string;
+  methodology_version: string;
+}
+
+export interface BacktestImportPortfolioVersion {
+  portfolio_version_id: string;
+  version_number: number;
+  version_status: string;
+  risk_category?: string;
+  investment_amount: number;
+  generated_at: string;
+  holdings_count: number;
+  holdings: BacktestHoldingItem[];
+}
+
+export interface BacktestImportPortfolio {
+  portfolio_id: string;
+  portfolio_name: string;
+  portfolio_status: string;
+  updated_at: string;
+  versions: BacktestImportPortfolioVersion[];
+}
+
+export interface BacktestValidationIssue {
+  row: number;
+  symbol: string;
+  isin?: string | null;
+  exchange?: string | null;
+  duplicate_of?: string | null;
+  reason: string;
+}
+
+export interface BacktestImportValidationResult {
+  valid_items: BacktestHoldingItem[];
+  invalid_items: BacktestValidationIssue[];
+  inactive_items: BacktestValidationIssue[];
+  duplicate_items: BacktestValidationIssue[];
+  unsupported_items: BacktestValidationIssue[];
+  can_proceed: boolean;
+  filename?: string;
+  rows_parsed?: number;
+}
+
+export interface BacktestCoverageItem {
+  symbol: string;
+  exchange: string;
+  isin?: string | null;
+  sector_name: string;
+  provider: string;
+  first_available_date: string | null;
+  last_available_date: string | null;
+  available_observations: number;
+  expected_observations: number;
+  dividend_events: number;
+  split_bonus_events: number;
+  missing_date_ranges: Array<{ type: string; from: string; to: string; trading_days_missing: number }>;
+  history_status: string;
+}
+
+export interface BacktestPreflightResponse {
+  ready: boolean;
+  mode_b_error?: string;
+  requested_start_date: string;
+  requested_end_date: string;
+  security_validation?: BacktestImportValidationResult;
+  benchmark_metadata?: Record<string, {
+    label: string;
+    index_code: string;
+    index_type: string;
+    source_name: string;
+    data_quality: string;
+    is_available: boolean;
+    is_explicit_pri_fallback: boolean;
+    error?: string;
+  }>;
+  coverage?: BacktestCoverageItem[];
+  incomplete_securities?: BacktestCoverageItem[];
+  warnings?: string[];
+  data_provenance?: Record<string, unknown>;
+}
+
+export interface BacktestRunSummary {
+  backtest_id: string;
+  title: string;
+  backtest_mode: string;
+  source_type: string;
+  portfolio_id?: string | null;
+  portfolio_version_id?: string | null;
+  requested_start_date: string;
+  requested_end_date: string;
+  effective_start_date?: string | null;
+  effective_end_date?: string | null;
+  initial_capital: number;
+  rebalance_frequency: string;
+  allocation_method: string;
+  include_transaction_costs: boolean;
+  status: string;
+  status_message?: string | null;
+  error_message?: string | null;
+  portfolio_return_pct?: number | null;
+  portfolio_cagr_pct?: number | null;
+  nifty50_tri_return_pct?: number | null;
+  nifty500_tri_return_pct?: number | null;
+  created_at: string;
+  completed_at?: string | null;
+  holdings_count: number;
+}
+
+export interface SeriesPerformanceMetrics {
+  initial_value: number;
+  final_value: number;
+  total_pnl: number;
+  total_return_pct: number;
+  cagr_pct: number | null;
+  annualized_return_pct: number | null;
+  ytd_return_pct: number | null;
+  annualized_volatility_pct: number | null;
+  max_drawdown_pct: number;
+  average_drawdown_pct: number;
+  max_drawdown_peak_date?: string | null;
+  max_drawdown_trough_date?: string | null;
+  sharpe_ratio: number | null;
+  sortino_ratio: number | null;
+  calmar_ratio: number | null;
+  annualized_metrics_available: boolean;
+  unavailable_reason?: string | null;
+  trading_days: number;
+  calendar_days: number;
+  excess_return_vs_nifty50_tri_pct?: number | null;
+  excess_return_vs_nifty500_tri_pct?: number | null;
+  excess_cagr_vs_nifty50_tri_pct?: number | null;
+  excess_cagr_vs_nifty500_tri_pct?: number | null;
+  beta_nifty50_tri?: number | null;
+  alpha_nifty50_tri_pct?: number | null;
+  tracking_error_nifty50_tri_pct?: number | null;
+  information_ratio_nifty50_tri?: number | null;
+  beta_nifty500_tri?: number | null;
+  alpha_nifty500_tri_pct?: number | null;
+  tracking_error_nifty500_tri_pct?: number | null;
+  information_ratio_nifty500_tri?: number | null;
+  gross_return_pct?: number;
+  transaction_cost_drag_pct?: number;
+  dividend_contribution_pct?: number;
+  cash_balance_final?: number;
+  cash_pct_final?: number;
+  reconciliation_diff_inr?: number;
+}
+
+export interface BacktestResultsResponse {
+  backtest_id: string;
+  title: string;
+  status: string;
+  backtest_mode: string;
+  source_type: string;
+  portfolio_id?: string | null;
+  portfolio_version_id?: string | null;
+  portfolio_generated_at?: string | null;
+  requested_start_date: string;
+  requested_end_date: string;
+  effective_start_date: string;
+  effective_end_date: string;
+  initial_capital: number;
+  config: {
+    cash_reserve_pct: number;
+    allocation_method: string;
+    rebalance_frequency: string;
+    drift_threshold_pct?: number | null;
+    dividend_handling: string;
+    include_transaction_costs: boolean;
+    broker_profile_id: string;
+    slippage_bps: number;
+    risk_free_rate_pct: number;
+  };
+  input_composition: BacktestHoldingItem[];
+  summary_metrics: SeriesPerformanceMetrics;
+  benchmark_metrics: {
+    nifty50_tri: SeriesPerformanceMetrics | null;
+    nifty500_tri: SeriesPerformanceMetrics | null;
+    metadata?: Record<string, { label?: string; index_type?: string; source_name?: string; is_available?: boolean; error?: string }>;
+  };
+  returns_breakdown: {
+    monthly_grid: Array<{ year: number; months: Record<number, number>; annual_return_pct: number }>;
+    monthly_series: Array<{ year: number; month: number; label: string; return_pct: number }>;
+    annual_returns: Array<{ year: number; return_pct: number }>;
+    best_month?: { label: string; return_pct: number } | null;
+    worst_month?: { label: string; return_pct: number } | null;
+    sector_contributions: Array<{
+      sector_name: string;
+      pnl_inr: number;
+      contribution_to_return_pct: number;
+      ending_weight_pct: number;
+      stocks_count: number;
+    }>;
+  };
+  transaction_summary: Record<string, number | string | boolean>;
+  allocation_snapshots: {
+    recommended: Record<string, number>;
+    initial_executed: { date: string; cash_pct: number; weights: Record<string, number> };
+    final: { date: string; cash_pct: number; weights: Record<string, number> };
+    rebalance_snapshots: Array<{ signal_date: string; execution_date: string; reason: string; cash_pct: number; weights: Record<string, number> }>;
+    avg_cash_pct: number;
+  };
+  data_quality: {
+    warnings?: string[];
+    has_warnings?: boolean;
+    observations_evaluated?: number;
+    provenance?: Record<string, unknown>;
+    benchmark_sources?: Record<string, { label?: string; index_type?: string; source_name?: string; data_quality?: string }>;
+    assumptions?: Record<string, unknown>;
+    limitations?: string[];
+  };
+  disclosures: string[];
+  created_at: string;
+  completed_at?: string | null;
+}
+
+export interface BacktestEquityPointItem {
+  trade_date: string;
+  portfolio_value: number;
+  cash_balance: number;
+  invested_equity_value: number;
+  cumulative_dividends: number;
+  cumulative_costs: number;
+  nifty50_tri_value: number | null;
+  nifty500_tri_value: number | null;
+  portfolio_drawdown_pct: number;
+  nifty50_drawdown_pct: number | null;
+  nifty500_drawdown_pct: number | null;
+}
+
+export interface BacktestTradeItem {
+  trade_id: string;
+  signal_date: string;
+  execution_date: string;
+  symbol: string;
+  exchange: string;
+  action: "BUY" | "SELL" | "DIVIDEND" | string;
+  quantity: number;
+  execution_price: number;
+  gross_amount: number;
+  brokerage: number;
+  stt: number;
+  exchange_charges: number;
+  sebi_charges: number;
+  stamp_duty: number;
+  gst: number;
+  dp_charges: number;
+  slippage_cost: number;
+  total_cost: number;
+  net_cash_impact: number;
+  fee_schedule_id?: string | null;
+  reason?: string | null;
+}
+
+export interface BacktestStockContributionItem {
+  symbol: string;
+  isin?: string | null;
+  exchange: string;
+  sector_name: string;
+  target_weight_pct: number;
+  actual_initial_weight_pct: number;
+  ending_weight_pct: number;
+  start_price: number | null;
+  end_price: number | null;
+  stock_return_pct: number | null;
+  realized_unrealized_pnl: number;
+  dividend_income: number;
+  transaction_costs: number;
+  contribution_to_return_pct: number;
+  available_observations: number;
+  expected_observations: number;
+  missing_date_ranges: Array<{ type: string; from: string; to: string; trading_days_missing: number }>;
+  history_status: string;
+}
+
+export interface SecuritySearchCandidate {
+  symbol: string;
+  company_name: string;
+  exchange: string;
+  isin?: string | null;
+  sector?: string | null;
+  score: number;
+}
+
+export async function searchMarketSecurities(query: string, limit = 8): Promise<{
+  matched_symbol?: string | null;
+  company_name?: string | null;
+  exchange?: string | null;
+  isin?: string | null;
+  candidate_matches: SecuritySearchCandidate[];
+}> {
+  const res = await fetch(
+    `${API_BASE}/market-data/securities/search?q=${encodeURIComponent(query)}&limit=${limit}`,
+    { headers: getHeaders() },
+  );
+  if (!res.ok) throw new Error("Failed to search NSE/BSE securities");
+  return res.json();
+}
+
+export async function fetchBacktestMetadata(): Promise<BacktestMetadataResponse> {
+  const res = await fetch(`${API_BASE}/backtests/metadata`, { headers: getHeaders() });
+  if (!res.ok) throw new Error("Failed to load backtest configuration metadata");
+  return res.json();
+}
+
+export async function fetchBacktestImportSources(): Promise<{ portfolios: BacktestImportPortfolio[] }> {
+  const res = await fetch(`${API_BASE}/backtests/import-sources`, { headers: getHeaders() });
+  if (!res.ok) throw new Error("Failed to load saved portfolios for backtest import");
+  return res.json();
+}
+
+export async function downloadBacktestCsvTemplate(): Promise<void> {
+  const res = await fetch(`${API_BASE}/backtests/csv-template`, { headers: getHeaders(false) });
+  if (!res.ok) throw new Error("Failed to download CSV template");
+  const text = await res.text();
+  const blob = new Blob([text], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "lucid_backtest_template.csv";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export async function validateBacktestImport(
+  holdings: Array<{ symbol: string; exchange?: string | null; isin?: string | null; weight_pct?: number | null }>,
+): Promise<BacktestImportValidationResult> {
+  const res = await fetch(`${API_BASE}/backtests/validate-import`, {
+    method: "POST",
+    headers: getHeaders(true),
+    body: JSON.stringify({ holdings }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to validate securities");
+  }
+  return res.json();
+}
+
+export async function uploadBacktestCsv(file: File): Promise<BacktestImportValidationResult> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}/backtests/import-csv`, {
+    method: "POST",
+    headers: getHeaders(false),
+    body: form,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "CSV import validation failed");
+  }
+  return res.json();
+}
+
+export async function runBacktestPreflight(payload: {
+  holdings: Array<{ symbol: string; exchange?: string | null; isin?: string | null; weight_pct?: number | null }>;
+  date_preset?: string;
+  start_date?: string;
+  end_date?: string;
+  backtest_mode?: string;
+  allow_price_index_fallback?: boolean;
+}): Promise<BacktestPreflightResponse> {
+  const res = await fetch(`${API_BASE}/backtests/preflight`, {
+    method: "POST",
+    headers: getHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(typeof err.detail === "string" ? err.detail : err.detail?.message || "Preflight check failed");
+  }
+  return res.json();
+}
+
+export async function createBacktestRun(payload: Record<string, unknown>): Promise<{
+  backtest_id: string;
+  status: string;
+  status_message?: string;
+  error_message?: string;
+  deduplicated?: boolean;
+}> {
+  const res = await fetch(`${API_BASE}/backtests`, {
+    method: "POST",
+    headers: getHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const msg =
+      typeof err.detail === "string"
+        ? err.detail
+        : err.detail?.errors?.join("; ") || err.detail?.message || "Failed to create backtest run";
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+export async function listBacktestRuns(): Promise<{ backtests: BacktestRunSummary[] }> {
+  const res = await fetch(`${API_BASE}/backtests`, { headers: getHeaders() });
+  if (!res.ok) throw new Error("Failed to load backtest history");
+  return res.json();
+}
+
+export async function fetchBacktestStatus(backtestId: string): Promise<Record<string, unknown>> {
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}`, { headers: getHeaders() });
+  if (!res.ok) throw new Error("Failed to fetch backtest status");
+  return res.json();
+}
+
+export async function fetchBacktestResults(backtestId: string): Promise<BacktestResultsResponse> {
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}/results`, { headers: getHeaders() });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to load backtest results");
+  }
+  return res.json();
+}
+
+export async function fetchBacktestEquityCurve(backtestId: string): Promise<{
+  backtest_id: string;
+  initial_capital: number;
+  points: BacktestEquityPointItem[];
+}> {
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}/equity-curve`, { headers: getHeaders() });
+  if (!res.ok) throw new Error("Failed to fetch backtest equity curve");
+  return res.json();
+}
+
+export async function fetchBacktestTrades(backtestId: string): Promise<{
+  backtest_id: string;
+  trades: BacktestTradeItem[];
+}> {
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}/trades`, { headers: getHeaders() });
+  if (!res.ok) throw new Error("Failed to fetch backtest trades");
+  return res.json();
+}
+
+export async function fetchBacktestContributions(backtestId: string): Promise<{
+  backtest_id: string;
+  contributions: BacktestStockContributionItem[];
+  sector_contributions: Array<{
+    sector_name: string;
+    pnl_inr: number;
+    contribution_to_return_pct: number;
+    ending_weight_pct: number;
+    stocks_count: number;
+  }>;
+}> {
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}/contributions`, { headers: getHeaders() });
+  if (!res.ok) throw new Error("Failed to fetch stock contributions");
+  return res.json();
+}
+
+export async function cancelBacktestRun(backtestId: string): Promise<{ backtest_id: string; status: string }> {
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}/cancel`, {
+    method: "POST",
+    headers: getHeaders(true),
+  });
+  if (!res.ok) throw new Error("Failed to cancel backtest");
+  return res.json();
+}
+
+export async function deleteBacktestRun(backtestId: string): Promise<{ deleted: boolean }> {
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}`, {
+    method: "DELETE",
+    headers: getHeaders(),
+  });
+  if (!res.ok) throw new Error("Failed to delete backtest");
+  return res.json();
+}
+
+export async function exportBacktestFile(
+  backtestId: string,
+  format: "pdf" | "performance_csv" | "trades_csv" | "contributions_csv",
+): Promise<void> {
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}/export?format=${format}`, {
+    headers: getHeaders(false),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to export backtest report");
+  }
+  const blob = await res.blob();
+  const ext = format === "pdf" ? "pdf" : "csv";
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `lucid_backtest_${backtestId.slice(0, 8)}_${format}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export type { BacktestHoldingItem as BacktestHolding };

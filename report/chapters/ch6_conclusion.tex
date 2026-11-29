@@ -15,11 +15,11 @@ Lucid solves this dilemma by introducing a novel, decoupled architecture:
     \item \textbf{Real-World Whole-Share Lot Sizing}: To comply with Indian exchange regulations, Lucid converts mathematical percentages into exact whole shares, accounting for share prices and conserving every rupee of unallocated cash.
     \item \textbf{Automatic Market-Hours Monitoring}: Instead of leaving an investor stranded after portfolio creation, Lucid's background monitoring service watches stock prices during active trading hours, detects when price movements cause a portfolio to drift by 5\% or more, and prepares transparent rebalancing previews.
     \item \textbf{Fiduciary Transparency}: Lucid eliminates the robo-advisory black box by providing dual-level ``Stock-Why'' explanations for every recommended stock, teaching investors why each company fits their personal financial goals.
-    \item \textbf{Production-Ready Web Application}: The complete platform is deployed as a modern web application with a Next.js 16 frontend, a high-speed FastAPI backend (90 OpenAPI routes), a PostgreSQL 16 database with 62 domain application tables, and an automated verification suite comprising 241 backend tests across 31 test suites and 25 Playwright end-to-end browser tests (266 total) with a 100\% pass rate against isolated disposable test databases.
+    \item \textbf{Production-Ready Web Application}: The complete platform is deployed as a modern web application with a Next.js 16 frontend, a high-speed FastAPI backend (105 OpenAPI routes), a PostgreSQL 16 database with 68 domain application tables, and an automated verification suite comprising 250 backend tests across 32 test suites and 28 Playwright end-to-end browser tests (278 total) with a 100\% pass rate against isolated disposable test databases.
 \end{enumerate}
 
-\section{Completed Advanced Differentiators (FR-D01 through FR-D08)}
-In addition to all core requirements (FR-C01 through FR-C10, including Demat CAS PDF parsing via \path{cas_parser.py}), an end-to-end audit confirms that all eight differentiating capabilities are completely implemented, wired into the user interface, and verified by automated tests (Table~\ref{tab:fr_audit_matrix}):
+\section{Completed Advanced Differentiators (FR-D01 through FR-D09)}
+In addition to all core requirements (FR-C01 through FR-C10, including Demat CAS PDF parsing via \path{cas_parser.py}), an end-to-end audit confirms that all nine differentiating capabilities are completely implemented, wired into the user interface, and verified by automated tests (Table~\ref{tab:fr_audit_matrix}):
 
 \begin{itemize}
     \item \textbf{FR-D01: Reasoning Trace and Transparent Critic}: Every portfolio recommendation includes an auditable 13-node execution trace, dual-level ``Stock-Why'' explanations, and explicit Adversarial Critic validation checks.
@@ -30,6 +30,7 @@ In addition to all core requirements (FR-C01 through FR-C10, including Demat CAS
     \item \textbf{FR-D06: Conversational ``What-If'' Stress Testing}: Evaluates hypothetical macro shocks interactively in plain English alongside quantified per-holding drawdown and protection analysis.
     \item \textbf{FR-D07: Narrated Change Log}: Generates plain-English evolution summaries, holding add/trim/exit deltas, and risk/return impact bullets across portfolio versions.
     \item \textbf{FR-D08: Dynamic Corporate News \& Governance Risk Monitor}: Scans exchange disclosures and live financial RSS feeds to flag SEBI enforcement actions, fraud probes, and credit defaults in agent audits and user alerts.
+    \item \textbf{FR-D09: Rolling 5-Year Portfolio Backtesting \& Official Nifty TRI Comparison}: Simulates historical whole-share allocations against official Nifty 50 TRI and Nifty 500 TRI with effective-dated SEBI charges, Selection-Bias/PaRRVA disclosures, and PDF/CSV reports.
 \end{itemize}
 
 \begin{table}[H]
@@ -57,12 +58,14 @@ In addition to all core requirements (FR-C01 through FR-C10, including Demat CAS
 \textbf{FR-D07} & Narrated Change Log & Version History & Plain-English diff & \textbf{Verified} & \texttt{changelog\_service.py}, \texttt{/change-log} \\
 \addlinespace[4pt]
 \textbf{FR-D08} & Dynamic News Exclusion & Disclosures + RSS Feeds & Governance alerts \& flags & \textbf{Verified} & \texttt{news\_risk\_monitor.py}, \texttt{/risk-alerts} \\
+\addlinespace[4pt]
+\textbf{FR-D09} & Portfolio Backtesting & Portfolio + 5Y Period & Growth vs Nifty 50/500 TRI & \textbf{Verified} & \texttt{backtest\_engine.py}, \texttt{/api/v1/backtests} \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\noindent \textbf{Reconciliation Summary}: Across all eight differentiating requirements (FR-D01 through FR-D08), \textbf{all 8 are fully implemented and verified} alongside all 10 core requirements (FR-C01 through FR-C10), with zero pending technical items.
+\noindent \textbf{Reconciliation Summary}: Across all nine differentiating requirements (FR-D01 through FR-D09), \textbf{all 9 are fully implemented and verified} alongside all 10 core requirements (FR-C01 through FR-C10), with zero pending technical items.
 
 \section{Future Commercial Deployment Strategy}
 With all core and differentiating technical capabilities complete, commercial deployment outside the academic environment is organized into four execution phases:

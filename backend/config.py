@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001"
     risk_free_rate_pct: float = 7.0  # Configurable benchmark yield (India 10Y G-Sec)
 
+    # --- Portfolio Backtesting & Regulatory Feature Flags ---
+    enable_backtesting_module: bool = True
+    enable_public_backtest_sharing: bool = False  # Keep disabled pending SEBI PaRRVA/RIA review
+    backtest_max_years: int = 5
+    backtest_benchmark_provider_tier: str = "PUBLIC_OFFICIAL_NON_COMMERCIAL"
+
     def is_admin_user(
         self,
         email: Optional[str],

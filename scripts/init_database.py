@@ -401,7 +401,7 @@ def run_migrations():
     except Exception as e:
         print(f"   [WARN] Alembic migration warning: {e}")
 
-    # Unconditionally run Base.metadata.create_all to ensure all 62 application models exist
+    # Unconditionally run Base.metadata.create_all to ensure all 68 application models exist
     try:
         Base.metadata.create_all(bind=session.engine)
         print("   [OK] Verified all SQLAlchemy ORM models in database schema.")
@@ -599,9 +599,9 @@ def main():
             table_count = conn.execute(
                 text("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")
             ).scalar()
-            print(f"\n[SUCCESS] Database is ready! Total public tables: {table_count} (Expected: 63: 62 application tables + 1 alembic_version)")
-            if table_count < 55:
-                print(f"[WARN] Warning: Detected only {table_count} tables, expected at least 62.")
+            print(f"\n[SUCCESS] Database is ready! Total public tables: {table_count} (Expected: 69: 68 application tables + 1 alembic_version)")
+            if table_count < 60:
+                print(f"[WARN] Warning: Detected only {table_count} tables, expected at least 68.")
                 sys.exit(1)
     except Exception as e:
         print(f"[FAIL] Error verifying database tables: {e}")

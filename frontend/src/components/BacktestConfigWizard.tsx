@@ -1,0 +1,1027 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  BacktestHoldingItem,
+  BacktestImportPortfolio,
+  BacktestImportValidationResult,
+  BacktestMetadataResponse,
+  BacktestPreflightResponse,
+  SecuritySearchCandidate,
+  createBacktestRun,
+  downloadBacktestCsvTemplate,
+  fetchBacktestImportSources,
+  fetchBacktestMetadata,
+  fetchBacktestStatus,
+  runBacktestPreflight,
+  searchMarketSecurities,
+  uploadBacktestCsv,
+  validateBacktestImport,
+} from "../lib/api";
+import { IconAlertCircle, IconDownload, IconPlus, IconSearch, IconTrash, IconTrendingUp, IconUpload } from "./icons";
+
+interface BacktestConfigWizardProps {
+  preloadPortfolio?: { portfolioId: string; versionId?: string } | null;
+  duplicateConfig?: Record<string, unknown> | null;
+  onCancel: () => void;
+  onCompleted: (backtestId: string) => void;
+}
+
+export function BacktestConfigWizard({
+  preloadPortfolio,
+  duplicateConfig,
+  onCancel,
+  onCompleted,
+}: BacktestConfigWizardProps) {
+  const [metadata, setMetadata] = useState<BacktestMetadataResponse | null>(null);
+  const [importSources, setImportSources] = useState<BacktestImportPortfolio[]>([]);
+
+  // Import state
+  const [sourceTab, setSourceTab] = useState<"lucid" | "manual" | "csv">("lucid");
+  const [selectedPortfolioId, setSelectedPortfolioId] = useState<string>("");
+  const [selectedVersionId, setSelectedVersionId] = useState<string>("");
+  const [holdings, setHoldings] = useState<BacktestHoldingItem[]>([]);
+  const [csvValidation, setCsvValidation] = useState<BacktestImportValidationResult | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  // Manual search state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SecuritySearchCandidate[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  // Simulation parameters
+  const [title, setTitle] = useState("");
+  const [backtestMode, setBacktestMode] = useState<"MODE_A_HISTORICAL_BASKET" | "MODE_B_POINT_IN_TIME">(
+    "MODE_A_HISTORICAL_BASKET",
+  );
+  const [initialCapital, setInitialCapital] = useState<string>("100000");
+  const [cashReservePct, setCashReservePct] = useState<string>("0");
+  const [datePreset, setDatePreset] = useState<string>("1Y");
+  const [customStartDate, setCustomStartDate] = useState<string>("");
+  const [customEndDate, setCustomEndDate] = useState<string>("");
+  const [allocationMethod, setAllocationMethod] = useState<"lucid_recommended" | "equal_weight" | "custom">(
+    "lucid_recommended",
+  );
+  const [rebalanceFrequency, setRebalanceFrequency] = useState<string>("buy_and_hold");
+  const [driftThresholdPct, setDriftThresholdPct] = useState<string>("5");
+  const [dividendHandling, setDividendHandling] = useState<"reinvest_pro_rata" | "accumulate_cash">(
+    "reinvest_pro_rata",
+  );
+  const [includeCosts, setIncludeCosts] = useState<boolean>(true);
+  const [brokerProfileId, setBrokerProfileId] = useState<string>("zerodha");
+  const [customBrokeragePct, setCustomBrokeragePct] = useState<string>("");
+  const [customBrokerageFlat, setCustomBrokerageFlat] = useState<string>("");
+  const [slippageBps, setSlippageBps] = useState<string>("5");
+  const [missingDataPolicy, setMissingDataPolicy] = useState<"common_start" | "strict_fail">("common_start");
+  const [allowPriFallback, setAllowPriFallback] = useState<boolean>(false);
+
+  // Preflight & Execution status
+  const [preflight, setPreflight] = useState<BacktestPreflightResponse | null>(null);
+  const [preflightLoading, setPreflightLoading] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [runProgressMsg, setRunProgressMsg] = useState<string>("");
+  const [runError, setRunError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetchBacktestMetadata(), fetchBacktestImportSources()])
+      .then(([meta, sourcesRes]) => {
+        if (!active) return;
+        setMetadata(meta);
+        setCustomEndDate(meta.max_date);
+        const oneYr = new Date(meta.max_date);
+        oneYr.setFullYear(oneYr.getFullYear() - 1);
+        const iso1Y = oneYr.toISOString().slice(0, 10);
+        setCustomStartDate(iso1Y < meta.min_date ? meta.min_date : iso1Y);
+
+        const list = sourcesRes.portfolios || [];
+        setImportSources(list);
+
+        if (duplicateConfig) {
+          const dupHoldings = (duplicateConfig.holdings as BacktestHoldingItem[]) || [];
+          setHoldings(dupHoldings);
+          setSourceTab("manual");
+          setTitle(String(duplicateConfig.title || ""));
+          setInitialCapital(String(duplicateConfig.initial_capital || "100000"));
+          setAllocationMethod(
+            (duplicateConfig.allocation_method as "lucid_recommended" | "equal_weight" | "custom") || "custom",
+          );
+          setRebalanceFrequency(String(duplicateConfig.rebalance_frequency || "buy_and_hold"));
+          return;
+        }
+
+        if (list.length > 0) {
+          const targetPort =
+            (preloadPortfolio?.portfolioId &&
+              list.find((p) => p.portfolio_id === preloadPortfolio.portfolioId)) ||
+            list[0];
+          setSelectedPortfolioId(targetPort.portfolio_id);
+          const targetVer =
+            (preloadPortfolio?.versionId &&
+              targetPort.versions.find((v) => v.portfolio_version_id === preloadPortfolio.versionId)) ||
+            targetPort.versions[0];
+          if (targetVer) {
+            setSelectedVersionId(targetVer.portfolio_version_id);
+            setHoldings(targetVer.holdings);
+            setAllocationMethod("lucid_recommended");
+          }
+        }
+      })
+      .catch((err) => {
+        if (active) setImportError(err instanceof Error ? err.message : "Failed to initialize backtest configurator");
+      });
+    return () => {
+      active = false;
+    };
+  }, [preloadPortfolio, duplicateConfig]);
+
+  const currentSelectedPortfolio = useMemo(
+    () => importSources.find((p) => p.portfolio_id === selectedPortfolioId) || null,
+    [importSources, selectedPortfolioId],
+  );
+
+  const handleSelectPortfolio = (pid: string) => {
+    setSelectedPortfolioId(pid);
+    const port = importSources.find((p) => p.portfolio_id === pid);
+    if (port && port.versions.length > 0) {
+      const v = port.versions[0];
+      setSelectedVersionId(v.portfolio_version_id);
+      setHoldings(v.holdings);
+      setAllocationMethod("lucid_recommended");
+      setPreflight(null);
+    }
+  };
+
+  const handleSelectVersion = (vid: string) => {
+    setSelectedVersionId(vid);
+    const v = currentSelectedPortfolio?.versions.find((x) => x.portfolio_version_id === vid);
+    if (v) {
+      setHoldings(v.holdings);
+      setAllocationMethod("lucid_recommended");
+      setPreflight(null);
+    }
+  };
+
+  const handleSearchStock = async () => {
+    const q = searchQuery.trim();
+    if (!q) return;
+    setSearching(true);
+    setImportError(null);
+    try {
+      const res = await searchMarketSecurities(q, 8);
+      setSearchResults(res.candidate_matches || []);
+      if ((res.candidate_matches || []).length === 0) {
+        setImportError(`No matching NSE/BSE security found for "${q}".`);
+      }
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : "Security lookup failed");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handleAddManualStock = async (cand: SecuritySearchCandidate) => {
+    setImportError(null);
+    const nextList = [
+      ...holdings,
+      {
+        symbol: cand.symbol,
+        company_name: cand.company_name,
+        exchange: cand.exchange || "NSE",
+        isin: cand.isin || null,
+        sector_name: cand.sector || "Indian Equities",
+        weight_pct: holdings.length === 0 ? 100 : 0,
+      },
+    ];
+    try {
+      const val = await validateBacktestImport(
+        nextList.map((h) => ({
+          symbol: h.symbol,
+          exchange: h.exchange,
+          isin: h.isin,
+          weight_pct: h.weight_pct,
+        })),
+      );
+      if (val.duplicate_items.length > 0) {
+        setImportError(val.duplicate_items[0].reason);
+        return;
+      }
+      if (val.invalid_items.length > 0 || val.inactive_items.length > 0 || val.unsupported_items.length > 0) {
+        setImportError(
+          val.invalid_items[0]?.reason ||
+            val.inactive_items[0]?.reason ||
+            val.unsupported_items[0]?.reason ||
+            "Security cannot be added.",
+        );
+        return;
+      }
+      setHoldings(val.valid_items);
+      setSearchResults([]);
+      setSearchQuery("");
+      setPreflight(null);
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : "Validation failed");
+    }
+  };
+
+  const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportError(null);
+    setPreflight(null);
+    try {
+      const res = await uploadBacktestCsv(file);
+      setCsvValidation(res);
+      if (res.valid_items.length > 0) {
+        setHoldings(res.valid_items);
+        const allWeighted = res.valid_items.every((x) => typeof x.weight_pct === "number" && (x.weight_pct ?? 0) > 0);
+        setAllocationMethod(allWeighted ? "custom" : "equal_weight");
+      }
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : "CSV upload failed");
+    }
+  };
+
+  const normalizedDisplayHoldings = useMemo(() => {
+    const cashNum = Math.max(0, Math.min(99, Number(cashReservePct) || 0));
+    const investable = 100 - cashNum;
+    if (allocationMethod === "equal_weight" && holdings.length > 0) {
+      const eq = investable / holdings.length;
+      return holdings.map((h) => ({ ...h, weight_pct: Number(eq.toFixed(2)) }));
+    }
+    return holdings;
+  }, [holdings, allocationMethod, cashReservePct]);
+
+  const totalWeightsPct = useMemo(
+    () => normalizedDisplayHoldings.reduce((acc, h) => acc + Number(h.weight_pct || 0), 0),
+    [normalizedDisplayHoldings],
+  );
+  const cashNum = Math.max(0, Math.min(99, Number(cashReservePct) || 0));
+  const combinedTotal = totalWeightsPct + (allocationMethod === "custom" ? cashNum : 0);
+
+  const handleRunPreflight = async () => {
+    if (normalizedDisplayHoldings.length === 0) return;
+    setPreflightLoading(true);
+    setRunError(null);
+    try {
+      const res = await runBacktestPreflight({
+        holdings: normalizedDisplayHoldings.map((h) => ({
+          symbol: h.symbol,
+          exchange: h.exchange,
+          isin: h.isin,
+          weight_pct: h.weight_pct,
+        })),
+        date_preset: datePreset,
+        start_date: datePreset === "CUSTOM" ? customStartDate : undefined,
+        end_date: datePreset === "CUSTOM" ? customEndDate : undefined,
+        backtest_mode: backtestMode,
+        allow_price_index_fallback: allowPriFallback,
+      });
+      setPreflight(res);
+      if (res.mode_b_error) {
+        setRunError(res.mode_b_error);
+      }
+    } catch (err: unknown) {
+      setRunError(err instanceof Error ? err.message : "Preflight check failed");
+    } finally {
+      setPreflightLoading(false);
+    }
+  };
+
+  const handleExecuteBacktest = async () => {
+    setRunError(null);
+    const capNum = Number(initialCapital);
+    if (!capNum || capNum < 1000) {
+      setRunError("Initial investment amount must be at least ₹1,000.");
+      return;
+    }
+    if (normalizedDisplayHoldings.length === 0) {
+      setRunError("Select or import at least one valid stock before running a backtest.");
+      return;
+    }
+    if (allocationMethod === "custom" && Math.abs(combinedTotal - 100) > 0.5) {
+      setRunError(`Custom stock weights (${totalWeightsPct.toFixed(2)}%) + cash (${cashNum.toFixed(2)}%) must equal 100%.`);
+      return;
+    }
+
+    setRunning(true);
+    setRunProgressMsg("Preparing backtest job...");
+    try {
+      const payload: Record<string, unknown> = {
+        title: title.trim() || undefined,
+        backtest_mode: backtestMode,
+        source_type: sourceTab === "lucid" ? "lucid_portfolio" : sourceTab === "csv" ? "csv" : "manual",
+        portfolio_id: sourceTab === "lucid" && selectedPortfolioId ? selectedPortfolioId : undefined,
+        portfolio_version_id: sourceTab === "lucid" && selectedVersionId ? selectedVersionId : undefined,
+        holdings: normalizedDisplayHoldings.map((h) => ({
+          symbol: h.symbol,
+          exchange: h.exchange,
+          isin: h.isin,
+          weight_pct: h.weight_pct,
+        })),
+        initial_capital: capNum,
+        cash_reserve_pct: allocationMethod === "lucid_recommended" ? 0 : cashNum,
+        date_preset: datePreset,
+        start_date: datePreset === "CUSTOM" ? customStartDate : undefined,
+        end_date: datePreset === "CUSTOM" ? customEndDate : undefined,
+        allocation_method: allocationMethod,
+        rebalance_frequency: rebalanceFrequency,
+        drift_threshold_pct: rebalanceFrequency === "drift_threshold" ? Number(driftThresholdPct || 5) : undefined,
+        dividend_handling: dividendHandling,
+        include_transaction_costs: includeCosts,
+        broker_profile_id: brokerProfileId,
+        custom_brokerage_pct:
+          brokerProfileId === "custom_pct" && customBrokeragePct ? Number(customBrokeragePct) : undefined,
+        custom_brokerage_flat:
+          brokerProfileId === "custom_flat" && customBrokerageFlat ? Number(customBrokerageFlat) : undefined,
+        slippage_bps: includeCosts ? Number(slippageBps || 0) : 0,
+        missing_data_policy: missingDataPolicy,
+        allow_price_index_fallback: allowPriFallback,
+        run_sync: false,
+      };
+
+      const created = await createBacktestRun(payload);
+      const bId = created.backtest_id;
+
+      // Poll persisted status cleanly until terminal completion or failure
+      let attempts = 0;
+      while (attempts < 120) {
+        const st = await fetchBacktestStatus(bId);
+        const statusStr = String(st.status || "preparing");
+        setRunProgressMsg(String(st.status_message || `Status: ${statusStr}`));
+        if (statusStr === "completed" || statusStr === "completed_with_warnings") {
+          setRunning(false);
+          onCompleted(bId);
+          return;
+        }
+        if (statusStr === "failed" || statusStr === "cancelled") {
+          setRunError(String(st.error_message || st.status_message || "Backtest execution failed."));
+          setRunning(false);
+          return;
+        }
+        attempts += 1;
+        await new Promise((r) => setTimeout(r, 750));
+      }
+      setRunError("Backtest timed out waiting for completion. Check saved backtests overview.");
+      setRunning(false);
+    } catch (err: unknown) {
+      setRunError(err instanceof Error ? err.message : "Failed to run backtest");
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6" data-testid="backtest-config-wizard">
+      {/* Header */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <button type="button" onClick={onCancel} className="text-xs font-bold text-[#285C4D] hover:underline cursor-pointer">
+            &larr; Back to Backtesting Overview
+          </button>
+          <h2 className="text-xl font-bold text-[#142A3B] mt-1">Configure &amp; Run Historical Backtest</h2>
+          <p className="text-xs text-[#66758A]">
+            Import a Lucid portfolio or custom stocks, choose any date window across the last 5 years ({metadata?.min_date} to {metadata?.max_date} IST), and compare against Nifty 50 TRI &amp; Nifty 500 TRI.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setBacktestMode("MODE_A_HISTORICAL_BASKET")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer border ${
+              backtestMode === "MODE_A_HISTORICAL_BASKET"
+                ? "bg-[#142A3B] text-white border-[#142A3B]"
+                : "bg-[#F7F6F1] text-[#4A5568] border-[#E5E3DA]"
+            }`}
+          >
+            Mode A: Historical Basket
+          </button>
+          <button
+            type="button"
+            onClick={() => setBacktestMode("MODE_B_POINT_IN_TIME")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer border ${
+              backtestMode === "MODE_B_POINT_IN_TIME"
+                ? "bg-[#142A3B] text-white border-[#142A3B]"
+                : "bg-[#F7F6F1] text-[#4A5568] border-[#E5E3DA]"
+            }`}
+            title={metadata?.modes.MODE_B_POINT_IN_TIME.description}
+          >
+            Mode B: Point-in-Time {metadata?.modes.MODE_B_POINT_IN_TIME.available ? "" : "(Gated)"}
+          </button>
+        </div>
+      </div>
+
+      {backtestMode === "MODE_B_POINT_IN_TIME" && !metadata?.modes.MODE_B_POINT_IN_TIME.available && (
+        <div className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] space-y-1">
+          <strong className="block">Mode B Currently Unavailable (Strict Non-Substitution Enforced)</strong>
+          <p>{metadata?.modes.MODE_B_POINT_IN_TIME.description}</p>
+        </div>
+      )}
+
+      {/* Step 1: Select / Import Portfolio */}
+      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-base font-bold text-[#142A3B]">1. Select or Import Stock Basket</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: "lucid" as const, label: "Import Lucid Portfolio" },
+              { id: "manual" as const, label: "Search & Add Manually" },
+              { id: "csv" as const, label: "Import CSV" },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSourceTab(t.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                  sourceTab === t.id
+                    ? "bg-[#285C4D] text-white"
+                    : "bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA]"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Source Tab A: Lucid Portfolios & Saved Versions */}
+        {sourceTab === "lucid" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-bold text-[#4A5568] block mb-1">Saved Lucid Portfolio</label>
+              <select
+                value={selectedPortfolioId}
+                onChange={(e) => handleSelectPortfolio(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm text-[#142A3B]"
+              >
+                {importSources.map((p) => (
+                  <option key={p.portfolio_id} value={p.portfolio_id}>
+                    {p.portfolio_name || "Generated Portfolio"} ({p.versions.length} version{p.versions.length === 1 ? "" : "s"})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-[#4A5568] block mb-1">Portfolio Version</label>
+              <select
+                value={selectedVersionId}
+                onChange={(e) => handleSelectVersion(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm text-[#142A3B]"
+              >
+                {(currentSelectedPortfolio?.versions || []).map((v) => (
+                  <option key={v.portfolio_version_id} value={v.portfolio_version_id}>
+                    v#{v.version_number} &bull; {v.risk_category || "moderate"} &bull; {v.holdings_count} stocks &bull; ₹
+                    {v.investment_amount.toLocaleString("en-IN")}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {/* Source Tab B: Search NSE/BSE Universe */}
+        {sourceTab === "manual" && (
+          <div className="space-y-3">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleSearchStock()}
+                placeholder="Search NSE/BSE stock symbol, company name, or ISIN (e.g. RELIANCE, TCS, INE009A01021)..."
+                className="flex-1 px-3.5 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm"
+              />
+              <button
+                type="button"
+                onClick={handleSearchStock}
+                disabled={searching}
+                className="px-4 py-2 rounded-xl bg-[#142A3B] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <IconSearch className="w-3.5 h-3.5" />
+                <span>{searching ? "Searching..." : "Search"}</span>
+              </button>
+            </div>
+            {searchResults.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA]">
+                {searchResults.map((cand) => (
+                  <button
+                    key={`${cand.symbol}-${cand.exchange}`}
+                    type="button"
+                    onClick={() => handleAddManualStock(cand)}
+                    className="p-2.5 rounded-lg bg-white hover:bg-[#ECF3F0] border border-[#E5E3DA] text-left flex items-center justify-between text-xs cursor-pointer"
+                  >
+                    <div>
+                      <div className="font-bold text-[#142A3B]">{cand.symbol} ({cand.exchange})</div>
+                      <div className="text-[11px] text-[#66758A]">{cand.company_name}</div>
+                    </div>
+                    <span className="text-[#285C4D] font-bold flex items-center gap-1">
+                      <IconPlus className="w-3.5 h-3.5" /> Add
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Source Tab C: CSV Import */}
+        {sourceTab === "csv" && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-3 p-4 rounded-xl bg-[#FAF9F5] border border-dashed border-[#CBD5E1]">
+              <label className="px-4 py-2 rounded-xl bg-[#142A3B] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                <IconUpload className="w-3.5 h-3.5" />
+                <span>Choose CSV File</span>
+                <input type="file" accept=".csv" onChange={handleCsvUpload} className="hidden" />
+              </label>
+              <button
+                type="button"
+                onClick={() => downloadBacktestCsvTemplate()}
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#E5E3DA] text-xs font-bold text-[#142A3B] flex items-center gap-1.5 cursor-pointer"
+              >
+                <IconDownload className="w-3.5 h-3.5" />
+                <span>Download CSV Template</span>
+              </button>
+              <span className="text-xs text-[#66758A]">
+                Columns: <code>symbol,exchange,weight_pct,isin</code> (validated dynamically against NSE/BSE universe)
+              </span>
+            </div>
+
+            {csvValidation && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0]">
+                  <strong className="text-[#166534]">Valid Securities ({csvValidation.valid_items.length})</strong>
+                  <p className="text-[#15803D] mt-0.5">
+                    {csvValidation.valid_items.map((v) => `${v.symbol} (${v.exchange})`).join(", ") || "None"}
+                  </p>
+                </div>
+                {(csvValidation.invalid_items.length > 0 ||
+                  csvValidation.inactive_items.length > 0 ||
+                  csvValidation.duplicate_items.length > 0 ||
+                  csvValidation.unsupported_items.length > 0) && (
+                  <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] space-y-1 text-[#991B1B]">
+                    {csvValidation.invalid_items.length > 0 && (
+                      <div><strong>Invalid:</strong> {csvValidation.invalid_items.map((x) => `${x.symbol}: ${x.reason}`).join(" | ")}</div>
+                    )}
+                    {csvValidation.inactive_items.length > 0 && (
+                      <div><strong>Inactive:</strong> {csvValidation.inactive_items.map((x) => x.symbol).join(", ")}</div>
+                    )}
+                    {csvValidation.duplicate_items.length > 0 && (
+                      <div><strong>Duplicates (ISIN/Listing):</strong> {csvValidation.duplicate_items.map((x) => `${x.symbol} (${x.duplicate_of})`).join(", ")}</div>
+                    )}
+                    {csvValidation.unsupported_items.length > 0 && (
+                      <div><strong>Unsupported:</strong> {csvValidation.unsupported_items.map((x) => `${x.symbol}: ${x.reason}`).join(" | ")}</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {importError && (
+          <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
+            {importError}
+          </div>
+        )}
+
+        {/* Selected Basket Table + Allocation Method */}
+        <div className="space-y-3 pt-2 border-t border-[#EFECE4]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-[#142A3B]">Allocation Weighting:</span>
+              {[
+                { id: "lucid_recommended" as const, label: "Lucid Weights" },
+                { id: "equal_weight" as const, label: "Equal Weight (1/N)" },
+                { id: "custom" as const, label: "Custom Weights" },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setAllocationMethod(m.id)}
+                  className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
+                    allocationMethod === m.id
+                      ? "bg-[#142A3B] text-white"
+                      : "bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA]"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-3 text-xs">
+              <span className="font-semibold text-[#4A5568]">
+                {normalizedDisplayHoldings.length} stocks &bull; Total Equity: <strong>{totalWeightsPct.toFixed(1)}%</strong>
+              </span>
+              {holdings.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHoldings([]);
+                    setPreflight(null);
+                  }}
+                  className="text-red-600 font-bold hover:underline cursor-pointer"
+                >
+                  Reset Basket
+                </button>
+              )}
+            </div>
+          </div>
+
+          {normalizedDisplayHoldings.length > 0 && (
+            <div className="overflow-x-auto border border-[#E5E3DA] rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[10px] font-bold">
+                  <tr>
+                    <th className="px-3 py-2">Symbol</th>
+                    <th className="px-3 py-2">Exchange / ISIN</th>
+                    <th className="px-3 py-2">Sector</th>
+                    <th className="px-3 py-2 text-right">Allocation %</th>
+                    <th className="px-3 py-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFECE4]">
+                  {normalizedDisplayHoldings.map((h, idx) => (
+                    <tr key={`${h.symbol}-${idx}`}>
+                      <td className="px-3 py-2 font-bold text-[#142A3B]">{h.symbol}</td>
+                      <td className="px-3 py-2 text-[#66758A]">
+                        {h.exchange || "NSE"} {h.isin ? `• ${h.isin}` : ""}
+                      </td>
+                      <td className="px-3 py-2 text-[#4A5568]">{h.sector_name || "Indian Equities"}</td>
+                      <td className="px-3 py-2 text-right">
+                        {allocationMethod === "custom" ? (
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            max="100"
+                            value={h.weight_pct ?? 0}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setHoldings((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, weight_pct: val } : item)),
+                              );
+                            }}
+                            className="w-20 px-2 py-1 text-right rounded-lg border border-[#CBD5E1] tabular-nums font-bold"
+                          />
+                        ) : (
+                          <span className="font-bold tabular-nums">{Number(h.weight_pct || 0).toFixed(2)}%</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setHoldings((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-red-500 hover:text-red-700 cursor-pointer"
+                          title="Remove stock"
+                        >
+                          <IconTrash className="w-3.5 h-3.5 inline" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Step 2 & 3: Capital, Rolling 5-Year Period, Rebalancing, Costs */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+          <h3 className="text-base font-bold text-[#142A3B]">2. Capital &amp; Historical Period (IST)</h3>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-[#4A5568] block mb-1">Hypothetical Capital (INR)</label>
+              <input
+                type="number"
+                min="1000"
+                step="1000"
+                value={initialCapital}
+                onChange={(e) => setInitialCapital(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm font-bold tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-[#4A5568] block mb-1">Backtest Title (Optional)</label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Auto-named from portfolio & dates"
+                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-[#4A5568] block">
+              Rolling 5-Year Horizon Presets ({metadata?.min_date} to {metadata?.max_date})
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {(metadata?.presets || ["1M", "3M", "6M", "1Y", "2Y", "3Y", "5Y", "CUSTOM"]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => {
+                    setDatePreset(p);
+                    setPreflight(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                    datePreset === p
+                      ? "bg-[#142A3B] text-white"
+                      : "bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA]"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {datePreset === "CUSTOM" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-[#4A5568] block mb-1">Start Date</label>
+                <input
+                  type="date"
+                  min={metadata?.min_date}
+                  max={customEndDate || metadata?.max_date}
+                  value={customStartDate}
+                  onChange={(e) => setCustomStartDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-[#4A5568] block mb-1">End Date</label>
+                <input
+                  type="date"
+                  min={customStartDate || metadata?.min_date}
+                  max={metadata?.max_date}
+                  value={customEndDate}
+                  onChange={(e) => setCustomEndDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {allocationMethod === "custom" && (
+            <div>
+              <label className="text-xs font-bold text-[#4A5568] block mb-1">Explicit Cash Reserve %</label>
+              <input
+                type="number"
+                min="0"
+                max="95"
+                step="0.5"
+                value={cashReservePct}
+                onChange={(e) => setCashReservePct(e.target.value)}
+                className="w-36 px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm font-bold"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+          <h3 className="text-base font-bold text-[#142A3B]">3. Rebalancing, Dividends &amp; Transaction Costs</h3>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-[#4A5568] block mb-1">Rebalancing Strategy</label>
+              <select
+                value={rebalanceFrequency}
+                onChange={(e) => setRebalanceFrequency(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm"
+              >
+                {(metadata?.rebalance_options || [
+                  { id: "buy_and_hold", label: "Buy and Hold (Default)" },
+                  { id: "monthly", label: "Monthly Rebalancing" },
+                  { id: "quarterly", label: "Quarterly Rebalancing" },
+                  { id: "half_yearly", label: "Half-Yearly Rebalancing" },
+                  { id: "yearly", label: "Yearly Rebalancing" },
+                  { id: "drift_threshold", label: "Drift-Threshold Rebalancing" },
+                ]).map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-[#4A5568] block mb-1">Dividend Handling</label>
+              <select
+                value={dividendHandling}
+                onChange={(e) => setDividendHandling(e.target.value as "reinvest_pro_rata" | "accumulate_cash")}
+                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm"
+              >
+                <option value="reinvest_pro_rata">Reinvest Dividends (T+1 Whole Shares)</option>
+                <option value="accumulate_cash">Keep Dividends in Cash Balance</option>
+              </select>
+            </div>
+          </div>
+
+          {rebalanceFrequency === "drift_threshold" && (
+            <div>
+              <label className="text-xs font-bold text-[#4A5568] block mb-1">Deviation Drift Threshold (%)</label>
+              <input
+                type="number"
+                min="1"
+                max="50"
+                step="0.5"
+                value={driftThresholdPct}
+                onChange={(e) => setDriftThresholdPct(e.target.value)}
+                className="w-36 px-3 py-2 rounded-xl border border-[#E5E3DA] text-sm font-bold"
+              />
+            </div>
+          )}
+
+          <div className="pt-2 border-t border-[#EFECE4] space-y-3">
+            <label className="flex items-center gap-2 text-xs font-bold text-[#142A3B] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeCosts}
+                onChange={(e) => setIncludeCosts(e.target.checked)}
+                className="rounded"
+              />
+              <span>Include Effective-Dated SEBI Statutory Charges, Brokerage &amp; Slippage</span>
+            </label>
+
+            {includeCosts && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-[#4A5568] block mb-1">Broker Tariff Profile</label>
+                  <select
+                    value={brokerProfileId}
+                    onChange={(e) => setBrokerProfileId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-xs"
+                  >
+                    <option value="zerodha">Zerodha (₹0 Delivery + DP ₹15.93)</option>
+                    <option value="groww">Groww (0.05% capped ₹20)</option>
+                    <option value="flat_20">Flat ₹20 / Order</option>
+                    <option value="full_service">Full-Service (0.15%)</option>
+                    <option value="custom_pct">Custom Percentage (%)</option>
+                    <option value="custom_flat">Custom Flat INR / Order</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-[#4A5568] block mb-1">Execution Slippage (bps)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="200"
+                    value={slippageBps}
+                    onChange={(e) => setSlippageBps(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs font-bold"
+                  />
+                </div>
+                {brokerProfileId === "custom_pct" && (
+                  <div>
+                    <label className="text-xs font-bold text-[#4A5568] block mb-1">Custom Brokerage %</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="2.5"
+                      value={customBrokeragePct}
+                      onChange={(e) => setCustomBrokeragePct(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs"
+                    />
+                  </div>
+                )}
+                {brokerProfileId === "custom_flat" && (
+                  <div>
+                    <label className="text-xs font-bold text-[#4A5568] block mb-1">Custom Flat Brokerage (INR)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      max="1000"
+                      value={customBrokerageFlat}
+                      onChange={(e) => setCustomBrokerageFlat(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Step 4: Benchmarks & Data Coverage Preflight + Run */}
+      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold text-[#142A3B]">4. Nifty 50 TRI &amp; Nifty 500 TRI Verification &amp; Launch</h3>
+            <p className="text-xs text-[#66758A]">
+              Both official Total Returns Indexes (TRI, including reinvested index dividends) will be simulated from identical ₹
+              {Number(initialCapital || 100000).toLocaleString("en-IN")} starting capital.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={preflightLoading || normalizedDisplayHoldings.length === 0}
+            onClick={handleRunPreflight}
+            className="px-4 py-2 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-xs font-bold text-[#142A3B] cursor-pointer"
+          >
+            {preflightLoading ? "Checking Historical Coverage & TRI..." : "Check Data Coverage"}
+          </button>
+        </div>
+
+        {preflight && (
+          <div className="space-y-3 p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-[#142A3B]">
+                Preflight Window: {preflight.requested_start_date} to {preflight.requested_end_date}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {preflight.benchmark_metadata?.NIFTY_50_TRI && (
+                  <span
+                    className={`px-2 py-0.5 rounded font-bold ${
+                      preflight.benchmark_metadata.NIFTY_50_TRI.is_available
+                        ? "bg-[#DCFCE7] text-[#166534]"
+                        : "bg-[#FEE2E2] text-[#991B1B]"
+                    }`}
+                  >
+                    Nifty 50 TRI: {preflight.benchmark_metadata.NIFTY_50_TRI.is_available ? "Verified" : "Unavailable"}
+                  </span>
+                )}
+                {preflight.benchmark_metadata?.NIFTY_500_TRI && (
+                  <span
+                    className={`px-2 py-0.5 rounded font-bold ${
+                      preflight.benchmark_metadata.NIFTY_500_TRI.is_available
+                        ? "bg-[#DCFCE7] text-[#166534]"
+                        : "bg-[#FEE2E2] text-[#991B1B]"
+                    }`}
+                  >
+                    Nifty 500 TRI: {preflight.benchmark_metadata.NIFTY_500_TRI.is_available ? "Verified" : "Unavailable"}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {preflight.warnings && preflight.warnings.length > 0 && (
+              <div className="p-3 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] space-y-1">
+                {preflight.warnings.map((w, i) => (
+                  <div key={i}>&bull; {w}</div>
+                ))}
+                <div className="pt-2 flex flex-wrap gap-3 text-[#142A3B]">
+                  <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                    <input
+                      type="radio"
+                      checked={missingDataPolicy === "common_start"}
+                      onChange={() => setMissingDataPolicy("common_start")}
+                    />
+                    <span>Proceed from earliest common trading date</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                    <input
+                      type="radio"
+                      checked={missingDataPolicy === "strict_fail"}
+                      onChange={() => setMissingDataPolicy("strict_fail")}
+                    />
+                    <span>Require complete 100% history for every stock</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={allowPriFallback}
+                      onChange={(e) => setAllowPriFallback(e.target.checked)}
+                    />
+                    <span>Allow explicitly labeled Price Index only if TRI feed is unavailable</span>
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {runError && (
+          <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] flex items-start gap-2">
+            <IconAlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{runError}</span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#EFECE4]">
+          <div className="text-xs text-[#4A5568]">
+            Summary: <strong>{normalizedDisplayHoldings.length}</strong> stocks &bull;{" "}
+            <strong>₹{Number(initialCapital || 0).toLocaleString("en-IN")}</strong> &bull;{" "}
+            <strong>{datePreset}</strong> &bull; <strong>{rebalanceFrequency.replace(/_/g, " ")}</strong> &bull;{" "}
+            Benchmarks: <strong>Nifty 50 TRI + Nifty 500 TRI</strong>
+          </div>
+
+          <button
+            type="button"
+            disabled={running || normalizedDisplayHoldings.length === 0}
+            onClick={handleExecuteBacktest}
+            className="px-6 py-3 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-sm font-bold flex items-center gap-2 cursor-pointer disabled:opacity-60 shadow-sm"
+          >
+            <IconTrendingUp className="w-4 h-4" />
+            <span>{running ? runProgressMsg || "Running Backtest..." : "Run Historical Backtest"}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

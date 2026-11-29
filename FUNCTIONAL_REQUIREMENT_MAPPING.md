@@ -153,6 +153,7 @@ $$\text{User Input} \longrightarrow \text{FastAPI Endpoint} \longrightarrow \tex
 | **FR-D06** | Pre-Trade Rebalance Impact Preview & Statutory Cost Engine | `rebalancing_service.py`, `transaction_costs.py`, `RebalancePreviewModal.tsx` | `test_portfolio_monitoring_and_rebalance.py` |
 | **FR-D07** | Immutable Version History & Narrated Change Log | `GET /api/v1/portfolios/{id}/change-log`, `changelog_service.py`, `VersionComparisonModal.tsx` | `test_differentiating_features.py` |
 | **FR-D08** | Corporate Scandal / SEBI Enforcement Risk Radar | `GET /api/v1/market-data/risk-alerts`, `news_risk_monitor.py`, `agent/tools.py` | `test_differentiating_features.py` |
+| **FR-D09** | Rolling 5-Year Portfolio Backtesting & Official Nifty 50/500 TRI Comparison | `/api/v1/backtests/*`, `backtest_engine.py`, `historical_data_service.py`, `backtest_export.py`, `BacktestingWorkspace.tsx` | `test_portfolio_backtesting_engine.py`, `portfolio_backtesting.spec.ts` |
 
 ---
 

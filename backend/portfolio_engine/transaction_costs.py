@@ -124,6 +124,25 @@ class StatutoryFeeSchedule(BaseModel):
 
 STATUTORY_FEE_SCHEDULES: List[StatutoryFeeSchedule] = [
     StatutoryFeeSchedule(
+        schedule_id="IN_EQUITY_DELIVERY_2021_04_01",
+        effective_from=date(2021, 4, 1),
+        stt_rate_delivery_buy=Decimal("0.001"),
+        stt_rate_delivery_sell=Decimal("0.001"),
+        nse_transaction_charge_rate=Decimal("0.0000325"),
+        bse_transaction_charge_rate=Decimal("0.0000375"),
+        sebi_turnover_fee_rate=Decimal("0.000001"),
+        stamp_duty_buy_rate=Decimal("0.00015"),
+        stamp_duty_sell_rate=Decimal("0.00000"),
+        gst_rate=Decimal("0.18"),
+        citations={
+            "stt": "Finance (No. 2) Act, 2004 (0.10% Buy & Sell equity delivery)",
+            "exchange": "Pre-Oct 2024 tiered NSE Cash average (0.00325%) and BSE Group A/B (0.00375%)",
+            "sebi_fee": "SEBI (Payment of Fees) Schedule IV restored Apr 1, 2021 (₹10/crore = 0.0001%)",
+            "stamp_duty": "Indian Stamp Act, 1899 amended by Finance Act, 2019 effective Jul 1, 2020 (0.015% Buy only)",
+            "gst": "Central/Integrated GST Act, 2017 (18% on Brokerage + Exchange Charges + SEBI Fees)",
+        },
+    ),
+    StatutoryFeeSchedule(
         schedule_id="IN_EQUITY_DELIVERY_2024_10_01",
         effective_from=date(2024, 10, 1),
         stt_rate_delivery_buy=Decimal("0.001"),
@@ -143,6 +162,37 @@ STATUTORY_FEE_SCHEDULES: List[StatutoryFeeSchedule] = [
         },
     ),
 ]
+
+
+def build_custom_broker_profile(
+    broker_profile_id: Optional[str] = None,
+    custom_brokerage_pct: Optional[float] = None,
+    custom_brokerage_flat: Optional[float] = None,
+) -> BrokerProfile:
+    """Resolves a named or custom broker tariff profile."""
+    base = DEFAULT_BROKER_PROFILES.get((broker_profile_id or "zerodha").lower()) or DEFAULT_BROKER_PROFILES["zerodha"]
+    if custom_brokerage_flat is not None and custom_brokerage_flat >= 0:
+        flat_dec = Decimal(str(round(custom_brokerage_flat, 4)))
+        return BrokerProfile(
+            broker_id="custom_flat",
+            broker_name=f"Custom Flat ₹{flat_dec}/order",
+            model=BrokerageModel.FLAT_PER_ORDER if flat_dec > 0 else BrokerageModel.ZERO_DELIVERY,
+            flat_rate_per_order=flat_dec,
+            dp_charge_per_sell_scrip=base.dp_charge_per_sell_scrip,
+            notes="Custom flat per-order delivery brokerage.",
+        )
+    if custom_brokerage_pct is not None and custom_brokerage_pct >= 0:
+        pct_dec = Decimal(str(round(custom_brokerage_pct / 100.0, 6)))
+        return BrokerProfile(
+            broker_id="custom_pct",
+            broker_name=f"Custom {custom_brokerage_pct:.3f}% Delivery",
+            model=BrokerageModel.PERCENTAGE_FULL_SERVICE if pct_dec > 0 else BrokerageModel.ZERO_DELIVERY,
+            percentage_rate=pct_dec,
+            max_cap_per_order=Decimal("1000000.00"),
+            dp_charge_per_sell_scrip=base.dp_charge_per_sell_scrip,
+            notes="Custom percentage delivery brokerage capped at SEBI 2.5% ceiling.",
+        )
+    return base
 
 
 def get_active_statutory_schedule(as_of: Optional[date] = None) -> StatutoryFeeSchedule:
@@ -189,7 +239,9 @@ class ItemizedTradeCost(BaseModel):
     brokerage: float
     dp_charges: float
     gst: float
+    slippage_cost: float = 0.0
     total_costs: float
+    fee_schedule_id: str = "IN_EQUITY_DELIVERY_2024_10_01"
 
 
 class TransactionCostBreakdown(BaseModel):
@@ -221,6 +273,10 @@ class TransactionCostBreakdown(BaseModel):
     gst_taxable_base: float
     gst: float
 
+    # Execution Slippage
+    slippage_cost: float = 0.0
+    fee_schedule_id: str = "IN_EQUITY_DELIVERY_2024_10_01"
+
     # Totals
     total_estimated_costs: float
     effective_cost_bps: float
@@ -245,12 +301,16 @@ class TransactionCostEngine:
         exchange: ExchangeCode = ExchangeCode.NSE,
         broker_profile: Optional[BrokerProfile] = None,
         include_dp_charges: bool = True,
+        as_of: Optional[date] = None,
+        slippage_bps: float = 0.0,
     ) -> TransactionCostBreakdown:
         """
         Calculates itemized and aggregate Indian equity transaction costs across statutory,
-        exchange, and broker charge categories.
+        exchange, and broker charge categories using the schedule effective on `as_of`.
         """
         profile = broker_profile or DEFAULT_BROKER_PROFILES["flat_20"]
+        schedule = get_active_statutory_schedule(as_of)
+        slippage_rate = Decimal(str(max(0.0, float(slippage_bps)) / 10000.0))
 
         d_buy_turnover = Decimal("0.00")
         d_sell_turnover = Decimal("0.00")
@@ -260,16 +320,16 @@ class TransactionCostEngine:
         d_sebi_charges = Decimal("0.00")
         d_brokerage = Decimal("0.00")
         d_dp_charges = Decimal("0.00")
+        d_slippage = Decimal("0.00")
 
-        # Exchange rate selection
+        # Effective-dated exchange rate selection
         if exchange == ExchangeCode.BSE:
-            exch_rate = BSE_TRANSACTION_CHARGE_RATE
-            exch_rate_pct = 0.00375
+            exch_rate = schedule.bse_transaction_charge_rate
             exch_label = "BSE"
         else:
-            exch_rate = NSE_TRANSACTION_CHARGE_RATE
-            exch_rate_pct = 0.00297
+            exch_rate = schedule.nse_transaction_charge_rate
             exch_label = "NSE"
+        exch_rate_pct = float(exch_rate * Decimal("100"))
 
         trade_line_items: List[ItemizedTradeCost] = []
         sell_symbols_seen = set()
@@ -292,53 +352,51 @@ class TransactionCostEngine:
             if trade_val <= 0:
                 trade_val = Decimal(qty) * price
 
-            # Per-trade cost components
+            # Per-trade cost components using effective-dated statutory schedule
             t_stt = Decimal("0.00")
             t_stamp = Decimal("0.00")
             t_exch = trade_val * exch_rate
-            t_sebi = trade_val * SEBI_TURNOVER_FEE_RATE
+            t_sebi = trade_val * schedule.sebi_turnover_fee_rate
             t_brokerage = Decimal("0.00")
             t_dp = Decimal("0.00")
+            t_slip = trade_val * slippage_rate
 
             if action == "BUY":
                 d_buy_turnover += trade_val
-                t_stt = trade_val * STT_RATE_DELIVERY_BUY
-                t_stamp = trade_val * STAMP_DUTY_BUY_RATE
+                t_stt = trade_val * schedule.stt_rate_delivery_buy
+                t_stamp = trade_val * schedule.stamp_duty_buy_rate
 
-                # Brokerage on BUY (SEBI statutory brokerage cap <= 2.5% of trade value)
                 if profile.model == BrokerageModel.ZERO_DELIVERY:
                     t_brokerage = Decimal("0.00")
                 elif profile.model == BrokerageModel.FLAT_PER_ORDER:
-                    t_brokerage = min(profile.flat_rate_per_order, trade_val * Decimal("0.025"))
+                    t_brokerage = min(profile.flat_rate_per_order, trade_val * schedule.sebi_max_brokerage_pct)
                 elif profile.model == BrokerageModel.DISCOUNT_CAPPED:
-                    t_brokerage = min(trade_val * profile.percentage_rate, profile.max_cap_per_order)
+                    t_brokerage = min(trade_val * profile.percentage_rate, profile.max_cap_per_order, trade_val * schedule.sebi_max_brokerage_pct)
                 elif profile.model == BrokerageModel.PERCENTAGE_FULL_SERVICE:
-                    t_brokerage = min(trade_val * profile.percentage_rate, profile.max_cap_per_order)
+                    t_brokerage = min(trade_val * profile.percentage_rate, profile.max_cap_per_order, trade_val * schedule.sebi_max_brokerage_pct)
 
             elif action == "SELL":
                 d_sell_turnover += trade_val
-                t_stt = trade_val * STT_RATE_DELIVERY_SELL
-                t_stamp = Decimal("0.00") # No stamp duty on sell
+                t_stt = trade_val * schedule.stt_rate_delivery_sell
+                t_stamp = trade_val * schedule.stamp_duty_sell_rate
 
-                # Brokerage on SELL (SEBI statutory brokerage cap <= 2.5% of trade value)
                 if profile.model == BrokerageModel.ZERO_DELIVERY:
                     t_brokerage = Decimal("0.00")
                 elif profile.model == BrokerageModel.FLAT_PER_ORDER:
-                    t_brokerage = min(profile.flat_rate_per_order, trade_val * Decimal("0.025"))
+                    t_brokerage = min(profile.flat_rate_per_order, trade_val * schedule.sebi_max_brokerage_pct)
                 elif profile.model == BrokerageModel.DISCOUNT_CAPPED:
-                    t_brokerage = min(trade_val * profile.percentage_rate, profile.max_cap_per_order)
+                    t_brokerage = min(trade_val * profile.percentage_rate, profile.max_cap_per_order, trade_val * schedule.sebi_max_brokerage_pct)
                 elif profile.model == BrokerageModel.PERCENTAGE_FULL_SERVICE:
-                    t_brokerage = min(trade_val * profile.percentage_rate, profile.max_cap_per_order)
+                    t_brokerage = min(trade_val * profile.percentage_rate, profile.max_cap_per_order, trade_val * schedule.sebi_max_brokerage_pct)
 
-                # DP charge applies once per scrip debited per day
                 if include_dp_charges and sym not in sell_symbols_seen:
                     t_dp = profile.dp_charge_per_sell_scrip
                     sell_symbols_seen.add(sym)
 
             # GST on taxable financial services for this trade
             t_taxable_base = t_brokerage + t_exch + t_sebi
-            t_gst = t_taxable_base * GST_RATE
-            t_total = t_stt + t_stamp + t_exch + t_sebi + t_brokerage + t_dp + t_gst
+            t_gst = t_taxable_base * schedule.gst_rate
+            t_total = t_stt + t_stamp + t_exch + t_sebi + t_brokerage + t_dp + t_gst + t_slip
 
             # Accumulate aggregates
             d_stt += t_stt
@@ -347,6 +405,7 @@ class TransactionCostEngine:
             d_sebi_charges += t_sebi
             d_brokerage += t_brokerage
             d_dp_charges += t_dp
+            d_slippage += t_slip
 
             trade_line_items.append(
                 ItemizedTradeCost(
@@ -363,7 +422,9 @@ class TransactionCostEngine:
                     brokerage=float(_round2(t_brokerage)),
                     dp_charges=float(_round2(t_dp)),
                     gst=float(_round2(t_gst)),
+                    slippage_cost=float(_round2(t_slip)),
                     total_costs=float(_round2(t_total)),
+                    fee_schedule_id=schedule.schedule_id,
                 )
             )
 
@@ -380,10 +441,11 @@ class TransactionCostEngine:
         r_sebi_charges = _round2(d_sebi_charges)
         r_brokerage = _round2(d_brokerage)
         r_dp_charges = _round2(d_dp_charges)
+        r_slippage = _round2(d_slippage)
 
         # Taxable base for GST: Brokerage + Exchange Charges + SEBI Charges
         d_gst_base = r_brokerage + r_exchange_charges + r_sebi_charges
-        r_gst = _round2(d_gst_base * GST_RATE)
+        r_gst = _round2(d_gst_base * schedule.gst_rate)
 
         # Category subtotals
         r_statutory_subtotal = _round2(r_stt + r_stamp_duty + r_sebi_charges)
@@ -391,7 +453,7 @@ class TransactionCostEngine:
         r_broker_subtotal = _round2(r_brokerage + r_dp_charges)
 
         r_total_costs = _round2(
-            r_statutory_subtotal + r_exchange_subtotal + r_broker_subtotal + r_gst
+            r_statutory_subtotal + r_exchange_subtotal + r_broker_subtotal + r_gst + r_slippage
         )
 
         effective_bps = (
@@ -404,15 +466,18 @@ class TransactionCostEngine:
         d_net_cash_impact = r_sell_turnover - r_buy_turnover - r_total_costs
 
         disclosures = [
-            f"Statutory STT (0.10% delivery BUY & SELL) computed under Finance Act, 2024.",
-            f"Exchange transaction charges ({exch_rate_pct:.5f}%) reflect {exch_label} circular effective October 1, 2024 (SEBI 'True to Label' circular CIR/2024/90).",
+            f"Active statutory schedule: {schedule.schedule_id} (effective {schedule.effective_from.isoformat()}).",
+            f"Statutory STT (0.10% delivery BUY & SELL) computed under Finance (No. 2) Act, 2004 / Finance Act, 2024.",
+            f"Exchange transaction charges ({exch_rate_pct:.5f}%) reflect {exch_label} schedule effective {schedule.effective_from.isoformat()}.",
             f"Stamp Duty (0.015% on BUY) computed under Indian Stamp Act (amended July 1, 2020).",
             f"SEBI turnover fee (₹10/crore = 0.0001%) computed under SEBI (Stock Brokers) Regulations, 1992.",
             f"GST (18%) levied strictly on brokerage, exchange charges, and SEBI fee; sovereign taxes are exempt.",
             f"Brokerage based on selected profile: {profile.broker_name}. Actual broker tariffs may vary.",
         ]
+        if r_slippage > 0:
+            disclosures.append(f"Execution slippage assumption ({float(slippage_bps):.1f} bps) included separately from statutory charges.")
         if include_dp_charges and d_sell_turnover > 0:
-            disclosures.append(f"Depository Participant (DP) charges (~₹15.93 per scrip) included for sell transactions.")
+            disclosures.append(f"Depository Participant (DP) charges (~₹{profile.dp_charge_per_sell_scrip} per scrip) included for sell transactions.")
 
         return TransactionCostBreakdown(
             buy_turnover=float(r_buy_turnover),
@@ -433,6 +498,8 @@ class TransactionCostEngine:
             broker_subtotal=float(r_broker_subtotal),
             gst_taxable_base=float(_round2(d_gst_base)),
             gst=float(r_gst),
+            slippage_cost=float(r_slippage),
+            fee_schedule_id=schedule.schedule_id,
             total_estimated_costs=float(r_total_costs),
             effective_cost_bps=float(effective_bps),
             gross_trade_value=float(r_total_turnover),
@@ -447,11 +514,13 @@ def estimate_indian_equity_transaction_costs(
     trades: List[Dict[str, Any]],
     exchange: str = "NSE",
     broker_profile_id: Optional[str] = None,
+    as_of: Optional[date] = None,
+    slippage_bps: float = 0.0,
 ) -> Dict[str, Any]:
     """
     Backwards-compatible helper function for existing services and test callers.
     Wraps TransactionCostEngine and returns dictionary compatible with legacy format
-    while providing extended statutory, exchange, and broker breakdowns.
+    while providing extended effective-dated statutory, exchange, and broker breakdowns.
     """
     exch_code = ExchangeCode.BSE if str(exchange).upper() == "BSE" else ExchangeCode.NSE
     profile = (
@@ -462,6 +531,8 @@ def estimate_indian_equity_transaction_costs(
         trades=trades,
         exchange=exch_code,
         broker_profile=profile,
+        as_of=as_of,
+        slippage_bps=slippage_bps,
     )
     res = breakdown.model_dump()
     return res

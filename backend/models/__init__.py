@@ -99,6 +99,16 @@ from backend.models.broker import (
     PortfolioPerformanceSnapshot,
 )
 
+# Backtesting & benchmark attribution domain
+from backend.models.backtest import (
+    BenchmarkIndexObservation,
+    SecurityCorporateAction,
+    BacktestRun,
+    BacktestEquityPoint,
+    BacktestTrade,
+    BacktestStockContribution,
+)
+
 __all__ = [
     "Base",
     # Users
@@ -171,4 +181,11 @@ __all__ = [
     "BrokerOrderEvent",
     "BrokerExecution",
     "PortfolioPerformanceSnapshot",
+    # Backtesting & Benchmarks
+    "BenchmarkIndexObservation",
+    "SecurityCorporateAction",
+    "BacktestRun",
+    "BacktestEquityPoint",
+    "BacktestTrade",
+    "BacktestStockContribution",
 ]

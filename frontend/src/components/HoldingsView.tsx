@@ -448,16 +448,16 @@ export function HoldingsView({
               </button>
             )}
 
-            {/* Backtest vs Nifty 50 Trigger */}
+            {/* Backtest This Portfolio Trigger */}
             {onViewBenchmarks && (
               <button
                 onClick={onViewBenchmarks}
                 type="button"
-                className="px-4 py-2.5 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-[#142A3B] text-sm font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
-                title="View 252-day empirical backtest comparing Lucid against Nifty 50 and Equal-Weight baselines"
+                className="px-4 py-2.5 rounded-xl bg-[#ECF3F0] hover:bg-[#DDF0E8] border border-[#C6D8D1] text-[#285C4D] text-sm font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+                title="Import this portfolio into historical backtesting vs Nifty 50 TRI & Nifty 500 TRI"
               >
                 <IconTrendingUp className="w-4 h-4 text-[#166534]" />
-                <span>Backtest vs Nifty 50</span>
+                <span>Backtest This Portfolio</span>
               </button>
             )}
 

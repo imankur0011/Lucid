@@ -6,19 +6,19 @@ This document provides the authoritative structural and relational specification
 
 ## 1. Master Relational Topology & Database Summary
 
-Lucid's operational persistence layer consists of **62 relational domain tables** (**63 total PostgreSQL tables** including `alembic_version`) containing **565 structured attributes** connected by **102 foreign-key constraints** partitioned across **8 functional domains**, at Alembic revision **`9a4f8b2c1d0e`** (including performance indexes `ix_instrument_listings_symbol`, `ix_instrument_listings_upper_symbol`, `ix_verification_codes_lookup`, `ix_market_prices_listing_date_desc`, and `ix_revoked_tokens_expires`):
+Lucid's operational persistence layer consists of **68 relational domain tables** (**69 total PostgreSQL tables** including `alembic_version`) containing **680 structured attributes** connected by **109 foreign-key constraints** partitioned across **8 functional domains**, at Alembic revision **`9c2d4e6f8a1b`** (extending `9a4f8b2c1d0e` with official benchmark TRI observations, corporate action ledgers, and portfolio backtesting run persistence):
 
 | Domain # | Functional Domain Name | Table Count | Attribute Count | Primary Purpose |
 |---|---|---|---|---|
 | **Domain 1** | User Identity, Authentication & Security | 7 | 59 | Manages user credentials, RBAC roles, audit sessions, tokens, and multi-factor auth |
 | **Domain 2** | Investor Suitability, Profiling & Goals | 5 | 47 | Captures SEBI risk psychometrics, investor suitability tiers, and financial targets |
 | **Domain 3** | Security Master & Corporate Taxonomy | 9 | 56 | Canonical asset directory (2,639 securities, 2,715 listings across NSE & BSE) |
-| **Domain 4** | Market Data, Fundamentals & News | 11 | 101 | Stores OHLCV prices, multi-factor scores, economic indicators, and news sentiment |
-| **Domain 5** | Portfolio Engine, Optimization & Explanations | 13 | 133 | Persists portfolio versions, SLSQP decisions, integer lots, and dual-level explanations |
+| **Domain 4** | Market Data, Fundamentals, Benchmarks & News | 13 | 120 | Stores OHLCV prices, corporate actions, Nifty 50/500 TRI series, factor scores, macro indicators & news |
+| **Domain 5** | Portfolio Engine, Optimization & Backtesting | 17 | 229 | Persists portfolio versions, SLSQP decisions, dual-level explanations, and historical backtest runs |
 | **Domain 6** | Broker Accounts & Order Execution | 6 | 55 | Tracks broker connections (Zerodha, Upstox), trade orders, and historical performance |
 | **Domain 7** | Demat Statement Diagnosis & Rebalancing | 4 | 38 | Ingests CAS statements, computes HHI concentration, and tracks rebalance proposals |
 | **Domain 8** | Multi-Agent Telemetry & System Auditing | 7 | 76 | Records step-by-step LangGraph node executions, LLM token costs, and notifications |
-| **TOTAL** | **8 Operational Domains** | **62 Tables** | **565 Columns** | **100% Relational Integrity (PostgreSQL)** |
+| **TOTAL** | **8 Operational Domains** | **68 Tables** | **680 Columns** | **100% Relational Integrity (PostgreSQL)** |
 
 ---
 
@@ -115,12 +115,14 @@ erDiagram
 - **`user_sector_preferences`**: Investor-configured sector whitelists or exclusion overrides.
 - **`user_security_preferences`**: Investor-configured stock exclusions (e.g. tobacco, defense).
 
-### Domain 4: Market Data, Prices & Fundamentals (11 Tables)
+### Domain 4: Market Data, Prices, Benchmarks & Fundamentals (13 Tables)
 - **`data_sources`**: Ingestion registry tracking external providers (NSE, BSE, Yahoo Finance, RBI).
 - **`data_ingestion_runs`**: Ingestion batch records tracking status, start/end timestamps, and record counts.
 - **`data_ingestion_errors`**: Detailed ingestion failure logs storing raw payloads and HTTP status codes.
-- **`source_instrument_mappings`**: Translation table bridging exchange tickers to vendor tickers (e.g., `RELIANCE` $	o$ `RELIANCE.NS`).
+- **`source_instrument_mappings`**: Translation table bridging exchange tickers to vendor tickers (e.g., `RELIANCE` -> `RELIANCE.NS`).
 - **`market_prices`**: Historical and latest OHLCV price observations and trading volumes.
+- **`benchmark_index_observations`**: Official Total Returns Index (`NIFTY_50_TRI`, `NIFTY_500_TRI`) historical series (`TOTAL_RETURNS_INDEX`) with commercial licensing provenance.
+- **`security_corporate_actions`**: Cached ex-date cash dividend (`DIVIDEND`) and split/bonus (`SPLIT`) events aligned to `instrument_listings`.
 - **`metric_definitions`**: Canonical definitions of fundamental indicators (P/E, ROE, ROCE, D/E).
 - **`fundamental_metrics`**: Normalized financial ratios and Winsorized factor scores.
 - **`economic_indicators`**: Macroeconomic indicators (RBI Repo Rate, CPI Inflation, G-Sec Yield).
@@ -128,7 +130,7 @@ erDiagram
 - **`market_news_articles`**: Market headlines, corporate disclosure summaries, and sentiment scores.
 - **`news_article_securities`**: Many-to-many association mapping news events to impacted securities.
 
-### Domain 5: Portfolio Engine, Optimization & Explanations (13 Tables)
+### Domain 5: Portfolio Engine, Optimization, Explanations & Backtesting (17 Tables)
 - **`investor_portfolios`**: Top-level portfolio containers linking investors to investment goals.
 - **`portfolio_generation_requests`**: Asynchronous generation requests tracking multi-agent execution state.
 - **`strategy_definitions`**: Mathematical allocation strategy rules, risk parameters, and asset bounds.
@@ -142,6 +144,10 @@ erDiagram
 - **`portfolio_validation_runs`**: Pre- and post-optimization constraint audit execution logs.
 - **`portfolio_validation_results`**: Individual constraint test outcomes (e.g. Single-Stock-Cap: PASS).
 - **`portfolio_scenarios`**: Stress test simulations (e.g. 2008 Crash, 2020 COVID shock, Rate Spike).
+- **`backtest_runs`**: Persisted Mode A historical simulation configuration, summary risk/return metrics, benchmark comparisons, transaction summaries, and regulatory disclosures.
+- **`backtest_equity_points`**: Normalized daily portfolio value, cash balance, drawdown %, and synchronized Nifty 50/500 TRI values across the simulated trading calendar.
+- **`backtest_trades`**: Chronological execution ledger (`BUY`, `SELL`, `DIVIDEND`) recording signal date, `T+1` execution date, effective-dated fee schedule ID, and net cash impact.
+- **`backtest_stock_contributions`**: Per-security and sector return contribution breakdown reconciling net INR P&L against initial capital.
 
 ### Domain 6: Broker Accounts & Execution Models (6 Tables — Non-Custodial Decision Support)
 > [!NOTE]

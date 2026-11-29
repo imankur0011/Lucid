@@ -38,7 +38,7 @@ import { StressScenariosView } from "../components/StressScenariosView";
 import { VersionComparisonModal } from "../components/VersionComparisonModal";
 import { ProfileAuthModal } from "../components/ProfileAuthModal";
 import { StockWhyModal } from "../components/StockWhyModal";
-import { BenchmarksView } from "../components/BenchmarksView";
+import { BacktestingWorkspace } from "../components/BacktestingWorkspace";
 import { IconAlertTriangle, IconX } from "../components/icons";
 
 export type AppView = "landing" | "auth" | "onboarding" | "dashboard";
@@ -91,9 +91,13 @@ export default function Home() {
     "RELIANCE: 40\nTCS: 25\nHDFCBANK: 60\nINFY: 30"
   );
 
-  // Benchmark State
+  // Benchmark & Backtesting State
   const [benchmarkData, setBenchmarkData] = useState<BenchmarkComparison | null>(null);
   const [benchmarkLoading, setBenchmarkLoading] = useState<boolean>(false);
+  const [backtestPreloadTarget, setBacktestPreloadTarget] = useState<{
+    portfolioId: string;
+    versionId?: string;
+  } | null>(null);
 
   const handleBenchmarkRiskChange = async (riskCat: string) => {
     setBenchmarkLoading(true);
@@ -420,6 +424,10 @@ export default function Home() {
         }}
         onGoToLanding={() => setAppView("landing")}
         onGoToDashboard={() => setAppView("dashboard")}
+        onGoToBacktesting={() => {
+          setAppView("dashboard");
+          setActiveTab("benchmarks");
+        }}
         onLogout={handleLogout}
         isAuthenticated={isUserAuthenticated}
         hasPortfolio={userHasPortfolio}
@@ -519,7 +527,17 @@ export default function Home() {
                   onPortfolioDeleted={handlePortfolioDeleted}
                   onOpenStockWhy={handleOpenStockWhy}
                   onPortfolioUpdated={handlePortfolioUpdated}
-                  onViewBenchmarks={() => setActiveTab("benchmarks")}
+                  onViewBenchmarks={() => {
+                    if (portfolio) {
+                      setBacktestPreloadTarget({
+                        portfolioId: portfolio.portfolio_id,
+                        versionId: portfolio.portfolio_version_id,
+                      });
+                    } else {
+                      setBacktestPreloadTarget(null);
+                    }
+                    setActiveTab("benchmarks");
+                  }}
                 />
               </div>
             )}
@@ -569,10 +587,12 @@ export default function Home() {
               </div>
             )}
 
-            {/* Tab 5: Backtesting & Benchmarks Evaluation */}
+            {/* Tab 5: Backtesting & Nifty TRI Benchmark Evaluation */}
             {activeTab === "benchmarks" && (
               <div key="benchmarks" className="view-transition">
-                <BenchmarksView
+                <BacktestingWorkspace
+                  preloadPortfolio={backtestPreloadTarget}
+                  onClearPreload={() => setBacktestPreloadTarget(null)}
                   benchmarkData={benchmarkData}
                   selectedRiskCategory={benchmarkData?.risk_category || portfolio?.risk_category || assessment?.risk_category}
                   loadingBenchmark={benchmarkLoading}
@@ -592,6 +612,10 @@ export default function Home() {
         isOpen={isCompareModalOpen}
         onClose={() => setIsCompareModalOpen(false)}
         allPortfolios={allPortfolios}
+        onBacktestVersion={(pid, vid) => {
+          setBacktestPreloadTarget({ portfolioId: pid, versionId: vid });
+          setActiveTab("benchmarks");
+        }}
       />
 
       {/* Stock-Specific 'Ask AI Why' Equity Research Modal */}

@@ -1,8 +1,8 @@
 # Lucid — Complete Backend API Inventory
 
-**Document Version:** 2026.11-v2.0  
-**Authoritative Date:** 2026-11-28  
-**Cataloged Core Endpoints Below:** 88 Operations (Live FastAPI OpenAPI Schema Exposes 90 Unique Paths / 96 HTTP Operations)  
+**Document Version:** 2026.11-v2.4  
+**Authoritative Date:** 2026-11-29  
+**Cataloged Core Endpoints Below:** 105 Operations (Live FastAPI OpenAPI Schema Exposes 105 Unique Paths / 113 HTTP Operations)  
 **Source of Truth:** `/Users/ankur/Documents/MajorProject/app/backend/main.py` & FastAPI OpenAPI Spec  
 
 ---
@@ -99,6 +99,23 @@
 | 86 | Kubernetes/Docker liveness health check | `GET` | `/health` | System Health & Diagnostics | No (Public) | Implemented |
 | 87 | PostgreSQL database table count and active connections | `GET` | `/api/db/stats` | System Health & Diagnostics | No (Public) | Implemented |
 | 88 | List active securities (Legacy root endpoint) | `GET` | `/api/securities` | System Health & Diagnostics | No (Public) | Implemented |
+| 89 | Retrieve backtesting module metadata, IST rolling 5Y window & fee schedules | `GET` | `/api/v1/backtests/metadata` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 90 | List user-saved Lucid portfolios & versions eligible for backtest import | `GET` | `/api/v1/backtests/import-sources` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 91 | Download sample CSV import template (`symbol,exchange,weight_pct,isin`) | `GET` | `/api/v1/backtests/csv-template` | Portfolio Backtesting & Benchmark Comparison | No (Public) | Implemented |
+| 92 | Validate manual or Lucid holding entries against NSE/BSE Security Master | `POST` | `/api/v1/backtests/validate-import` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 93 | Upload CSV portfolio holding list and classify valid/invalid/duplicate rows | `POST` | `/api/v1/backtests/import-csv` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 94 | Preflight historical data coverage & official Nifty 50/500 TRI availability | `POST` | `/api/v1/backtests/preflight` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 95 | List persisted backtest simulation runs for authenticated user | `GET` | `/api/v1/backtests` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 96 | Create and run historical backtest job against official Nifty TRI benchmarks | `POST` | `/api/v1/backtests` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 97 | Poll backtest run execution status and summary telemetry | `GET` | `/api/v1/backtests/{backtest_id}` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 98 | Permanently delete user-owned backtest run and child ledgers | `DELETE` | `/api/v1/backtests/{backtest_id}` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 99 | Request cooperative cancellation for running backtest job | `POST` | `/api/v1/backtests/{backtest_id}/cancel` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 100 | Retrieve normalized backtest metrics, risk stats, periodic returns & disclosures | `GET` | `/api/v1/backtests/{backtest_id}/results` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 101 | Retrieve daily equity, drawdown & Nifty 50/500 TRI benchmark curve points | `GET` | `/api/v1/backtests/{backtest_id}/equity-curve` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 102 | Retrieve chronological BUY, SELL, and DIVIDEND execution trade ledger | `GET` | `/api/v1/backtests/{backtest_id}/trades` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 103 | Retrieve per-stock and sector return contributions with INR reconciliation | `GET` | `/api/v1/backtests/{backtest_id}/contributions` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 104 | Retrieve stock OHLCV missing-date coverage & TRI source provenance report | `GET` | `/api/v1/backtests/{backtest_id}/data-quality` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
+| 105 | Export persisted backtest report as ReportLab PDF or sanitized CSV (`pdf` / CSVs) | `GET` | `/api/v1/backtests/{backtest_id}/export` | Portfolio Backtesting & Benchmark Comparison | Yes (Bearer JWT) | Implemented |
 
 ---
-*End of API Inventory. For complete parameter contracts, schemas, and payload examples, refer to [API_CONTRACT.md](API_CONTRACT.md).*
+*End of API Inventory. For complete parameter contracts, schemas, and payload examples, refer to [API_CONTRACT.md](API_CONTRACT.md) and [BACKTESTING_IMPLEMENTATION_REPORT.md](BACKTESTING_IMPLEMENTATION_REPORT.md).*

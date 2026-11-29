@@ -47,6 +47,7 @@ Retail equity investors in India often face speculative social media advice, exp
 | **Real-Time Portfolio Monitoring** | Continuous tracking against target weights with rebalancing alerts when drift exceeds $\pm 5\%$. |
 | **Tax-Aware Rebalancing Preview** | Previews rebalancing trades accounting for Indian STT and short/long-term capital gains rules. |
 | **Multi-Portfolio Versioning** | Maintains complete immutable historical versions ($v_1, v_2, \dots$) with visual comparisons. |
+| **Portfolio Backtesting & Nifty TRI** | Rolling 5-year daily whole-share backtesting (split-adjusted + explicit ex-date dividends, Oct 2024 statutory fees) benchmarked simultaneously against official **Nifty 50 TRI** & **Nifty 500 TRI** with PDF/CSV exports. |
 
 ---
 
@@ -66,6 +67,13 @@ Visualizes sector distribution, Sharpe ratio, Value-at-Risk (95%), whole-share q
   <img src="docs/screenshots/ui_portfolio_allocation.png" alt="Portfolio Allocation & Integer Share Quantities" width="850" />
 </div>
 
+### Historical Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark Comparison
+Simulates historical whole-share portfolio performance across up to 5 rolling years against **Nifty 50 TRI** & **Nifty 500 TRI** with SEBI effective-dated statutory fees and exportable PDF/CSV reports.
+
+<div align="center">
+  <img src="docs/screenshots/ui_backtest_results.png" alt="Portfolio Backtesting & Official Nifty 50/500 TRI Comparison" width="850" />
+</div>
+
 ---
 
 ## Technology Stack
@@ -74,9 +82,9 @@ Visualizes sector distribution, Sharpe ratio, Value-at-Risk (95%), whole-share q
 |---|---|---|---|---|
 | **Frontend** | Framework & UI | Next.js, React, Tailwind CSS | `16.4.6` / `19.3.0` / `4.1` | Responsive investor web application |
 | **Frontend** | Language | TypeScript | `5.8.0` | End-to-end type safety |
-| **Backend** | API Engine | FastAPI, Uvicorn | `0.115.8` / `0.34.0` | 90 REST endpoints / 96 ops (ASGI) |
-| **Backend** | Language | Python | `3.11+` | Business logic, optimizer & agents |
-| **Database** | Core Store | PostgreSQL | `16+` | 63 database tables (62 application tables + 1 alembic table) |
+| **Backend** | API Engine | FastAPI, Uvicorn | `0.115.8` / `0.34.0` | 105 REST endpoints / 113 ops (ASGI) |
+| **Backend** | Language | Python | `3.11+` | Business logic, optimizer, agents & backtesting |
+| **Database** | Core Store | PostgreSQL | `16+` | 69 database tables (68 application tables + 1 alembic table) |
 | **Database** | ORM & Migrations | SQLAlchemy, Alembic | `2.0` / `1.14` | Relational mapping & schema revisions |
 | **Optimization**| Mathematical Solver | SciPy (SLSQP), NumPy | `1.15.2` | Convex portfolio weight optimization |
 | **AI Agents** | Agent Pipeline | LangGraph, Google Gemini | `gemini-3.8-flash` | Qualitative stock research (has rule fallback) |

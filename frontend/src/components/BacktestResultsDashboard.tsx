@@ -1,0 +1,797 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  BacktestEquityPointItem,
+  BacktestResultsResponse,
+  BacktestStockContributionItem,
+  BacktestTradeItem,
+  exportBacktestFile,
+} from "../lib/api";
+import {
+  BacktestDrawdownChart,
+  BacktestGrowthChart,
+  StockContributionBarChart,
+} from "./BacktestCharts";
+import { IconAlertCircle, IconDownload, IconShield, IconTrendingUp } from "./icons";
+
+interface BacktestResultsDashboardProps {
+  results: BacktestResultsResponse;
+  equityPoints: BacktestEquityPointItem[];
+  trades: BacktestTradeItem[];
+  contributions: BacktestStockContributionItem[];
+  sectorContributions: Array<{
+    sector_name: string;
+    pnl_inr: number;
+    contribution_to_return_pct: number;
+    ending_weight_pct: number;
+    stocks_count: number;
+  }>;
+  onBackToOverview: () => void;
+  onDuplicateConfig: () => void;
+}
+
+const METRIC_TOOLTIPS: Record<string, string> = {
+  "Total Return": "Cumulative percentage growth from initial capital to final portfolio value (net of configured transaction costs).",
+  CAGR: "Compound Annual Growth Rate annualized over calendar days elapsed (suppressed below 60 trading days).",
+  "Annualized Volatility": "Standard deviation of daily returns annualized by sqrt(252) trading days.",
+  "Maximum Drawdown": "Largest peak-to-trough percentage drop observed across the simulated daily valuation curve.",
+  "Sharpe Ratio": "Risk-adjusted excess return over India 10Y G-Sec benchmark (7% p.a.) per unit of annualized volatility.",
+  "Sortino Ratio": "Excess return per unit of downside deviation (penalizing only negative volatility below risk-free rate).",
+  "Calmar Ratio": "CAGR divided by Maximum Drawdown magnitude; measures return per unit of worst historical loss.",
+  "Beta vs Benchmark": "Sensitivity of daily portfolio returns relative to daily TRI benchmark movements.",
+  "Alpha (Jensen)": "Annualized excess return above CAPM expectation given the portfolio's Beta relative to benchmark TRI.",
+  "Tracking Error": "Annualized standard deviation of active daily return difference (Portfolio - Benchmark).",
+  "Information Ratio": "Active CAGR relative to benchmark divided by Tracking Error.",
+};
+
+function fmtInr(val: number | null | undefined): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  return `₹${Math.round(val).toLocaleString("en-IN")}`;
+}
+
+function fmtPct(val: number | null | undefined): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "Unavailable";
+  return `${val >= 0 ? "+" : ""}${val.toFixed(2)}%`;
+}
+
+export function BacktestResultsDashboard({
+  results,
+  equityPoints,
+  trades,
+  contributions,
+  sectorContributions,
+  onBackToOverview,
+  onDuplicateConfig,
+}: BacktestResultsDashboardProps) {
+  const [exportingFmt, setExportingFmt] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [showMethodology, setShowMethodology] = useState(false);
+  const [activeLedgerFilter, setActiveLedgerFilter] = useState<"ALL" | "BUY" | "SELL" | "DIVIDEND">("ALL");
+
+  const sm = results.summary_metrics;
+  const n50 = results.benchmark_metrics?.nifty50_tri;
+  const n500 = results.benchmark_metrics?.nifty500_tri;
+  const hasN50 = Boolean(n50 && n50.final_value > 0);
+  const hasN500 = Boolean(n500 && n500.final_value > 0);
+  const ts = results.transaction_summary || {};
+  const dq = results.data_quality || {};
+  const warnings = dq.warnings || [];
+
+  const handleExport = async (fmt: "pdf" | "performance_csv" | "trades_csv" | "contributions_csv") => {
+    setExportingFmt(fmt);
+    setExportError(null);
+    try {
+      await exportBacktestFile(results.backtest_id, fmt);
+    } catch (err: unknown) {
+      setExportError(err instanceof Error ? err.message : "Export failed");
+    } finally {
+      setExportingFmt(null);
+    }
+  };
+
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const filteredTrades =
+    activeLedgerFilter === "ALL" ? trades : trades.filter((t) => t.action === activeLedgerFilter);
+
+  const positiveContribs = contributions.filter((c) => c.realized_unrealized_pnl >= 0);
+  const negativeContribs = contributions.filter((c) => c.realized_unrealized_pnl < 0);
+
+  return (
+    <div className="space-y-6" data-testid="backtest-results-dashboard">
+      {/* Top Action & Context Header */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={onBackToOverview}
+                className="font-bold text-[#285C4D] hover:underline cursor-pointer"
+              >
+                &larr; All Backtests
+              </button>
+              <span className="text-[#CBD5E1]">&bull;</span>
+              <span className="px-2 py-0.5 rounded-md bg-[#F7F6F1] border border-[#E5E3DA] font-bold text-[#142A3B]">
+                {results.backtest_mode === "MODE_A_HISTORICAL_BASKET"
+                  ? "Mode A: Historical Basket Simulation"
+                  : "Mode B: Point-in-Time Strategy"}
+              </span>
+              {warnings.length > 0 && (
+                <span className="px-2 py-0.5 rounded-md bg-[#FEF3C7] border border-[#F59E0B] font-bold text-[#92400E]">
+                  {warnings.length} Data-Quality Notice(s)
+                </span>
+              )}
+            </div>
+            <h2 className="text-xl sm:text-2xl font-bold text-[#142A3B]">{results.title}</h2>
+            <p className="text-xs text-[#66758A]">
+              Effective Trading Period:{" "}
+              <strong className="text-[#142A3B]">
+                {results.effective_start_date} to {results.effective_end_date}
+              </strong>{" "}
+              ({sm.trading_days} trading days) &bull; Rebalancing:{" "}
+              <strong className="text-[#142A3B]">{results.config.rebalance_frequency.replace(/_/g, " ")}</strong>
+              {results.portfolio_generated_at && (
+                <>
+                  {" "}
+                  &bull; Portfolio Created:{" "}
+                  <strong className="text-[#142A3B]">
+                    {new Date(results.portfolio_generated_at).toLocaleDateString("en-IN")}
+                  </strong>
+                </>
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onDuplicateConfig}
+              className="px-3.5 py-2 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-[#142A3B] text-xs font-bold cursor-pointer"
+            >
+              Duplicate &amp; Edit
+            </button>
+            <button
+              type="button"
+              disabled={exportingFmt !== null}
+              onClick={() => handleExport("pdf")}
+              className="px-3.5 py-2 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <IconDownload className="w-3.5 h-3.5" />
+              <span>{exportingFmt === "pdf" ? "Generating PDF..." : "Export PDF Report"}</span>
+            </button>
+            <button
+              type="button"
+              disabled={exportingFmt !== null}
+              onClick={() => handleExport("performance_csv")}
+              className="px-3 py-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] text-xs font-bold cursor-pointer"
+            >
+              Performance CSV
+            </button>
+            <button
+              type="button"
+              disabled={exportingFmt !== null}
+              onClick={() => handleExport("trades_csv")}
+              className="px-3 py-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] text-xs font-bold cursor-pointer"
+            >
+              Trades CSV
+            </button>
+            <button
+              type="button"
+              disabled={exportingFmt !== null}
+              onClick={() => handleExport("contributions_csv")}
+              className="px-3 py-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] text-xs font-bold cursor-pointer"
+            >
+              Contributions CSV
+            </button>
+          </div>
+        </div>
+
+        {exportError && (
+          <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
+            {exportError}
+          </div>
+        )}
+
+        {/* Retrospective Mode A Selection-Bias Banner */}
+        <div className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#78350F] flex items-start gap-2.5">
+          <IconAlertCircle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <strong className="block">Hypothetical Historical Basket Simulation (Not a Track Record)</strong>
+            <p className="leading-relaxed">
+              {results.disclosures?.[0] ||
+                "Evaluates the selected stock basket retrospectively over historical market data. Selection and look-ahead bias apply; past results do not guarantee future performance."}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Primary Hypothetical Investment Comparison Card (Lucid vs Nifty 50 TRI vs Nifty 500 TRI) */}
+      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-6">
+        <div>
+          <h3 className="text-lg font-bold text-[#142A3B]">
+            {fmtInr(results.initial_capital)} hypothetical investment
+          </h3>
+          <p className="text-xs text-[#66758A] mt-0.5">
+            Simulated from identical initial capital across {results.effective_start_date} to {results.effective_end_date}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pb-4 border-b border-[#EFECE4]">
+          <div className="p-4 rounded-xl bg-[#F0FDF4]/60 border border-[#BBF7D0]">
+            <div className="text-xs font-bold text-[#166534]">Lucid portfolio</div>
+            <div className="text-2xl font-black text-[#166534] tabular-nums mt-1">
+              {fmtInr(sm.final_value)}
+            </div>
+            <div className="text-xs text-[#4A5568] mt-1">
+              Final value &bull;{" "}
+              <strong className={sm.total_return_pct >= 0 ? "text-[#166534]" : "text-[#B91C1C]"}>
+                {fmtPct(sm.total_return_pct)}
+              </strong>{" "}
+              ({fmtInr(sm.total_pnl)} P&amp;L)
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-[#EFF6FF]/60 border border-[#BFDBFE]">
+            <div className="text-xs font-bold text-[#1D4ED8]">Nifty 50 TRI</div>
+            <div className="text-2xl font-black text-[#142A3B] tabular-nums mt-1">
+              {hasN50 ? fmtInr(n50?.final_value) : "Unavailable"}
+            </div>
+            <div className="text-xs text-[#4A5568] mt-1">
+              {hasN50 ? (
+                <>
+                  Final value &bull; <strong>{fmtPct(n50?.total_return_pct)}</strong>{" "}
+                  {sm.excess_return_vs_nifty50_tri_pct !== undefined && sm.excess_return_vs_nifty50_tri_pct !== null && (
+                    <span
+                      className={`ml-1 font-bold ${
+                        sm.excess_return_vs_nifty50_tri_pct >= 0 ? "text-[#166534]" : "text-[#B91C1C]"
+                      }`}
+                    >
+                      (Lucid {sm.excess_return_vs_nifty50_tri_pct >= 0 ? "outperformed" : "underperformed"} by{" "}
+                      {Math.abs(sm.excess_return_vs_nifty50_tri_pct).toFixed(2)}%)
+                    </span>
+                  )}
+                </>
+              ) : (
+                "Official TRI data unavailable"
+              )}
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-[#FFFBEB]/70 border border-[#FDE68A]">
+            <div className="text-xs font-bold text-[#B45309]">Nifty 500 TRI</div>
+            <div className="text-2xl font-black text-[#142A3B] tabular-nums mt-1">
+              {hasN500 ? fmtInr(n500?.final_value) : "Unavailable"}
+            </div>
+            <div className="text-xs text-[#4A5568] mt-1">
+              {hasN500 ? (
+                <>
+                  Final value &bull; <strong>{fmtPct(n500?.total_return_pct)}</strong>{" "}
+                  {sm.excess_return_vs_nifty500_tri_pct !== undefined && sm.excess_return_vs_nifty500_tri_pct !== null && (
+                    <span
+                      className={`ml-1 font-bold ${
+                        sm.excess_return_vs_nifty500_tri_pct >= 0 ? "text-[#166534]" : "text-[#B91C1C]"
+                      }`}
+                    >
+                      (Lucid {sm.excess_return_vs_nifty500_tri_pct >= 0 ? "outperformed" : "underperformed"} by{" "}
+                      {Math.abs(sm.excess_return_vs_nifty500_tri_pct).toFixed(2)}%)
+                    </span>
+                  )}
+                </>
+              ) : (
+                "Official TRI data unavailable"
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Interactive Main Growth Comparison Chart */}
+        <div>
+          <h4 className="text-sm font-bold text-[#142A3B] mb-2">Portfolio growth comparison</h4>
+          <BacktestGrowthChart
+            points={equityPoints}
+            initialCapital={results.initial_capital}
+            hasNifty50={hasN50}
+            hasNifty500={hasN500}
+          />
+        </div>
+      </div>
+
+      {/* Section A: Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+        {[
+          { label: "Initial Investment", value: fmtInr(sm.initial_value), sub: "Hypothetical Start" },
+          { label: "Final Value", value: fmtInr(sm.final_value), sub: `Cash: ${fmtInr(sm.cash_balance_final)}` },
+          {
+            label: "Total Profit / Loss",
+            value: fmtInr(sm.total_pnl),
+            sub: `Gross: ${fmtPct(sm.gross_return_pct)}`,
+            tone: sm.total_pnl >= 0 ? "green" : "red",
+          },
+          {
+            label: "Total Return",
+            value: fmtPct(sm.total_return_pct),
+            sub: `vs N50: ${fmtPct(sm.excess_return_vs_nifty50_tri_pct)}`,
+            tone: sm.total_return_pct >= 0 ? "green" : "red",
+          },
+          {
+            label: "CAGR",
+            value: fmtPct(sm.cagr_pct),
+            sub: `vs N500: ${fmtPct(sm.excess_cagr_vs_nifty500_tri_pct)}`,
+          },
+          {
+            label: "Max Drawdown",
+            value: `-${sm.max_drawdown_pct.toFixed(2)}%`,
+            sub: sm.max_drawdown_trough_date ? `Low ${sm.max_drawdown_trough_date}` : "Peak-to-trough",
+            tone: "red",
+          },
+          {
+            label: "Ann. Volatility",
+            value: sm.annualized_volatility_pct !== null ? `${sm.annualized_volatility_pct.toFixed(2)}%` : "Unavailable",
+            sub: sm.sharpe_ratio !== null ? `Sharpe: ${sm.sharpe_ratio.toFixed(2)}` : "< 60 trading days",
+          },
+        ].map((card, i) => (
+          <div key={i} className="p-4 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs">
+            <div className="text-[11px] font-bold text-[#66758A] uppercase">{card.label}</div>
+            <div
+              className={`text-lg font-black tabular-nums mt-1 ${
+                card.tone === "green"
+                  ? "text-[#166534]"
+                  : card.tone === "red"
+                  ? "text-[#B91C1C]"
+                  : "text-[#142A3B]"
+              }`}
+            >
+              {card.value}
+            </div>
+            <div className="text-[11px] text-[#66758A] mt-0.5 truncate">{card.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      {sm.unavailable_reason && (
+        <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs text-[#334155]">
+          <strong>Metric Reliability Notice:</strong> {sm.unavailable_reason}
+        </div>
+      )}
+
+      {/* Section C: Return & Risk Comparison Matrix */}
+      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-[#142A3B] flex items-center gap-2">
+            <IconTrendingUp className="w-4 h-4 text-[#285C4D]" />
+            <span>Return &amp; Risk Benchmark Comparison</span>
+          </h3>
+          <span className="text-xs text-[#66758A]">Hover any metric name for calculation definition</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[11px] font-bold border-b border-[#E5E3DA]">
+              <tr>
+                <th className="px-4 py-3">Performance / Risk Metric</th>
+                <th className="px-4 py-3 text-right">Lucid Portfolio</th>
+                <th className="px-4 py-3 text-right">Nifty 50 TRI</th>
+                <th className="px-4 py-3 text-right">Nifty 500 TRI</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EFECE4]">
+              {[
+                { name: "Initial Investment", l: fmtInr(sm.initial_value), a: fmtInr(n50?.initial_value), b: fmtInr(n500?.initial_value) },
+                { name: "Final Value", l: fmtInr(sm.final_value), a: fmtInr(n50?.final_value), b: fmtInr(n500?.final_value) },
+                { name: "Total Return", l: fmtPct(sm.total_return_pct), a: fmtPct(n50?.total_return_pct), b: fmtPct(n500?.total_return_pct) },
+                { name: "Excess Return (Lucid - Index)", l: "—", a: fmtPct(sm.excess_return_vs_nifty50_tri_pct), b: fmtPct(sm.excess_return_vs_nifty500_tri_pct) },
+                { name: "CAGR", l: fmtPct(sm.cagr_pct), a: fmtPct(n50?.cagr_pct), b: fmtPct(n500?.cagr_pct) },
+                {
+                  name: "Annualized Volatility",
+                  l: sm.annualized_volatility_pct !== null ? `${sm.annualized_volatility_pct.toFixed(2)}%` : "Unavailable",
+                  a: n50?.annualized_volatility_pct !== null && n50?.annualized_volatility_pct !== undefined ? `${n50.annualized_volatility_pct.toFixed(2)}%` : "Unavailable",
+                  b: n500?.annualized_volatility_pct !== null && n500?.annualized_volatility_pct !== undefined ? `${n500.annualized_volatility_pct.toFixed(2)}%` : "Unavailable",
+                },
+                { name: "Maximum Drawdown", l: `-${sm.max_drawdown_pct.toFixed(2)}%`, a: n50 ? `-${n50.max_drawdown_pct.toFixed(2)}%` : "—", b: n500 ? `-${n500.max_drawdown_pct.toFixed(2)}%` : "—" },
+                { name: "Sharpe Ratio", l: sm.sharpe_ratio !== null ? sm.sharpe_ratio.toFixed(2) : "Unavailable", a: n50?.sharpe_ratio !== null && n50?.sharpe_ratio !== undefined ? n50.sharpe_ratio.toFixed(2) : "Unavailable", b: n500?.sharpe_ratio !== null && n500?.sharpe_ratio !== undefined ? n500.sharpe_ratio.toFixed(2) : "Unavailable" },
+                { name: "Sortino Ratio", l: sm.sortino_ratio !== null ? sm.sortino_ratio.toFixed(2) : "Unavailable", a: n50?.sortino_ratio !== null && n50?.sortino_ratio !== undefined ? n50.sortino_ratio.toFixed(2) : "Unavailable", b: n500?.sortino_ratio !== null && n500?.sortino_ratio !== undefined ? n500.sortino_ratio.toFixed(2) : "Unavailable" },
+                { name: "Calmar Ratio", l: sm.calmar_ratio !== null ? sm.calmar_ratio.toFixed(2) : "Unavailable", a: n50?.calmar_ratio !== null && n50?.calmar_ratio !== undefined ? n50.calmar_ratio.toFixed(2) : "Unavailable", b: n500?.calmar_ratio !== null && n500?.calmar_ratio !== undefined ? n500.calmar_ratio.toFixed(2) : "Unavailable" },
+                {
+                  name: "Beta vs Benchmark",
+                  l: `N50: ${sm.beta_nifty50_tri ?? "—"} | N500: ${sm.beta_nifty500_tri ?? "—"}`,
+                  a: "1.00",
+                  b: "1.00",
+                },
+                {
+                  name: "Alpha (Jensen)",
+                  l: `N50: ${fmtPct(sm.alpha_nifty50_tri_pct)} | N500: ${fmtPct(sm.alpha_nifty500_tri_pct)}`,
+                  a: "0.00%",
+                  b: "0.00%",
+                },
+                {
+                  name: "Tracking Error / Info Ratio",
+                  l: `N50: ${sm.tracking_error_nifty50_tri_pct ?? "—"}% / ${sm.information_ratio_nifty50_tri ?? "—"}`,
+                  a: "0.00%",
+                  b: "0.00%",
+                },
+              ].map((row) => (
+                <tr key={row.name} className="hover:bg-[#FAF9F5]">
+                  <td className="px-4 py-2.5 font-semibold text-[#142A3B]" title={METRIC_TOOLTIPS[row.name] || ""}>
+                    {row.name}
+                    {METRIC_TOOLTIPS[row.name] && (
+                      <span className="ml-1.5 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-[#EFECE4] text-[9px] text-[#4A5568]">
+                        ?
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-bold tabular-nums text-[#142A3B]">{row.l}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-[#4A5568]">{row.a}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-[#4A5568]">{row.b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Section D: Drawdown Chart */}
+      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-[#142A3B]">Historical Drawdown Comparison</h3>
+            <p className="text-xs text-[#66758A]">
+              Maximum drawdown shows the worst percentage fall from any previous high before recovery — helping you gauge emotional downside risk.
+            </p>
+          </div>
+          <div className="text-xs font-semibold text-[#B91C1C]">
+            Peak {sm.max_drawdown_peak_date || "—"} &rarr; Trough {sm.max_drawdown_trough_date || "—"} (-{sm.max_drawdown_pct.toFixed(2)}%)
+          </div>
+        </div>
+        <BacktestDrawdownChart points={equityPoints} hasNifty50={hasN50} hasNifty500={hasN500} />
+      </div>
+
+      {/* Section E: Monthly Heatmap & Calendar-Year Returns */}
+      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-bold text-[#142A3B]">Monthly &amp; Annual Performance Breakdown</h3>
+          <div className="flex flex-wrap gap-3 text-xs">
+            {results.returns_breakdown?.best_month && (
+              <span className="px-2.5 py-1 rounded-lg bg-[#DCFCE7] text-[#166534] font-bold">
+                Best Month: {results.returns_breakdown.best_month.label} ({fmtPct(results.returns_breakdown.best_month.return_pct)})
+              </span>
+            )}
+            {results.returns_breakdown?.worst_month && (
+              <span className="px-2.5 py-1 rounded-lg bg-[#FEE2E2] text-[#991B1B] font-bold">
+                Worst Month: {results.returns_breakdown.worst_month.label} ({fmtPct(results.returns_breakdown.worst_month.return_pct)})
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-[11px] text-center border-collapse">
+            <thead>
+              <tr className="bg-[#F7F6F1] text-[#4A5568] font-bold border-b border-[#E5E3DA]">
+                <th className="px-2 py-2 text-left">Year</th>
+                {monthNames.map((m) => (
+                  <th key={m} className="px-1.5 py-2">{m}</th>
+                ))}
+                <th className="px-2 py-2 text-right">Annual</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EFECE4]">
+              {(results.returns_breakdown?.monthly_grid || []).map((yrRow) => (
+                <tr key={yrRow.year}>
+                  <td className="px-2 py-2 text-left font-bold text-[#142A3B]">{yrRow.year}</td>
+                  {monthNames.map((_, idx) => {
+                    const mVal = yrRow.months[idx + 1];
+                    const hasV = mVal !== undefined && mVal !== null;
+                    const bg = !hasV
+                      ? "bg-[#F8FAFC] text-[#94A3B8]"
+                      : mVal >= 3
+                      ? "bg-[#DCFCE7] text-[#166534]"
+                      : mVal > 0
+                      ? "bg-[#F0FDF4] text-[#15803D]"
+                      : mVal <= -3
+                      ? "bg-[#FEE2E2] text-[#991B1B]"
+                      : "bg-[#FEF2F2] text-[#B91C1C]";
+                    return (
+                      <td key={idx} className={`px-1 py-1.5 rounded-sm font-semibold tabular-nums ${bg}`}>
+                        {hasV ? `${mVal >= 0 ? "+" : ""}${mVal.toFixed(1)}%` : "—"}
+                      </td>
+                    );
+                  })}
+                  <td
+                    className={`px-2 py-2 text-right font-extrabold tabular-nums ${
+                      yrRow.annual_return_pct >= 0 ? "text-[#166534]" : "text-[#B91C1C]"
+                    }`}
+                  >
+                    {fmtPct(yrRow.annual_return_pct)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Section F: Stock & Sector Attribution */}
+      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-[#142A3B]">Stock &amp; Sector Return Contribution</h3>
+            <p className="text-xs text-[#66758A]">
+              {positiveContribs.length} positive contributor(s) &bull; {negativeContribs.length} negative contributor(s) &bull; Reconciliation diff:{" "}
+              <strong>{fmtInr(sm.reconciliation_diff_inr)}</strong>
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA]">
+            <h4 className="text-xs font-bold uppercase text-[#66758A] mb-3">Stock P&amp;L Attribution</h4>
+            <StockContributionBarChart contributions={contributions} />
+          </div>
+          <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] space-y-3">
+            <h4 className="text-xs font-bold uppercase text-[#66758A]">Sector Attribution Rollup</h4>
+            <div className="space-y-2">
+              {sectorContributions.map((sec) => (
+                <div key={sec.sector_name} className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white border border-[#E5E3DA]">
+                  <div>
+                    <span className="font-bold text-[#142A3B]">{sec.sector_name}</span>
+                    <span className="ml-2 text-[11px] text-[#66758A]">({sec.stocks_count} stocks &bull; End Wt {sec.ending_weight_pct.toFixed(1)}%)</span>
+                  </div>
+                  <div className="tabular-nums font-bold">
+                    <span className={sec.pnl_inr >= 0 ? "text-[#166534]" : "text-[#B91C1C]"}>
+                      {fmtInr(sec.pnl_inr)} ({fmtPct(sec.contribution_to_return_pct)})
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[11px] font-bold border-b border-[#E5E3DA]">
+              <tr>
+                <th className="px-3 py-2.5">Symbol</th>
+                <th className="px-3 py-2.5">Target / Init / End Wt</th>
+                <th className="px-3 py-2.5 text-right">Start &rarr; End Price</th>
+                <th className="px-3 py-2.5 text-right">Stock Return</th>
+                <th className="px-3 py-2.5 text-right">Dividends</th>
+                <th className="px-3 py-2.5 text-right">Costs</th>
+                <th className="px-3 py-2.5 text-right">Total P&amp;L</th>
+                <th className="px-3 py-2.5 text-right">Port. Contrib</th>
+                <th className="px-3 py-2.5 text-center">History</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EFECE4]">
+              {contributions.map((c) => (
+                <tr key={c.symbol} className="hover:bg-[#FAF9F5]">
+                  <td className="px-3 py-2.5">
+                    <div className="font-bold text-[#142A3B]">{c.symbol}</div>
+                    <div className="text-[10px] text-[#66758A]">{c.exchange} &bull; {c.sector_name}</div>
+                  </td>
+                  <td className="px-3 py-2.5 tabular-nums text-[#4A5568]">
+                    {c.target_weight_pct.toFixed(1)}% / {c.actual_initial_weight_pct.toFixed(1)}% / {c.ending_weight_pct.toFixed(1)}%
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-[#4A5568]">
+                    ₹{c.start_price?.toFixed(2) ?? "—"} &rarr; ₹{c.end_price?.toFixed(2) ?? "—"}
+                  </td>
+                  <td className={`px-3 py-2.5 text-right font-bold tabular-nums ${(c.stock_return_pct ?? 0) >= 0 ? "text-[#166534]" : "text-[#B91C1C]"}`}>
+                    {fmtPct(c.stock_return_pct)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{fmtInr(c.dividend_income)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-[#66758A]">{fmtInr(c.transaction_costs)}</td>
+                  <td className={`px-3 py-2.5 text-right font-bold tabular-nums ${c.realized_unrealized_pnl >= 0 ? "text-[#166534]" : "text-[#B91C1C]"}`}>
+                    {fmtInr(c.realized_unrealized_pnl)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-bold tabular-nums">{fmtPct(c.contribution_to_return_pct)}</td>
+                  <td className="px-3 py-2.5 text-center">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        c.history_status === "COMPLETE"
+                          ? "bg-[#DCFCE7] text-[#166534]"
+                          : "bg-[#FEF3C7] text-[#92400E]"
+                      }`}
+                    >
+                      {c.available_observations}/{c.expected_observations}d
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Section G & H: Transaction Cost Analysis, Cash Drag & Simulated Trade Ledger */}
+      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-[#142A3B]">Transaction Costs, Cash Drag &amp; Execution Ledger</h3>
+            <p className="text-xs text-[#66758A]">
+              Effective-dated SEBI/exchange tariff schedules applied separately from gross return ({String(ts.broker_profile_name || results.config.broker_profile_id)}).
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="px-2.5 py-1 rounded-lg bg-[#F7F6F1] border border-[#E5E3DA] font-semibold">
+              Final Cash: {fmtInr(sm.cash_balance_final)} ({(sm.cash_pct_final ?? 0).toFixed(2)}%)
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
+          {[
+            { k: "Gross Return (Pre-Cost)", v: fmtPct(Number(ts.gross_return_pct_before_costs || 0)) },
+            { k: "Net Return (Post-Cost)", v: fmtPct(sm.total_return_pct) },
+            { k: "Total Tx Cost Drag", v: `-${Number(ts.transaction_cost_drag_pct || 0).toFixed(2)}% (${fmtInr(Number(ts.total_transaction_costs || 0))})` },
+            { k: "Dividends Credited", v: `${fmtInr(Number(ts.dividend_receipts || 0))} (+${Number(ts.dividend_contribution_pct || 0).toFixed(2)}%)` },
+            { k: "Brokerage + DP + Slippage", v: fmtInr(Number(ts.brokerage || 0) + Number(ts.dp_charges || 0) + Number(ts.slippage_cost || 0)) },
+            { k: "Statutory (STT/Stamp/GST)", v: fmtInr(Number(ts.statutory_total || 0)) },
+          ].map((b) => (
+            <div key={b.k} className="p-3 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+              <div className="text-[10px] font-bold uppercase text-[#66758A]">{b.k}</div>
+              <div className="font-bold text-[#142A3B] mt-1 tabular-nums">{b.v}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <span className="text-xs font-bold text-[#142A3B]">
+            Simulated Trades &amp; Corporate Dividends ({filteredTrades.length})
+          </span>
+          <div className="flex gap-1.5">
+            {(["ALL", "BUY", "SELL", "DIVIDEND"] as const).map((act) => (
+              <button
+                key={act}
+                type="button"
+                onClick={() => setActiveLedgerFilter(act)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                  activeLedgerFilter === act
+                    ? "bg-[#142A3B] text-white"
+                    : "bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA]"
+                }`}
+              >
+                {act}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto max-h-72 border border-[#E5E3DA] rounded-xl">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[10px] font-bold sticky top-0">
+              <tr>
+                <th className="px-3 py-2">Exec Date</th>
+                <th className="px-3 py-2">Signal Date</th>
+                <th className="px-3 py-2">Action</th>
+                <th className="px-3 py-2">Symbol</th>
+                <th className="px-3 py-2 text-right">Qty</th>
+                <th className="px-3 py-2 text-right">Price</th>
+                <th className="px-3 py-2 text-right">Gross (INR)</th>
+                <th className="px-3 py-2 text-right">Total Cost</th>
+                <th className="px-3 py-2">Schedule / Notes</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EFECE4]">
+              {filteredTrades.slice(0, 150).map((t) => (
+                <tr key={t.trade_id} className="hover:bg-[#FAF9F5]">
+                  <td className="px-3 py-2 tabular-nums">{t.execution_date}</td>
+                  <td className="px-3 py-2 tabular-nums text-[#66758A]">{t.signal_date}</td>
+                  <td className="px-3 py-2">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        t.action === "BUY"
+                          ? "bg-[#DCFCE7] text-[#166534]"
+                          : t.action === "SELL"
+                          ? "bg-[#FEE2E2] text-[#991B1B]"
+                          : "bg-[#EFF6FF] text-[#1D4ED8]"
+                      }`}
+                    >
+                      {t.action}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 font-bold text-[#142A3B]">{t.symbol}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{t.quantity}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">₹{t.execution_price.toFixed(2)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtInr(t.gross_amount)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-[#66758A]">{fmtInr(t.total_cost)}</td>
+                  <td className="px-3 py-2 text-[11px] text-[#4A5568]">{t.reason || t.fee_schedule_id}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Section I: Expandable Data Quality, Methodology & Disclosures */}
+      <div className="rounded-2xl bg-white border border-[#E5E3DA] shadow-sm overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowMethodology(!showMethodology)}
+          className="w-full px-6 py-4 flex items-center justify-between text-left bg-[#FAF9F5] hover:bg-[#F7F6F1] cursor-pointer"
+        >
+          <div className="flex items-center gap-2">
+            <IconShield className="w-4 h-4 text-[#285C4D]" />
+            <span className="text-sm font-bold text-[#142A3B]">
+              Data Quality, Sources, Calculation Assumptions &amp; Regulatory Disclosures
+            </span>
+          </div>
+          <span className="text-xs font-bold text-[#285C4D]">
+            {showMethodology ? "Hide Details" : "Expand Details"}
+          </span>
+        </button>
+
+        {showMethodology && (
+          <div className="p-6 border-t border-[#E5E3DA] space-y-4 text-xs text-[#334155]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1.5">
+                <div className="font-bold text-[#142A3B] uppercase text-[11px]">Data Provenance &amp; Licensing</div>
+                <p>
+                  <strong>Stock OHLCV Source:</strong> {String(dq.provenance?.provider || "yfinance / PostgreSQL cache")} (
+                  {String(dq.provenance?.provider_tier || "UNLICENSED_PUBLIC_DELAYED_OR_EOD")})
+                </p>
+                <p>
+                  <strong>Commercial Redistribution Permitted:</strong>{" "}
+                  {String(dq.provenance?.commercial_redistribution_permitted ?? false)}
+                </p>
+                <p>
+                  <strong>Nifty 50 Benchmark:</strong>{" "}
+                  {dq.benchmark_sources?.NIFTY_50_TRI?.source_name || "NSE Indices Limited"} [
+                  {dq.benchmark_sources?.NIFTY_50_TRI?.index_type || "TOTAL_RETURNS_INDEX"}]
+                </p>
+                <p>
+                  <strong>Nifty 500 Benchmark:</strong>{" "}
+                  {dq.benchmark_sources?.NIFTY_500_TRI?.source_name || "NSE Indices Limited"} [
+                  {dq.benchmark_sources?.NIFTY_500_TRI?.index_type || "TOTAL_RETURNS_INDEX"}]
+                </p>
+                <p>
+                  <strong>Evaluated Observations:</strong> {dq.observations_evaluated ?? equityPoints.length} trading sessions
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1.5">
+                <div className="font-bold text-[#142A3B] uppercase text-[11px]">Execution &amp; Math Assumptions</div>
+                <p>
+                  <strong>Corporate Actions:</strong> {String(dq.assumptions?.corporate_actions || "Split-adjusted Close + Explicit ex-date dividends")}
+                </p>
+                <p>
+                  <strong>Rebalancing Execution:</strong> {String(dq.assumptions?.signal_execution_convention || "T+1 execution (zero look-ahead)")}
+                </p>
+                <p>
+                  <strong>Whole-Share Constraint:</strong> True (fractional equities never purchased; unallocated INR stays in cash)
+                </p>
+                <p>
+                  <strong>Timezone &amp; Annualization:</strong> {String(dq.assumptions?.timezone || "Asia/Kolkata")} &bull;{" "}
+                  {String(dq.assumptions?.trading_days_per_year || 252)} trading days/yr &bull; Rf{" "}
+                  {results.config.risk_free_rate_pct}% p.a.
+                </p>
+              </div>
+            </div>
+
+            {warnings.length > 0 && (
+              <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] space-y-1">
+                <div className="font-bold text-[#92400E]">Data-Quality Notices Raised During Run</div>
+                {warnings.map((w, i) => (
+                  <p key={i}>&bull; {w}</p>
+                ))}
+              </div>
+            )}
+
+            <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] space-y-1.5">
+              <div className="font-bold text-[#142A3B]">Important Regulatory &amp; Methodology Disclosures</div>
+              {(results.disclosures || []).map((d, idx) => (
+                <p key={idx} className="leading-relaxed">
+                  &bull; {d}
+                </p>
+              ))}
+              {(dq.limitations || []).map((lim, idx) => (
+                <p key={`lim-${idx}`} className="text-[#64748B]">
+                  &bull; Limitation: {lim}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

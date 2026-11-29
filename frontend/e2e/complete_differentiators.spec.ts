@@ -63,8 +63,10 @@ test.describe('Complete Differentiating & Core Features E2E Suite', () => {
     await page.click('button:has-text("Upload CAS PDF / CSV")');
     await expect(page.locator('text=Supports CDSL e-CAS, NSDL CAS (.pdf)')).toBeVisible();
 
-    // Benchmarks Tab -> Interactive Risk Tier & Growth Trajectory SVG
-    await page.click('button:has-text("Backtest vs Nifty 50")');
+    // Backtesting Tab -> Overview, SLSQP Baseline Evaluation & Growth Trajectory SVG
+    await page.click('button:has-text("Backtesting")');
+    await expect(page.locator('[data-testid="backtesting-workspace"]')).toBeVisible({ timeout: 10000 });
+    await page.click('button:has-text("SLSQP Optimizer Baseline")');
     await expect(page.locator('text=Backtesting & Benchmark Comparative Evaluation')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=Cumulative Portfolio Growth Trajectory')).toBeVisible({ timeout: 15000 });
   });

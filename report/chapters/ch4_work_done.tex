@@ -6,7 +6,7 @@ This chapter describes the functional features built into Lucid. Every planned r
 The implementation covers eighteen primary functional requirements:
 \begin{itemize}
     \item \textbf{Ten Core Requirements (FR-C01 to FR-C10)}: The foundational capabilities needed to onboard users, research stocks, optimize portfolios, track market drift, diagnose Demat statements, and suggest rebalancing.
-    \item \textbf{Eight Advanced Differentiators (FR-D01 to FR-D08)}: Dual-level ``Stock-Why'' explainability, regime-aware crisis replay, alternative portfolio scenarios, tax-aware rebalance previews, delayed/EOD research-quote freshness badges, conversational stress testing, narrated changelogs, and dynamic news risk monitoring.
+    \item \textbf{Eight+ Core Differentiators (FR-D01 to FR-D09)}: Dual-level ``Stock-Why'' explainability, regime-aware crisis replay, alternative portfolio scenarios, tax-aware rebalance previews, delayed/EOD research-quote freshness badges, conversational stress testing, narrated changelogs, dynamic news risk monitoring, and rolling 5-year portfolio backtesting against official Nifty 50 TRI and Nifty 500 TRI benchmarks.
 \end{itemize}
 
 To make the system easy to understand, each requirement is explained below from the investor's perspective: what the user does, behind-the-scenes execution, delivered output, and implementation modules.
@@ -153,7 +153,7 @@ To make the system easy to understand, each requirement is explained below from 
     \end{itemize}
 \end{itemize}
 
-\section{Differentiating Capabilities (FR-D01--D08)}
+\section{Differentiating Capabilities (FR-D01--D09)}
 
 \subsection{FR-D01: Dual-Level Fiduciary Explainability}
 \begin{itemize}
@@ -173,7 +173,7 @@ To make the system easy to understand, each requirement is explained below from 
     \end{itemize}
 \end{itemize}
 
-\subsection{FR-D02 -- FR-D08: Completed Differentiating Capabilities}
+\subsection{FR-D02 -- FR-D09: Completed Differentiating Capabilities}
 All differentiating capabilities below are implemented end-to-end across FastAPI, PostgreSQL, and Next.js:
 {\sloppy
 \begin{itemize}
@@ -182,6 +182,7 @@ All differentiating capabilities below are implemented end-to-end across FastAPI
     \item \textbf{FR-D05 (Data Freshness Badges)}: Computes IST exchange session state, latest OHLCV observation dates, delayed vs.\ EOD provenance, and India VIX posture via \path{freshness.py}, rendered across navigation, diagnosis, and Stock-Why headers with \texttt{executable\_\allowbreak quote=false}.
     \item \textbf{FR-D07 (Narrated Change Log)}: Synthesizes plain-English summaries, added or exited positions, and risk-return impacts across versions via \texttt{changelog\_\allowbreak service.py}, shown in \texttt{Version\allowbreak Comparison\allowbreak Modal.tsx} and \texttt{Holdings\allowbreak View.tsx}.
     \item \textbf{FR-D08 (Dynamic Corporate News Risk Monitor)}: Scans stored disclosures and live financial RSS feeds via \texttt{news\_\allowbreak risk\_\allowbreak monitor.py} to flag SEBI orders, fraud probes, and credit defaults in the multi-agent pipeline and dispatch user alerts.
+    \item \textbf{FR-D09 (Rolling 5-Year Portfolio Backtesting \& Official Nifty TRI Comparison)}: Enables one-click import of any Lucid portfolio or custom NSE/BSE CSV basket, validates cash-conserving whole-share simulation with T+1 rebalancing, split-adjusted + explicit ex-date dividends, and effective-dated Oct 1, 2024 SEBI statutory fees via \texttt{backtest\_engine.py}, comparing directly against official \texttt{niftyindices.com} Nifty 50 TRI and Nifty 500 TRI with PDF/CSV exports (\texttt{BacktestingWorkspace.tsx}).
 \end{itemize}%
 }
 
@@ -233,6 +234,8 @@ Table~\ref{tab:traceability_matrix} establishes complete end-to-end traceability
 \textbf{FR-D07} & \makecell[l]{\texttt{VersionComparison}\\\texttt{Modal.tsx}} & \texttt{api/v1/portfolios.py} & \makecell[l]{\texttt{portfolio\_versions}} & \makecell[l]{\texttt{test\_differentiating\_}\\\texttt{features.py}} & \textbf{Verified} \\
 \addlinespace[4pt]
 \textbf{FR-D08} & \texttt{HoldingsView.tsx} & \texttt{api/v1/market\_data.py} & \makecell[l]{\texttt{market\_news\_articles},\\ \texttt{notifications}} & \makecell[l]{\texttt{test\_differentiating\_}\\\texttt{features.py}} & \textbf{Verified} \\
+\addlinespace[4pt]
+\textbf{FR-D09} & \makecell[l]{\texttt{Backtesting}\\\texttt{Workspace.tsx}} & \texttt{api/v1/backtests.py} & \makecell[l]{\texttt{backtest\_runs},\\ \texttt{benchmark\_index\_obs}} & \makecell[l]{\texttt{test\_portfolio\_}\\\texttt{backtesting\_engine.py}} & \textbf{Verified} \\
 \bottomrule
 \end{tabular}%
 }

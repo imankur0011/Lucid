@@ -20,6 +20,7 @@ interface VersionComparisonModalProps {
   isOpen: boolean;
   onClose: () => void;
   allPortfolios: PortfolioSummary[];
+  onBacktestVersion?: (portfolioId: string, versionId: string) => void;
 }
 
 export interface ComparisonOption {
@@ -37,6 +38,7 @@ export function VersionComparisonModal({
   isOpen,
   onClose,
   allPortfolios,
+  onBacktestVersion,
 }: VersionComparisonModalProps) {
   // Build initial options directly from allPortfolios latest versions
   const initialOptions: ComparisonOption[] = useMemo(() => {
@@ -721,17 +723,31 @@ export function VersionComparisonModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="pt-4 border-t border-[#E5E3DA] flex items-center justify-between shrink-0">
+        <div className="pt-4 border-t border-[#E5E3DA] flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="text-[11px] text-[#66758A]">
             Lucid Risk Advisory: Comparative models reflect mathematical weight deltas and historical factor sensitivities.
           </div>
-          <button
-            onClick={onClose}
-            type="button"
-            className="px-5 py-2.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-xs font-bold transition-all cursor-pointer shadow-xs"
-          >
-            Close Comparison
-          </button>
+          <div className="flex items-center gap-2">
+            {selectedB && onBacktestVersion && (
+              <button
+                type="button"
+                onClick={() => {
+                  onBacktestVersion(selectedB.portfolio_id, selectedB.version_id);
+                  onClose();
+                }}
+                className="px-4 py-2.5 rounded-xl bg-[#ECF3F0] hover:bg-[#DDF0E8] border border-[#C6D8D1] text-[#285C4D] text-xs font-bold transition-all cursor-pointer"
+              >
+                Backtest This Portfolio (v#{selectedB.version_number})
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              type="button"
+              className="px-5 py-2.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-xs font-bold transition-all cursor-pointer shadow-xs"
+            >
+              Close Comparison
+            </button>
+          </div>
         </div>
       </div>
     </div>

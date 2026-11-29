@@ -26,6 +26,7 @@ interface NavbarProps {
   onStartOnboarding: () => void;
   onGoToLanding: () => void;
   onGoToDashboard: () => void;
+  onGoToBacktesting?: () => void;
   onLogout: () => void;
   isAuthenticated: boolean;
   hasPortfolio: boolean;
@@ -40,6 +41,7 @@ export function Navbar({
   onStartOnboarding,
   onGoToLanding,
   onGoToDashboard,
+  onGoToBacktesting,
   onLogout,
   isAuthenticated,
   hasPortfolio,
@@ -103,14 +105,26 @@ export function Navbar({
           {appView === "landing" && (
             <div className="flex items-center gap-2 sm:gap-3">
               {hasPortfolio ? (
-                <button
-                  onClick={onGoToDashboard}
-                  type="button"
-                  className="px-4 py-2 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-sm font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
-                >
-                  <span>My Portfolio</span>
-                  <IconArrowUpRight className="w-3.5 h-3.5" />
-                </button>
+                <>
+                  <button
+                    onClick={onGoToDashboard}
+                    type="button"
+                    className="px-4 py-2 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-sm font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                  >
+                    <span>My Portfolio</span>
+                    <IconArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                  {onGoToBacktesting && (
+                    <button
+                      onClick={onGoToBacktesting}
+                      type="button"
+                      className="hidden sm:flex px-3.5 py-2 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-[#142A3B] text-sm font-bold transition-all cursor-pointer items-center gap-1.5"
+                    >
+                      <IconTrendingUp className="w-3.5 h-3.5 text-[#166534]" />
+                      <span>Backtesting</span>
+                    </button>
+                  )}
+                </>
               ) : null}
 
               <button

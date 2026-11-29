@@ -80,7 +80,7 @@ def run_verification():
     except Exception as e:
         db_conn_ok = False
         table_count = str(e)
-    matrix.append(("PostgreSQL Schema & Tables", db_conn_ok, f"{table_count} Tables Active (Expected: 62+1)"))
+    matrix.append(("PostgreSQL Schema & Tables", db_conn_ok, f"{table_count} Tables Active (Expected: 68+1)"))
 
     # 5. Alembic Migration Head
     alembic_ok = False

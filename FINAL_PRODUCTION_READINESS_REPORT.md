@@ -1,9 +1,9 @@
 # Lucid — Final Engineering Closure & Release Verification Report
 
 **Product:** Lucid — Intelligent Investment Portfolio Creation, Analysis and Rebalancing Platform  
-**System Version:** 2026.11-v2.3 (Audit Branch `audit/e2e-production-readiness`)  
+**System Version:** 2026.11-v2.4 (Audit Branch `audit/e2e-production-readiness`)  
 **Verification Date:** November 29, 2026  
-**Operating Environment:** macOS / Python 3.14.7 / FastAPI / Next.js 16.4.6 (Turbopack) / PostgreSQL 16 (`9a4f8b2c1d0e`)  
+**Operating Environment:** macOS / Python 3.14.7 / FastAPI / Next.js 16.4.6 (Turbopack) / PostgreSQL 16 (`9c2d4e6f8a1b`)  
 **Fiduciary Framework:** SEBI (Investment Advisers) Regulations, 2013 & DPDP Act, 2023 Non-Custodial Standards  
 **Release Readiness Verdict:** **Development Ready, Local Staging Ready, and Controlled Academic Pilot Ready (`GREEN`) — Controlled Commercial Pilot & Public Commercial Launch remain BLOCKED by external prerequisites**
 
@@ -20,15 +20,17 @@ Following the final engineering closure pass on November 29, 2026:
 - **Concurrency & resolution cold-start fixes**: `persist_portfolio_node` (`backend/agent/nodes.py`) uses `pg_advisory_xact_lock` + PostgreSQL `ON CONFLICT DO NOTHING` for `StrategyDefinition`/`StrategyVersion` creation, `factors.py` never shadows newly ingested DB fundamentals with cached estimates, and `company_resolution_service.py` applies deterministic SQL sorting plus multi-criteria fuzzy tie-breaking (`effective`, `ratio_full`, `verified`, NSE priority, name length).
 - **Backup-before-drop & external-DB protection in uninstallers**: `uninstall_lucid.sh` (verified across 6 disposable-DB scenarios) and `uninstall_lucid.ps1` preserve DBs and `.env` by default, verify Lucid schema fingerprint tables, handle special characters safely via `psql -v`, restrict backup ACLs (`0600` on Unix / `icacls` on Windows), and abort deletion if backup creation fails.
 
+- **Portfolio Backtesting & Official Nifty 50 / Nifty 500 TRI Module (v2.4)**: Added 6 PostgreSQL tables (`9c2d4e6f8a1b`), 15 API endpoints / 17 HTTP operations (`105` total OpenAPI paths / `113` ops), historical `yfinance` split-adjusted + explicit ex-date dividend simulation, official `niftyindices.com` `TOTAL_RETURNS_INDEX` benchmarking (strict TRI non-substitution), effective-dated Oct 1, 2024 SEBI statutory fees, Mode B fail-closed gating, ReportLab PDF + formula-safe CSV exports, and full interactive Next.js charting (`BacktestingWorkspace.tsx`, `BacktestResultsDashboard.tsx`). See [BACKTESTING_IMPLEMENTATION_REPORT.md](file:///Users/ankur/Documents/MajorProject/app/BACKTESTING_IMPLEMENTATION_REPORT.md).
+
 ### Summary Verification Metrics (Observed & Verified)
 
 | Verification Dimension | Evaluated Target | Actual Result | Status |
 | :--- | :--- | :--- | :--- |
-| **Backend Unit & Integration Tests** | Isolated `portfolio_test_isolated` (`31` files) + `portfolio_ci_test` | **241 tests passed / 0 failed** (`51.10s` local isolated; `51.34s` CI simulation; `portfolio_dev` unchanged) | **PASSED** |
-| **Playwright End-to-End Suite** | Isolated `portfolio_e2e_isolated` (5 Chromium workers) | **25 Passed / 0 Failed / 0 Skipped** (`1.3m`; `portfolio_dev` untouched, `0` leftover E2E DBs) | **PASSED** |
-| **System & Env Verification** | `scripts/verify_e2e.py` & `scripts/validate_env.py` | **12/12** stages & **5/5** checks passed (`developer@lucid.local` preserved) | **PASSED** |
-| **Documentation Consistency Check** | `scripts/validate_documentation.py` | **8/8 checks PASSED (`0` warnings, `0` broken links)** (`62` domain tables, `90` OpenAPI paths / `96` ops) | **PASSED** |
-| **Frontend ESLint, TS & Build** | `npm run lint`, `tsc --noEmit`, `next build` (`16.4.6`) | **0 Lint Errors / 0 Warnings / 0 Type Errors / Compiled `217ms` (CI) & `188ms` (E2E)** | **PASSED** |
+| **Backend Unit & Integration Tests** | Isolated `portfolio_test_isolated` (`32` files incl. `test_portfolio_backtesting_engine.py`) | **250 tests passed / 0 failed** (`57.91s`; `portfolio_dev` unchanged) | **PASSED** |
+| **Playwright End-to-End Suite** | Isolated `portfolio_e2e_isolated` (`8` specs, 5 Chromium workers) | **28 Passed / 0 Failed / 0 Skipped** (`1.4m`; `portfolio_dev` untouched, `0` leftover E2E DBs) | **PASSED** |
+| **System & Env Verification** | `scripts/verify_e2e.py` & `scripts/validate_env.py` | **12/12** stages (`69` tables, `105` routes, `9c2d4e6f8a1b`) & **5/5** checks passed | **PASSED** |
+| **Documentation Consistency Check** | `scripts/validate_documentation.py` | **8/8 checks PASSED (`0` warnings, `0` broken links)** (`68` domain tables, `105` OpenAPI paths) | **PASSED** |
+| **Frontend ESLint, TS & Build** | `npm run lint`, `tsc --noEmit`, `next build` (`16.4.6`) | **0 Lint Errors / 0 Warnings / 0 Type Errors / Compiled `398ms`** | **PASSED** |
 | **Frontend & Backend Dep Audits** | `npm audit` & `pip_audit -r requirements-lock.txt` | **0 Vulnerabilities** (`pip-audit`: no known vulnerabilities; `npm audit`: `0`) | **PASSED** |
 | **Backend Static SAST & Shell Checks**| `bandit -r backend -x backend/tests -ll` & `bash -n` | **0 High / 0 Medium SAST findings**; all `.sh` scripts valid | **PASSED** |
 | **Backup, Restore & Reconciliation** | `backup.sh` -> `restore.sh` & NSE/Nifty500 reconciliation | **`0` domain-table variance** (`2,637` securities / `2,709` listings / `71,381` prices); fresh seed `2,639` = `2,636` `EQUITY_L.csv` + `3` Nifty 500 REITs | **PASSED** |
@@ -52,16 +54,16 @@ Following the final engineering closure pass on November 29, 2026:
 | GitHub CI workflow (`.github/workflows/ci.yml`) | **Implemented; Verified locally (Pending remote push)** | Executed CI pipeline stages locally (`portfolio_ci_test`); remote workflow run awaits authorized push (`gh` unavailable locally) |
 | Remote AWS/cloud staging deployment & PITR drill | **Pending remote deployment** | Runbook verified in `docs/aws_staging_deployment_guide.md`; no live AWS environment provisioned |
 | External human UAT & independent financial CA/quant sign-off | **Pending external human validation** | Automated & Playwright tests pass; real-investor UAT not yet run |
-| Commercial NSE/BSE real-time market-data feed & SLA | **Pending market-data licensing** | `yfinance` flagged `commercial_redistribution_permitted=False` |
+| Commercial NSE/BSE real-time market-data feed, NSE TRI redistribution license & SLA | **Pending market-data licensing** | `yfinance` and `niftyindices.com` historical TRI flagged `commercial_redistribution_permitted=False` |
 | Paid Google Gemini billing tier | **Pending paid LLM configuration** | Live free-tier key hits HTTP 429 quota limits; circuit breaker + deterministic fallback verified |
-| SEBI RIA / RA registration, DPDP legal sign-off & UPI/brokerage agreements | **Pending legal/regulatory assessment** | Required before commercial onboarding of fee-paying investors |
+| SEBI RIA / RA registration, SEBI PaRRVA backtest verification, DPDP legal sign-off & UPI agreements | **Pending legal/regulatory assessment** | Required before commercial onboarding of fee-paying investors or public historical track-record publication |
 
 ---
 
 ## Tiered Readiness Determination
 
-1. **Development Ready**: **YES** — Clean local tooling, 241 backend & 25 E2E tests isolated from `portfolio_dev`, `verify_e2e.py` `12/12`, `validate_env.py` `5/5`.
-2. **Local Staging Ready**: **YES** — Zero ESLint/TypeScript/SAST/CVE defects, verified DB migrations + backup/restore parity, concurrency-safe persistence.
-3. **Academic Pilot Ready**: **YES** — Complete end-to-end implementation (`FR-C01..C10`, `FR-D01..D08`), honest delayed-quote disclosures, verified dissertation PDF, ready for controlled academic evaluation.
+1. **Development Ready**: **YES** — Clean local tooling, 250 backend & 28 E2E tests (278 total) isolated from `portfolio_dev`, `verify_e2e.py` `12/12`, `validate_env.py` `5/5`.
+2. **Local Staging Ready**: **YES** — Zero ESLint/TypeScript/SAST/CVE defects, verified DB migrations (`9c2d4e6f8a1b`) + backup/restore parity, concurrency-safe persistence.
+3. **Academic Pilot Ready**: **YES** — Complete end-to-end implementation (`FR-C01..C10`, `FR-D01..D09`), honest delayed-quote & Mode A selection-bias disclosures, verified dissertation PDF, ready for controlled academic evaluation.
 4. **Controlled Commercial Pilot Ready**: **NO** — Blocked by external non-code prerequisites (**Pending market-data licensing**, **Pending paid LLM configuration**, **Pending legal/regulatory assessment**, **Pending remote deployment**, **Pending external human validation**).
 5. **Public Commercial Launch Ready**: **NO** — Blocked by the same commercial/regulatory gates plus **Pending Windows execution** verification for Windows desktop scripts if distributed to Windows end-users.

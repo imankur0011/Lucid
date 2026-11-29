@@ -12,9 +12,9 @@ This chapter unifies the complete engineering blueprint of Lucid across seven in
     \item \textbf{High-Level Design (HLD)} (Section~\ref{sec:hld}): The core functional subsystem decomposition, information movement pathways, end-to-end user workflows, and pivotal design decisions.
     \item \textbf{Low-Level Design (LLD)} (Section~\ref{sec:lld}): The internal software mechanics, modular React/Next.js frontend architecture, 13-node LangGraph multi-agent research committee, SciPy SLSQP numerical engine, and market-hours background monitoring daemon.
     \item \textbf{End-to-End Methodology} (Section~\ref{sec:methodology}): The structured multi-stage mathematical and algorithmic pipeline governing portfolio creation, Demat Consolidated Account Statement (CAS) portfolio diagnosis, and market-hours drift monitoring with statutory tax-aware rebalancing.
-    \item \textbf{Database Design and Schema Architecture} (Section~\ref{sec:database_design}): The relational persistence foundation housing 62 domain tables, relational integrity constraints, master Entity-Relationship (ER) model, and audit versioning.
-    \item \textbf{Datasets Used and External Data Sources} (Section~\ref{sec:dataset}): The complete operational universe covering 2,639 listed NSE/BSE equities, ingestion from Yahoo Finance, FRED macroeconomic indicators, and news sentiment feeds.
-    \item \textbf{API Contract and Interface Specifications} (Section~\ref{sec:api_contract}): The RESTful communication interface encompassing 90 unique OpenAPI paths (96 HTTP operations) across 9 routers, OpenAPI schemas, and end-to-end client-server interaction sequence flows.
+    \item \textbf{Database Design and Schema Architecture} (Section~\ref{sec:database_design}): The relational persistence foundation housing 68 domain tables, relational integrity constraints, master Entity-Relationship (ER) model, and audit versioning.
+    \item \textbf{Datasets Used and External Data Sources} (Section~\ref{sec:dataset}): The complete operational universe covering 2,639 listed NSE/BSE equities, ingestion from Yahoo Finance, official NSE Indices Nifty 50/500 TRI series, FRED macroeconomic indicators, and news sentiment feeds.
+    \item \textbf{API Contract and Interface Specifications} (Section~\ref{sec:api_contract}): The RESTful communication interface encompassing 105 unique OpenAPI paths (113 HTTP operations) across 10 modular routers, OpenAPI schemas, and end-to-end client-server interaction sequence flows.
 \end{enumerate}
 
 
@@ -55,7 +55,7 @@ Tier 1 represents the user-facing web application running on local port \texttt{
 \end{itemize}
 
 \subsubsection{Tier 2: Backend API Gateway and Services}
-Tier 2 is the central API gateway and business logic orchestrator running on local port \texttt{8000} via the \textbf{Uvicorn 0.34.0} ASGI web server. Built using \textbf{FastAPI 0.115.8} and \textbf{Pydantic 2.10.6}, this layer exposes \textbf{9 versioned routers} spanning \textbf{90 unique URL paths} (96 HTTP operations) and manages 13 active services:
+Tier 2 is the central API gateway and business logic orchestrator running on local port \texttt{8000} via the \textbf{Uvicorn 0.34.0} ASGI web server. Built using \textbf{FastAPI 0.115.8} and \textbf{Pydantic 2.10.6}, this layer exposes \textbf{10 versioned routers} spanning \textbf{105 unique URL paths} (113 HTTP operations) and manages 14 active services:
 \begin{itemize}
     \item \textbf{Authentication and Rate Limiting (\path{auth.py}, 13 Ops)}: Secures user accounts using salted \textbf{Argon2id} password hashing and issues encrypted JSON Web Tokens (JWT). Enforces a strict rate limit of 120 requests per minute to prevent denial-of-service abuse.
     \item \textbf{Profile and Mandate Engine (\path{profile.py} \& \path{risk.py}, 14 Ops)}: Calculates psychometric suitability scores (5 to 20) and parses conversational natural-language investment targets into structured parameters.
@@ -115,7 +115,7 @@ Tier 4 represents the mathematical calculation core of Lucid, built with proven 
 \subsubsection{Tier 5: Relational Persistence Layer}
 Tier 5 serves as the secure, permanent data store of Lucid, powered by \textbf{PostgreSQL 16.4} and managed via \textbf{SQLAlchemy 2.0.38} and \textbf{Alembic 1.14.1}:
 \begin{itemize}
-    \item \textbf{Database Architecture}: Contains exactly \textbf{62 domain application tables} comprising 565 columns, 102 foreign-key constraints, and 312 data integrity checks, organized into six functional domain clusters:
+    \item \textbf{Database Architecture}: Contains exactly \textbf{68 domain application tables} comprising 680 columns, 109 foreign-key constraints, and 312 data integrity checks, organized into functional domain clusters:
     \begin{enumerate}
         \item \textit{Identity and Risk (12 tables)}: User profiles, encrypted passwords, suitability scores, and sector exclusions.
         \item \textit{Security Master (9 tables)}: Master catalog of 2,639 listed Indian companies, 2,716 exchange listings across NSE and BSE, and corporate taxonomy.
@@ -237,10 +237,10 @@ Lucid is structured around six decoupled functional tiers that separate user int
 Here is what each major subsystem does in simple, clear language:
 \begin{enumerate}
     \item \textbf{Tier 1: Client Presentation Subsystem (Web Interface)}: This is what the user sees and interacts with on their computer or mobile phone. Built using \textbf{Next.js 16.4.2} and \textbf{React 19.3.0}, it provides 24 modular user interface components where investors can complete risk profiling questionnaires, inspect interactive portfolio donut charts, explore dual-level ``Stock-Why'' justifications with official exchange links, and upload monthly Demat CAS statements.
-    \item \textbf{Tier 2: Backend API Gateway and Services Subsystem}: Powered by \textbf{FastAPI 0.115.8} running on Uvicorn ASGI. It exposes 9 modular REST routers spanning 90 unique paths (96 HTTP operations). This tier acts as the secure gatekeeper: it verifies user passwords using Argon2id encryption, issues session tokens (JWT), enforces strict rate limits (120 req/min), runs a 300-second drift detection radar during Indian market hours, and coordinates business workflows.
+    \item \textbf{Tier 2: Backend API Gateway and Services Subsystem}: Powered by \textbf{FastAPI 0.115.8} running on Uvicorn ASGI. It exposes 10 modular REST routers spanning 105 unique paths (113 HTTP operations). This tier acts as the secure gatekeeper: it verifies user passwords using Argon2id encryption, issues session tokens (JWT), enforces strict rate limits (120 req/min), runs a 300-second drift detection radar during Indian market hours, and coordinates business workflows including rolling 5-year portfolio backtesting.
     \item \textbf{Tier 3: Multi-Agent AI Intelligence Subsystem}: This is the qualitative research committee of Lucid. Built on \textbf{LangGraph 0.4.0}, this subsystem coordinates a 13-node agent workflow using Google Gemini 3.8 Flash. Individual agents analyze macroeconomic interest rates (RBI), financial balance sheet health (ROE, P/E, Debt-to-Equity), and recent corporate filings, while an adversarial risk critic challenges risky selections. If cloud latency spikes, an automated circuit-breaker falls back to a deterministic rule engine in 0.48 seconds.
-    \item \textbf{Tier 4: Deterministic Math and Financial Engine Subsystem}: Completely separated from the artificial intelligence text models to prevent calculation errors, this layer uses \textbf{SciPy 1.15.2 SLSQP} to calculate optimal portfolio weights along the Markowitz Efficient Frontier. It enforces statutory concentration limits (single stock $\le 25\%$, sector $\le 40\%$), converts weights into exact whole-share counts, and computes official Indian transaction taxes (STT, Stamp Duty, GST, and exchange fees).
-    \item \textbf{Tier 5: Relational Database and Persistence Subsystem}: The central filing cabinet of the application, powered by \textbf{PostgreSQL 16.4} with SQLAlchemy 2.0 ORM and Alembic migrations. It stores all data across exactly 62 application tables (565 columns and 102 foreign-key constraints), ensuring that user accounts, historical daily prices, recommended portfolios, and audit trails are permanently preserved with full ACID transaction guarantees.
+    \item \textbf{Tier 4: Deterministic Math and Financial Engine Subsystem}: Completely separated from the artificial intelligence text models to prevent calculation errors, this layer uses \textbf{SciPy 1.15.2 SLSQP} to calculate optimal portfolio weights along the Markowitz Efficient Frontier. It enforces statutory concentration limits (single stock $\le 25\%$, sector $\le 40\%$), converts weights into exact whole-share counts, computes official Indian transaction taxes (STT, Stamp Duty, GST, and exchange fees), and simulates historical Mode A backtests against official Nifty 50/500 TRI benchmarks.
+    \item \textbf{Tier 5: Relational Database and Persistence Subsystem}: The central filing cabinet of the application, powered by \textbf{PostgreSQL 16.4} with SQLAlchemy 2.0 ORM and Alembic migrations. It stores all data across exactly 68 application tables (680 columns and 109 foreign-key constraints), ensuring that user accounts, historical daily prices, recommended portfolios, backtest runs, and audit trails are permanently preserved with full ACID transaction guarantees.
     \item \textbf{Tier 6: External Market Data and Cloud Feeds Subsystem}: This component connects Lucid to outside financial data sources. It downloads official stock lists from the National Stock Exchange of India (NSE) and Bombay Stock Exchange (BSE), fetches daily historical price bars and balance sheet metrics from Yahoo Finance, tracks monetary indicators from the Reserve Bank of India (RBI), and communicates with Google Gemini cloud models.
 \end{enumerate}
 
@@ -774,8 +774,8 @@ To understand how Lucid stores information, it helps to understand a few basic d
 
 Lucid uses \textbf{PostgreSQL 16}, an enterprise open-source relational database. All database tables are defined in Python using \textbf{SQLAlchemy 2.0} and version-controlled with \textbf{Alembic}.
 
-\subsubsection{Scale of the Database: 62 Tables Across 8 Domains}
-The Lucid database contains exactly \textbf{62 application tables} (plus 1 migration tracking table called \texttt{alembic\_version}, for a total of 63 tables). To keep this large system organized and easy to maintain, the tables are divided into eight functional \textbf{domains}:
+\subsubsection{Scale of the Database: 68 Tables Across 8 Domains}
+The Lucid database contains exactly \textbf{68 application tables} (plus 1 migration tracking table called \texttt{alembic\_version}, for a total of 69 tables; expanded from 62+1 via Alembic revision \texttt{9c2d4e6f8a1b} adding benchmark TRI observations, corporate actions, and portfolio backtesting ledgers). To keep this large system organized and easy to maintain, the tables are divided into eight functional \textbf{domains}:
 \begin{enumerate}
     \item \textbf{Domain 1: User Identity, Authentication, and Security} (5 tables): Stores user accounts, encrypted passwords, login sessions, and security event logs.
     \item \textbf{Domain 2: Investor Suitability, Profiling, and Goals} (10 tables): Records risk questionnaire answers, calculated risk scores, financial targets, and stock exclusion preferences.
@@ -788,13 +788,13 @@ The Lucid database contains exactly \textbf{62 application tables} (plus 1 migra
 \end{enumerate}
 
 \subsection{Master Entity-Relationship Architecture}
-Figure~\ref{fig:master_er} illustrates the complete master Entity-Relationship diagram connecting all 62 application tables across the platform:
+Figure~\ref{fig:master_er} illustrates the master Entity-Relationship diagram connecting the core application domains across the platform (extended to 68 domain tables in revision \texttt{9c2d4e6f8a1b}):
 
 \clearpage
 \begin{figure}[p]
     \centering
     \includegraphics[width=1.0\textwidth, height=0.85\textheight, keepaspectratio]{00_master_er_diagram.pdf}
-    \caption{Lucid Master Database Architecture (62 Tables, 8 Domains)}
+    \caption{Lucid Master Database Architecture (8 Functional Domains)}
     \label{fig:master_er}
 \end{figure}
 \clearpage
@@ -1254,12 +1254,12 @@ Lucid follows four foundational design principles to ensure fast, secure, and re
     \end{itemize}
 \end{enumerate}
 
-\subsection{Complete API Endpoint Inventory (90 Paths)}
-The Lucid backend provides exactly \textbf{90 unique API paths} (\textbf{96 HTTP operations}) organized across 9 modular routers and functional groups, as detailed in Table~\ref{tab:api_domain_inventory}:
+\subsection{Complete API Endpoint Inventory (105 Paths)}
+The Lucid backend provides exactly \textbf{105 unique API paths} (\textbf{113 HTTP operations}) organized across 10 modular routers and functional groups, as detailed in Table~\ref{tab:api_domain_inventory}:
 
 \begin{table}[H]
 \centering
-\caption{Lucid Complete API Endpoint Domain Inventory (90 Unique OpenAPI Paths)}
+\caption{Lucid Complete API Endpoint Domain Inventory (105 Unique OpenAPI Paths)}
 \label{tab:api_domain_inventory}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcl}
@@ -1271,12 +1271,13 @@ The Lucid backend provides exactly \textbf{90 unique API paths} (\textbf{96 HTTP
 \textbf{3. Goals \& Risk Assessment} & 5 & \texttt{/api/v1/goals}, \texttt{/risk-questions}, \texttt{/risk-assessments}, \texttt{/latest} \\
 \textbf{4. Market Data, Universe \& Regime} & 16 & \texttt{/api/v1/market-data/prices/<symbol>}, \texttt{/regime}, \texttt{/regime-context}, \texttt{/risk-alerts} \\
 \textbf{5. Portfolio Gen, Monitor, Rebalance \& Chat} & 28 & \texttt{/portfolio-generation-requests}, \texttt{/portfolios/<id>/monitoring}, \texttt{/rebalance-preview}, \texttt{/chat} \\
-\textbf{6. Demat CAS Diagnosis \& Copilot} & 9 & \texttt{/api/v1/diagnosis/upload-cas}, \texttt{/analyze/<id>}, \texttt{/<id>/chat}, \texttt{/<id>/explanation} \\
-\textbf{7. Filing \& Regulatory Link Audit} & 4 & \texttt{/api/v1/links/filings/<symbol>}, \texttt{/regulatory}, \texttt{/verify}, \texttt{/audit-report} \\
-\textbf{8. Investor Notifications} & 5 & \texttt{/api/v1/notifications}, \texttt{/unread-count}, \texttt{/mark-all-read}, \texttt{/<id>/read} \\
-\textbf{9. Health, Stats \& Utility Endpoints} & 5 & \texttt{/}, \texttt{/health}, \texttt{/api/health}, \texttt{/api/db/stats}, \texttt{/api/securities} \\
+\textbf{6. Portfolio Backtesting \& Nifty TRI} & 15 & \texttt{/api/v1/backtests}, \texttt{/preflight}, \texttt{/import-csv}, \texttt{/<id>/results}, \texttt{/<id>/export} \\
+\textbf{7. Demat CAS Diagnosis \& Copilot} & 9 & \texttt{/api/v1/diagnosis/upload-cas}, \texttt{/analyze/<id>}, \texttt{/<id>/chat}, \texttt{/<id>/explanation} \\
+\textbf{8. Filing \& Regulatory Link Audit} & 4 & \texttt{/api/v1/links/filings/<symbol>}, \texttt{/regulatory}, \texttt{/verify}, \texttt{/audit-report} \\
+\textbf{9. Investor Notifications} & 5 & \texttt{/api/v1/notifications}, \texttt{/unread-count}, \texttt{/mark-all-read}, \texttt{/<id>/read} \\
+\textbf{10. Health, Stats \& Utility Endpoints} & 5 & \texttt{/}, \texttt{/health}, \texttt{/api/health}, \texttt{/api/db/stats}, \texttt{/api/securities} \\
 \midrule
-\textbf{Total Unique OpenAPI Paths} & \textbf{90} & \textbf{96 HTTP Operations Verified via OpenAPI Specification} \\
+\textbf{Total Unique OpenAPI Paths} & \textbf{105} & \textbf{113 HTTP Operations Verified via OpenAPI Specification} \\
 \bottomrule
 \end{tabular}%
 }
