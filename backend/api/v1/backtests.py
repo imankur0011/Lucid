@@ -41,6 +41,7 @@ try:
         BacktestTrade,
         Company,
         CompanyIndustry,
+        HistoricalFeeSchedule,
         Industry,
         InstrumentListing,
         InvestorPortfolio,
@@ -60,7 +61,12 @@ try:
         export_performance_csv,
         export_trades_csv,
     )
-    from backend.portfolio_engine.transaction_costs import DEFAULT_BROKER_PROFILES
+    from backend.portfolio_engine.transaction_costs import (
+        COST_MODEL_VERSION,
+        DEFAULT_BROKER_PROFILES,
+        build_historical_fee_schedule_seed_rows,
+        resolve_dp_charge_schedule,
+    )
 except ImportError:
     from auth.dependencies import get_current_user
     from config import settings
@@ -82,6 +88,7 @@ except ImportError:
         BacktestTrade,
         Company,
         CompanyIndustry,
+        HistoricalFeeSchedule,
         Industry,
         InstrumentListing,
         InvestorPortfolio,
@@ -101,7 +108,12 @@ except ImportError:
         export_performance_csv,
         export_trades_csv,
     )
-    from portfolio_engine.transaction_costs import DEFAULT_BROKER_PROFILES
+    from portfolio_engine.transaction_costs import (
+        COST_MODEL_VERSION,
+        DEFAULT_BROKER_PROFILES,
+        build_historical_fee_schedule_seed_rows,
+        resolve_dp_charge_schedule,
+    )
 
 router = APIRouter(prefix="/backtests", tags=["Backtesting"])
 
@@ -166,6 +178,8 @@ class BacktestHoldingInput(BaseModel):
     exchange: Optional[str] = None
     isin: Optional[str] = None
     weight_pct: Optional[float] = Field(None, ge=0.0, le=100.0)
+    bse_group: Optional[str] = Field(None, max_length=20)
+    bse_exclusive: Optional[bool] = None
 
 
 class ValidateImportRequest(BaseModel):
@@ -206,6 +220,9 @@ class CreateBacktestRequest(BaseModel):
     custom_brokerage_pct: Optional[float] = Field(None, ge=0.0, le=2.5)
     custom_brokerage_flat: Optional[float] = Field(None, ge=0.0, le=5000.0)
     slippage_bps: float = Field(5.0, ge=0.0, le=500.0)
+    include_dp_charges: bool = True
+    dp_account_type: str = Field("standard", pattern="^(standard|female_primary|custom_dp|none)$")
+    custom_dp_charge: Optional[float] = Field(None, ge=0.0, le=500.0)
 
     missing_data_policy: str = "common_start"
     allow_live_fetch: bool = True
@@ -327,6 +344,69 @@ def get_backtest_metadata(
     min_dt, max_dt = compute_rolling_five_year_bounds(ist_today)
     mode_b = check_mode_b_availability(db, min_dt, max_dt)
 
+    broker_items = []
+    for p in DEFAULT_BROKER_PROFILES.values():
+        cur_dp = resolve_dp_charge_schedule(p.broker_id, as_of=max_dt, dp_account_type="standard")
+        broker_items.append({
+            "broker_id": p.broker_id,
+            "broker_name": p.broker_name,
+            "notes": p.notes,
+            "dp_charge_per_sell_scrip": float(cur_dp.total_charge),
+            "dp_depository_component": float(cur_dp.depository_component),
+            "dp_broker_component": float(cur_dp.broker_component),
+            "dp_gst_component": float(cur_dp.gst_amount),
+            "dp_evidence_status": cur_dp.evidence_status,
+            "dp_frequency": cur_dp.frequency,
+        })
+
+    fee_rows = (
+        db.query(HistoricalFeeSchedule)
+        .order_by(HistoricalFeeSchedule.effective_from.asc(), HistoricalFeeSchedule.exchange.asc())
+        .all()
+    )
+    if fee_rows:
+        fee_schedule_history = [
+            {
+                "schedule_id": fr.schedule_id,
+                "exchange": fr.exchange,
+                "broker_id": fr.broker_id,
+                "cost_component": fr.cost_component,
+                "security_category": fr.security_category,
+                "exclusive_status": fr.exclusive_status,
+                "dp_account_type": fr.dp_account_type,
+                "calculation_basis": fr.calculation_basis,
+                "side": fr.side,
+                "rate_value": float(fr.rate_value),
+                "gst_applicable": bool(fr.gst_applicable),
+                "effective_from": fr.effective_from.isoformat(),
+                "effective_until": fr.effective_until.isoformat() if fr.effective_until else None,
+                "source_document": fr.source_document,
+                "evidence_status": fr.evidence_status,
+            }
+            for fr in fee_rows
+        ]
+    else:
+        fee_schedule_history = [
+            {
+                "schedule_id": sr["schedule_id"],
+                "exchange": sr["exchange"],
+                "broker_id": sr["broker_id"],
+                "cost_component": sr["cost_component"],
+                "security_category": sr["security_category"],
+                "exclusive_status": sr["exclusive_status"],
+                "dp_account_type": sr["dp_account_type"],
+                "calculation_basis": sr["calculation_basis"],
+                "side": sr["side"],
+                "rate_value": float(sr["rate_value"]),
+                "gst_applicable": bool(sr["gst_applicable"]),
+                "effective_from": sr["effective_from"].isoformat(),
+                "effective_until": sr["effective_until"].isoformat() if sr["effective_until"] else None,
+                "source_document": sr["source_document"],
+                "evidence_status": sr["evidence_status"],
+            }
+            for sr in build_historical_fee_schedule_seed_rows()
+        ]
+
     return {
         "enabled": True,
         "public_sharing_enabled": bool(getattr(settings, "enable_public_backtest_sharing", False)),
@@ -346,15 +426,15 @@ def get_backtest_metadata(
             {"id": "yearly", "label": "Yearly Rebalancing", "description": "Resets weights annually via T+1 execution."},
             {"id": "drift_threshold", "label": "Drift-Threshold Rebalancing", "description": "Triggers T+1 rebalance whenever any holding deviates beyond threshold."},
         ],
-        "broker_profiles": [
-            {
-                "broker_id": p.broker_id,
-                "broker_name": p.broker_name,
-                "notes": p.notes,
-                "dp_charge_per_sell_scrip": float(p.dp_charge_per_sell_scrip),
-            }
-            for p in DEFAULT_BROKER_PROFILES.values()
+        "broker_profiles": broker_items,
+        "dp_account_options": [
+            {"id": "standard", "label": "Standard Demat Holder (Default)", "description": "Applies CDSL/NSDL + broker DP schedule (Zerodha ₹15.34 from Oct 2024; ₹15.93 prior)."},
+            {"id": "female_primary", "label": "Female Primary Holder (₹0.25 CDSL Waiver)", "description": "Applies CDSL Oct 2024+ ₹0.25 + GST waiver when supported (Zerodha ₹15.05 Oct 2024+)."},
+            {"id": "custom_dp", "label": "Custom DP Charge (₹/Sell Scrip-Day)", "description": "Applies explicit user-specified DP charge inclusive of 18% GST per sell ISIN per settlement day."},
+            {"id": "none", "label": "Exclude DP Charges (₹0)", "description": "Simulates exchange/statutory & brokerage costs with ₹0 DP fee override."},
         ],
+        "fee_schedule_history": fee_schedule_history,
+        "cost_model_version": COST_MODEL_VERSION,
         "modes": {
             "MODE_A_HISTORICAL_BASKET": {
                 "available": True,
@@ -518,6 +598,8 @@ def import_backtest_csv(
             col_map["weight_pct"] = idx
         elif h in ("isin", "isin_code"):
             col_map["isin"] = idx
+        elif h in ("bse_group", "group"):
+            col_map["bse_group"] = idx
 
     if "symbol" not in col_map and "isin" not in col_map:
         raise HTTPException(
@@ -532,13 +614,17 @@ def import_backtest_csv(
         sym_v = row[col_map["symbol"]].strip() if "symbol" in col_map and col_map["symbol"] < len(row) else ""
         exch_v = row[col_map["exchange"]].strip() if "exchange" in col_map and col_map["exchange"] < len(row) else None
         isin_v = row[col_map["isin"]].strip() if "isin" in col_map and col_map["isin"] < len(row) else None
+        grp_v = row[col_map["bse_group"]].strip() if "bse_group" in col_map and col_map["bse_group"] < len(row) else None
         wt_v = row[col_map["weight_pct"]].strip().replace("%", "") if "weight_pct" in col_map and col_map["weight_pct"] < len(row) else None
-        parsed_items.append({
+        item_dict: Dict[str, Any] = {
             "symbol": sym_v,
             "exchange": exch_v,
             "isin": isin_v,
             "weight_pct": wt_v if wt_v != "" else None,
-        })
+        }
+        if grp_v:
+            item_dict["bse_group"] = grp_v
+        parsed_items.append(item_dict)
 
     if not parsed_items:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No non-empty holding rows found in CSV.")
@@ -689,6 +775,14 @@ async def create_and_run_backtest(
                 detail=f"Custom weights ({w_sum:.2f}%) + cash ({payload.cash_reserve_pct:.2f}%) must equal 100%.",
             )
 
+    effective_dp_account_type = payload.dp_account_type or "standard"
+    effective_include_dp = False if effective_dp_account_type == "none" else bool(payload.include_dp_charges)
+    if effective_include_dp and effective_dp_account_type == "custom_dp" and payload.custom_dp_charge is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Custom DP account type requires custom_dp_charge (₹ per sell ISIN per settlement day).",
+        )
+
     # Deduplicate rapid duplicate backtest submissions cleanly
     idem_payload = {
         "u": str(current_user.user_id),
@@ -705,7 +799,13 @@ async def create_and_run_backtest(
         "cb_p": payload.custom_brokerage_pct,
         "cb_f": payload.custom_brokerage_flat,
         "slip": payload.slippage_bps,
-        "h": [(it["symbol"], it["exchange"], it.get("weight_pct")) for it in valid_items],
+        "dp_inc": effective_include_dp,
+        "dp_acc": effective_dp_account_type,
+        "dp_cust": payload.custom_dp_charge,
+        "h": [
+            (it["symbol"], it["exchange"], it.get("weight_pct"), it.get("bse_group"), it.get("bse_exclusive"))
+            for it in valid_items
+        ],
     }
     idem_key = hashlib.sha256(json.dumps(idem_payload, sort_keys=True).encode("utf-8")).hexdigest()[:40]
 
@@ -749,6 +849,10 @@ async def create_and_run_backtest(
         custom_brokerage_pct=payload.custom_brokerage_pct,
         custom_brokerage_flat=payload.custom_brokerage_flat,
         slippage_bps=payload.slippage_bps,
+        include_dp_charges=effective_include_dp,
+        dp_account_type=effective_dp_account_type,
+        custom_dp_charge=payload.custom_dp_charge,
+        fee_schedule_version=COST_MODEL_VERSION,
         risk_free_rate_pct=settings.risk_free_rate_pct,
         status="preparing",
         status_message="Preparing backtest execution...",
@@ -872,6 +976,10 @@ def get_backtest_status(
         "custom_brokerage_pct": float(r.custom_brokerage_pct) if r.custom_brokerage_pct is not None else None,
         "custom_brokerage_flat": float(r.custom_brokerage_flat) if r.custom_brokerage_flat is not None else None,
         "slippage_bps": float(r.slippage_bps),
+        "include_dp_charges": bool(getattr(r, "include_dp_charges", True)),
+        "dp_account_type": getattr(r, "dp_account_type", "standard"),
+        "custom_dp_charge": float(r.custom_dp_charge) if getattr(r, "custom_dp_charge", None) is not None else None,
+        "fee_schedule_version": getattr(r, "fee_schedule_version", COST_MODEL_VERSION),
         "status": r.status,
         "status_message": r.status_message,
         "error_message": r.error_message,
@@ -917,6 +1025,10 @@ def get_backtest_results(
             "include_transaction_costs": r.include_transaction_costs,
             "broker_profile_id": r.broker_profile_id,
             "slippage_bps": float(r.slippage_bps),
+            "include_dp_charges": bool(getattr(r, "include_dp_charges", True)),
+            "dp_account_type": getattr(r, "dp_account_type", "standard"),
+            "custom_dp_charge": float(r.custom_dp_charge) if getattr(r, "custom_dp_charge", None) is not None else None,
+            "fee_schedule_version": getattr(r, "fee_schedule_version", COST_MODEL_VERSION),
             "risk_free_rate_pct": float(r.risk_free_rate_pct),
         },
         "input_composition": r.input_composition_json,
@@ -1002,10 +1114,16 @@ def get_backtest_trades(
                 "brokerage": float(t.brokerage),
                 "stt": float(t.stt),
                 "exchange_charges": float(t.exchange_charges),
+                "nse_ipft_charges": float(getattr(t, "nse_ipft_charges", 0.0) or 0.0),
                 "sebi_charges": float(t.sebi_charges),
                 "stamp_duty": float(t.stamp_duty),
                 "gst": float(t.gst),
                 "dp_charges": float(t.dp_charges),
+                "dp_depository_component": float(getattr(t, "dp_depository_component", 0.0) or 0.0),
+                "dp_broker_component": float(getattr(t, "dp_broker_component", 0.0) or 0.0),
+                "dp_gst_component": float(getattr(t, "dp_gst_component", 0.0) or 0.0),
+                "bse_group_used": getattr(t, "bse_group_used", None),
+                "cost_evidence_status": getattr(t, "cost_evidence_status", "verified"),
                 "slippage_cost": float(t.slippage_cost),
                 "total_cost": float(t.total_cost),
                 "net_cash_impact": float(t.net_cash_impact),

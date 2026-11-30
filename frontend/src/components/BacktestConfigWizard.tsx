@@ -72,6 +72,9 @@ export function BacktestConfigWizard({
   const [customBrokeragePct, setCustomBrokeragePct] = useState<string>("");
   const [customBrokerageFlat, setCustomBrokerageFlat] = useState<string>("");
   const [slippageBps, setSlippageBps] = useState<string>("5");
+  const [includeDpCharges, setIncludeDpCharges] = useState<boolean>(true);
+  const [dpAccountType, setDpAccountType] = useState<"standard" | "female_primary" | "custom_dp" | "none">("standard");
+  const [customDpCharge, setCustomDpCharge] = useState<string>("15.34");
   const [missingDataPolicy, setMissingDataPolicy] = useState<"common_start" | "strict_fail">("common_start");
   const [allowPriFallback, setAllowPriFallback] = useState<boolean>(false);
 
@@ -335,6 +338,12 @@ export function BacktestConfigWizard({
         custom_brokerage_flat:
           brokerProfileId === "custom_flat" && customBrokerageFlat ? Number(customBrokerageFlat) : undefined,
         slippage_bps: includeCosts ? Number(slippageBps || 0) : 0,
+        include_dp_charges: includeCosts && includeDpCharges && dpAccountType !== "none",
+        dp_account_type: includeCosts && includeDpCharges ? dpAccountType : "none",
+        custom_dp_charge:
+          includeCosts && includeDpCharges && dpAccountType === "custom_dp" && customDpCharge !== ""
+            ? Number(customDpCharge)
+            : undefined,
         missing_data_policy: missingDataPolicy,
         allow_price_index_fallback: allowPriFallback,
         run_sync: false,
@@ -847,61 +856,119 @@ export function BacktestConfigWizard({
             </label>
 
             {includeCosts && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-[#4A5568] block mb-1">Broker Tariff Profile</label>
-                  <select
-                    value={brokerProfileId}
-                    onChange={(e) => setBrokerProfileId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-xs"
-                  >
-                    <option value="zerodha">Zerodha (₹0 Delivery + DP ₹15.93)</option>
-                    <option value="groww">Groww (0.05% capped ₹20)</option>
-                    <option value="flat_20">Flat ₹20 / Order</option>
-                    <option value="full_service">Full-Service (0.15%)</option>
-                    <option value="custom_pct">Custom Percentage (%)</option>
-                    <option value="custom_flat">Custom Flat INR / Order</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-[#4A5568] block mb-1">Execution Slippage (bps)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="200"
-                    value={slippageBps}
-                    onChange={(e) => setSlippageBps(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs font-bold"
-                  />
-                </div>
-                {brokerProfileId === "custom_pct" && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-[#4A5568] block mb-1">Custom Brokerage %</label>
+                    <label className="text-xs font-bold text-[#4A5568] block mb-1">Broker Tariff Profile</label>
+                    <select
+                      value={brokerProfileId}
+                      onChange={(e) => setBrokerProfileId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-xs"
+                    >
+                      <option value="zerodha">Zerodha (₹0 Delivery; DP ₹15.34 / ₹15.93 hist.)</option>
+                      <option value="groww">Groww (0.05% capped ₹20; DP ₹23.60 Oct 2024+)</option>
+                      <option value="flat_20">Flat ₹20 / Order (Generic Discount Est.)</option>
+                      <option value="full_service">Full-Service (0.15%; Generic Est.)</option>
+                      <option value="custom_pct">Custom Percentage (%)</option>
+                      <option value="custom_flat">Custom Flat INR / Order</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-[#4A5568] block mb-1">Execution Slippage (bps)</label>
                     <input
                       type="number"
-                      step="0.01"
                       min="0"
-                      max="2.5"
-                      value={customBrokeragePct}
-                      onChange={(e) => setCustomBrokeragePct(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs"
+                      max="200"
+                      value={slippageBps}
+                      onChange={(e) => setSlippageBps(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs font-bold"
                     />
                   </div>
-                )}
-                {brokerProfileId === "custom_flat" && (
                   <div>
-                    <label className="text-xs font-bold text-[#4A5568] block mb-1">Custom Flat Brokerage (INR)</label>
-                    <input
-                      type="number"
-                      step="1"
-                      min="0"
-                      max="1000"
-                      value={customBrokerageFlat}
-                      onChange={(e) => setCustomBrokerageFlat(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs"
-                    />
+                    <label className="text-xs font-bold text-[#4A5568] block mb-1">DP Account Profile</label>
+                    <select
+                      value={includeDpCharges ? dpAccountType : "none"}
+                      onChange={(e) => {
+                        const val = e.target.value as "standard" | "female_primary" | "custom_dp" | "none";
+                        if (val === "none") {
+                          setIncludeDpCharges(false);
+                          setDpAccountType("none");
+                        } else {
+                          setIncludeDpCharges(true);
+                          setDpAccountType(val);
+                        }
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-xs"
+                    >
+                      <option value="standard">Standard Holder (Default Tariff)</option>
+                      <option value="female_primary">Female Primary Holder (₹0.25 CDSL Waiver)</option>
+                      <option value="custom_dp">Custom DP Charge (₹/Sell ISIN-Day)</option>
+                      <option value="none">Exclude DP Charges (₹0)</option>
+                    </select>
                   </div>
-                )}
+                  {includeDpCharges && dpAccountType === "custom_dp" && (
+                    <div>
+                      <label className="text-xs font-bold text-[#4A5568] block mb-1">Custom DP Charge (₹ incl. GST)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="500"
+                        value={customDpCharge}
+                        onChange={(e) => setCustomDpCharge(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs font-bold"
+                      />
+                    </div>
+                  )}
+                  {brokerProfileId === "custom_pct" && (
+                    <div>
+                      <label className="text-xs font-bold text-[#4A5568] block mb-1">Custom Brokerage %</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="2.5"
+                        value={customBrokeragePct}
+                        onChange={(e) => setCustomBrokeragePct(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs"
+                      />
+                    </div>
+                  )}
+                  {brokerProfileId === "custom_flat" && (
+                    <div>
+                      <label className="text-xs font-bold text-[#4A5568] block mb-1">Custom Flat Brokerage (INR)</label>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="1000"
+                        value={customBrokerageFlat}
+                        onChange={(e) => setCustomBrokerageFlat(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] text-[11px] text-[#4A5568] space-y-1">
+                  <div className="font-bold text-[#142A3B]">
+                    Effective-Dated Fee Schedule &amp; Estimation Disclosures ({metadata?.cost_model_version || "IN_COST_MODEL_2026_03_01"})
+                  </div>
+                  <p>
+                    &bull; <strong>NSE Equity Cash:</strong> Historical NSE/IPFT transitions enforced through{" "}
+                    <code>NSE/FA/73061</code> (from Mar 1, 2026: 0.0030699% tx + 0.0000001% IPFT = 0.00307% combined, +18% GST).
+                  </p>
+                  <p>
+                    &bull; <strong>BSE Equity Cash:</strong> Client-facing group schedules applied where available (Group A/B:
+                    0.00345% Mar 2021–Nov 2022, 0.00375% Dec 2022+); missing historical BSE groups default to Group A/B and flag as{" "}
+                    <em>Estimated</em>.
+                  </p>
+                  <p>
+                    &bull; <strong>Depository Participant (DP) Fees:</strong> Charged once per sell ISIN/scrip per settlement day
+                    (Zerodha verified ₹15.93 through Sep 30, 2024 &rarr; ₹15.34 standard / ₹15.05 female primary Oct 1, 2024+;
+                    Groww pre-Oct 2024 and generic broker profiles flagged as estimates).
+                  </p>
+                </div>
               </div>
             )}
           </div>

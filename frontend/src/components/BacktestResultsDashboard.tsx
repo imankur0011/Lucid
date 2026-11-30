@@ -617,10 +617,23 @@ export function BacktestResultsDashboard({
           <div>
             <h3 className="text-base font-bold text-[#142A3B]">Transaction Costs, Cash Drag &amp; Execution Ledger</h3>
             <p className="text-xs text-[#66758A]">
-              Effective-dated SEBI/exchange tariff schedules applied separately from gross return ({String(ts.broker_profile_name || results.config.broker_profile_id)}).
+              Effective-dated SEBI/exchange/DP tariff schedules applied separately from gross return ({String(ts.broker_profile_name || results.config.broker_profile_id)} &bull;{" "}
+              {String(ts.dp_account_type || results.config.dp_account_type || "standard").replace("_", " ")} DP).
             </p>
           </div>
-          <div className="flex items-center gap-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span
+              className={`px-2.5 py-1 rounded-lg border font-bold text-[10px] uppercase ${
+                String(ts.cost_evidence_status || "verified") === "verified"
+                  ? "bg-[#DCFCE7] border-[#BBF7D0] text-[#166534]"
+                  : String(ts.cost_evidence_status) === "unavailable"
+                  ? "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
+                  : "bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]"
+              }`}
+              title="These are simulated historical cost estimates based on verified exchange/SEBI/DP circulars; actual broker contract notes may vary slightly."
+            >
+              Cost Schedule: {String(ts.cost_evidence_status || "verified")}
+            </span>
             <span className="px-2.5 py-1 rounded-lg bg-[#F7F6F1] border border-[#E5E3DA] font-semibold">
               Final Cash: {fmtInr(sm.cash_balance_final)} ({(sm.cash_pct_final ?? 0).toFixed(2)}%)
             </span>
@@ -634,13 +647,65 @@ export function BacktestResultsDashboard({
             { k: "Total Tx Cost Drag", v: `-${Number(ts.transaction_cost_drag_pct || 0).toFixed(2)}% (${fmtInr(Number(ts.total_transaction_costs || 0))})` },
             { k: "Dividends Credited", v: `${fmtInr(Number(ts.dividend_receipts || 0))} (+${Number(ts.dividend_contribution_pct || 0).toFixed(2)}%)` },
             { k: "Brokerage + DP + Slippage", v: fmtInr(Number(ts.brokerage || 0) + Number(ts.dp_charges || 0) + Number(ts.slippage_cost || 0)) },
-            { k: "Statutory (STT/Stamp/GST)", v: fmtInr(Number(ts.statutory_total || 0)) },
+            { k: "Statutory (STT/Exch/IPFT/GST)", v: fmtInr(Number(ts.statutory_total || 0)) },
           ].map((b) => (
             <div key={b.k} className="p-3 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
               <div className="text-[10px] font-bold uppercase text-[#66758A]">{b.k}</div>
               <div className="font-bold text-[#142A3B] mt-1 tabular-nums">{b.v}</div>
             </div>
           ))}
+        </div>
+
+        <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#142A3B]">
+              Itemized Indian Equity Transaction &amp; DP Fee Schedule Breakdown
+            </span>
+            <span className="text-[11px] text-[#66758A]">
+              Simulated tariff estimate ({String(ts.fee_schedule_version || results.config.fee_schedule_version || "IN_COST_MODEL_2026_03_01")}); actual broker contract notes may vary slightly.
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-[11px]">
+            {[
+              { label: "Brokerage", val: fmtInr(Number(ts.brokerage || 0)) },
+              { label: "STT (Delivery)", val: fmtInr(Number(ts.stt || 0)) },
+              {
+                label: "NSE / BSE Exchange Tx",
+                val: `${fmtInr(Number(ts.exchange_charges || 0))}`,
+                sub: Number(ts.bse_transaction_charges || 0) > 0
+                  ? `NSE ${fmtInr(Number(ts.nse_transaction_charges || 0))} • BSE ${fmtInr(Number(ts.bse_transaction_charges || 0))}`
+                  : undefined,
+              },
+              { label: "NSE IPFT Contribution", val: fmtInr(Number(ts.nse_ipft_charges || 0)) },
+              { label: "SEBI Turnover Fee", val: fmtInr(Number(ts.sebi_charges || 0)) },
+              { label: "Stamp Duty (Buy)", val: fmtInr(Number(ts.stamp_duty || 0)) },
+              { label: "GST (18% Trading)", val: fmtInr(Number(ts.gst || 0)) },
+              {
+                label: `DP Charges (${Number(ts.dp_chargeable_scrip_days || 0)} sell scrip-days)`,
+                val: fmtInr(Number(ts.dp_charges || 0)),
+                sub: `Dep ${fmtInr(Number(ts.dp_depository_component || 0))} + Brk ${fmtInr(Number(ts.dp_broker_component || 0))} + GST ${fmtInr(Number(ts.dp_gst_component || 0))}`,
+              },
+              { label: "Slippage Cost", val: fmtInr(Number(ts.slippage_cost || 0)) },
+              { label: "Total Simulated Costs", val: fmtInr(Number(ts.total_transaction_costs || 0)), emphasis: true },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className={`p-2.5 rounded-lg border ${
+                  item.emphasis ? "bg-[#142A3B] text-white border-[#142A3B]" : "bg-white text-[#142A3B] border-[#E5E3DA]"
+                }`}
+              >
+                <div className={`text-[10px] font-bold uppercase ${item.emphasis ? "text-[#CBD5E1]" : "text-[#66758A]"}`}>
+                  {item.label}
+                </div>
+                <div className="font-bold mt-0.5 tabular-nums">{item.val}</div>
+                {item.sub && (
+                  <div className={`text-[10px] mt-0.5 ${item.emphasis ? "text-[#CBD5E1]" : "text-[#66758A]"}`}>
+                    {item.sub}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
@@ -676,6 +741,7 @@ export function BacktestResultsDashboard({
                 <th className="px-3 py-2 text-right">Qty</th>
                 <th className="px-3 py-2 text-right">Price</th>
                 <th className="px-3 py-2 text-right">Gross (INR)</th>
+                <th className="px-3 py-2 text-right">Exch/IPFT/DP</th>
                 <th className="px-3 py-2 text-right">Total Cost</th>
                 <th className="px-3 py-2">Schedule / Notes</th>
               </tr>
@@ -698,12 +764,27 @@ export function BacktestResultsDashboard({
                       {t.action}
                     </span>
                   </td>
-                  <td className="px-3 py-2 font-bold text-[#142A3B]">{t.symbol}</td>
+                  <td className="px-3 py-2 font-bold text-[#142A3B]">
+                    {t.symbol}
+                    <span className="ml-1 text-[10px] font-normal text-[#66758A]">
+                      {t.exchange}{t.bse_group_used ? `/${t.bse_group_used}` : ""}
+                    </span>
+                  </td>
                   <td className="px-3 py-2 text-right tabular-nums">{t.quantity}</td>
                   <td className="px-3 py-2 text-right tabular-nums">₹{t.execution_price.toFixed(2)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{fmtInr(t.gross_amount)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-[#66758A]">{fmtInr(t.total_cost)}</td>
-                  <td className="px-3 py-2 text-[11px] text-[#4A5568]">{t.reason || t.fee_schedule_id}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-[#66758A]">
+                    {fmtInr(t.exchange_charges + Number(t.nse_ipft_charges || 0))} / {fmtInr(t.dp_charges)}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums font-semibold text-[#142A3B]">{fmtInr(t.total_cost)}</td>
+                  <td className="px-3 py-2 text-[11px] text-[#4A5568]">
+                    {t.reason || t.fee_schedule_id}
+                    {t.cost_evidence_status && t.cost_evidence_status !== "verified" && (
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[9px] font-bold uppercase">
+                        {t.cost_evidence_status}
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -773,6 +854,13 @@ export function BacktestResultsDashboard({
                   {String(dq.assumptions?.trading_days_per_year || 252)} trading days/yr &bull; Rf{" "}
                   {results.config.risk_free_rate_pct}% p.a.
                 </p>
+                {dq.fee_assumptions && (
+                  <p>
+                    <strong>Cost Model:</strong> {String(dq.fee_assumptions.fee_schedule_version || "IN_COST_MODEL_2026_03_01")} &bull;{" "}
+                    {String(dq.fee_assumptions.dp_frequency || "Once per sell ISIN/settlement day")} (Evidence:{" "}
+                    {String(dq.fee_assumptions.cost_evidence_status || "verified")})
+                  </p>
+                )}
               </div>
             </div>
 

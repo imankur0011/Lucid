@@ -198,6 +198,7 @@ def test_monitoring_and_rebalance_api_endpoints():
 
 def test_rebalancing_statutory_transaction_costs():
     """Validates Indian statutory transaction costs (STT, NSE/BSE turnover, SEBI fees, Stamp Duty, GST, DP charges)."""
+    from datetime import date
     from backend.portfolio_engine.rebalancing_service import estimate_indian_equity_transaction_costs
     from backend.portfolio_engine.transaction_costs import (
         TransactionCostEngine,
@@ -211,8 +212,10 @@ def test_rebalancing_statutory_transaction_costs():
         {"symbol": "RELIANCE", "action": "HOLD", "trade_value": 0.0, "quantity_change": 0, "trade_quantity": 0, "latest_price": 2800.0},
     ]
 
-    # 1. Standard Flat-Rate Broker on NSE (Default)
-    costs = estimate_indian_equity_transaction_costs(mock_trades, exchange="NSE", broker_profile_id="flat_20")
+    # 1. Standard Flat-Rate Broker on NSE (Current 2026 schedule: NSE/FA/73061 + Oct 2024+ CDSL DP)
+    costs = estimate_indian_equity_transaction_costs(
+        mock_trades, exchange="NSE", broker_profile_id="flat_20", as_of=date(2026, 3, 2)
+    )
     assert costs["buy_turnover"] == 50000.0
     assert costs["sell_turnover"] == 30000.0
     assert costs["total_turnover"] == 80000.0
@@ -220,8 +223,9 @@ def test_rebalancing_statutory_transaction_costs():
     # STT: 0.1% on delivery BUY + SELL = 80.0
     assert costs["stt"] == 80.0
 
-    # NSE charges: 0.00297% (Oct 1, 2024 SEBI True-to-label circular CIR/2024/90) on 80,000 = 2.38
-    assert costs["exchange_charges"] == 2.38
+    # NSE/FA/73061 effective Mar 1, 2026: 0.0030699% Tx (2.46) + 0.0000001% IPFT (0.00) = 2.46 combined on 80,000
+    assert costs["exchange_charges"] == 2.46
+    assert costs["nse_ipft_charges"] == 0.0
 
     # SEBI turnover charges: 0.0001% on 80,000 = 0.08
     assert costs["sebi_charges"] == 0.08
@@ -232,27 +236,39 @@ def test_rebalancing_statutory_transaction_costs():
     # Brokerage: 2 active trades * ₹20 = 40.0
     assert costs["brokerage"] == 40.0
 
-    # DP charge on 1 SELL scrip = 15.93
-    assert costs["dp_charges"] == 15.93
+    # DP charge on 1 SELL scrip (CDSL Oct 1, 2024+ schedule) = 15.34
+    assert costs["dp_charges"] == 15.34
 
-    # GST: 18% on (brokerage + exchange_charges + sebi_charges) = 0.18 * (40.0 + 2.38 + 0.08) = 7.64
-    assert costs["gst"] == 7.64
+    # GST: 18% on (brokerage + exchange_charges + nse_ipft_charges + sebi_charges) = 0.18 * (40.0 + 2.46 + 0.08) = 7.66
+    assert costs["gst"] == 7.66
 
     # Net Cash Impact: Sell (30000) - Buy (50000) - Total Costs
-    expected_total = round(80.0 + 2.38 + 0.08 + 7.5 + 40.0 + 15.93 + 7.64, 2)
+    expected_total = round(80.0 + 2.46 + 0.08 + 7.5 + 40.0 + 15.34 + 7.66, 2)
     assert costs["total_estimated_costs"] == expected_total
     assert costs["net_cash_impact"] == round(30000.0 - 50000.0 - expected_total, 2)
 
+    # Pre-Oct 2024 Zerodha/CDSL schedule check: 0.00322% NSE Tx + 0.0001% IPFT + ₹15.93 DP
+    pre_oct2024 = estimate_indian_equity_transaction_costs(
+        mock_trades, exchange="NSE", broker_profile_id="zerodha", as_of=date(2024, 9, 15)
+    )
+    assert pre_oct2024["dp_charges"] == 15.93
+    assert pre_oct2024["exchange_charges"] == 2.58
+    assert pre_oct2024["nse_ipft_charges"] == 0.08
+
     # 2. BSE Exchange Rate Test (0.00375% on 80,000 = 3.00)
-    bse_costs = estimate_indian_equity_transaction_costs(mock_trades, exchange="BSE", broker_profile_id="flat_20")
+    bse_costs = estimate_indian_equity_transaction_costs(
+        mock_trades, exchange="BSE", broker_profile_id="flat_20", as_of=date(2026, 3, 2)
+    )
     assert bse_costs["exchange_charges"] == 3.00
     assert bse_costs["exchange_code"] == "BSE"
 
     # 3. Zerodha Discount Broker Test (₹0 delivery brokerage)
-    zerodha_costs = estimate_indian_equity_transaction_costs(mock_trades, exchange="NSE", broker_profile_id="zerodha")
+    zerodha_costs = estimate_indian_equity_transaction_costs(
+        mock_trades, exchange="NSE", broker_profile_id="zerodha", as_of=date(2026, 3, 2)
+    )
     assert zerodha_costs["brokerage"] == 0.0
-    # GST on zerodha: 18% of (0 + 2.38 + 0.08) = 0.44
-    assert zerodha_costs["gst"] == 0.44
+    # GST on zerodha: 18% of (0 + 2.46 + 0.08) = 0.46
+    assert zerodha_costs["gst"] == 0.46
 
     # 4. BUY-Only Trade Test (No DP charges, stamp duty applies)
     buy_only = [{"symbol": "INFY", "action": "BUY", "trade_value": 100000.0, "quantity_change": 40, "trade_quantity": 40, "latest_price": 2500.0}]
@@ -264,11 +280,13 @@ def test_rebalancing_statutory_transaction_costs():
 
     # 5. SELL-Only Trade Test (No stamp duty, DP charge applies)
     sell_only = [{"symbol": "TCS", "action": "SELL", "trade_value": 100000.0, "quantity_change": -25, "trade_quantity": -25, "latest_price": 4000.0}]
-    sell_costs = estimate_indian_equity_transaction_costs(sell_only, exchange="NSE", broker_profile_id="flat_20")
+    sell_costs = estimate_indian_equity_transaction_costs(
+        sell_only, exchange="NSE", broker_profile_id="flat_20", as_of=date(2026, 3, 2)
+    )
     assert sell_costs["buy_turnover"] == 0.0
     assert sell_costs["sell_turnover"] == 100000.0
     assert sell_costs["stamp_duty"] == 0.0
-    assert sell_costs["dp_charges"] == 15.93
+    assert sell_costs["dp_charges"] == 15.34
 
 
 def test_monitoring_scheduler_unattended_cycle():

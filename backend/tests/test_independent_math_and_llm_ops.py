@@ -39,13 +39,14 @@ def _q2(val: Decimal) -> Decimal:
 def test_independent_indian_transaction_cost_reference_calculations():
     """Verify TransactionCostEngine byte-for-byte against independent Decimal reference formulas."""
     sched = get_active_statutory_schedule(date(2026, 11, 28))
-    assert sched.effective_from == date(2024, 10, 1)
+    assert sched.effective_from == date(2026, 3, 1)
     assert sched.stt_rate_delivery_buy == Decimal("0.001")
-    assert sched.nse_transaction_charge_rate == Decimal("0.0000297")
+    assert sched.nse_transaction_charge_rate == Decimal("0.000030699")
+    assert sched.nse_ipft_rate == Decimal("0.000000001")
     assert sched.bse_transaction_charge_rate == Decimal("0.0000375")
     assert sched.stamp_duty_buy_rate == Decimal("0.00015")
 
-    # Rs 1,00,000 NSE BUY + Rs 1,00,000 NSE SELL under Zerodha (zero brokerage)
+    # Rs 1,00,000 NSE BUY + Rs 1,00,000 NSE SELL under Zerodha (zero brokerage, NSE/FA/73061 + Oct 2024+ DP)
     trades = [
         {"symbol": "RELIANCE", "action": "BUY", "trade_quantity": 40, "reference_price": 2500.0},
         {"symbol": "TCS", "action": "SELL", "trade_quantity": 25, "reference_price": 4000.0},
@@ -54,24 +55,38 @@ def test_independent_indian_transaction_cost_reference_calculations():
         trades=trades,
         exchange=ExchangeCode.NSE,
         broker_profile=DEFAULT_BROKER_PROFILES["zerodha"],
+        as_of=date(2026, 11, 28),
     )
 
     exp_stt = _q2(Decimal("100000") * Decimal("0.001")) + _q2(Decimal("100000") * Decimal("0.001"))
-    exp_exch = _q2(Decimal("200000") * Decimal("0.0000297"))
+    exp_exch = _q2(Decimal("200000") * (Decimal("0.000030699") + Decimal("0.000000001")))
+    exp_ipft = Decimal("0.00")
     exp_sebi = _q2(Decimal("200000") * Decimal("0.000001"))
     exp_stamp = _q2(Decimal("100000") * Decimal("0.00015"))
-    exp_dp = Decimal("15.93")
-    exp_gst = _q2((exp_exch + exp_sebi) * Decimal("0.18"))
-    exp_total = exp_stt + exp_stamp + exp_exch + exp_sebi + exp_dp + exp_gst
+    exp_dp = Decimal("15.34")
+    exp_gst = _q2((exp_exch + exp_ipft + exp_sebi) * Decimal("0.18"))
+    exp_total = exp_stt + exp_stamp + exp_exch + exp_ipft + exp_sebi + exp_dp + exp_gst
 
     assert Decimal(str(res.stt)) == exp_stt
     assert Decimal(str(res.exchange_charges)) == exp_exch
+    assert Decimal(str(res.nse_ipft_charges)) == exp_ipft
     assert Decimal(str(res.sebi_charges)) == exp_sebi
     assert Decimal(str(res.stamp_duty)) == exp_stamp
     assert Decimal(str(res.dp_charges)) == exp_dp
     assert Decimal(str(res.gst)) == exp_gst
     assert Decimal(str(res.total_estimated_costs)) == exp_total
     assert Decimal(str(res.net_cash_impact)) == _q2(Decimal("100000") - Decimal("100000") - exp_total)
+
+    # Pre-Mar-2026 schedule check (0.00297% + 0.0001% IPFT)
+    res_pre_mar2026 = TransactionCostEngine.calculate_transaction_costs(
+        trades=trades,
+        exchange=ExchangeCode.NSE,
+        broker_profile=DEFAULT_BROKER_PROFILES["zerodha"],
+        as_of=date(2025, 6, 15),
+    )
+    assert res_pre_mar2026.exchange_charges == 5.94
+    assert res_pre_mar2026.nse_ipft_charges == 0.20
+    assert res_pre_mar2026.dp_charges == 15.34
 
     # Boundary check: small order under flat_20 must respect SEBI 2.5% statutory brokerage ceiling
     tiny = TransactionCostEngine.calculate_transaction_costs(

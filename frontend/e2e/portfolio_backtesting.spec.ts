@@ -80,6 +80,10 @@ test.describe.serial('Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark
     await expect(page.locator('text=Nifty 50 TRI: Verified')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('text=Nifty 500 TRI: Verified')).toBeVisible({ timeout: 15000 });
 
+    // Verify DP tariff profile control and fee schedule disclosure appear in wizard
+    await expect(page.locator('text=DP Account Profile')).toBeVisible();
+    await expect(page.locator('text=NSE/FA/73061')).toBeVisible();
+
     // 4. Execute Historical Backtest and capture created backtest_id from API response
     const createResPromise = page.waitForResponse(
       (res) => res.url().includes('/api/v1/backtests') && res.request().method() === 'POST' && !res.url().includes('/preflight') && !res.url().includes('/import'),
@@ -111,6 +115,8 @@ test.describe.serial('Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark
     await expect(page.locator('text=CAGR').first()).toBeVisible();
     await expect(page.locator('text=Sharpe Ratio').first()).toBeVisible();
     await expect(page.locator('text=Hypothetical Historical Basket Simulation (Not a Track Record)')).toBeVisible();
+    await expect(page.locator('text=Itemized Indian Equity Transaction & DP Fee Schedule Breakdown')).toBeVisible();
+    await expect(page.locator('text=NSE IPFT Contribution')).toBeVisible();
 
     // Expand Data Quality, Sources & Regulatory Disclosures
     await page.click('button:has-text("Data Quality, Sources, Calculation Assumptions & Regulatory Disclosures")');

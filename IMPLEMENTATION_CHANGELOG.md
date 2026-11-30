@@ -1,9 +1,15 @@
 # Lucid Implementation Changelog
 
-**Release:** Lucid 2026.11-v2.0  
-**Effective Date:** November 5, 2026  
+**Release:** Lucid 2026.11-v2.5 (Transaction-Cost Audit & Backtesting Release Closure)  
+**Effective Date:** November 30, 2026  
 **Target Environment:** Indian Equity Markets (NSE & BSE)  
 **Architecture:** Python 3.14 / FastAPI / LangGraph / PostgreSQL / Next.js 16 (Turbopack)
+
+### Release `2026.11-v2.5` Additions (Nov 30, 2026)
+- **NSE/FA/73061 (March 1, 2026) & Historical NSE IPFT Split**: Added `IN_EQUITY_DELIVERY_2026_03_01` (`0.0030699%` Tx + `0.0000001%` IPFT = `0.00307%` net invariant), explicit historical `nse_ipft_charges` tracking (`2023-04-01..2026-02-28` at `0.0001%`), 18% GST base over `Brokerage + Exchange Tx + NSE IPFT + SEBI`, and fixed circular reference `NSE/FA/64323`.
+- **BSE Group-Specific & Client-Facing Tariffs (`BSE_MC_20250429_51`)**: Implemented `resolve_bse_exchange_rate()` covering `A/B/NS/NT` (`0.00345%` `2021-03-01..2022-11-30` per `20210210-42`; `0.00375%` `2022-12-01+`), exclusive `E/F/FC/G/GC/I/W/T` (`0.00275%`), `M/MT/TS/MS/IF/IT/R` (`0.00275%`), `X/XT/Z/XC/XD` (`0.10%`), `P/ZP` (`1.00%`), dated `bse_group_history`, and disclosed `UNKNOWN` estimates.
+- **Broker-Specific Historical DP Schedules & Grouping**: Added `resolve_dp_charge_schedule()` covering Zerodha (`₹15.93` through `2024-09-30` -> `₹15.34` standard / explicit `₹15.05` female primary Oct 1, 2024+), Groww (`₹23.60` verified Oct 1, 2024+; pre-Oct `estimated`), `flat_20`/`full_service` estimates, `custom_dp`, and `none` per sell ISIN per settlement day without GST double counting.
+- **PostgreSQL Persistence & API/UI/Export Parity (`b1d4e8f2a9c3`)**: Added `historical_fee_schedules` (`excl_hist_fee_no_overlap` GiST ExclusionConstraint, `45` rows), extended `backtest_runs`/`backtest_trades`, added DP controls & disclosures in `BacktestConfigWizard.tsx` + 10-cell itemized breakdown in `BacktestResultsDashboard.tsx` + CSV/PDF export parity, and validated across `265` backend tests & `28` Playwright E2E tests ([`BACKTESTING_TRANSACTION_COST_VALIDATION_REPORT.md`](file:///Users/ankur/Documents/MajorProject/app/BACKTESTING_TRANSACTION_COST_VALIDATION_REPORT.md)).
 
 ---
 

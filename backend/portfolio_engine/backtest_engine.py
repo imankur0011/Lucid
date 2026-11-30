@@ -38,6 +38,7 @@ try:
         FundamentalMetric,
     )
     from backend.portfolio_engine.transaction_costs import (
+        COST_MODEL_VERSION,
         ExchangeCode,
         TransactionCostEngine,
         build_custom_broker_profile,
@@ -59,6 +60,7 @@ except ImportError:
         FundamentalMetric,
     )
     from portfolio_engine.transaction_costs import (
+        COST_MODEL_VERSION,
         ExchangeCode,
         TransactionCostEngine,
         build_custom_broker_profile,
@@ -461,6 +463,9 @@ def simulate_backtest(
     custom_brokerage_pct: Optional[float] = None,
     custom_brokerage_flat: Optional[float] = None,
     slippage_bps: float = 5.0,
+    include_dp_charges: bool = True,
+    dp_account_type: str = "standard",
+    custom_dp_charge: Optional[float] = None,
     risk_free_rate_pct: Optional[float] = None,
     benchmark_series: Optional[Dict[str, Dict[date, float]]] = None,
     benchmark_metadata: Optional[Dict[str, Any]] = None,
@@ -579,6 +584,14 @@ def simulate_backtest(
     exchange_by_sym: Dict[str, str] = {h["symbol"].upper(): str(h.get("exchange") or "NSE").upper() for h in norm_holdings}
     sector_by_sym: Dict[str, str] = {h["symbol"].upper(): str(h.get("sector_name") or "Indian Equities") for h in norm_holdings}
     isin_by_sym: Dict[str, Optional[str]] = {h["symbol"].upper(): h.get("isin") for h in norm_holdings}
+    bse_group_by_sym: Dict[str, Optional[str]] = {h["symbol"].upper(): h.get("bse_group") for h in norm_holdings}
+    bse_excl_by_sym: Dict[str, Optional[bool]] = {h["symbol"].upper(): h.get("bse_exclusive") for h in norm_holdings}
+    bse_hist_by_sym: Dict[str, Optional[List[Dict[str, Any]]]] = {
+        h["symbol"].upper(): h.get("bse_group_history") for h in norm_holdings
+    }
+    dp_charged_keys: set[Tuple[str, date, str]] = set()
+    cost_evidence_statuses: set[str] = set()
+    dp_schedule_ids_used: set[str] = set()
 
     # Simulation state
     cash_balance = float(initial_capital)
@@ -604,10 +617,18 @@ def simulate_backtest(
         "brokerage": 0.0,
         "stt": 0.0,
         "exchange_charges": 0.0,
+        "nse_transaction_charges": 0.0,
+        "nse_ipft_charges": 0.0,
+        "bse_transaction_charges": 0.0,
         "sebi_charges": 0.0,
         "stamp_duty": 0.0,
         "gst": 0.0,
         "dp_charges": 0.0,
+        "dp_depository_component": 0.0,
+        "dp_broker_component": 0.0,
+        "dp_base_fee": 0.0,
+        "dp_gst_component": 0.0,
+        "dp_chargeable_scrip_days": 0,
         "slippage_cost": 0.0,
         "total_transaction_costs": 0.0,
         "total_dividends_received": 0.0,
@@ -620,34 +641,82 @@ def simulate_backtest(
                 "brokerage": 0.0,
                 "stt": 0.0,
                 "exchange_charges": 0.0,
+                "nse_transaction_charges": 0.0,
+                "nse_ipft_charges": 0.0,
+                "bse_transaction_charges": 0.0,
                 "sebi_charges": 0.0,
                 "stamp_duty": 0.0,
                 "gst": 0.0,
                 "dp_charges": 0.0,
+                "dp_depository_component": 0.0,
+                "dp_broker_component": 0.0,
+                "dp_base_fee": 0.0,
+                "dp_gst_component": 0.0,
+                "dp_chargeable_scrip_days": 0,
+                "dp_schedule_id": "IN_DP_DISABLED",
+                "bse_group_used": None,
+                "cost_evidence_status": "verified",
                 "slippage_cost": 0.0,
                 "schedule_id": "DISABLED",
+                "warnings": [],
                 "items": [],
             }
         exch_enum = ExchangeCode.BSE if exch == "BSE" else ExchangeCode.NSE
+        sett_id = f"SETT_{exec_dt.isoformat()}"
+        enriched_trades: List[Dict[str, Any]] = []
+        apply_dp_for_batch = False
+        for tr in trade_list:
+            sym = str(tr["symbol"]).upper()
+            t_isin = tr.get("isin") or isin_by_sym.get(sym)
+            dp_key = (t_isin or sym, exec_dt, sett_id)
+            if (
+                include_dp_charges
+                and str(tr.get("action", "")).upper() == "SELL"
+                and dp_key not in dp_charged_keys
+            ):
+                apply_dp_for_batch = True
+            enriched_trades.append({
+                **tr,
+                "isin": t_isin,
+                "settlement_id": tr.get("settlement_id") or sett_id,
+                "bse_group": tr.get("bse_group") if tr.get("bse_group") is not None else bse_group_by_sym.get(sym),
+                "bse_exclusive": tr.get("bse_exclusive") if tr.get("bse_exclusive") is not None else bse_excl_by_sym.get(sym),
+                "bse_group_history": tr.get("bse_group_history") if tr.get("bse_group_history") is not None else bse_hist_by_sym.get(sym),
+            })
+
         bd = TransactionCostEngine.calculate_transaction_costs(
-            trades=trade_list,
+            trades=enriched_trades,
             exchange=exch_enum,
             broker_profile=broker_profile,
-            include_dp_charges=True,
+            include_dp_charges=apply_dp_for_batch,
             as_of=exec_dt,
             slippage_bps=slippage_bps,
+            dp_account_type=dp_account_type,
+            custom_dp_charge=custom_dp_charge,
         )
         return {
             "total": bd.total_estimated_costs,
             "brokerage": bd.brokerage,
             "stt": bd.stt,
             "exchange_charges": bd.exchange_charges,
+            "nse_transaction_charges": bd.nse_transaction_charges,
+            "nse_ipft_charges": bd.nse_ipft_charges,
+            "bse_transaction_charges": bd.bse_transaction_charges,
             "sebi_charges": bd.sebi_charges,
             "stamp_duty": bd.stamp_duty,
             "gst": bd.gst,
             "dp_charges": bd.dp_charges,
+            "dp_depository_component": bd.dp_depository_component,
+            "dp_broker_component": bd.dp_broker_component,
+            "dp_base_fee": bd.dp_base_fee,
+            "dp_gst_component": bd.dp_gst_component,
+            "dp_chargeable_scrip_days": bd.dp_chargeable_scrip_days,
+            "dp_schedule_id": bd.dp_schedule_id,
+            "bse_group_used": bd.bse_group_used,
+            "cost_evidence_status": bd.cost_evidence_status,
             "slippage_cost": bd.slippage_cost,
             "schedule_id": bd.fee_schedule_id,
+            "warnings": list(bd.warnings),
             "items": bd.trades,
         }
 
@@ -676,6 +745,14 @@ def simulate_backtest(
             agg_costs["total_sell_value"] += g_amt
             cash_balance += (g_amt - t_cost)
             net_impact = g_amt - t_cost
+            t_isin = (it.isin if it else None) or isin_by_sym.get(sym)
+            sett_key = (it.settlement_id if it and it.settlement_id else None) or f"SETT_{exec_dt.isoformat()}"
+            dp_amt = float(it.dp_charges if it else cres["dp_charges"])
+            if dp_amt > 0:
+                dp_key = (t_isin or sym, exec_dt, sett_key)
+                if dp_key not in dp_charged_keys:
+                    dp_charged_keys.add(dp_key)
+                    agg_costs["dp_chargeable_scrip_days"] += 1
         else:
             shares[sym] += qty
             stock_gross_buys[sym] += g_amt
@@ -685,9 +762,35 @@ def simulate_backtest(
 
         stock_tx_costs[sym] += t_cost
         agg_costs["total_trades"] += 1
-        for k in ("brokerage", "stt", "exchange_charges", "sebi_charges", "stamp_duty", "gst", "dp_charges", "slippage_cost"):
-            agg_costs[k] += float(getattr(it, k, 0.0) if it else cres[k])
+        for k in (
+            "brokerage",
+            "stt",
+            "exchange_charges",
+            "nse_ipft_charges",
+            "sebi_charges",
+            "stamp_duty",
+            "gst",
+            "dp_charges",
+            "dp_depository_component",
+            "dp_broker_component",
+            "dp_base_fee",
+            "dp_gst_component",
+            "slippage_cost",
+        ):
+            agg_costs[k] += float(getattr(it, k, 0.0) if it else cres.get(k, 0.0))
+        if exch == "NSE":
+            agg_costs["nse_transaction_charges"] += float(it.exchange_charges if it else cres.get("exchange_charges", 0.0))
+        else:
+            agg_costs["bse_transaction_charges"] += float(it.exchange_charges if it else cres.get("exchange_charges", 0.0))
         agg_costs["total_transaction_costs"] += t_cost
+
+        ev_status = str(it.cost_evidence_status if it else cres.get("cost_evidence_status", "verified"))
+        cost_evidence_statuses.add(ev_status)
+        dp_sid = (it.dp_schedule_id if it else None) or cres.get("dp_schedule_id")
+        if dp_sid:
+            dp_schedule_ids_used.add(str(dp_sid))
+        for w in cres.get("warnings", []):
+            warnings.append(w)
 
         trades_log.append({
             "signal_date": sig_dt,
@@ -701,10 +804,16 @@ def simulate_backtest(
             "brokerage": _round2(it.brokerage if it else 0.0),
             "stt": _round2(it.stt if it else 0.0),
             "exchange_charges": _round2(it.exchange_charges if it else 0.0),
+            "nse_ipft_charges": _round2(it.nse_ipft_charges if it else 0.0),
             "sebi_charges": _round2(it.sebi_charges if it else 0.0),
             "stamp_duty": _round2(it.stamp_duty if it else 0.0),
             "gst": _round2(it.gst if it else 0.0),
             "dp_charges": _round2(it.dp_charges if it else 0.0),
+            "dp_depository_component": _round2(it.dp_depository_component if it else 0.0),
+            "dp_broker_component": _round2(it.dp_broker_component if it else 0.0),
+            "dp_gst_component": _round2(it.dp_gst_component if it else 0.0),
+            "bse_group_used": (it.bse_group_used if it else cres.get("bse_group_used")),
+            "cost_evidence_status": ev_status,
             "slippage_cost": _round2(it.slippage_cost if it else 0.0),
             "total_cost": _round2(t_cost),
             "net_cash_impact": _round2(net_impact),
@@ -876,10 +985,16 @@ def simulate_backtest(
                             "brokerage": 0.0,
                             "stt": 0.0,
                             "exchange_charges": 0.0,
+                            "nse_ipft_charges": 0.0,
                             "sebi_charges": 0.0,
                             "stamp_duty": 0.0,
                             "gst": 0.0,
                             "dp_charges": 0.0,
+                            "dp_depository_component": 0.0,
+                            "dp_broker_component": 0.0,
+                            "dp_gst_component": 0.0,
+                            "bse_group_used": None,
+                            "cost_evidence_status": "verified",
                             "slippage_cost": 0.0,
                             "total_cost": 0.0,
                             "net_cash_impact": _round2(div_cash),
@@ -1131,6 +1246,12 @@ def simulate_backtest(
         "avg_cash_pct": avg_cash_pct,
     }
 
+    overall_cost_evidence = (
+        "unavailable"
+        if "unavailable" in cost_evidence_statuses
+        else ("estimated" if "estimated" in cost_evidence_statuses else "verified")
+    )
+
     transaction_summary = {
         "total_purchase_value": _round2(agg_costs["total_buy_value"]),
         "total_sell_value": _round2(agg_costs["total_sell_value"]),
@@ -1140,11 +1261,26 @@ def simulate_backtest(
         "brokerage": _round2(agg_costs["brokerage"]),
         "stt": _round2(agg_costs["stt"]),
         "exchange_charges": _round2(agg_costs["exchange_charges"]),
+        "nse_transaction_charges": _round2(agg_costs["nse_transaction_charges"]),
+        "nse_ipft_charges": _round2(agg_costs["nse_ipft_charges"]),
+        "bse_transaction_charges": _round2(agg_costs["bse_transaction_charges"]),
         "sebi_charges": _round2(agg_costs["sebi_charges"]),
         "stamp_duty": _round2(agg_costs["stamp_duty"]),
         "gst": _round2(agg_costs["gst"]),
         "dp_charges": _round2(agg_costs["dp_charges"]),
-        "statutory_total": _round2(agg_costs["stt"] + agg_costs["exchange_charges"] + agg_costs["sebi_charges"] + agg_costs["stamp_duty"] + agg_costs["gst"]),
+        "dp_depository_component": _round2(agg_costs["dp_depository_component"]),
+        "dp_broker_component": _round2(agg_costs["dp_broker_component"]),
+        "dp_base_fee": _round2(agg_costs["dp_base_fee"]),
+        "dp_gst_component": _round2(agg_costs["dp_gst_component"]),
+        "dp_chargeable_scrip_days": int(agg_costs["dp_chargeable_scrip_days"]),
+        "statutory_total": _round2(
+            agg_costs["stt"]
+            + agg_costs["exchange_charges"]
+            + agg_costs["nse_ipft_charges"]
+            + agg_costs["sebi_charges"]
+            + agg_costs["stamp_duty"]
+            + agg_costs["gst"]
+        ),
         "slippage_cost": _round2(agg_costs["slippage_cost"]),
         "total_transaction_costs": total_costs_val,
         "dividend_receipts": _round2(agg_costs["total_dividends_received"]),
@@ -1157,6 +1293,11 @@ def simulate_backtest(
         "unrounded_reconciliation_diff_inr": unrounded_reconciliation_diff,
         "broker_profile_name": broker_profile.broker_name,
         "costs_included": include_transaction_costs,
+        "include_dp_charges": bool(include_dp_charges and include_transaction_costs),
+        "dp_account_type": dp_account_type if include_dp_charges else "none",
+        "custom_dp_charge": float(custom_dp_charge) if custom_dp_charge is not None else None,
+        "cost_evidence_status": overall_cost_evidence,
+        "fee_schedule_version": COST_MODEL_VERSION,
         "slippage_bps": float(slippage_bps),
     }
 
@@ -1237,6 +1378,16 @@ def simulate_backtest(
             "min_days_for_annualization": MIN_ANNUALIZATION_TRADING_DAYS,
             "engine_version": ENGINE_VERSION,
             "methodology_version": METHODOLOGY_VERSION,
+        },
+        "fee_assumptions": {
+            "fee_schedule_version": COST_MODEL_VERSION,
+            "cost_evidence_status": overall_cost_evidence,
+            "include_dp_charges": bool(include_dp_charges and include_transaction_costs),
+            "dp_account_type": dp_account_type if include_dp_charges else "none",
+            "custom_dp_charge": float(custom_dp_charge) if custom_dp_charge is not None else None,
+            "dp_schedules_applied": sorted(dp_schedule_ids_used),
+            "dp_frequency": "Once per ISIN/scrip per chargeable delivery sell settlement day",
+            "gst_rule": "18% GST on Brokerage + Exchange Tx + NSE IPFT + SEBI Turnover Fee (DP fee includes its own 18% GST)",
         },
         "limitations": [
             "Mode A evaluates today's chosen stock basket retrospectively and contains inherent survivorship and selection bias.",
@@ -1370,6 +1521,9 @@ def run_persisted_backtest_job(
             custom_brokerage_pct=float(run.custom_brokerage_pct) if run.custom_brokerage_pct is not None else None,
             custom_brokerage_flat=float(run.custom_brokerage_flat) if run.custom_brokerage_flat is not None else None,
             slippage_bps=float(run.slippage_bps),
+            include_dp_charges=bool(getattr(run, "include_dp_charges", True)),
+            dp_account_type=str(getattr(run, "dp_account_type", "standard") or "standard"),
+            custom_dp_charge=float(run.custom_dp_charge) if getattr(run, "custom_dp_charge", None) is not None else None,
             risk_free_rate_pct=float(run.risk_free_rate_pct),
             benchmark_series=bench_data["series"],
             benchmark_metadata=bench_data["metadata"],
@@ -1438,6 +1592,7 @@ def run_persisted_backtest_job(
                 history_status=ct["history_status"],
             ))
 
+        run.fee_schedule_version = COST_MODEL_VERSION
         run.effective_start_date = sim["effective_start_date"]
         run.effective_end_date = sim["effective_end_date"]
         run.input_composition_json = valid_items

@@ -126,10 +126,16 @@ def export_trades_csv(run: BacktestRun, trades: List[BacktestTrade]) -> str:
         "brokerage_inr",
         "stt_inr",
         "exchange_charges_inr",
+        "nse_ipft_charges_inr",
         "sebi_charges_inr",
         "stamp_duty_inr",
         "gst_inr",
         "dp_charges_inr",
+        "dp_depository_component_inr",
+        "dp_broker_component_inr",
+        "dp_gst_component_inr",
+        "bse_group_used",
+        "cost_evidence_status",
         "slippage_cost_inr",
         "total_cost_inr",
         "net_cash_impact_inr",
@@ -151,10 +157,16 @@ def export_trades_csv(run: BacktestRun, trades: List[BacktestTrade]) -> str:
             float(tr.brokerage),
             float(tr.stt),
             float(tr.exchange_charges),
+            float(getattr(tr, "nse_ipft_charges", 0.0) or 0.0),
             float(tr.sebi_charges),
             float(tr.stamp_duty),
             float(tr.gst),
             float(tr.dp_charges),
+            float(getattr(tr, "dp_depository_component", 0.0) or 0.0),
+            float(getattr(tr, "dp_broker_component", 0.0) or 0.0),
+            float(getattr(tr, "dp_gst_component", 0.0) or 0.0),
+            sanitize_csv_cell(getattr(tr, "bse_group_used", None) or ""),
+            sanitize_csv_cell(getattr(tr, "cost_evidence_status", "verified") or "verified"),
             float(tr.slippage_cost),
             float(tr.total_cost),
             float(tr.net_cash_impact),
@@ -437,14 +449,20 @@ def export_backtest_pdf(
 
     # Transaction Cost Breakdown Table
     story.append(Paragraph("4. Transaction Costs & Dividend Breakdown", h2_style))
+    dp_cnt = int(ts.get("dp_chargeable_scrip_days", 0) or 0)
+    dp_detail = _fmt_inr(ts.get("dp_charges"))
+    if dp_cnt > 0:
+        dp_detail = f"{dp_detail} ({dp_cnt} sell scrip-days)"
     tx_rows = [
         ["Total Purchases", _fmt_inr(ts.get("total_purchase_value")), "Total Sales", _fmt_inr(ts.get("total_sell_value"))],
         ["Executed Trades", str(ts.get("number_of_trades", 0)), "Rebalance Events", str(ts.get("rebalance_events", 0))],
-        ["Brokerage", _fmt_inr(ts.get("brokerage")), "STT", _fmt_inr(ts.get("stt"))],
-        ["Stamp Duty", _fmt_inr(ts.get("stamp_duty")), "Exchange + SEBI + GST", _fmt_inr(float(ts.get("exchange_charges", 0)) + float(ts.get("sebi_charges", 0)) + float(ts.get("gst", 0)))],
-        ["DP Charges", _fmt_inr(ts.get("dp_charges")), "Slippage", _fmt_inr(ts.get("slippage_cost"))],
+        ["Brokerage", _fmt_inr(ts.get("brokerage")), "STT (Delivery)", _fmt_inr(ts.get("stt"))],
+        ["Exchange Tx (NSE+BSE)", _fmt_inr(ts.get("exchange_charges")), "NSE IPFT", _fmt_inr(ts.get("nse_ipft_charges", 0.0))],
+        ["SEBI Turnover Fee", _fmt_inr(ts.get("sebi_charges")), "Stamp Duty (Buy)", _fmt_inr(ts.get("stamp_duty"))],
+        ["GST (18% Trading)", _fmt_inr(ts.get("gst")), "DP Charges (Dep+Brk+GST)", dp_detail],
+        ["DP Components", f"Dep {_fmt_inr(ts.get('dp_depository_component', 0))} | Brk {_fmt_inr(ts.get('dp_broker_component', 0))} | GST {_fmt_inr(ts.get('dp_gst_component', 0))}", "Slippage", _fmt_inr(ts.get("slippage_cost"))],
         ["Total Transaction Costs", _fmt_inr(ts.get("total_transaction_costs")), "Dividends Received", _fmt_inr(ts.get("dividend_receipts"))],
-        ["Gross Return (Pre-Cost)", _fmt_pct(ts.get("gross_return_pct_before_costs")), "Cost Drag", f"-{float(ts.get('transaction_cost_drag_pct', 0)):.2f}%"],
+        ["Gross Return (Pre-Cost)", _fmt_pct(ts.get("gross_return_pct_before_costs")), "Cost Drag / Evidence", f"-{float(ts.get('transaction_cost_drag_pct', 0)):.2f}% ({str(ts.get('cost_evidence_status', 'verified')).upper()})"],
     ]
     tx_tbl = Table(tx_rows, colWidths=[115, 130, 125, 135])
     tx_tbl.setStyle(TableStyle([
@@ -474,6 +492,8 @@ def export_backtest_pdf(
             f"<b>Nifty 500 TRI Source:</b> {n500_meta.get('source_name', 'N/A')} [{n500_meta.get('index_type', 'N/A')}]<br/>"
             f"<b>Rebalance & Execution Rule:</b> {assumptions.get('signal_execution_convention', 'T+1 close execution')}<br/>"
             f"<b>Corporate Actions:</b> {assumptions.get('corporate_actions', 'Split-adjusted close + explicit ex-date dividends')}<br/>"
+            f"<b>Fee Schedule Model:</b> {ts.get('fee_schedule_version', getattr(run, 'fee_schedule_version', 'IN_COST_MODEL_2026_03_01'))} | "
+            f"DP Profile: {ts.get('dp_account_type', 'standard')} (Evidence: {ts.get('cost_evidence_status', 'verified')})<br/>"
             f"<b>Observations:</b> {dq.get('observations_evaluated', len(points))} trading days | Engine {run.engine_version}",
             disc_style,
         )

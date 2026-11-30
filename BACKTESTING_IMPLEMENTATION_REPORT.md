@@ -1,9 +1,9 @@
 # Lucid — Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark Comparison Implementation Report
 
-**Document Version:** 2026.11-v2.4  
-**Date:** November 29, 2026  
-**Module Scope:** Rolling 5-Year Historical Portfolio Backtesting, Whole-Share Execution Simulation, Official Nifty 50 TRI & Nifty 500 TRI Comparison, Effective-Dated SEBI Transaction Costs, PDF/CSV Reporting  
-**Migration Head:** `9c2d4e6f8a1b` (`add_portfolio_backtesting_tables`)
+**Document Version:** 2026.11-v2.5  
+**Date:** November 30, 2026  
+**Module Scope:** Rolling 5-Year Historical Portfolio Backtesting, Whole-Share Execution Simulation, Official Nifty 50 TRI & Nifty 500 TRI Comparison, Effective-Dated SEBI/Exchange/DP Transaction Costs, PDF/CSV Reporting  
+**Migration Head:** `b1d4e8f2a9c3` (`extend historical cost and dp schedules`, extending `9c2d4e6f8a1b`)
 
 ---
 
@@ -30,7 +30,7 @@ In strict compliance with Lucid's architecture principles (no Redis, Celery, Neo
 - **Persistence & Auth**: Reuses SQLAlchemy 2.0 + PostgreSQL 16 (`backend/database`), Alembic migrations, Argon2id/JWT user isolation (`get_current_user` in `backend/api/v1/auth.py`), and SlowAPI-style middleware rate limiting (`backend/middleware/rate_limit.py`).
 - **Security Universe**: Dynamically validates tickers/ISINs against existing `Security`, `InstrumentListing`, `Company`, `Exchange`, `Sector`, and `Industry` tables (`backend/models/security.py`).
 - **OHLCV Price Cache**: Extends existing `MarketPrice` & `DataSource` (`backend/models/market_data.py`) cleanly alongside new corporate action and official benchmark TRI tables.
-- **Transaction Cost Engine**: Extends existing `TransactionCostEngine` (`backend/portfolio_engine/transaction_costs.py`) with 5 historical effective-dated statutory schedules (`IN_EQUITY_DELIVERY_2021_04_01`, `2022_12_01`, `2023_04_01`, `2024_04_01`, and `2024_10_01` per `SEBI/HO/MRD/TPD-1/P/CIR/2024/92`), slippage modeling (`slippage_bps`), and custom brokerage profiles (`build_custom_broker_profile()`).
+- **Transaction Cost Engine**: Extends [`TransactionCostEngine`](file:///Users/ankur/Documents/MajorProject/app/backend/portfolio_engine/transaction_costs.py) (`IN_COST_MODEL_2026_03_01`) across 6 historical effective-dated NSE/IPFT schedules (`2021-03-01` through `NSE/FA/73061` `2026-03-01`), BSE security-group & client-facing rates (`BSE_MC_20250429_51`), historical broker DP schedules (`standard`, explicit `female_primary`, `custom_dp`, `none`, per-ISIN/settlement-day grouping), slippage modeling (`slippage_bps`), and custom brokerage profiles.
 - **Existing Optimizer Compatibility**: Preserves legacy `backend/portfolio_engine/backtest.py` (`PortfolioBacktestEngine`) and `GET /api/v1/portfolios/benchmark-evaluation` untouched under `"SLSQP Optimizer Baseline"`.
 
 ---
@@ -39,8 +39,8 @@ In strict compliance with Lucid's architecture principles (no Redis, Celery, Neo
 
 | Layer | File Path | Role |
 |---|---|---|
-| **DB Models** | [`backend/models/backtest.py`](file:///Users/ankur/Documents/MajorProject/app/backend/models/backtest.py) | 6 PostgreSQL models (`BenchmarkIndexObservation`, `SecurityCorporateAction`, `BacktestRun`, `BacktestEquityPoint`, `BacktestTrade`, `BacktestStockContribution`) |
-| **Migration** | [`backend/alembic/versions/9c2d4e6f8a1b_add_portfolio_backtesting_tables.py`](file:///Users/ankur/Documents/MajorProject/app/backend/alembic/versions/9c2d4e6f8a1b_add_portfolio_backtesting_tables.py) | Schema upgrade creating the 6 tables, FKs, and indexes (`down_revision = "9a4f8b2c1d0e"`) |
+| **DB Models** | [`backend/models/backtest.py`](file:///Users/ankur/Documents/MajorProject/app/backend/models/backtest.py) | 7 PostgreSQL models (`BenchmarkIndexObservation`, `SecurityCorporateAction`, `BacktestRun`, `BacktestEquityPoint`, `BacktestTrade`, `BacktestStockContribution`, `HistoricalFeeSchedule`) |
+| **Migrations** | [`9c2d4e6f8a1b`](file:///Users/ankur/Documents/MajorProject/app/backend/alembic/versions/9c2d4e6f8a1b_add_portfolio_backtesting_tables.py), [`b1d4e8f2a9c3`](file:///Users/ankur/Documents/MajorProject/app/backend/alembic/versions/b1d4e8f2a9c3_extend_historical_cost_and_dp_schedules.py) | Backtesting tables + `historical_fee_schedules` GiST non-overlap constraint (`45` seeded schedules) & extended DP/IPFT/BSE columns |
 | **Config & Rate Limit** | [`backend/config.py`](file:///Users/ankur/Documents/MajorProject/app/backend/config.py), [`backend/middleware/rate_limit.py`](file:///Users/ankur/Documents/MajorProject/app/backend/middleware/rate_limit.py) | Module flags (`enable_backtesting_module`, `enable_public_backtest_sharing=False`, `backtest_max_years=5`) and `POST /api/v1/backtests` rate limit (`15/60s`) |
 | **Cost Engine** | [`backend/portfolio_engine/transaction_costs.py`](file:///Users/ankur/Documents/MajorProject/app/backend/portfolio_engine/transaction_costs.py) | Effective-dated SEBI pre/post Oct 1, 2024 statutory lookup (`as_of`), `slippage_bps`, `build_custom_broker_profile` |
 | **Historical Data** | [`backend/market_data/historical_data_service.py`](file:///Users/ankur/Documents/MajorProject/app/backend/market_data/historical_data_service.py) | IST rolling 5Y validation, ISIN/exchange resolver, official `niftyindices.com` TRI fetcher, `yfinance` OHLCV + corporate actions sync |
@@ -62,7 +62,7 @@ In strict compliance with Lucid's architecture principles (no Redis, Celery, Neo
 5. **`backtest_trades`** (`22` columns): Full chronological ledger (`BUY`, `SELL`, `DIVIDEND`) recording `signal_date`, `execution_date`, `fee_schedule_id`, itemized statutory taxes, slippage, and `net_cash_impact`.
 6. **`backtest_stock_contributions`** (`20` columns): Per-stock initial/target/ending weights, start/end prices, dividend income, transaction costs, INR P&L, and missing-date coverage.
 
-PostgreSQL Schema Totals: **68 domain tables** (**69 tables total** including `alembic_version`), **680 columns**, **109 foreign keys**.
+PostgreSQL Schema Totals: **69 domain tables** (**70 tables total** including `alembic_version`), **708 domain columns**, **96 foreign keys** (including `historical_fee_schedules` with GiST `excl_hist_fee_no_overlap`).
 
 ---
 
@@ -124,12 +124,13 @@ All run-specific endpoints enforce strict authenticated user ownership (`Backtes
 ### Financial Mathematics & Statutory Transaction Costs
 - **Execution Discipline**: Rebalance triggers computed strictly at close of trading day $t$ generate integer orders executed on next valid trading day $t+1$ (`execution_date > signal_date`, zero look-ahead). Ex-date cash dividends settle strictly against $t-1$ close shareholdings before Day-$t$ trades (zero same-day ex-date buyer capture). Cash conservation strictly enforces $\text{Cash}_t \ge 0$ by trimming buy lots prior to fee settlement. Halted/missing interior dates are valued at last known close and skipped for order execution.
 - **Metrics & Annualization Guardrail**: Total Return uses `capital_basis = initial_capital` (`100,000.00`). Annualized metrics (`CAGR`, `Volatility = std(r) * sqrt(252)`, `Sharpe`, `Sortino`, `Calmar`, `Jensen Alpha`, `Tracking Error`, `Information Ratio`, `Rf = 7.0%`) return `None` with explicit notice when evaluated over `< 60` trading sessions. Per-order fee settlement enforces **`0.000000` unrounded INR reconciliation difference** (`unrounded_reconciliation_diff_inr = 0.0`, `reconciliation_diff_inr = 0.01` 2dp display rounding across 1,235 live 5Y trading days).
-- **Effective-Dated SEBI Statutory Schedules**:
-  - `IN_EQUITY_DELIVERY_2021_04_01` (`2021-04-01`): NSE `0.00345%`, BSE `0.00275%` (Notice `20210210-42`), STT `0.10%`, Stamp `0.015%`, SEBI `0.0001%`, GST `18%`.
-  - `IN_EQUITY_DELIVERY_2022_12_01` (`2022-12-01`): NSE `0.00345%`, BSE `0.00375%` (Notice `20221109-7`).
-  - `IN_EQUITY_DELIVERY_2023_04_01` (`2023-04-01`): NSE `0.00325%` (`NSE/FA/56129`), BSE `0.00375%`.
-  - `IN_EQUITY_DELIVERY_2024_04_01` (`2024-04-01`): NSE `0.00322%` (NSE Circular `2/2024`), BSE `0.00375%`.
-  - `IN_EQUITY_DELIVERY_2024_10_01` (`2024-10-01`+, `SEBI/HO/MRD/TPD-1/P/CIR/2024/92` & `NSE/FA/64232`): NSE `0.00297%` (`0.0000297`), BSE `0.00375%` (`0.0000375`).
+- **Effective-Dated Indian Statutory, Exchange & DP Schedules (`IN_COST_MODEL_2026_03_01`):**
+  - `IN_EQUITY_DELIVERY_2021_03_01` (`2021-03-01`..`2022-11-30`): NSE `0.00345%` + `0.0000001%` IPFT, BSE Group A/B client-facing `0.00345%` (`Notice 20210210-42`, `0.00275%` exclusive/M/IF), Zerodha DP `₹15.93`.
+  - `IN_EQUITY_DELIVERY_2022_12_01` (`2022-12-01`..`2023-03-31`): NSE `0.00345%` + `0.0000001%` IPFT, BSE Group A/B `0.00375%` (`Notice 20221109-7`), Zerodha DP `₹15.93`.
+  - `IN_EQUITY_DELIVERY_2023_04_01` (`2023-04-01`..`2024-03-31`): NSE `0.00325%` (`NSE/FA/56129`) + `0.0001%` IPFT, BSE `0.00375%`, Zerodha DP `₹15.93`.
+  - `IN_EQUITY_DELIVERY_2024_04_01` (`2024-04-01`..`2024-09-30`): NSE `0.00322%` (`NSE/FA/61137`) + `0.0001%` IPFT, BSE `0.00375%`, Zerodha DP `₹15.93`.
+  - `IN_EQUITY_DELIVERY_2024_10_01` (`2024-10-01`..`2026-02-28`, `SEBI/HO/MRD/TPD-1/P/CIR/2024/92` & `NSE/FA/64323`): NSE `0.00297%` + `0.0001%` IPFT, BSE `0.00375%`, Zerodha DP `₹15.34` standard / `₹15.05` female primary (explicit selection only).
+  - `IN_EQUITY_DELIVERY_2026_03_01` (`2026-03-01`+, `NSE/FA/73061`): NSE `0.0030699%` + `0.0000001%` IPFT (`0.00307%` combined net unchanged), BSE group-specific rates (`A/B`, exclusive, `M/MT`, `X/XT/Z`, `P/ZP` & disclosed `UNKNOWN` estimate). Full audit details in [`BACKTESTING_TRANSACTION_COST_VALIDATION_REPORT.md`](file:///Users/ankur/Documents/MajorProject/app/BACKTESTING_TRANSACTION_COST_VALIDATION_REPORT.md).
 
 ---
 

@@ -2070,6 +2070,8 @@ export interface BacktestHoldingItem {
   isin?: string | null;
   sector_name?: string;
   weight_pct?: number | null;
+  bse_group?: string | null;
+  bse_exclusive?: boolean | null;
 }
 
 export interface BacktestMetadataResponse {
@@ -2093,7 +2095,19 @@ export interface BacktestMetadataResponse {
     broker_name: string;
     notes: string;
     dp_charge_per_sell_scrip: number;
+    dp_depository_component?: number;
+    dp_broker_component?: number;
+    dp_gst_component?: number;
+    dp_evidence_status?: string;
+    dp_frequency?: string;
   }>;
+  dp_account_options?: Array<{
+    id: string;
+    label: string;
+    description: string;
+  }>;
+  fee_schedule_history?: Array<Record<string, unknown>>;
+  cost_model_version?: string;
   modes: {
     MODE_A_HISTORICAL_BASKET: { available: boolean; label: string; description: string };
     MODE_B_POINT_IN_TIME: { available: boolean; label: string; description: string };
@@ -2269,6 +2283,10 @@ export interface BacktestResultsResponse {
     include_transaction_costs: boolean;
     broker_profile_id: string;
     slippage_bps: number;
+    include_dp_charges?: boolean;
+    dp_account_type?: string;
+    custom_dp_charge?: number | null;
+    fee_schedule_version?: string;
     risk_free_rate_pct: number;
   };
   input_composition: BacktestHoldingItem[];
@@ -2307,6 +2325,7 @@ export interface BacktestResultsResponse {
     provenance?: Record<string, unknown>;
     benchmark_sources?: Record<string, { label?: string; index_type?: string; source_name?: string; data_quality?: string }>;
     assumptions?: Record<string, unknown>;
+    fee_assumptions?: Record<string, unknown>;
     limitations?: string[];
   };
   disclosures: string[];
@@ -2341,10 +2360,16 @@ export interface BacktestTradeItem {
   brokerage: number;
   stt: number;
   exchange_charges: number;
+  nse_ipft_charges?: number;
   sebi_charges: number;
   stamp_duty: number;
   gst: number;
   dp_charges: number;
+  dp_depository_component?: number;
+  dp_broker_component?: number;
+  dp_gst_component?: number;
+  bse_group_used?: string | null;
+  cost_evidence_status?: string;
   slippage_cost: number;
   total_cost: number;
   net_cash_impact: number;

@@ -145,20 +145,24 @@ Empirical verification against live Yahoo Finance (`auto_adjust=False, actions=T
 
 ## Section F — Historical Indian Statutory Transaction Cost Audit (`2021–2026`)
 
+> [!NOTE]
+> Superseded and expanded in full detail by the November 30, 2026 transaction-cost audit ([`BACKTESTING_TRANSACTION_COST_VALIDATION_REPORT.md`](file:///Users/ankur/Documents/MajorProject/app/BACKTESTING_TRANSACTION_COST_VALIDATION_REPORT.md)), incorporating `NSE/FA/73061` (March 1, 2026), exact NSE `NSE/FA/64323` citation, BSE group-specific rates (`20210210-42` `0.00345%` Group A/B), and Zerodha/CDSL Oct 1, 2024 historical DP transitions (`₹15.93` -> `₹15.34` standard / `₹15.05` female primary).
+
 Reconciled [`transaction_costs.py`](file:///Users/ankur/Documents/MajorProject/app/backend/portfolio_engine/transaction_costs.py) against official SEBI circulars, NSE circulars, BSE notices, Finance Acts, and Stamp Duty rules:
 
-| Schedule ID | Effective From | NSE Cash Rate | BSE Cash Rate | Delivery STT (Buy/Sell) | Stamp Duty (Buy) | SEBI Turnover Fee | GST | Circular / Statutory Citation |
+| Schedule ID | Effective From | NSE Cash Tx (+IPFT) | BSE Cash Group A/B | Delivery STT (Buy/Sell) | Stamp Duty (Buy) | SEBI Turnover Fee | GST | Circular / Statutory Citation |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| `IN_EQUITY_DELIVERY_2021_04_01` | `2021-04-01` | `0.00345%` | `0.00275%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | Pre-Dec 2022 NSE Cash+IPFT; BSE Notice `20210210-42` |
-| `IN_EQUITY_DELIVERY_2022_12_01` | `2022-12-01` | `0.00345%` | `0.00375%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | NSE Cash+IPFT; BSE Notice `20221109-7` |
-| `IN_EQUITY_DELIVERY_2023_04_01` | `2023-04-01` | `0.00325%` | `0.00375%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | NSE Circular `NSE/FA/56129`; BSE Group A/B |
-| `IN_EQUITY_DELIVERY_2024_04_01` | `2024-04-01` | `0.00322%` | `0.00375%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | NSE Circular `2/2024` (~1% fee trim); BSE Group A/B |
-| `IN_EQUITY_DELIVERY_2024_10_01` | `2024-10-01` | `0.00297%` | `0.00375%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | **SEBI/HO/MRD/TPD-1/P/CIR/2024/92** & **NSE/FA/64232** |
+| `IN_EQUITY_DELIVERY_2021_03_01` | `2021-03-01` | `0.00345%` (`+0.0000001%`) | `0.00345%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | `NSE/FA/46730`; BSE Notice `20210210-42` (`0.00275%` exclusive/M/IF) |
+| `IN_EQUITY_DELIVERY_2022_12_01` | `2022-12-01` | `0.00345%` (`+0.0000001%`) | `0.00375%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | NSE Cash+IPFT; BSE Notice `20221109-7` |
+| `IN_EQUITY_DELIVERY_2023_04_01` | `2023-04-01` | `0.00325%` (`+0.0001000%`) | `0.00375%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | NSE Circular `NSE/FA/56129`; BSE Group A/B |
+| `IN_EQUITY_DELIVERY_2024_04_01` | `2024-04-01` | `0.00322%` (`+0.0001000%`) | `0.00375%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | NSE Circular `NSE/FA/61137` (`2/2024`); BSE Group A/B |
+| `IN_EQUITY_DELIVERY_2024_10_01` | `2024-10-01` | `0.00297%` (`+0.0001000%`) | `0.00375%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | **SEBI/HO/MRD/TPD-1/P/CIR/2024/92** & **`NSE/FA/64323`** |
+| `IN_EQUITY_DELIVERY_2026_03_01` | `2026-03-01` | `0.0030699%` (`+0.0000001%`) | `0.00375%` | `0.10%` | `0.015%` | `0.0001%` | `18%` | **`NSE/FA/73061`** (net `0.00307%` unchanged); BSE `MC 20250429-51` |
 
-**Explicit Accounting Conventions & Transparent Approximations:**
+**Explicit Accounting Conventions & Remediated Follow-Up Audit (Nov 30, 2026):**
 1. **Contract-Note STT & Stamp Duty Rounding:** Real Indian broker contract notes round daily aggregate STT and Stamp Duty to the nearest whole rupee (`₹1`), whereas Lucid quantizes statutory components to `₹0.01` (`ROUND_HALF_UP`) per order so small rebalance orders under `₹500` do not distort cost drag by rounding sub-rupee levies to `₹0` or `₹1`.
-2. **Optional Post-Oct 2024 NSE IPFT (`₹10/crore = 0.0001%`):** Core NSE rate reflects exact exchange transaction charge `0.00297%` (`₹2.97/lakh`) per `SEBI/HO/MRD/TPD-1/P/CIR/2024/92`; the tiny `₹10/crore` Investor Protection Fund Trust levy (`~₹0.02` across `₹2.27` lakh 5Y turnover) is excluded from the exchange rate and disclosed transparently in schedule notes.
-3. **Correction of Circular Reference:** Replaced erroneous reference `CIR/2024/90` with the verified official SEBI circular **`SEBI/HO/MRD/TPD-1/P/CIR/2024/92`** (dated July 1, 2024) implemented via **`NSE/FA/64232`**.
+2. **NSE IPFT & 18% GST Explicit Tracking:** NSE IPFT is now tracked separately (`nse_ipft_charges` column) and included in the 18% GST base (`Brokerage + Exchange Tx + NSE IPFT + SEBI`); March 1, 2026 (`NSE/FA/73061`) transitions seamlessly from `0.00297% + 0.0001%` to `0.0030699% + 0.0000001%` (`0.00307%` net invariant).
+3. **DP & BSE Group Precision:** Historical Zerodha DP transitions cleanly on October 1, 2024 (`₹15.93` -> `₹15.34` standard / `₹15.05` female primary option), adjusting the 5-year live baseline (`2021-11-29`..`2026-11-27`) ending value from `₹1,05,417.51` (`+5.42%`, `₹867.73` costs) to **`₹1,05,426.68` (`+5.43%`, `₹858.56` total costs, `0.000000` unrounded reconciliation difference)** under [`IN_COST_MODEL_2026_03_01`](file:///Users/ankur/Documents/MajorProject/app/BACKTESTING_TRANSACTION_COST_VALIDATION_REPORT.md).
 
 ---
 

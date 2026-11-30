@@ -6,7 +6,7 @@ This document provides the authoritative structural and relational specification
 
 ## 1. Master Relational Topology & Database Summary
 
-Lucid's operational persistence layer consists of **68 relational domain tables** (**69 total PostgreSQL tables** including `alembic_version`) containing **680 structured attributes** connected by **109 foreign-key constraints** partitioned across **8 functional domains**, at Alembic revision **`9c2d4e6f8a1b`** (extending `9a4f8b2c1d0e` with official benchmark TRI observations, corporate action ledgers, and portfolio backtesting run persistence):
+Lucid's operational persistence layer consists of **69 relational domain tables** (**70 total PostgreSQL tables** including `alembic_version`) containing **708 structured domain attributes** connected by **96 foreign-key constraints** partitioned across **8 functional domains**, at Alembic revision **`b1d4e8f2a9c3`** (extending `9c2d4e6f8a1b` with `historical_fee_schedules` GiST non-overlap tariff persistence and extended NSE IPFT / BSE group / DP cost breakdown columns):
 
 | Domain # | Functional Domain Name | Table Count | Attribute Count | Primary Purpose |
 |---|---|---|---|---|
@@ -14,11 +14,11 @@ Lucid's operational persistence layer consists of **68 relational domain tables*
 | **Domain 2** | Investor Suitability, Profiling & Goals | 5 | 47 | Captures SEBI risk psychometrics, investor suitability tiers, and financial targets |
 | **Domain 3** | Security Master & Corporate Taxonomy | 9 | 56 | Canonical asset directory (2,639 securities, 2,715 listings across NSE & BSE) |
 | **Domain 4** | Market Data, Fundamentals, Benchmarks & News | 13 | 120 | Stores OHLCV prices, corporate actions, Nifty 50/500 TRI series, factor scores, macro indicators & news |
-| **Domain 5** | Portfolio Engine, Optimization & Backtesting | 17 | 229 | Persists portfolio versions, SLSQP decisions, dual-level explanations, and historical backtest runs |
+| **Domain 5** | Portfolio Engine, Optimization & Backtesting | 18 | 257 | Persists portfolio versions, SLSQP decisions, historical fee schedules, and backtest runs |
 | **Domain 6** | Broker Accounts & Order Execution | 6 | 55 | Tracks broker connections (Zerodha, Upstox), trade orders, and historical performance |
 | **Domain 7** | Demat Statement Diagnosis & Rebalancing | 4 | 38 | Ingests CAS statements, computes HHI concentration, and tracks rebalance proposals |
 | **Domain 8** | Multi-Agent Telemetry & System Auditing | 7 | 76 | Records step-by-step LangGraph node executions, LLM token costs, and notifications |
-| **TOTAL** | **8 Operational Domains** | **68 Tables** | **680 Columns** | **100% Relational Integrity (PostgreSQL)** |
+| **TOTAL** | **8 Operational Domains** | **69 Tables** | **708 Columns** | **100% Relational Integrity (PostgreSQL)** |
 
 ---
 
@@ -148,6 +148,7 @@ erDiagram
 - **`backtest_equity_points`**: Normalized daily portfolio value, cash balance, drawdown %, and synchronized Nifty 50/500 TRI values across the simulated trading calendar.
 - **`backtest_trades`**: Chronological execution ledger (`BUY`, `SELL`, `DIVIDEND`) recording signal date, `T+1` execution date, effective-dated fee schedule ID, and net cash impact.
 - **`backtest_stock_contributions`**: Per-security and sector return contribution breakdown reconciling net INR P&L against initial capital.
+- **`historical_fee_schedules`**: Effective-dated Indian equity NSE/IPFT, BSE security-group, and broker-specific DP schedules enforced via PostgreSQL GiST `ExclusionConstraint` (`excl_hist_fee_no_overlap`) to block overlapping validity ranges (`45` seeded schedules).
 
 ### Domain 6: Broker Accounts & Execution Models (6 Tables — Non-Custodial Decision Support)
 > [!NOTE]

@@ -22,7 +22,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ExcludeConstraint, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.database.base import Base
@@ -135,9 +135,19 @@ class BacktestRun(Base):
     include_transaction_costs: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    include_dp_charges: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    dp_account_type: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="standard", server_default="standard"
+    )
+    custom_dp_charge: Mapped[Optional[float]] = mapped_column(Numeric(12, 2), nullable=True)
     broker_profile_id: Mapped[str] = mapped_column(String(40), nullable=False, default="zerodha")
     custom_brokerage_pct: Mapped[Optional[float]] = mapped_column(Numeric(8, 5), nullable=True)
     custom_brokerage_flat: Mapped[Optional[float]] = mapped_column(Numeric(12, 2), nullable=True)
+    fee_schedule_version: Mapped[str] = mapped_column(
+        String(60), nullable=False, default="IN_COST_MODEL_2026_03_01", server_default="IN_COST_MODEL_2026_03_01"
+    )
     slippage_bps: Mapped[float] = mapped_column(Numeric(8, 2), nullable=False, default=5.0)
     risk_free_rate_pct: Mapped[float] = mapped_column(Numeric(6, 3), nullable=False, default=7.0)
 
@@ -274,14 +284,20 @@ class BacktestTrade(Base):
     brokerage: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0)
     stt: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0)
     exchange_charges: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0)
+    nse_ipft_charges: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0, server_default="0.0")
     sebi_charges: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0)
     stamp_duty: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0)
     gst: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0)
     dp_charges: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0)
+    dp_depository_component: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0, server_default="0.0")
+    dp_broker_component: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0, server_default="0.0")
+    dp_gst_component: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0, server_default="0.0")
     slippage_cost: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0)
     total_cost: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0.0)
     net_cash_impact: Mapped[float] = mapped_column(Numeric(18, 2), nullable=False)
     fee_schedule_id: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    bse_group_used: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    cost_evidence_status: Mapped[str] = mapped_column(String(30), nullable=False, default="verified", server_default="verified")
     reason: Mapped[Optional[str]] = mapped_column(String(240), nullable=True)
 
     __table_args__ = (
@@ -330,3 +346,60 @@ class BacktestStockContribution(Base):
     )
 
     backtest_run = relationship("BacktestRun", back_populates="contributions")
+
+
+class HistoricalFeeSchedule(Base):
+    """
+    Effective-dated registry of verified and disclosed estimated Indian equity fee regimes
+    (Exchange transaction charges, NSE IPFT, statutory levies, and broker/CDSL DP debits).
+    Enforces non-overlapping date ranges per unambiguous fee category in PostgreSQL.
+    """
+
+    __tablename__ = "historical_fee_schedules"
+
+    fee_entry_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
+    )
+    schedule_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    exchange: Mapped[str] = mapped_column(String(20), nullable=False)
+    broker_id: Mapped[str] = mapped_column(String(40), nullable=False, default="ALL")
+    cost_component: Mapped[str] = mapped_column(String(40), nullable=False)
+    security_category: Mapped[str] = mapped_column(String(40), nullable=False, default="ALL")
+    exclusive_status: Mapped[str] = mapped_column(String(20), nullable=False, default="ANY")
+    dp_account_type: Mapped[str] = mapped_column(String(30), nullable=False, default="ANY")
+    calculation_basis: Mapped[str] = mapped_column(String(30), nullable=False)
+    side: Mapped[str] = mapped_column(String(15), nullable=False, default="BOTH")
+    rate_value: Mapped[float] = mapped_column(Numeric(18, 10), nullable=False)
+    gst_applicable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    effective_from: Mapped[date] = mapped_column(Date, nullable=False)
+    effective_until: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    source_document: Mapped[str] = mapped_column(Text, nullable=False)
+    source_publication_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    verified_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=func.now(), server_default=func.now()
+    )
+    evidence_status: Mapped[str] = mapped_column(String(30), nullable=False, default="verified")
+
+    __table_args__ = (
+        CheckConstraint(
+            "effective_until IS NULL OR effective_until >= effective_from",
+            name="ck_hist_fee_valid_dates",
+        ),
+        CheckConstraint(
+            "evidence_status IN ('verified', 'estimated', 'unavailable')",
+            name="ck_hist_fee_evidence_status",
+        ),
+        ExcludeConstraint(
+            ("exchange", "="),
+            ("broker_id", "="),
+            ("cost_component", "="),
+            ("security_category", "="),
+            ("exclusive_status", "="),
+            ("dp_account_type", "="),
+            ("side", "="),
+            (func.daterange(effective_from, func.coalesce(effective_until, date(9999, 12, 31)), "[]"), "&&"),
+            name="excl_hist_fee_no_overlap",
+            using="gist",
+        ),
+        Index("ix_hist_fee_lookup", "exchange", "broker_id", "cost_component", "effective_from"),
+    )

@@ -414,7 +414,7 @@ def resolve_backtest_securities(
             seen_isins[norm_isin] = f"{listing.symbol.upper()} ({exch_code})"
         seen_symbols[listing.symbol.upper()] = f"{listing.symbol.upper()} ({exch_code})"
 
-        valid_items.append({
+        item_payload: Dict[str, Any] = {
             "security_id": str(sec.security_id),
             "listing_id": str(listing.listing_id),
             "symbol": listing.symbol.upper(),
@@ -424,7 +424,14 @@ def resolve_backtest_securities(
             "exchange": exch_code,
             "sector_name": _extract_listing_sector(listing),
             "weight_pct": weight_pct,
-        })
+        }
+        if raw.get("bse_group") is not None:
+            item_payload["bse_group"] = raw.get("bse_group")
+        if raw.get("bse_exclusive") is not None:
+            item_payload["bse_exclusive"] = raw.get("bse_exclusive")
+        if raw.get("bse_group_history") is not None:
+            item_payload["bse_group_history"] = raw.get("bse_group_history")
+        valid_items.append(item_payload)
 
     return {
         "valid_items": valid_items,

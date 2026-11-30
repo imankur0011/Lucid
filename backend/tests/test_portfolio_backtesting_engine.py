@@ -181,13 +181,15 @@ def test_unit_cash_allocation_dividends_and_no_double_counting():
 
 
 def test_unit_effective_dated_transaction_costs_and_rebalancing():
-    """Verifies all historical NSE/BSE tariff schedules (2021-2024), Oct 1, 2024 SEBI True-to-Label transition, and net fee impact."""
+    """Verifies all historical NSE/BSE tariff schedules (2021-2026), Oct 2024 & Mar 2026 transitions, and net fee impact."""
     expected_schedules = [
-        (date(2022, 6, 1), "IN_EQUITY_DELIVERY_2021_04_01", 0.0000345, 0.0000275),
+        (date(2022, 6, 1), "IN_EQUITY_DELIVERY_2021_03_01", 0.0000345, 0.0000345),
         (date(2023, 1, 15), "IN_EQUITY_DELIVERY_2022_12_01", 0.0000345, 0.0000375),
         (date(2023, 6, 15), "IN_EQUITY_DELIVERY_2023_04_01", 0.0000325, 0.0000375),
         (date(2024, 9, 30), "IN_EQUITY_DELIVERY_2024_04_01", 0.0000322, 0.0000375),
         (date(2024, 10, 1), "IN_EQUITY_DELIVERY_2024_10_01", 0.0000297, 0.0000375),
+        (date(2026, 2, 28), "IN_EQUITY_DELIVERY_2024_10_01", 0.0000297, 0.0000375),
+        (date(2026, 3, 1), "IN_EQUITY_DELIVERY_2026_03_01", 0.000030699, 0.0000375),
     ]
     for as_of_dt, exp_id, exp_nse, exp_bse in expected_schedules:
         sched = get_active_statutory_schedule(as_of_dt)

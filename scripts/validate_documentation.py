@@ -126,7 +126,7 @@ def check_database_model_consistency():
     try:
         from backend.models import Base
         model_count = len(Base.metadata.tables)
-        expected_models = 68
+        expected_models = 69
         if model_count != expected_models:
             print(f"   {FAIL} Expected {expected_models} SQLAlchemy tables, but found {model_count}!")
             return False

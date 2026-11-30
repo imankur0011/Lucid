@@ -49,12 +49,13 @@ client = TestClient(app)
 # 1. Completely Independent Pure-Python & Decimal Textbook Reference Engine
 # ==============================================================================
 
-_REF_SCHEDULE_TABLE: List[Tuple[date, str, Decimal, Decimal]] = [
-    (date(2021, 4, 1), "IN_EQUITY_DELIVERY_2021_04_01", Decimal("0.0000345"), Decimal("0.0000275")),
-    (date(2022, 12, 1), "IN_EQUITY_DELIVERY_2022_12_01", Decimal("0.0000345"), Decimal("0.0000375")),
-    (date(2023, 4, 1), "IN_EQUITY_DELIVERY_2023_04_01", Decimal("0.0000325"), Decimal("0.0000375")),
-    (date(2024, 4, 1), "IN_EQUITY_DELIVERY_2024_04_01", Decimal("0.0000322"), Decimal("0.0000375")),
-    (date(2024, 10, 1), "IN_EQUITY_DELIVERY_2024_10_01", Decimal("0.0000297"), Decimal("0.0000375")),
+_REF_SCHEDULE_TABLE: List[Tuple[date, str, Decimal, Decimal, Decimal]] = [
+    (date(2021, 3, 1), "IN_EQUITY_DELIVERY_2021_03_01", Decimal("0.0000345"), Decimal("0.000000001"), Decimal("0.0000345")),
+    (date(2022, 12, 1), "IN_EQUITY_DELIVERY_2022_12_01", Decimal("0.0000345"), Decimal("0.000000001"), Decimal("0.0000375")),
+    (date(2023, 4, 1), "IN_EQUITY_DELIVERY_2023_04_01", Decimal("0.0000325"), Decimal("0.0000010"), Decimal("0.0000375")),
+    (date(2024, 4, 1), "IN_EQUITY_DELIVERY_2024_04_01", Decimal("0.0000322"), Decimal("0.0000010"), Decimal("0.0000375")),
+    (date(2024, 10, 1), "IN_EQUITY_DELIVERY_2024_10_01", Decimal("0.0000297"), Decimal("0.0000010"), Decimal("0.0000375")),
+    (date(2026, 3, 1), "IN_EQUITY_DELIVERY_2026_03_01", Decimal("0.000030699"), Decimal("0.000000001"), Decimal("0.0000375")),
 ]
 
 
@@ -69,30 +70,40 @@ def ref_indian_statutory_fee(
     exchange: str,
     trade_date: date,
     flat_brokerage: float = 0.0,
-    dp_charge: float = 15.93,
+    dp_charge: Optional[float] = None,
     slippage_bps: float = 0.0,
 ) -> Dict[str, Any]:
     """Independent textbook statutory fee & levy calculation for one equity delivery order."""
     eligible = [row for row in _REF_SCHEDULE_TABLE if row[0] <= trade_date]
-    _, sched_id, nse_r, bse_r = max(eligible, key=lambda r: r[0]) if eligible else _REF_SCHEDULE_TABLE[0]
-    exch_rate = bse_r if exchange.upper() == "BSE" else nse_r
+    _, sched_id, nse_r, ipft_r, bse_r = max(eligible, key=lambda r: r[0]) if eligible else _REF_SCHEDULE_TABLE[0]
 
     val = Decimal(qty) * Decimal(str(price))
     stt = _d2(val * Decimal("0.001"))
     stamp = _d2(val * Decimal("0.00015")) if side.upper() == "BUY" else Decimal("0.00")
-    exch = _d2(val * exch_rate)
+    if exchange.upper() == "BSE":
+        exch = _d2(val * bse_r)
+        ipft = Decimal("0.00")
+    else:
+        comb = _d2(val * (nse_r + ipft_r))
+        ipft = min(comb, _d2(val * ipft_r))
+        exch = comb - ipft
     sebi = _d2(val * Decimal("0.000001"))
     brok = _d2(min(Decimal(str(flat_brokerage)), val * Decimal("0.025"))) if flat_brokerage > 0 else Decimal("0.00")
-    dp = _d2(Decimal(str(dp_charge))) if side.upper() == "SELL" else Decimal("0.00")
-    gst = _d2((brok + exch + sebi) * Decimal("0.18"))
+    if dp_charge is None:
+        eff_dp = Decimal("15.93") if trade_date < date(2024, 10, 1) else Decimal("15.34")
+    else:
+        eff_dp = Decimal(str(dp_charge))
+    dp = _d2(eff_dp) if side.upper() == "SELL" else Decimal("0.00")
+    gst = _d2((brok + exch + ipft + sebi) * Decimal("0.18"))
     slip = _d2(val * (Decimal(str(slippage_bps)) / Decimal("10000")))
-    tot = _d2(stt + stamp + exch + sebi + brok + dp + gst + slip)
+    tot = _d2(stt + stamp + exch + ipft + sebi + brok + dp + gst + slip)
 
     return {
         "schedule_id": sched_id,
         "stt": float(stt),
         "stamp_duty": float(stamp),
         "exchange_charges": float(exch),
+        "nse_ipft_charges": float(ipft),
         "sebi_charges": float(sebi),
         "brokerage": float(brok),
         "dp_charges": float(dp),
@@ -439,13 +450,15 @@ def test_corporate_actions_splits_bonuses_reverse_and_multi_splits():
 
 
 def test_historical_statutory_schedules_independent_verification():
-    """Cross-checks ALL 5 effective-dated Indian equity tariff schedules against independent Decimal math."""
+    """Cross-checks ALL 6 effective-dated Indian equity tariff schedules against independent Decimal math."""
     test_cases = [
         (date(2021, 11, 29), "NSE", "BUY", 25, 1126.75, 0.0),
         (date(2022, 12, 5), "BSE", "SELL", 18, 2400.00, 20.0),
         (date(2023, 6, 15), "NSE", "BUY", 40, 1550.50, 0.0),
         (date(2024, 6, 20), "NSE", "SELL", 12, 3900.25, 0.0),
         (date(2024, 10, 15), "NSE", "BUY", 50, 2950.00, 5.0),
+        (date(2026, 2, 27), "NSE", "SELL", 40, 2950.00, 5.0),
+        (date(2026, 3, 2), "NSE", "SELL", 40, 2950.00, 5.0),
         (date(2026, 11, 27), "BSE", "SELL", 15, 1800.00, 10.0),
     ]
     for as_of_dt, exch_str, side, qty, px, slip_bps in test_cases:
@@ -465,6 +478,7 @@ def test_historical_statutory_schedules_independent_verification():
         assert sut.stt == ref["stt"]
         assert sut.stamp_duty == ref["stamp_duty"]
         assert sut.exchange_charges == ref["exchange_charges"]
+        assert sut.nse_ipft_charges == ref["nse_ipft_charges"]
         assert sut.sebi_charges == ref["sebi_charges"]
         assert sut.brokerage == ref["brokerage"]
         assert sut.dp_charges == ref["dp_charges"]

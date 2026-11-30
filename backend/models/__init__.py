@@ -103,6 +103,7 @@ from backend.models.broker import (
 from backend.models.backtest import (
     BenchmarkIndexObservation,
     SecurityCorporateAction,
+    HistoricalFeeSchedule,
     BacktestRun,
     BacktestEquityPoint,
     BacktestTrade,
@@ -184,6 +185,7 @@ __all__ = [
     # Backtesting & Benchmarks
     "BenchmarkIndexObservation",
     "SecurityCorporateAction",
+    "HistoricalFeeSchedule",
     "BacktestRun",
     "BacktestEquityPoint",
     "BacktestTrade",
