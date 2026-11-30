@@ -142,10 +142,10 @@ Re-executed read-only against `portfolio_dev` (`RELIANCE, TCS, HDFCBANK, INFY`, 
 | Verification Command | Scope & Database Isolation | Verified Result |
 |---|---|---|
 | `.venv/bin/python -m pytest backend/tests/test_backtest_transaction_cost_audit.py ... -q` | Dedicated NSE/FA/73061, BSE group matrix, 14 DP scenarios, GiST overlap rejection, and API/CSV/PDF parity (`portfolio_test_isolated`) | **29 passed, 0 failed** (`8.63s`) |
-| `.venv/bin/python -m pytest backend/tests/ -q --durations=10` | Full **34-file backend suite** in disposable `portfolio_test_isolated` (post-all code edits) | **265 passed, 0 failed** (`58.25s`) |
-| `npx playwright test --reporter=list` (`frontend/`) | Full Chromium E2E suite across Desktop, Tablet & Mobile (`portfolio_e2e_isolated`), incl. DP tariff wizard & itemized cost dashboard assertions | **28 passed, 0 failed, 0 skipped** (`1.4m`) |
+| `.venv/bin/python -m pytest backend/tests/ -q --durations=10` | Full **34-file backend suite** in disposable `portfolio_test_isolated` (post-all code edits, incl. saved-run fee immutability) | **266 passed, 0 failed** (`56.80s`) |
+| `npx playwright test --reporter=list` (`frontend/`) | Full Chromium E2E suite across Desktop, Tablet & Mobile (`portfolio_e2e_isolated`), incl. DP tariff wizard & itemized cost dashboard assertions | **28 passed, 0 failed, 0 skipped** (`1.3m`) |
 | `npm run lint && npx tsc --noEmit && NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1 npm run build && npm audit` | Frontend ESLint, TypeScript compiler, Next.js `16.4.6` production build & CVE scan | **0 errors/warnings, clean build, `found 0 vulnerabilities`** |
-| `.venv/bin/python -m compileall -q backend scripts && .venv/bin/bandit -r backend -ll -q && .venv/bin/pip-audit` | Python bytecode compilation, Bandit High/Med SAST & Python dependency CVE scan | **Exited 0, 0 High/Med findings, No known vulnerabilities found** |
+| `.venv/bin/python -m compileall -q backend scripts && .venv/bin/bandit -r backend -ll -q && .venv/bin/python -m pip_audit -r backend/requirements-lock.txt` | Python bytecode compilation, Bandit High/Med SAST & locked dependency scan (`160` packages in `backend/requirements-lock.txt`) | **Exited 0, 0 High/Med findings, `No known vulnerabilities found`** |
 | `.venv/bin/python scripts/validate_env.py` & `scripts/verify_e2e.py` & `scripts/validate_documentation.py` | Environment (`5/5`), E2E System Check (`12/12`, `b1d4e8f2a9c3`, `70` tables), Doc & Link Consistency (`8/8`, `69` domain tables, `105` OpenAPI paths) | **All Checks Passed (`0` broken links)** |
 | PostgreSQL migration cycle check (`portfolio_mig_test`) | `upgrade head -> downgrade 9c2d4e6f8a1b -> upgrade head` + `excl_hist_fee_no_overlap` test + cleanup | **Passed; `0` leftover test/mig DBs** |
 

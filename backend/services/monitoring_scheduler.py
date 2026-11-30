@@ -340,20 +340,31 @@ class BackgroundMonitoringScheduler:
         self._task: Optional[asyncio.Task] = None
         self._running: bool = False
 
+    @staticmethod
+    def _run_cycle_sync() -> Dict[str, Any]:
+        """Owns the SQLAlchemy Session lifecycle strictly inside the worker thread."""
+        db = SessionLocal()
+        try:
+            return run_all_active_portfolios_monitoring(db)
+        finally:
+            try:
+                db.close()
+            except Exception as close_exc:
+                logger.warning(f"Failed to close scheduler DB session cleanly: {close_exc}")
+
     async def _run_loop(self):
         logger.info(f"Background monitoring scheduler loop started (interval={self.interval_seconds}s).")
         while self._running:
             try:
-                # Run DB work in thread pool to prevent blocking the async event loop
-                db = SessionLocal()
-                try:
-                    summary = await asyncio.to_thread(run_all_active_portfolios_monitoring, db)
-                    logger.info(
-                        f"Monitoring cycle completed: {summary['portfolios_monitored']}/{summary['portfolios_scanned']} "
-                        f"portfolios monitored, {summary['drifts_detected']} drifts detected."
-                    )
-                finally:
-                    db.close()
+                # Run DB work and session close entirely inside the worker thread so task cancellation never closes an active Session concurrently
+                summary = await asyncio.to_thread(self._run_cycle_sync)
+                logger.info(
+                    f"Monitoring cycle completed: {summary['portfolios_monitored']}/{summary['portfolios_scanned']} "
+                    f"portfolios monitored, {summary['drifts_detected']} drifts detected."
+                )
+            except asyncio.CancelledError:
+                logger.info("Background monitoring scheduler task cancelled during cycle wait.")
+                break
             except Exception as e:
                 logger.error(f"Error in background monitoring scheduler cycle: {e}", exc_info=True)
 

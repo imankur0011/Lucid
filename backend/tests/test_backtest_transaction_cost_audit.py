@@ -697,3 +697,145 @@ def test_simulate_backtest_bse_groups_dp_profiles_and_reconciliation():
     assert res_nodp["transaction_summary"]["dp_charges"] == 0.0
     assert res_std["summary_metrics"]["unrounded_reconciliation_diff_inr"] == pytest.approx(0.0, abs=1e-6)
     assert any("UNKNOWN" in w for w in res_std["data_quality"]["warnings"])
+
+
+def test_saved_backtest_immutability_if_fee_schedule_changes_later():
+    """Verifies Section 6: saved backtests remain immutable when fee schedules change and delete is non-destructive."""
+    from backend.models import InvestorPortfolio
+
+    em1 = f"immut_u1_{uuid.uuid4().hex[:8]}@lucidtest.local"
+    em2 = f"immut_u2_{uuid.uuid4().hex[:8]}@lucidtest.local"
+    pw = "StrongImmutPass!2026"
+    r1 = client.post("/api/v1/auth/register", json={"email": em1, "password": pw, "full_name": "Immut Owner"})
+    assert r1.status_code in (200, 201), r1.text
+    r2 = client.post("/api/v1/auth/register", json={"email": em2, "password": pw, "full_name": "Immut Other"})
+    assert r2.status_code in (200, 201), r2.text
+    h1 = {"Authorization": f"Bearer {r1.json()['access_token']}"}
+    h2 = {"Authorization": f"Bearer {r2.json()['access_token']}"}
+
+    client.post("/api/v1/risk-assessments", headers=h1, json={"answers": [{"question_id": "q1", "selected_option": "opt_c"}]})
+    gen = client.post("/api/v1/portfolio-generation-requests", headers=h1, json={"investment_amount": 100000, "risk_category": "moderate", "investment_horizon_months": 36})
+    assert gen.status_code == 201, gen.text
+    pf_id = gen.json()["portfolio_id"]
+    pv_id = gen.json()["portfolio_version_id"]
+
+    b_dates = _gen_bdays(date(2025, 1, 2), 80)
+    db = SessionLocal()
+    try:
+        src = db.query(DataSource).filter(DataSource.source_code == "yfinance_historical").first()
+        if not src:
+            src = DataSource(source_code="yfinance_historical", display_name="Test Seed", source_type="market_data", is_active=True)
+            db.add(src)
+            db.flush()
+        for sym, px0 in (("RELIANCE", 1250.0), ("TCS", 3900.0)):
+            listing = (
+                db.query(InstrumentListing)
+                .join(Exchange, InstrumentListing.exchange_id == Exchange.exchange_id)
+                .filter(InstrumentListing.symbol == sym, Exchange.exchange_code == "NSE")
+                .first()
+            )
+            assert listing is not None
+            for idx, dt in enumerate(b_dates):
+                if not db.query(MarketPrice).filter(
+                    MarketPrice.listing_id == listing.listing_id,
+                    MarketPrice.price_date == dt,
+                    MarketPrice.data_source_id == src.data_source_id,
+                ).first():
+                    px = round(px0 * (1.0 + 0.001 * idx), 2)
+                    db.add(MarketPrice(
+                        listing_id=listing.listing_id, data_source_id=src.data_source_id,
+                        price_date=dt, open_price=px, high_price=px, low_price=px,
+                        close_price=px, adjusted_close_price=px, volume=100000, currency_code="INR",
+                    ))
+        for idx, dt in enumerate(b_dates):
+            for code, bval in (("NIFTY_50_TRI", 32000.0), ("NIFTY_500_TRI", 30000.0)):
+                if not db.query(BenchmarkIndexObservation).filter(
+                    BenchmarkIndexObservation.index_code == code,
+                    BenchmarkIndexObservation.index_type == "TOTAL_RETURNS_INDEX",
+                    BenchmarkIndexObservation.index_date == dt,
+                ).first():
+                    db.add(BenchmarkIndexObservation(
+                        index_code=code, index_type="TOTAL_RETURNS_INDEX", index_date=dt,
+                        tri_value=round(bval * (1.0 + 0.0005 * idx), 2),
+                        source_name="Audit Test TRI", data_quality="OFFICIAL_INDEX_TRI",
+                        commercial_redistribution_permitted=False,
+                    ))
+        db.commit()
+    finally:
+        db.close()
+
+    c_res = client.post(
+        "/api/v1/backtests",
+        headers=h1,
+        json={
+            "title": "Persisted Fee Immutability Check",
+            "source_type": "lucid_portfolio",
+            "portfolio_id": pf_id,
+            "portfolio_version_id": pv_id,
+            "holdings": [{"symbol": "RELIANCE", "exchange": "NSE", "weight_pct": 50.0}, {"symbol": "TCS", "exchange": "NSE", "weight_pct": 50.0}],
+            "date_preset": "CUSTOM",
+            "start_date": b_dates[0].isoformat(),
+            "end_date": b_dates[-1].isoformat(),
+            "rebalance_frequency": "monthly",
+            "broker_profile_id": "zerodha",
+            "dp_account_type": "standard",
+            "allow_live_fetch": False,
+            "run_sync": True,
+        },
+    )
+    assert c_res.status_code == 201, c_res.text
+    bid = c_res.json()["backtest_id"]
+
+    orig_res = client.get(f"/api/v1/backtests/{bid}/results", headers=h1).json()
+    orig_csv = client.get(f"/api/v1/backtests/{bid}/export?format=trades_csv", headers=h1).text
+
+    # Add a future fee schedule in DB & verify reopened backtest still returns identical stored costs
+    db = SessionLocal()
+    try:
+        future_fee = HistoricalFeeSchedule(
+            schedule_id="FUTURE_FEE_CHANGE_2028",
+            exchange="NSE",
+            broker_id="ALL",
+            cost_component="TEST_FUTURE_LEVY",
+            security_category="ALL",
+            exclusive_status="ANY",
+            dp_account_type="ANY",
+            calculation_basis="PERCENTAGE",
+            side="BOTH",
+            rate_value=Decimal("0.01"),
+            gst_applicable=True,
+            effective_from=date(2028, 1, 1),
+            effective_until=None,
+            source_document="Future immutability test",
+            evidence_status="verified",
+        )
+        db.add(future_fee)
+        db.commit()
+    finally:
+        db.close()
+
+    reopened_res = client.get(f"/api/v1/backtests/{bid}/results", headers=h1).json()
+    reopened_csv = client.get(f"/api/v1/backtests/{bid}/export?format=trades_csv", headers=h1).text
+    orig_rows = [{k: v for k, v in row.items() if k != "exported_at_utc"} for row in csv.DictReader(io.StringIO(orig_csv))]
+    reopened_rows = [{k: v for k, v in row.items() if k != "exported_at_utc"} for row in csv.DictReader(io.StringIO(reopened_csv))]
+    assert reopened_res["transaction_summary"] == orig_res["transaction_summary"]
+    assert reopened_res["summary_metrics"] == orig_res["summary_metrics"]
+    assert len(reopened_rows) > 0 and reopened_rows == orig_rows
+
+    # Clean up test schedule & verify unauthorized user 404 + non-destructive delete
+    db = SessionLocal()
+    try:
+        db.query(HistoricalFeeSchedule).filter(HistoricalFeeSchedule.schedule_id == "FUTURE_FEE_CHANGE_2028").delete()
+        db.commit()
+    finally:
+        db.close()
+
+    assert client.get(f"/api/v1/backtests/{bid}/results", headers=h2).status_code == 404
+    assert client.delete(f"/api/v1/backtests/{bid}", headers=h1).status_code == 200
+    assert client.get(f"/api/v1/backtests/{bid}/results", headers=h1).status_code == 404
+
+    db = SessionLocal()
+    try:
+        assert db.query(InvestorPortfolio).filter(InvestorPortfolio.portfolio_id == pf_id).first() is not None
+    finally:
+        db.close()

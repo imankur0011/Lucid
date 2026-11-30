@@ -1,7 +1,7 @@
 # Lucid — Complete Backend API Inventory
 
-**Document Version:** 2026.11-v2.4  
-**Authoritative Date:** 2026-11-29  
+**Document Version:** 2026.11-v2.5  
+**Authoritative Date:** 2026-11-30  
 **Cataloged Core Endpoints Below:** 105 Operations (Live FastAPI OpenAPI Schema Exposes 105 Unique Paths / 113 HTTP Operations)  
 **Source of Truth:** `/Users/ankur/Documents/MajorProject/app/backend/main.py` & FastAPI OpenAPI Spec  
 

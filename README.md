@@ -82,11 +82,11 @@ Simulates historical whole-share portfolio performance across up to 5 rolling ye
 |---|---|---|---|---|
 | **Frontend** | Framework & UI | Next.js, React, Tailwind CSS | `16.4.6` / `19.3.0` / `4.1` | Responsive investor web application |
 | **Frontend** | Language | TypeScript | `5.8.0` | End-to-end type safety |
-| **Backend** | API Engine | FastAPI, Uvicorn | `0.115.8` / `0.34.0` | 105 REST endpoints / 113 ops (ASGI) |
-| **Backend** | Language | Python | `3.11+` | Business logic, optimizer, agents & backtesting |
-| **Database** | Core Store | PostgreSQL | `16+` | 69 database tables (68 application tables + 1 alembic table) |
-| **Database** | ORM & Migrations | SQLAlchemy, Alembic | `2.0` / `1.14` | Relational mapping & schema revisions |
-| **Optimization**| Mathematical Solver | SciPy (SLSQP), NumPy | `1.15.2` | Convex portfolio weight optimization |
+| **Backend** | API Engine | FastAPI, Uvicorn | `0.143.3` / `0.54.0` | 105 REST endpoints / 113 ops (ASGI) |
+| **Backend** | Language | Python | `3.12+` (`3.14.7` verified) | Business logic, optimizer, agents & backtesting |
+| **Database** | Core Store | PostgreSQL | `16+` | 70 database tables (69 domain tables + 1 alembic table) |
+| **Database** | ORM & Migrations | SQLAlchemy, Alembic | `2.1` / `1.20` | Relational mapping & schema revisions (`b1d4e8f2a9c3`) |
+| **Optimization**| Mathematical Solver | SciPy (SLSQP), NumPy | `1.18.1` / `2.5.4` | Convex portfolio weight optimization |
 | **AI Agents** | Agent Pipeline | LangGraph, Google Gemini | `gemini-3.8-flash` | Qualitative stock research (has rule fallback) |
 | **Market Data**| Market Ingestion | Yahoo Finance (`yfinance`) | Free public API | Historical OHLCV prices & ratios (no key) |
 
@@ -96,7 +96,7 @@ Simulates historical whole-share portfolio performance across up to 5 rolling ye
 
 | Tool | Minimum Version | Required For | Verification Command |
 |---|---|---|---|
-| **Python** | `3.11+` | Backend API, optimizer, agents | `python3 --version` |
+| **Python** | `3.12+` (`3.14.7` verified) | Backend API, optimizer, agents (`backend/requirements-lock.txt`) | `python3 --version` |
 | **Node.js** | `18+` | Next.js frontend web app | `node --version` |
 | **npm** | `9+` (11.6+ tested) | Frontend package management | `npm --version` |
 | **PostgreSQL**| `16+` | Operational relational store | `psql --version` |
