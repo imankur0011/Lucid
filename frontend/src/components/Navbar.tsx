@@ -23,6 +23,7 @@ interface NavbarProps {
   onTabChange: (tab: NavigationTab) => void;
   assessment: RiskAssessment | null;
   onOpenAuthModal: () => void;
+  onLogin?: () => void;
   onStartOnboarding: () => void;
   onGoToLanding: () => void;
   onGoToDashboard: () => void;
@@ -38,6 +39,7 @@ export function Navbar({
   onTabChange,
   assessment,
   onOpenAuthModal,
+  onLogin,
   onStartOnboarding,
   onGoToLanding,
   onGoToDashboard,
@@ -147,7 +149,7 @@ export function Navbar({
                 </button>
               ) : (
                 <button
-                  onClick={onOpenAuthModal}
+                  onClick={onLogin || onOpenAuthModal}
                   type="button"
                   className="px-3.5 py-2 rounded-xl border border-[#E5E3DA] text-sm font-semibold text-[#142A3B] hover:bg-[#F7F6F1] transition-colors cursor-pointer"
                 >

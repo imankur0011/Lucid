@@ -6,6 +6,7 @@ import {
   BacktestResultsResponse,
   BacktestStockContributionItem,
   BacktestTradeItem,
+  RebalanceSnapshotItem,
   exportBacktestFile,
 } from "../lib/api";
 import {
@@ -68,6 +69,8 @@ export function BacktestResultsDashboard({
   const [exportError, setExportError] = useState<string | null>(null);
   const [showMethodology, setShowMethodology] = useState(false);
   const [activeLedgerFilter, setActiveLedgerFilter] = useState<"ALL" | "BUY" | "SELL" | "DIVIDEND">("ALL");
+  const [expandedRebalanceKey, setExpandedRebalanceKey] = useState<string | null>(null);
+  const [showInitialAllocationRow, setShowInitialAllocationRow] = useState<boolean>(false);
 
   const sm = results.summary_metrics;
   const n50 = results.benchmark_metrics?.nifty50_tri;
@@ -96,6 +99,61 @@ export function BacktestResultsDashboard({
 
   const positiveContribs = contributions.filter((c) => c.realized_unrealized_pnl >= 0);
   const negativeContribs = contributions.filter((c) => c.realized_unrealized_pnl < 0);
+
+  const allocSnapshots = results.allocation_snapshots;
+  const rebalanceEvents: RebalanceSnapshotItem[] = allocSnapshots?.rebalance_snapshots || [];
+  const initialAlloc = allocSnapshots?.initial_executed;
+  const rbSummary = allocSnapshots?.rebalance_summary || {
+    rebalance_frequency: results.config.rebalance_frequency,
+    total_rebalance_events: rebalanceEvents.length,
+    initial_stocks_added: initialAlloc?.new_stocks_added_count ?? Object.values(initialAlloc?.weights || {}).filter((w) => w > 0).length,
+    initial_shares_bought: initialAlloc?.total_bought_shares ?? 0,
+    initial_buy_value_inr: initialAlloc?.total_buy_value_inr ?? 0,
+    total_new_stocks_added: rebalanceEvents.reduce((acc, ev) => acc + (ev.new_stocks_added_count || 0), 0),
+    total_stock_buys: rebalanceEvents.reduce((acc, ev) => acc + (ev.stocks_bought_count || 0), 0),
+    total_stock_sells: rebalanceEvents.reduce((acc, ev) => acc + (ev.stocks_sold_count || 0), 0),
+    total_stock_exits: rebalanceEvents.reduce((acc, ev) => acc + (ev.stocks_exited_count || 0), 0),
+    total_stock_holds: rebalanceEvents.reduce((acc, ev) => acc + (ev.stocks_held_count || 0), 0),
+    total_shares_bought: rebalanceEvents.reduce((acc, ev) => acc + (ev.total_bought_shares || 0), 0),
+    total_shares_sold: rebalanceEvents.reduce((acc, ev) => acc + (ev.total_sold_shares || 0), 0),
+    total_buy_value_inr: rebalanceEvents.reduce((acc, ev) => acc + (ev.total_buy_value_inr || 0), 0),
+    total_sell_value_inr: rebalanceEvents.reduce((acc, ev) => acc + (ev.total_sell_value_inr || 0), 0),
+    total_rebalance_costs_inr: rebalanceEvents.reduce((acc, ev) => acc + (ev.total_cost_inr || 0), 0),
+  };
+
+  const displayedRebalanceRows: Array<RebalanceSnapshotItem & { rowKey: string; isInitial?: boolean }> = [
+    ...(showInitialAllocationRow && initialAlloc
+      ? [
+          {
+            rowKey: "initial-day-0",
+            isInitial: true,
+            event_number: 0,
+            signal_date: initialAlloc.date,
+            execution_date: initialAlloc.date,
+            month_label: "Day 0",
+            reason: "Initial Portfolio Allocation",
+            cash_pct: initialAlloc.cash_pct,
+            new_stocks_added_count: rbSummary.initial_stocks_added,
+            stocks_bought_count: rbSummary.initial_stocks_added,
+            stocks_sold_count: 0,
+            stocks_exited_count: 0,
+            stocks_held_count: 0,
+            total_bought_shares: rbSummary.initial_shares_bought,
+            total_sold_shares: 0,
+            held_unchanged_shares: 0,
+            total_buy_value_inr: rbSummary.initial_buy_value_inr,
+            total_sell_value_inr: 0,
+            total_cost_inr: initialAlloc.total_cost_inr || 0,
+            weights: initialAlloc.weights || {},
+            actions: initialAlloc.actions,
+          },
+        ]
+      : []),
+    ...rebalanceEvents.map((ev, idx) => ({
+      ...ev,
+      rowKey: `${ev.execution_date}-${ev.event_number ?? idx + 1}`,
+    })),
+  ];
 
   return (
     <div className="space-y-6" data-testid="backtest-results-dashboard">
@@ -298,55 +356,62 @@ export function BacktestResultsDashboard({
       </div>
 
       {/* Section A: Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
-        {[
-          { label: "Initial Investment", value: fmtInr(sm.initial_value), sub: "Hypothetical Start" },
-          { label: "Final Value", value: fmtInr(sm.final_value), sub: `Cash: ${fmtInr(sm.cash_balance_final)}` },
-          {
-            label: "Total Profit / Loss",
-            value: fmtInr(sm.total_pnl),
-            sub: `Gross: ${fmtPct(sm.gross_return_pct)}`,
-            tone: sm.total_pnl >= 0 ? "green" : "red",
-          },
-          {
-            label: "Total Return",
-            value: fmtPct(sm.total_return_pct),
-            sub: `vs N50: ${fmtPct(sm.excess_return_vs_nifty50_tri_pct)}`,
-            tone: sm.total_return_pct >= 0 ? "green" : "red",
-          },
-          {
-            label: "CAGR",
-            value: fmtPct(sm.cagr_pct),
-            sub: `vs N500: ${fmtPct(sm.excess_cagr_vs_nifty500_tri_pct)}`,
-          },
-          {
-            label: "Max Drawdown",
-            value: `-${sm.max_drawdown_pct.toFixed(2)}%`,
-            sub: sm.max_drawdown_trough_date ? `Low ${sm.max_drawdown_trough_date}` : "Peak-to-trough",
-            tone: "red",
-          },
-          {
-            label: "Ann. Volatility",
-            value: sm.annualized_volatility_pct !== null ? `${sm.annualized_volatility_pct.toFixed(2)}%` : "Unavailable",
-            sub: sm.sharpe_ratio !== null ? `Sharpe: ${sm.sharpe_ratio.toFixed(2)}` : "< 60 trading days",
-          },
-        ].map((card, i) => (
-          <div key={i} className="p-4 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs">
-            <div className="text-[11px] font-bold text-[#66758A] uppercase">{card.label}</div>
-            <div
-              className={`text-lg font-black tabular-nums mt-1 ${
-                card.tone === "green"
-                  ? "text-[#166534]"
-                  : card.tone === "red"
-                  ? "text-[#B91C1C]"
-                  : "text-[#142A3B]"
-              }`}
-            >
-              {card.value}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#66758A]">
+            Full Backtest Period Summary ({results.effective_start_date} to {results.effective_end_date})
+          </h3>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+          {[
+            { label: "Initial Investment", value: fmtInr(sm.initial_value), sub: "Hypothetical Start" },
+            { label: "Final Value", value: fmtInr(sm.final_value), sub: `Cash: ${fmtInr(sm.cash_balance_final)}` },
+            {
+              label: "Total Profit / Loss",
+              value: fmtInr(sm.total_pnl),
+              sub: `Gross: ${fmtPct(sm.gross_return_pct)}`,
+              tone: sm.total_pnl >= 0 ? "green" : "red",
+            },
+            {
+              label: "Total Return",
+              value: fmtPct(sm.total_return_pct),
+              sub: `vs N50: ${fmtPct(sm.excess_return_vs_nifty50_tri_pct)}`,
+              tone: sm.total_return_pct >= 0 ? "green" : "red",
+            },
+            {
+              label: "CAGR",
+              value: fmtPct(sm.cagr_pct),
+              sub: `vs N500: ${fmtPct(sm.excess_cagr_vs_nifty500_tri_pct)}`,
+            },
+            {
+              label: "Max Drawdown",
+              value: `-${sm.max_drawdown_pct.toFixed(2)}%`,
+              sub: sm.max_drawdown_trough_date ? `Low ${sm.max_drawdown_trough_date}` : "Peak-to-trough",
+              tone: "red",
+            },
+            {
+              label: "Ann. Volatility",
+              value: sm.annualized_volatility_pct !== null ? `${sm.annualized_volatility_pct.toFixed(2)}%` : "Unavailable",
+              sub: sm.sharpe_ratio !== null ? `Sharpe: ${sm.sharpe_ratio.toFixed(2)}` : "< 60 trading days",
+            },
+          ].map((card, i) => (
+            <div key={i} className="p-4 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs">
+              <div className="text-[11px] font-bold text-[#66758A] uppercase">{card.label}</div>
+              <div
+                className={`text-lg font-black tabular-nums mt-1 ${
+                  card.tone === "green"
+                    ? "text-[#166534]"
+                    : card.tone === "red"
+                    ? "text-[#B91C1C]"
+                    : "text-[#142A3B]"
+                }`}
+              >
+                {card.value}
+              </div>
+              <div className="text-[11px] text-[#66758A] mt-0.5 truncate">{card.sub}</div>
             </div>
-            <div className="text-[11px] text-[#66758A] mt-0.5 truncate">{card.sub}</div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       {sm.unavailable_reason && (
@@ -609,6 +674,264 @@ export function BacktestResultsDashboard({
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Section F2: Periodic & Monthly Rebalancing Breakdown */}
+      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-5" data-testid="backtest-rebalancing-section">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold text-[#142A3B]">
+              Periodic Rebalancing Activity ({results.config.rebalance_frequency.replace(/_/g, " ").toUpperCase()})
+            </h3>
+            <p className="text-xs text-[#66758A]">
+              Per-cycle stock turnover tracking newly added positions, share buys, sells/exits, and positions held unchanged.
+            </p>
+          </div>
+          {initialAlloc && (
+            <button
+              type="button"
+              onClick={() => setShowInitialAllocationRow(!showInitialAllocationRow)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                showInitialAllocationRow
+                  ? "bg-[#142A3B] text-white border-[#142A3B]"
+                  : "bg-[#F7F6F1] text-[#142A3B] border-[#E5E3DA] hover:bg-[#EFECE4]"
+              }`}
+            >
+              {showInitialAllocationRow ? "Hide Day 0 Initial Allocation" : "Include Day 0 Initial Allocation"}
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+          <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA]">
+            <div className="text-[10px] font-bold uppercase text-[#66758A]">Rebalance Cycles</div>
+            <div className="text-base font-black text-[#142A3B] tabular-nums mt-0.5" data-testid="rebalance-cycles-count">
+              {rbSummary.total_rebalance_events}
+            </div>
+            <div className="text-[10px] text-[#66758A] mt-0.5 capitalize">
+              {results.config.rebalance_frequency.replace(/_/g, " ")}
+            </div>
+          </div>
+          <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA]">
+            <div className="text-[10px] font-bold uppercase text-[#66758A]">Initial Stocks Added</div>
+            <div className="text-base font-black text-[#142A3B] tabular-nums mt-0.5" data-testid="rebalance-initial-added">
+              {rbSummary.initial_stocks_added} stocks
+            </div>
+            <div className="text-[10px] text-[#66758A] mt-0.5 tabular-nums">
+              +{rbSummary.initial_shares_bought} sh &bull; {fmtInr(rbSummary.initial_buy_value_inr)}
+            </div>
+          </div>
+          <div className="p-3 rounded-xl bg-[#ECFDF5] border border-[#BBF7D0]">
+            <div className="text-[10px] font-bold uppercase text-[#166534]">New Stocks Added</div>
+            <div className="text-base font-black text-[#166534] tabular-nums mt-0.5" data-testid="rebalance-new-added-count">
+              {rbSummary.total_new_stocks_added}
+            </div>
+            <div className="text-[10px] text-[#166534]/80 mt-0.5">Entered 0 &rarr; &gt;0 sh in cycles</div>
+          </div>
+          <div className="p-3 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0]">
+            <div className="text-[10px] font-bold uppercase text-[#166534]">Bought (Rebalances)</div>
+            <div className="text-base font-black text-[#166534] tabular-nums mt-0.5" data-testid="rebalance-bought-summary">
+              {rbSummary.total_stock_buys} buys (+{rbSummary.total_shares_bought} sh)
+            </div>
+            <div className="text-[10px] text-[#166534]/80 mt-0.5 tabular-nums">{fmtInr(rbSummary.total_buy_value_inr)}</div>
+          </div>
+          <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA]">
+            <div className="text-[10px] font-bold uppercase text-[#991B1B]">Sold (Rebalances)</div>
+            <div className="text-base font-black text-[#991B1B] tabular-nums mt-0.5" data-testid="rebalance-sold-summary">
+              {rbSummary.total_stock_sells} sells (-{rbSummary.total_shares_sold} sh)
+            </div>
+            <div className="text-[10px] text-[#991B1B]/80 mt-0.5 tabular-nums">{fmtInr(rbSummary.total_sell_value_inr)}</div>
+          </div>
+          <div className="p-3 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE]">
+            <div className="text-[10px] font-bold uppercase text-[#1D4ED8]">Held Unchanged</div>
+            <div className="text-base font-black text-[#1D4ED8] tabular-nums mt-0.5" data-testid="rebalance-held-summary">
+              {rbSummary.total_stock_holds} holds
+            </div>
+            <div className="text-[10px] text-[#1D4ED8]/80 mt-0.5 tabular-nums">
+              Fees: {fmtInr(rbSummary.total_rebalance_costs_inr)}
+            </div>
+          </div>
+        </div>
+
+        {displayedRebalanceRows.length === 0 ? (
+          <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] text-xs text-[#4A5568] flex flex-wrap items-center justify-between gap-3">
+            <span>
+              No periodic rebalancing cycles occurred because this simulation used{" "}
+              <strong>{results.config.rebalance_frequency.replace(/_/g, " ")}</strong>. Toggle &ldquo;Include Day 0 Initial Allocation&rdquo; to inspect Day 0 purchases, or click{" "}
+              <strong>Duplicate &amp; Edit</strong> to run Monthly Rebalancing.
+            </span>
+          </div>
+        ) : (
+          <div className="overflow-x-auto max-h-[28rem] border border-[#E5E3DA] rounded-xl">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[10px] font-bold sticky top-0 z-10 border-b border-[#E5E3DA]">
+                <tr>
+                  <th className="px-3 py-2.5">Cycle / Month</th>
+                  <th className="px-3 py-2.5">Signal &rarr; Exec Date</th>
+                  <th className="px-3 py-2.5 text-center">New Added</th>
+                  <th className="px-3 py-2.5">Bought (Stocks / Sh / INR)</th>
+                  <th className="px-3 py-2.5">Sold (Stocks / Sh / INR)</th>
+                  <th className="px-3 py-2.5">Held</th>
+                  <th className="px-3 py-2.5 text-right">Rebal Cost / Cash</th>
+                  <th className="px-3 py-2.5 text-center">Stocks</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFECE4]">
+                {displayedRebalanceRows.map((ev, idx) => {
+                  const isExpanded = expandedRebalanceKey === ev.rowKey;
+                  const actionsList = ev.actions || [];
+                  return (
+                    <React.Fragment key={ev.rowKey}>
+                      <tr className="hover:bg-[#FAF9F5]">
+                        <td className="px-3 py-2.5">
+                          <div className="font-bold text-[#142A3B]">
+                            {ev.isInitial ? "Day 0 Init" : `#${ev.event_number ?? idx + 1} • ${ev.month_label || ev.execution_date.slice(0, 7)}`}
+                          </div>
+                          <div className="text-[10px] text-[#66758A] truncate max-w-[180px]" title={ev.reason}>
+                            {ev.reason}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 tabular-nums text-[#4A5568]">
+                          {ev.signal_date} &rarr; <strong className="text-[#142A3B]">{ev.execution_date}</strong>
+                        </td>
+                        <td className="px-3 py-2.5 text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                              (ev.new_stocks_added_count || 0) > 0
+                                ? "bg-[#DCFCE7] text-[#166534]"
+                                : "bg-[#F1F5F9] text-[#64748B]"
+                            }`}
+                          >
+                            +{ev.new_stocks_added_count ?? 0} new
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 tabular-nums text-[#166534] font-semibold">
+                          {ev.stocks_bought_count ?? 0} stk &bull; +{ev.total_bought_shares ?? 0} sh
+                          <span className="block text-[10px] text-[#66758A] font-normal">
+                            {fmtInr(ev.total_buy_value_inr ?? 0)}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 tabular-nums text-[#991B1B] font-semibold">
+                          {ev.stocks_sold_count ?? 0} stk &bull; -{ev.total_sold_shares ?? 0} sh
+                          <span className="block text-[10px] text-[#66758A] font-normal">
+                            {fmtInr(ev.total_sell_value_inr ?? 0)}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 tabular-nums text-[#1D4ED8] font-semibold">
+                          {ev.stocks_held_count ?? 0} stk
+                          <span className="block text-[10px] text-[#66758A] font-normal">
+                            {ev.held_unchanged_shares ?? 0} sh retained
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">
+                          <div className="font-semibold text-[#142A3B]">{fmtInr(ev.total_cost_inr ?? 0)}</div>
+                          <div className="text-[10px] text-[#66758A]">Cash {Number(ev.cash_pct || 0).toFixed(1)}%</div>
+                        </td>
+                        <td className="px-3 py-2.5 text-center">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedRebalanceKey(isExpanded ? null : ev.rowKey)}
+                            className="px-2.5 py-1 rounded-lg border border-[#E5E3DA] bg-white hover:bg-[#F7F6F1] text-[11px] font-bold text-[#142A3B] cursor-pointer"
+                          >
+                            {isExpanded ? "Hide" : "Details"}
+                          </button>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="bg-[#FAF9F5]">
+                          <td colSpan={8} className="px-4 py-3">
+                            {actionsList.length === 0 ? (
+                              <div className="text-[11px] text-[#66758A]">
+                                Post-rebalance weights:{" "}
+                                {Object.entries(ev.weights || {})
+                                  .map(([s, w]) => `${s}: ${Number(w).toFixed(1)}%`)
+                                  .join(" • ")}
+                              </div>
+                            ) : (
+                              <div className="overflow-x-auto rounded-lg border border-[#E5E3DA] bg-white">
+                                <table className="w-full text-[11px] text-left">
+                                  <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[9.5px] font-bold border-b border-[#E5E3DA]">
+                                    <tr>
+                                      <th className="px-2.5 py-2">Symbol</th>
+                                      <th className="px-2.5 py-2">Action</th>
+                                      <th className="px-2.5 py-2 text-right">Shares (Before &rarr; After)</th>
+                                      <th className="px-2.5 py-2 text-right">Delta Qty</th>
+                                      <th className="px-2.5 py-2 text-right">Price</th>
+                                      <th className="px-2.5 py-2 text-right">Buy / Sell (INR)</th>
+                                      <th className="px-2.5 py-2 text-right">Tx Cost</th>
+                                      <th className="px-2.5 py-2 text-right">Wt (Pre &rarr; Post / Target)</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#EFECE4]">
+                                    {actionsList.map((act) => {
+                                      const badgeClass =
+                                        act.status === "NEW_ADD"
+                                          ? "bg-[#DCFCE7] text-[#166534] border-[#86EFAC]"
+                                          : act.status === "BOUGHT"
+                                          ? "bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]"
+                                          : act.status === "SOLD" || act.status === "EXITED"
+                                          ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                                          : act.status === "HOLD"
+                                          ? "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]"
+                                          : "bg-[#F1F5F9] text-[#64748B] border-[#CBD5E1]";
+                                      const statusLabel =
+                                        act.status === "NEW_ADD"
+                                          ? "NEW ADDED"
+                                          : act.status === "UNINVESTED"
+                                          ? "UNALLOCATED"
+                                          : act.status;
+                                      const tradeInr = act.buy_value_inr > 0 ? act.buy_value_inr : act.sell_value_inr;
+                                      return (
+                                        <tr key={act.symbol}>
+                                          <td className="px-2.5 py-1.5 font-bold text-[#142A3B]">
+                                            {act.symbol} <span className="text-[9.5px] font-normal text-[#66758A]">{act.exchange}</span>
+                                          </td>
+                                          <td className="px-2.5 py-1.5">
+                                            <span className={`px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${badgeClass}`}>
+                                              {statusLabel}
+                                            </span>
+                                          </td>
+                                          <td className="px-2.5 py-1.5 text-right tabular-nums">
+                                            {act.before_shares} &rarr; <strong>{act.after_shares}</strong>
+                                          </td>
+                                          <td
+                                            className={`px-2.5 py-1.5 text-right tabular-nums font-bold ${
+                                              act.delta_shares > 0
+                                                ? "text-[#166534]"
+                                                : act.delta_shares < 0
+                                                ? "text-[#991B1B]"
+                                                : "text-[#66758A]"
+                                            }`}
+                                          >
+                                            {act.delta_shares > 0 ? `+${act.delta_shares}` : act.delta_shares}
+                                          </td>
+                                          <td className="px-2.5 py-1.5 text-right tabular-nums">₹{act.execution_price.toFixed(2)}</td>
+                                          <td className="px-2.5 py-1.5 text-right tabular-nums">
+                                            {tradeInr > 0 ? fmtInr(tradeInr) : "—"}
+                                          </td>
+                                          <td className="px-2.5 py-1.5 text-right tabular-nums text-[#66758A]">
+                                            {act.transaction_cost_inr > 0 ? fmtInr(act.transaction_cost_inr) : "—"}
+                                          </td>
+                                          <td className="px-2.5 py-1.5 text-right tabular-nums text-[#4A5568]">
+                                            {act.before_weight_pct.toFixed(1)}% &rarr; {act.after_weight_pct.toFixed(1)}% ({act.target_weight_pct.toFixed(1)}%)
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Section G & H: Transaction Cost Analysis, Cash Drag & Simulated Trade Ledger */}

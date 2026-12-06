@@ -4115,9 +4115,17 @@ def call_configured_llm(
         return None
 
     try:
-        from backend.services.llm_governance import llm_governance
+        from backend.services.llm_governance import (
+            llm_governance,
+            build_chat_gemini_llm,
+            extract_llm_response_text,
+        )
     except ImportError:
-        from services.llm_governance import llm_governance
+        from services.llm_governance import (
+            llm_governance,
+            build_chat_gemini_llm,
+            extract_llm_response_text,
+        )
 
     allowed, cb_reason = llm_governance.is_available(user_id=getattr(session, "user_id", None))
     if not allowed:
@@ -4128,17 +4136,10 @@ def call_configured_llm(
     _t0 = _time.perf_counter()
     llm_governance.record_attempt(user_id=getattr(session, "user_id", None))
     try:
-        from langchain_google_genai import ChatGoogleGenerativeAI
         from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
-        llm_model_name = getattr(settings, "llm_model", "gemini-3.8-flash") or "gemini-3.8-flash"
-        llm = ChatGoogleGenerativeAI(
-            model=llm_model_name,
-            google_api_key=api_key,
-            temperature=0.3,
-            timeout=float(getattr(settings, "llm_timeout_seconds", 8.0)),
-            max_retries=int(getattr(settings, "llm_max_retries", 1)),
-        )
+        llm_model_name = getattr(settings, "llm_model", "gemini-4-hydrogen") or "gemini-4-hydrogen"
+        llm = build_chat_gemini_llm(settings, api_key, temperature=0.3)
 
         # Build grounded system context with real-world calendar & Indian market timings
         t_info = get_indian_market_temporal_info()
@@ -4190,7 +4191,7 @@ def call_configured_llm(
             latency_ms=(_time.perf_counter() - _t0) * 1000.0,
             user_id=getattr(session, "user_id", None),
         )
-        text_content = resp.content if hasattr(resp, "content") else str(resp)
+        text_content = extract_llm_response_text(resp)
 
         # Check if query also calls for a deterministic stress simulation
         sim_data = None

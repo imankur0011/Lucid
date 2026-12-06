@@ -21,6 +21,7 @@ import { BacktestConfigWizard } from "./BacktestConfigWizard";
 import { BacktestResultsDashboard } from "./BacktestResultsDashboard";
 import { BenchmarksView } from "./BenchmarksView";
 import { IconDownload, IconPlus, IconTrash, IconTrendingUp } from "./icons";
+import { openInExternalBroker } from "../lib/brokerHandoff";
 
 interface BacktestingWorkspaceProps {
   preloadPortfolio?: { portfolioId: string; versionId?: string } | null;
@@ -190,6 +191,14 @@ export function BacktestingWorkspace({
             >
               <IconPlus className="w-4 h-4" />
               <span>Start New Backtest</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openInExternalBroker(null)}
+              className="px-3.5 py-2.5 rounded-xl bg-[#0B1324] hover:bg-[#1E293B] text-white text-xs font-bold cursor-pointer shadow-xs"
+              title="Open standalone external Broker Backtest Terminal on separate host (127.0.0.1:4000)"
+            >
+              External Broker Host (127.0.0.1:4000) &nearr;
             </button>
             <button
               type="button"

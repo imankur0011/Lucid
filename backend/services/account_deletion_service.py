@@ -431,11 +431,13 @@ def export_user_account_data(db: Session, user: AppUser) -> Dict[str, Any]:
         )
         versions_list = []
         for v in versions:
-            decisions = (
+            all_decisions = (
                 db.query(PortfolioSecurityDecision)
                 .filter(PortfolioSecurityDecision.portfolio_version_id == v.portfolio_version_id)
                 .all()
             )
+            decisions = [d for d in all_decisions if getattr(d, "decision_status", "selected") == "selected"]
+            excluded_count = len(all_decisions) - len(decisions)
             scenarios = (
                 db.query(PortfolioScenario)
                 .filter(PortfolioScenario.portfolio_version_id == v.portfolio_version_id)
@@ -450,6 +452,7 @@ def export_user_account_data(db: Session, user: AppUser) -> Dict[str, Any]:
                 "expected_volatility_pct": float(v.expected_volatility_pct) if v.expected_volatility_pct is not None else None,
                 "diversification_score": float(v.diversification_score) if v.diversification_score is not None else None,
                 "holdings_count": len(decisions),
+                "excluded_securities_count": excluded_count,
                 "holdings": [
                     {
                         "target_weight_pct": float(d.target_weight_pct) if d.target_weight_pct is not None else 0.0,

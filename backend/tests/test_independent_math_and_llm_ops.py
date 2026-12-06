@@ -240,3 +240,61 @@ def test_slow_request_observability_middleware_logs_without_error():
                 assert resp.status_code == 200
                 assert float(resp.headers["X-Process-Time-Ms"]) == pytest.approx(2000.0, abs=0.1)
                 assert mock_warn.called
+
+
+def test_gemini_4_hydrogen_xhigh_builder_and_structured_response_extraction(monkeypatch):
+    """Verifies Gemini 4 Hydrogen + XHIGH thinking_config wiring and structured content-block text extraction."""
+    from types import SimpleNamespace
+    from backend.services.llm_governance import build_chat_gemini_llm, extract_llm_response_text
+    from backend.portfolio_engine.nlp_profile_extractor import extract_investor_profile_nlp
+
+    assert settings.llm_model == "gemini-4-hydrogen"
+    assert settings.llm_thinking_level == "XHIGH"
+
+    llm = build_chat_gemini_llm(settings, "AIzaSyDummyTestKeyLongEnoughForGate", temperature=0.2)
+    assert llm.model == "gemini-4-hydrogen"
+    assert llm.thinking_config == {"thinking_level": "XHIGH"}
+
+    legacy_cfg = SimpleNamespace(
+        llm_model="gemini-2.0-flash",
+        llm_thinking_level="XHIGH",
+        llm_timeout_seconds=12.0,
+        llm_max_retries=1,
+    )
+    legacy_llm = build_chat_gemini_llm(legacy_cfg, "AIzaSyDummyTestKeyLongEnoughForGate")
+    assert legacy_llm.model == "gemini-2.0-flash"
+    assert legacy_llm.thinking_config is None
+
+    # Gemini 4 returns list content blocks containing optional 'thinking' parts and signed 'text' blocks
+    structured_msg = MagicMock()
+    structured_msg.content = [
+        {"type": "thinking", "thinking": "Internal chain of thought"},
+        {"type": "text", "text": "Fiduciary ", "extras": {"signature": "sig1"}},
+        {"type": "text", "text": "Summary"},
+    ]
+    assert extract_llm_response_text(structured_msg) == "Fiduciary Summary"
+
+    thinking_only_msg = MagicMock()
+    thinking_only_msg.content = [{"type": "thinking", "thinking": "Only reasoning"}]
+    assert extract_llm_response_text(thinking_only_msg) == ""
+
+    # Verify NLP profile extractor handles Gemini 4 list content without AttributeError
+    llm_governance.reset()
+    mock_nlp_llm = MagicMock()
+    mock_nlp_llm.model = "gemini-4-hydrogen"
+    nlp_resp = MagicMock()
+    nlp_resp.content = [
+        {"type": "thinking", "thinking": "Extracting JSON..."},
+        {
+            "type": "text",
+            "text": '{"initial_lump_sum": 400000, "monthly_contribution": null, "contribution_type": "LUMP_SUM", "horizon_months": 60, "risk_category": "moderate", "emergency_fund_status": "full", "experience_level": "intermediate", "knowledge_level": "intermediate", "goals": [], "preferred_sectors": [], "excluded_sectors": [], "company_characteristics": [], "existing_holdings": [], "has_contradiction": false}',
+            "extras": {"signature": "sig-nlp"},
+        },
+    ]
+    nlp_resp.usage_metadata = {"input_tokens": 100, "output_tokens": 50}
+    mock_nlp_llm.invoke.return_value = nlp_resp
+    with patch("backend.portfolio_engine.nlp_profile_extractor.get_llm", return_value=mock_nlp_llm):
+        prof = extract_investor_profile_nlp("Invest 4 lakh lump sum for 5 years with moderate risk")
+        assert prof.extraction_method == "gemini-4-hydrogen"
+        assert prof.capital.initial_lump_sum == 400000.0
+    llm_governance.reset()

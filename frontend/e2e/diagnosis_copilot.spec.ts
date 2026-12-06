@@ -106,4 +106,32 @@ test.describe('Diagnosis AI Copilot & Stock-Specific Rebalancing Explanations', 
     await expect(modal).not.toBeVisible({ timeout: 3000 });
   });
 
+  test('1-Click Sample Preset Edit Holdings opens editable table with staged stocks instead of resetting back to presets', async ({ page }) => {
+    await ensureAuthenticatedDashboard(page);
+
+    const dematTab = page.locator('button:has-text("Demat Diagnosis")');
+    await expect(dematTab).toBeVisible({ timeout: 10000 });
+    await dematTab.click();
+
+    // Load the Concentrated IT Heavy sample preset
+    await page.locator('button:has-text("Concentrated IT Heavy")').click();
+    await expect(page.locator('text=Review Recognized Equities Before Optimization')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('cell', { name: 'WIPRO', exact: true })).toBeVisible();
+
+    // Clicking Edit Holdings should populate the editable table with the preset holdings and switch into editing mode
+    await page.getByRole('button', { name: 'Edit Holdings', exact: true }).click();
+    await expect(page.locator('[data-testid="diagnosis-edit-staged-banner"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('input[value="TCS"]')).toBeVisible();
+    await expect(page.locator('input[value="WIPRO"]')).toBeVisible();
+    await expect(page.locator('input[value="TECHM"]')).toBeVisible();
+
+    // Edit TCS shares from 50 -> 75 and re-stage
+    const tcsRow = page.locator('tbody tr', { has: page.locator('input[value="TCS"]') });
+    await tcsRow.locator('input[type="number"]').first().fill('75');
+    await page.getByRole('button', { name: 'Validate & Stage Portfolio' }).click();
+
+    await expect(page.locator('text=Review Recognized Equities Before Optimization')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('tbody tr', { has: page.getByRole('cell', { name: 'TCS', exact: true }) }).getByText('75', { exact: true })).toBeVisible();
+  });
+
 });

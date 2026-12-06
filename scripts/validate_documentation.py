@@ -182,10 +182,13 @@ def check_auth_and_llm_decisions():
         print(f"   {PASS} Canonical Argon2id password hashing verified.")
 
         from backend.config import settings
-        if settings.llm_model != "gemini-3.8-flash":
-            print(f"   {FAIL} Default LLM model is '{settings.llm_model}', expected 'gemini-3.8-flash'!")
+        if settings.llm_model != "gemini-4-hydrogen":
+            print(f"   {FAIL} Default LLM model is '{settings.llm_model}', expected 'gemini-4-hydrogen'!")
             return False
-        print(f"   {PASS} Canonical LLM model configured: {settings.llm_model}.")
+        if (settings.llm_thinking_level or "").upper() != "XHIGH":
+            print(f"   {FAIL} Default LLM thinking level is '{settings.llm_thinking_level}', expected 'XHIGH'!")
+            return False
+        print(f"   {PASS} Canonical LLM model configured: {settings.llm_model} (thinking_level={settings.llm_thinking_level}).")
         return True
     except Exception as e:
         print(f"   {FAIL} Error checking auth/LLM decisions: {e}")

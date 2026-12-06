@@ -26,7 +26,7 @@ def run_gemini_smoke_test():
 
     api_key = os.environ.get("GEMINI_API_KEY") or getattr(settings, "gemini_api_key", None)
 
-    print(f"Configured Model : {getattr(settings, 'llm_model', 'gemini-3.8-flash')}")
+    print(f"Configured Model : {getattr(settings, 'llm_model', 'gemini-4-hydrogen')} (thinking={getattr(settings, 'llm_thinking_level', 'XHIGH')})")
     print(f"LLM Provider     : {getattr(settings, 'llm_provider', 'gemini')}")
 
     if not api_key or api_key == "your_gemini_api_key_here" or len(api_key) < 10:
@@ -48,16 +48,11 @@ def run_gemini_smoke_test():
     print("\nInitiating live API call to Google Gemini endpoint...")
 
     try:
-        from langchain_google_genai import ChatGoogleGenerativeAI
         from langchain_core.messages import SystemMessage, HumanMessage
+        from backend.services.llm_governance import build_chat_gemini_llm, extract_llm_response_text
 
-        model_name = getattr(settings, "llm_model", "gemini-3.8-flash") or "gemini-3.8-flash"
-        llm = ChatGoogleGenerativeAI(
-            model=model_name,
-            google_api_key=api_key,
-            temperature=0.2,
-            timeout=20,
-        )
+        model_name = getattr(settings, "llm_model", "gemini-4-hydrogen") or "gemini-4-hydrogen"
+        llm = build_chat_gemini_llm(settings, api_key, temperature=0.2)
 
         test_prompt = (
             "You are an Indian equities quantitative strategist. "
@@ -70,10 +65,11 @@ def run_gemini_smoke_test():
             HumanMessage(content=test_prompt),
         ])
         latency_ms = round((time.time() - start_time) * 1000, 2)
+        resp_text = extract_llm_response_text(resp)
 
         print("\n[SUCCESS] Live Google Gemini response received!")
         print(f"Latency          : {latency_ms} ms")
-        print(f"Response Content :\n  \"{str(resp.content).strip()}\"")
+        print(f"Response Content :\n  \"{resp_text}\"")
         print("\nAudit Verification:")
         print("  - External transit: Verified")
         print("  - Active Model: Verified accessible")

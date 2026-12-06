@@ -227,6 +227,23 @@ export async function fetchCurrentUser(): Promise<AppUser | null> {
   return res.json();
 }
 
+export async function verifyAuthSession(): Promise<boolean> {
+  const token = getAuthToken();
+  if (!token) return false;
+  try {
+    const res = await fetch(`${API_BASE}/auth/me`, {
+      headers: getHeaders(),
+    });
+    if (res.ok) return true;
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      setAuthToken(null);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export async function changePassword(
   newPassword: string,
   currentPassword?: string,
@@ -254,6 +271,8 @@ export interface FinancialGoal {
   amount_already_saved: number;
   priority: number;
   goal_status: string;
+  target_date?: string | null;
+  created_at?: string;
 }
 
 export interface ExtractedProfileData {
@@ -393,6 +412,7 @@ export interface PortfolioVersion {
   version_status: string;
   investment_amount: number;
   currency_code: string;
+  investment_horizon_months?: number | null;
   risk_category: string;
   expected_return_pct: number;
   expected_volatility_pct: number;
@@ -2260,6 +2280,71 @@ export interface SeriesPerformanceMetrics {
   reconciliation_diff_inr?: number;
 }
 
+export interface RebalanceActionItem {
+  symbol: string;
+  exchange: string;
+  status: "NEW_ADD" | "BOUGHT" | "SOLD" | "EXITED" | "HOLD" | "UNINVESTED";
+  before_shares: number;
+  after_shares: number;
+  delta_shares: number;
+  execution_price: number;
+  buy_value_inr: number;
+  sell_value_inr: number;
+  transaction_cost_inr: number;
+  before_weight_pct: number;
+  after_weight_pct: number;
+  target_weight_pct: number;
+}
+
+export interface RebalanceSnapshotItem {
+  event_number?: number;
+  signal_date: string;
+  execution_date: string;
+  month_label?: string;
+  reason: string;
+  cash_pct: number;
+  cash_before_inr?: number;
+  cash_after_inr?: number;
+  portfolio_value_before_inr?: number;
+  portfolio_value_after_inr?: number;
+  new_stocks_added_count?: number;
+  stocks_bought_existing_count?: number;
+  stocks_bought_count?: number;
+  stocks_sold_count?: number;
+  stocks_exited_count?: number;
+  stocks_held_count?: number;
+  stocks_uninvested_count?: number;
+  active_positions_count?: number;
+  total_bought_shares?: number;
+  total_sold_shares?: number;
+  held_unchanged_shares?: number;
+  total_buy_value_inr?: number;
+  total_sell_value_inr?: number;
+  turnover_inr?: number;
+  total_cost_inr?: number;
+  weights: Record<string, number>;
+  actions?: RebalanceActionItem[];
+}
+
+export interface RebalanceSummary {
+  rebalance_frequency: string;
+  total_rebalance_events: number;
+  initial_stocks_added: number;
+  initial_shares_bought: number;
+  initial_buy_value_inr: number;
+  total_new_stocks_added: number;
+  total_stock_buys: number;
+  total_stock_sells: number;
+  total_stock_exits: number;
+  total_stock_holds: number;
+  total_shares_bought: number;
+  total_shares_sold: number;
+  total_buy_value_inr: number;
+  total_sell_value_inr: number;
+  total_rebalance_costs_inr: number;
+  note?: string;
+}
+
 export interface BacktestResultsResponse {
   backtest_id: string;
   title: string;
@@ -2313,9 +2398,19 @@ export interface BacktestResultsResponse {
   transaction_summary: Record<string, number | string | boolean>;
   allocation_snapshots: {
     recommended: Record<string, number>;
-    initial_executed: { date: string; cash_pct: number; weights: Record<string, number> };
+    initial_executed: {
+      date: string;
+      cash_pct: number;
+      weights: Record<string, number>;
+      new_stocks_added_count?: number;
+      total_bought_shares?: number;
+      total_buy_value_inr?: number;
+      total_cost_inr?: number;
+      actions?: RebalanceActionItem[];
+    };
     final: { date: string; cash_pct: number; weights: Record<string, number> };
-    rebalance_snapshots: Array<{ signal_date: string; execution_date: string; reason: string; cash_pct: number; weights: Record<string, number> }>;
+    rebalance_snapshots: RebalanceSnapshotItem[];
+    rebalance_summary?: RebalanceSummary;
     avg_cash_pct: number;
   };
   data_quality: {

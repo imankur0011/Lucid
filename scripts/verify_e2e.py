@@ -172,7 +172,8 @@ def run_verification():
     # 12. External API Configuration Status
     gemini_key = settings.gemini_api_key or ""
     gemini_active = len(gemini_key) > 10 and "your_gemini" not in gemini_key
-    matrix.append(("Google Gemini 3.8 Flash", True, "Connected (Cloud Quota)" if gemini_active else "Rule-Based Deterministic Fallback Active"))
+    model_label = f"{settings.llm_model} ({settings.llm_thinking_level})" if getattr(settings, "llm_thinking_level", None) else settings.llm_model
+    matrix.append((f"Google Gemini ({model_label})", True, "Connected (Cloud Quota)" if gemini_active else "Rule-Based Deterministic Fallback Active"))
 
     # Print Summary Table
     print(f"\n{'#':<3} {'Verification Stage':<30} {'Status':<10} {'Diagnostic Evidence':<35}")

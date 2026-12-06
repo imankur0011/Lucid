@@ -11,7 +11,6 @@ import {
   submitRiskAssessment,
   extractProfileFromText,
   ProfileNLPExtractResponse,
-  loginDemoUser,
   getAuthToken,
 } from "../lib/api";
 import {
@@ -57,6 +56,7 @@ interface OnboardingWizardProps {
   profile: UserProfile | null;
   onComplete: (config: OnboardingConfig) => void;
   onCancel: () => void;
+  onRequireAuth?: () => void;
   loading: boolean;
   generationStage: string;
 }
@@ -67,6 +67,7 @@ export function OnboardingWizard({
   profile,
   onComplete,
   onCancel,
+  onRequireAuth,
   loading,
   generationStage,
 }: OnboardingWizardProps) {
@@ -159,6 +160,10 @@ export function OnboardingWizard({
 
   const handleConfirmAndGenerateFromNLP = async () => {
     if (!extractedNLPResult) return;
+    if (!getAuthToken()) {
+      onRequireAuth?.();
+      return;
+    }
     const p = extractedNLPResult.extracted_profile;
 
     try {
@@ -407,13 +412,10 @@ export function OnboardingWizard({
   };
 
   const handleFinalSubmit = async () => {
-    // Ensure authentication token exists before persisting or generating
+    // Require explicit authentication before persisting or generating a portfolio
     if (!getAuthToken()) {
-      try {
-        await loginDemoUser();
-      } catch (e) {
-        console.warn("Auto demo login prior to final submit:", e);
-      }
+      onRequireAuth?.();
+      return;
     }
 
     // Optionally persist goal and profile changes in background
@@ -627,7 +629,7 @@ export function OnboardingWizard({
           <div>
             <div className="flex items-center justify-between flex-wrap gap-2">
               <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider flex items-center gap-1.5">
-                <IconSparkles className="w-3.5 h-3.5" /> GEMINI 3.8 FLASH &bull; NATURAL LANGUAGE PROFILING
+                <IconSparkles className="w-3.5 h-3.5" /> GEMINI 4 HYDROGEN (XHIGH) &bull; NATURAL LANGUAGE PROFILING
               </span>
               <span className="text-xs font-medium px-2 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D] border border-[#C6D8D1]">
                 SEBI RIA Compliant Extraction

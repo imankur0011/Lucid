@@ -25,23 +25,27 @@ interface DeletePortfolioModalProps {
 function toDeleteItem(raw: PortfolioSummary | PortfolioVersion | DeletePortfolioItem): DeletePortfolioItem {
   if ("latest_version" in raw) {
     const lv = raw.latest_version;
+    const rawHoldings = Array.isArray(lv?.holdings) ? lv.holdings : [];
+    const activeHoldings = rawHoldings.filter((h) => Number(h.shares_quantity || 0) > 0);
     return {
       portfolio_id: raw.portfolio_id,
       portfolio_name: raw.portfolio_name || lv?.portfolio_name || `Portfolio v#${lv?.version_number || 1}`,
       version_number: lv?.version_number ?? 1,
       investment_amount: lv?.investment_amount !== undefined ? Number(lv.investment_amount) : 0,
-      holdings_count: Array.isArray(lv?.holdings) ? lv.holdings.length : 0,
-      risk_category: lv?.risk_category || "moderate",
+      holdings_count: activeHoldings.length || rawHoldings.length,
+      risk_category: lv?.risk_category || "unclassified",
     };
   }
   if ("holdings" in raw) {
+    const rawHoldings = Array.isArray(raw.holdings) ? raw.holdings : [];
+    const activeHoldings = rawHoldings.filter((h) => Number(h.shares_quantity || 0) > 0);
     return {
       portfolio_id: raw.portfolio_id,
       portfolio_name: raw.portfolio_name || `Portfolio v#${raw.version_number || 1}`,
       version_number: raw.version_number ?? 1,
       investment_amount: raw.investment_amount !== undefined ? Number(raw.investment_amount) : 0,
-      holdings_count: Array.isArray(raw.holdings) ? raw.holdings.length : 0,
-      risk_category: raw.risk_category || "moderate",
+      holdings_count: activeHoldings.length || rawHoldings.length,
+      risk_category: raw.risk_category || "unclassified",
     };
   }
   const item = raw as DeletePortfolioItem;
@@ -51,7 +55,7 @@ function toDeleteItem(raw: PortfolioSummary | PortfolioVersion | DeletePortfolio
     version_number: item.version_number ?? 1,
     investment_amount: item.investment_amount !== undefined ? Number(item.investment_amount) : 0,
     holdings_count: item.holdings_count ?? 0,
-    risk_category: item.risk_category || "moderate",
+    risk_category: item.risk_category || "unclassified",
   };
 }
 
@@ -118,15 +122,15 @@ export function DeletePortfolioModal({
     : "Delete Portfolio";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs overscroll-contain animate-fadeIn">
       <div
-        className="w-full max-w-lg rounded-2xl bg-white border border-[#E5E3DA] shadow-xl overflow-hidden animate-scaleUp"
+        className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl bg-white border border-[#E5E3DA] shadow-xl overflow-hidden animate-scaleUp"
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-portfolio-title"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-[#E5E3DA] bg-[#FDFBF7]">
+        <div className="flex items-center justify-between p-5 border-b border-[#E5E3DA] bg-[#FDFBF7] shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center shrink-0">
               <IconTrash className="w-5 h-5" />
@@ -156,7 +160,7 @@ export function DeletePortfolioModal({
         </div>
 
         {/* Content */}
-        <div className="p-5 space-y-4 text-left">
+        <div className="p-5 space-y-4 text-left flex-1 min-h-0 overflow-y-auto overscroll-contain">
           {error && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
               <IconAlertCircle className="w-4 h-4 text-red-600 shrink-0" />
@@ -187,7 +191,7 @@ export function DeletePortfolioModal({
                       <span>v#{item.version_number}</span>
                       <span>•</span>
                       <span className="uppercase text-[#285C4D] font-medium">
-                        {item.risk_category?.replace("_", " ")}
+                        {item.risk_category?.replace(/_/g, " ")}
                       </span>
                       <span>•</span>
                       <span>{item.holdings_count} stocks</span>
@@ -225,7 +229,7 @@ export function DeletePortfolioModal({
         </div>
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-3 p-4 border-t border-[#E5E3DA] bg-[#FDFBF7]">
+        <div className="flex items-center justify-end gap-3 p-4 border-t border-[#E5E3DA] bg-[#FDFBF7] shrink-0">
           <button
             onClick={onClose}
             disabled={isDeleting}

@@ -195,4 +195,38 @@ test.describe.serial('Data Management, Portfolio Deletion & Account Deletion', (
     await expect(page.locator('text=Investor Profile & Account')).not.toBeVisible();
   });
 
+  test('Profile Account & Data modal scrolls smoothly up and down on compact viewports', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width: 1280, height: 640 });
+    await ensureAuthenticatedDashboard(page);
+
+    await page.locator('button:has-text("Profile")').first().click();
+    await expect(page.locator('text=Investor Profile & Account')).toBeVisible({ timeout: 10000 });
+    await page.locator('button:has-text("Account & Data")').click();
+
+    const scrollBody = page.locator('[data-testid="profile-modal-scroll-body"]');
+    await expect(scrollBody).toBeVisible();
+
+    const scrollMetrics = await scrollBody.evaluate((el) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+    expect(scrollMetrics.scrollHeight).toBeGreaterThan(scrollMetrics.clientHeight);
+
+    // Scroll down to Danger Zone submit button and verify visibility
+    const deleteBtn = page.locator('button:has-text("Permanently Delete My Account")');
+    await deleteBtn.scrollIntoViewIfNeeded();
+    await expect(deleteBtn).toBeVisible();
+
+    const scrolledDown = await scrollBody.evaluate((el) => el.scrollTop);
+    expect(scrolledDown).toBeGreaterThan(0);
+
+    // Scroll back up to top intro card and verify sticky header/footer remain reachable
+    await scrollBody.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await expect(page.locator('text=User Data Management & Privacy Rights')).toBeVisible();
+    await expect(page.locator('button:has-text("Close")').last()).toBeVisible();
+  });
+
 });

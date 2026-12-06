@@ -259,6 +259,7 @@ def health(db: Session = Depends(get_db)):
         })
         response["llm_provider"] = settings.llm_provider
         response["llm_model"] = settings.llm_model
+        response["llm_thinking_level"] = settings.llm_thinking_level
         response["llm_gateway"] = gw_status
 
     return response

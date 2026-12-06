@@ -92,6 +92,27 @@ else
     echo -e "   Status           : ${RED}○ STOPPED${NC} (Port 3000 is free)"
 fi
 
+# 3b. External Broker Backtest Host (Port 4000):
+echo -e "\n${BOLD}[3b] External Broker Backtest Host (Port 4000):${NC}"
+BROKER_PID=""
+[ -f "$ROOT_DIR/.lucid_broker.pid" ] && BROKER_PID=$(cat "$ROOT_DIR/.lucid_broker.pid" 2>/dev/null || true)
+BROKER_PORT_PID=$(lsof -i :4000 -sTCP:LISTEN -t 2>/dev/null | head -n 1 || true)
+
+BROKER_RUNNING=0
+if [ -n "$BROKER_PORT_PID" ]; then
+    BROKER_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 2 "http://127.0.0.1:4000/api/broker/health" 2>/dev/null || true)
+    if [ "$BROKER_CODE" = "200" ]; then
+        BROKER_RUNNING=1
+        echo -e "   Status           : ${GREEN}● RUNNING & HEALTHY${NC}"
+        echo -e "   PID              : ${BROKER_PORT_PID} (Recorded PID: ${BROKER_PID:-none})"
+        echo -e "   URL              : http://127.0.0.1:4000"
+    else
+        echo -e "   Status           : ${YELLOW}● STARTING / RESPONDING WITH ${BROKER_CODE}${NC} (PID: ${BROKER_PORT_PID})"
+    fi
+else
+    echo -e "   Status           : ${RED}○ STOPPED${NC} (Port 4000 is free)"
+fi
+
 # 4. PostgreSQL Database Inspection
 echo -e "\n${BOLD}[4] PostgreSQL Database Status & Record Counts:${NC}"
 PY_EXEC="python3"
@@ -136,6 +157,11 @@ echo -e "\n${BOLD}==============================================================
 if [ $BACKEND_RUNNING -eq 1 ] && [ $FRONTEND_RUNNING -eq 1 ] && [ $DATABASE_OK -eq 1 ]; then
     echo -e "${GREEN}${BOLD}🟢 OVERALL STATUS: ALL SYSTEMS OPERATIONAL${NC}"
     echo -e "   Lucid is fully running and accessible at ${CYAN}http://localhost:3000${NC}"
+    if [ $BROKER_RUNNING -eq 1 ]; then
+        echo -e "   External Broker Backtester running at ${CYAN}http://127.0.0.1:4000${NC}"
+    else
+        echo -e "   External Broker Backtester (4000) : ${YELLOW}not running (launch with ./start_broker_app.sh)${NC}"
+    fi
 elif [ $BACKEND_RUNNING -eq 1 ] || [ $FRONTEND_RUNNING -eq 1 ]; then
     echo -e "${YELLOW}${BOLD}🟡 OVERALL STATUS: PARTIALLY RUNNING${NC}"
     echo -e "   Run ${BOLD}./start_lucid.sh${NC} to start remaining services or resolve issues."

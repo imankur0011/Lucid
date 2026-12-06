@@ -419,8 +419,8 @@ def get_backtest_metadata(
         "risk_free_rate_pct": settings.risk_free_rate_pct,
         "presets": ["1M", "3M", "6M", "1Y", "2Y", "3Y", "5Y", "CUSTOM"],
         "rebalance_options": [
-            {"id": "buy_and_hold", "label": "Buy and Hold (Default)", "description": "Invests at start and holds without periodic rebalancing."},
-            {"id": "monthly", "label": "Monthly Rebalancing", "description": "Resets weights at month start via T+1 next-day execution."},
+            {"id": "monthly", "label": "Monthly Rebalancing (Default)", "description": "Resets weights at month start via T+1 next-day execution."},
+            {"id": "buy_and_hold", "label": "Buy and Hold", "description": "Invests at start and holds without periodic rebalancing."},
             {"id": "quarterly", "label": "Quarterly Rebalancing", "description": "Resets weights every calendar quarter via T+1 execution."},
             {"id": "half_yearly", "label": "Half-Yearly Rebalancing", "description": "Resets weights every 6 months via T+1 execution."},
             {"id": "yearly", "label": "Yearly Rebalancing", "description": "Resets weights annually via T+1 execution."},

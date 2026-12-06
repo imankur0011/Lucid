@@ -14,8 +14,9 @@ class Settings(BaseSettings):
     # --- LLM & AI ---
     gemini_api_key: Optional[str] = None
     llm_provider: str = "gemini"
-    llm_model: str = "gemini-3.8-flash"
-    llm_timeout_seconds: float = 8.0
+    llm_model: str = "gemini-4-hydrogen"
+    llm_thinking_level: Optional[str] = "XHIGH"
+    llm_timeout_seconds: float = 30.0
     llm_max_retries: int = 1
     llm_quota_cooldown_seconds: int = 180
     llm_daily_cost_budget_usd: float = 5.0

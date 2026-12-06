@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   UserProfile,
   AppUser,
@@ -10,6 +10,8 @@ import {
   PortfolioSummary,
   fetchCurrentUser,
   fetchProfile,
+  fetchGoals,
+  fetchLatestAssessment,
   fetchPortfolios,
   updateProfile,
   requestVerification,
@@ -70,11 +72,17 @@ export function ProfileAuthModal({
   onPortfolioDeleted,
 }: ProfileAuthModalProps) {
   const [activeTab, setActiveTab] = useState<AccountTab>("profile");
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const [horizonRefMs, setHorizonRefMs] = useState<number | null>(null);
 
-  // User account state from /auth/me and /profile
+  // User account state from /auth/me, /profile, /goals, and /risk-assessments/latest
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
   const [fetchedUserProfile, setFetchedUserProfile] = useState<UserProfile | null>(null);
+  const [fetchedGoals, setFetchedGoals] = useState<FinancialGoal[] | null>(null);
+  const [fetchedAssessment, setFetchedAssessment] = useState<RiskAssessment | null>(null);
   const userProfile = fetchedUserProfile ?? profile;
+  const effectiveGoals = fetchedGoals ?? goals;
+  const effectiveAssessment = fetchedAssessment ?? assessment ?? null;
 
   // Edit Profile mode state
   const [isEditing, setIsEditing] = useState(false);
@@ -129,11 +137,13 @@ export function ProfileAuthModal({
   const [isDeletePortfolioModalOpen, setIsDeletePortfolioModalOpen] = useState(false);
   const [portfolioNotice, setPortfolioNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // Load fresh portfolios when tab switches to account
+  // Load fresh portfolios when tab switches to account or modal opens
   const refreshPortfolios = useCallback(async () => {
     try {
       const data = await fetchPortfolios();
       setFetchedPortfolios(data);
+      const validIds = new Set(data.map((p) => p.portfolio_id));
+      setSelectedPortfolioIds((prev) => prev.filter((id) => validIds.has(id)));
     } catch {
       // Non-blocking
     }
@@ -144,12 +154,23 @@ export function ProfileAuthModal({
     let active = true;
     fetchPortfolios()
       .then((data) => {
-        if (active) setFetchedPortfolios(data);
+        if (active) {
+          setFetchedPortfolios(data);
+          const validIds = new Set(data.map((p) => p.portfolio_id));
+          setSelectedPortfolioIds((prev) => prev.filter((id) => validIds.has(id)));
+        }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
+  }, [isOpen, activeTab]);
+
+  // Reset modal content scroll position cleanly when switching tabs or reopening
+  useEffect(() => {
+    if (isOpen && scrollBodyRef.current) {
+      scrollBodyRef.current.scrollTop = 0;
+    }
   }, [isOpen, activeTab]);
 
   // Portfolio Selection Handlers
@@ -204,15 +225,23 @@ export function ProfileAuthModal({
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    Promise.all([fetchCurrentUser().catch(() => null), fetchProfile().catch(() => null)])
-      .then(([u, p]) => {
+    Promise.all([
+      fetchCurrentUser().catch(() => null),
+      fetchProfile().catch(() => null),
+      fetchGoals().catch(() => null),
+      fetchLatestAssessment().catch(() => null),
+    ])
+      .then(([u, p, gList, latestAss]) => {
         if (!active) return;
+        setHorizonRefMs(Date.now());
         setIsEditing(false);
         setIsEditingPreferences(false);
         setProfileMessage(null);
         setPreferencesMessage(null);
         setPasswordStatusMessage(null);
         setVerifyStatusMessage(null);
+        if (gList) setFetchedGoals(gList);
+        if (latestAss) setFetchedAssessment(latestAss);
         if (u) {
           setCurrentUser(u);
           setDisplayNameInput(u.profile?.display_name || p?.display_name || profile?.display_name || "Investor");
@@ -460,18 +489,68 @@ export function ProfileAuthModal({
   };
 
   // Helper date formatter
-  const formattedMemberSince = currentUser?.created_at
-    ? new Date(currentUser.created_at).toLocaleDateString("en-IN", {
+  const memberCreatedAt = currentUser?.created_at || userProfile?.created_at;
+  const formattedMemberSince = memberCreatedAt
+    ? new Date(memberCreatedAt).toLocaleDateString("en-IN", {
         year: "numeric",
         month: "long",
         day: "numeric",
       })
-    : "October 2026";
+    : null;
 
   const emailDisplay = currentUser?.email || "";
   const mobileDisplay = currentUser?.mobile_number || userProfile?.mobile_number || mobileInput || "";
   const nameDisplay = userProfile?.display_name || currentUser?.profile?.display_name || profile?.display_name || "Investor";
-  const primaryGoal = goals && goals.length > 0 ? goals[0] : null;
+  const primaryGoal =
+    effectiveGoals.find((g) => g.goal_status === "active") ||
+    (effectiveGoals.length > 0 ? effectiveGoals[0] : null);
+
+  // Genuine profile completeness calculation (5 core suitability & identity items)
+  const completedChecks = [
+    Boolean(emailDisplay),
+    Boolean(nameDisplay && nameDisplay !== "Investor"),
+    Boolean(mobileDisplay),
+    Boolean(userProfile?.investment_experience && userProfile?.investment_knowledge_level),
+    Boolean(effectiveAssessment?.risk_category || activePortfolio?.risk_category),
+  ].filter(Boolean).length;
+  const profileCompletionPct = Math.round((completedChecks / 5) * 100);
+
+  // Compute accurate horizon label from goal target_date or active portfolio horizon months
+  const formatHorizonLabel = (): string => {
+    if (primaryGoal?.target_date) {
+      const targetMs = new Date(primaryGoal.target_date).getTime();
+      const baseMs = horizonRefMs ?? (primaryGoal.created_at ? new Date(primaryGoal.created_at).getTime() : null);
+      if (!Number.isNaN(targetMs)) {
+        if (baseMs && !Number.isNaN(baseMs)) {
+          const diffMonths = Math.max(1, Math.round((targetMs - baseMs) / (1000 * 60 * 60 * 24 * 30.4375)));
+          if (diffMonths >= 12) {
+            const yrs = diffMonths / 12;
+            return `${Number.isInteger(yrs) ? yrs : yrs.toFixed(1)} Years (${new Date(primaryGoal.target_date).getFullYear()})`;
+          }
+          return `${diffMonths} Months`;
+        }
+        return `Target ${new Date(primaryGoal.target_date).getFullYear()}`;
+      }
+    }
+    const portMonths = activePortfolio?.investment_horizon_months;
+    if (portMonths && portMonths > 0) {
+      if (portMonths >= 12) {
+        const yrs = portMonths / 12;
+        return `${Number.isInteger(yrs) ? yrs : yrs.toFixed(1)} Years`;
+      }
+      return `${portMonths} Months`;
+    }
+    return "Flexible Horizon";
+  };
+
+  // Portfolio summary aggregate capital calculation
+  const totalPortfoliosCapital = portfoliosList.reduce(
+    (sum, item) => sum + Number(item.latest_version?.investment_amount || 0),
+    0
+  );
+  const selectedPortfoliosCapital = portfoliosList
+    .filter((item) => selectedPortfolioIds.includes(item.portfolio_id))
+    .reduce((sum, item) => sum + Number(item.latest_version?.investment_amount || 0), 0);
 
   const EXPERIENCE_CONFIG: Record<string, { label: string; desc: string }> = {
     beginner: {
@@ -545,15 +624,23 @@ export function ProfileAuthModal({
     "basic"
   ).toLowerCase();
 
-  const currentRiskConfig =
-    RISK_CONFIG[(assessment?.risk_category || "growth").toLowerCase()] ||
-    RISK_CONFIG.growth;
+  const resolvedRiskKey = (
+    effectiveAssessment?.risk_category ||
+    activePortfolio?.risk_category ||
+    ""
+  ).toLowerCase();
+  const currentRiskConfig = resolvedRiskKey ? RISK_CONFIG[resolvedRiskKey] || null : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#142A3B]/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
-      <div className="bg-white border border-[#E5E3DA] rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl relative my-8 transition-all">
-        {/* Header */}
-        <div className="flex justify-between items-start pb-4 border-b border-[#E5E3DA]">
+    <div className="fixed inset-0 z-50 bg-[#142A3B]/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overscroll-contain animate-fadeIn">
+      <div
+        className="bg-white border border-[#E5E3DA] rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl relative overflow-hidden transition-all"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-modal-title"
+      >
+        {/* Sticky Header */}
+        <div className="flex justify-between items-start px-6 pt-6 pb-4 sm:px-8 sm:pt-7 border-b border-[#E5E3DA] shrink-0">
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-xs font-bold text-[#166534] uppercase tracking-wider">
@@ -564,7 +651,7 @@ export function ProfileAuthModal({
                 Account Settings &amp; Preferences
               </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#142A3B] flex items-center gap-2.5">
+            <h2 id="profile-modal-title" className="text-xl sm:text-2xl font-bold text-[#142A3B] flex items-center gap-2.5">
               <IconUser className="w-5 h-5 text-[#285C4D]" />
               <span>Investor Profile &amp; Account</span>
             </h2>
@@ -579,8 +666,8 @@ export function ProfileAuthModal({
           </button>
         </div>
 
-        {/* Account Tab Navigation */}
-        <div className="flex border-b border-[#E5E3DA] mt-4 gap-2 text-xs sm:text-sm font-semibold overflow-x-auto">
+        {/* Sticky Account Tab Navigation */}
+        <div className="flex border-b border-[#E5E3DA] px-6 sm:px-8 pt-3 gap-2 text-xs sm:text-sm font-semibold overflow-x-auto shrink-0">
           <button
             onClick={() => setActiveTab("profile")}
             type="button"
@@ -643,8 +730,12 @@ export function ProfileAuthModal({
           </button>
         </div>
 
-        {/* Tab Content */}
-        <div className="py-5 min-h-[340px]">
+        {/* Scrollable Tab Content */}
+        <div
+          ref={scrollBodyRef}
+          data-testid="profile-modal-scroll-body"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 sm:px-8 py-5"
+        >
           {/* TAB 1: ACCOUNT DETAILS */}
           {activeTab === "profile" && (
             <div className="space-y-5 animate-fadeIn">
@@ -681,7 +772,7 @@ export function ProfileAuthModal({
                       </span>
                     </div>
                     <p className="text-xs text-[#66758A] mt-0.5">
-                      Member since {formattedMemberSince}
+                      {formattedMemberSince ? `Member since ${formattedMemberSince}` : "Active Investor Account"}
                     </p>
                   </div>
                 </div>
@@ -804,11 +895,13 @@ export function ProfileAuthModal({
                     <span className="text-[11px] font-semibold text-[#66758A] uppercase tracking-wider">
                       Profile Status
                     </span>
-                    <p className="text-sm font-semibold text-[#166534] flex items-center gap-1">
-                      <IconCheck className="w-4 h-4 text-[#166534]" />
-                      100% Completed
+                    <p className={`text-sm font-semibold flex items-center gap-1 ${profileCompletionPct === 100 ? "text-[#166534]" : "text-[#142A3B]"}`}>
+                      <IconCheck className={`w-4 h-4 ${profileCompletionPct === 100 ? "text-[#166534]" : "text-[#285C4D]"}`} />
+                      {profileCompletionPct}% Completed ({completedChecks}/5)
                     </p>
-                    <p className="text-[11px] text-[#66758A]">SEBI Suitability Profile Active</p>
+                    <p className="text-[11px] text-[#66758A]">
+                      {effectiveAssessment?.risk_category ? "SEBI Suitability Profile Active" : "Suitability Calibration Pending"}
+                    </p>
                   </div>
                 </div>
               ) : (
@@ -1057,16 +1150,22 @@ export function ProfileAuthModal({
                     <span className="text-[11px] font-semibold text-[#66758A] uppercase tracking-wider">
                       Active Risk Calibration
                     </span>
-                    <div className="flex items-center gap-2 pt-0.5">
+                    <div className="flex items-center gap-2 pt-0.5 flex-wrap">
                       <span className="text-sm font-bold text-[#285C4D] uppercase">
-                        {currentRiskConfig.label}
+                        {currentRiskConfig ? currentRiskConfig.label : "Not Calibrated"}
                       </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#ECF3F0] text-[#285C4D] font-bold border border-[#C6D8D1]">
-                        {currentRiskConfig.vol}
-                      </span>
+                      {currentRiskConfig && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#ECF3F0] text-[#285C4D] font-bold border border-[#C6D8D1]">
+                          {activePortfolio?.expected_volatility_pct
+                            ? `${Number(activePortfolio.expected_volatility_pct).toFixed(2)}% Portfolio Vol (${currentRiskConfig.vol})`
+                            : currentRiskConfig.vol}
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] text-[#66758A]">
-                      {currentRiskConfig.desc}
+                      {currentRiskConfig
+                        ? currentRiskConfig.desc
+                        : "Complete the suitability assessment during onboarding to calibrate your target risk mandate."}
                     </p>
                   </div>
 
@@ -1075,10 +1174,18 @@ export function ProfileAuthModal({
                       Primary Financial Goal
                     </span>
                     <p className="text-sm font-bold text-[#142A3B]">
-                      {primaryGoal?.goal_name || "Long-Term Wealth 2030"}
+                      {primaryGoal?.goal_name || activePortfolio?.portfolio_name || "No Financial Goal Saved"}
                     </p>
                     <p className="text-[11px] text-[#66758A]">
-                      Target Capital: ₹{primaryGoal?.target_amount ? primaryGoal.target_amount.toLocaleString("en-IN") : "2,50,000"} &bull; Horizon: 5+ Years
+                      {primaryGoal
+                        ? `Target Capital: ₹${Number(primaryGoal.target_amount).toLocaleString("en-IN")}${
+                            Number(primaryGoal.amount_already_saved || 0) > 0
+                              ? ` • Saved: ₹${Number(primaryGoal.amount_already_saved).toLocaleString("en-IN")}`
+                              : ""
+                          } • Horizon: ${formatHorizonLabel()}`
+                        : activePortfolio?.investment_amount
+                        ? `Portfolio Budget: ₹${Number(activePortfolio.investment_amount).toLocaleString("en-IN")} • Horizon: ${formatHorizonLabel()}`
+                        : "Set a goal or build a portfolio in onboarding to track your target horizon."}
                     </p>
                   </div>
                 </div>
@@ -1545,29 +1652,53 @@ export function ProfileAuthModal({
                           {selectedPortfolioIds.length === portfoliosList.length ? "Deselect All" : "Select All"}
                         </span>
                       </label>
-                      <span>
+                      <span className="tabular-nums">
                         {selectedPortfolioIds.length} of {portfoliosList.length} selected
+                        {totalPortfoliosCapital > 0 && (
+                          <>
+                            {" "}
+                            &bull;{" "}
+                            <strong className="text-[#142A3B]">
+                              {selectedPortfolioIds.length > 0
+                                ? `Selected: ₹${selectedPortfoliosCapital.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+                                : `Total Budget: ₹${totalPortfoliosCapital.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`}
+                            </strong>
+                          </>
+                        )}
                       </span>
                     </div>
 
-                    {/* Scrollable list of portfolios */}
-                    <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                    {/* Portfolio items list (scrolls cleanly with modal body; capped height only when many portfolios exist) */}
+                    <div className={`${portfoliosList.length > 5 ? "max-h-72 overflow-y-auto pr-1" : ""} space-y-2`}>
                       {portfoliosList.map((p) => {
                         const isSelected = selectedPortfolioIds.includes(p.portfolio_id);
                         const isActive = activePortfolio?.portfolio_id === p.portfolio_id;
-                        const pName = p.portfolio_name || `Portfolio v#${p.latest_version?.version_number || 1}`;
-                        const capital = p.latest_version?.investment_amount
-                          ? `₹${Number(p.latest_version.investment_amount).toLocaleString("en-IN")}`
-                          : "₹2,50,000";
-                        const risk = p.latest_version?.risk_category?.replace("_", " ") || "Moderate";
-                        const holdings = p.latest_version?.holdings?.length ?? 0;
+                        const lv = p.latest_version;
+                        const pName = p.portfolio_name || `Portfolio v#${lv?.version_number || 1}`;
+                        const targetBudget = lv?.investment_amount !== undefined ? Number(lv.investment_amount) : null;
+                        const rawHoldings = lv?.holdings || [];
+                        const activeHoldings = rawHoldings.filter((h) => Number(h.shares_quantity || 0) > 0);
+                        const holdingsCount = activeHoldings.length || rawHoldings.length;
+                        const investedValue = rawHoldings.reduce(
+                          (acc, h) => acc + Number(h.shares_quantity || 0) * Number(h.latest_price || 0),
+                          0
+                        );
+                        const cashReserve =
+                          targetBudget !== null && investedValue > 0
+                            ? Math.max(0, Math.round(targetBudget - investedValue))
+                            : null;
+                        const capitalDisplay =
+                          targetBudget !== null && targetBudget > 0
+                            ? `₹${targetBudget.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+                            : "—";
+                        const risk = lv?.risk_category?.replace(/_/g, " ") || "Unclassified";
                         const dateStr = p.created_at
                           ? new Date(p.created_at).toLocaleDateString("en-IN", {
                               month: "short",
                               day: "numeric",
                               year: "numeric",
                             })
-                          : "Recently";
+                          : "—";
 
                         return (
                           <div
@@ -1589,6 +1720,11 @@ export function ProfileAuthModal({
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="font-bold text-[#142A3B] truncate">{pName}</span>
+                                  {lv?.version_number && (
+                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#EFECE4] border border-[#E5E3DA] text-[#4A5568] font-semibold">
+                                      v#{lv.version_number}
+                                    </span>
+                                  )}
                                   {isActive && (
                                     <span className="px-2 py-0.5 rounded-full bg-[#ECF3F0] text-[#285C4D] border border-[#C6D8D1] text-[10px] font-bold">
                                       Active Portfolio
@@ -1598,10 +1734,16 @@ export function ProfileAuthModal({
                                     {risk}
                                   </span>
                                 </div>
-                                <div className="text-[11px] text-[#66758A] flex items-center gap-2 mt-0.5 flex-wrap">
-                                  <span>{capital}</span>
+                                <div className="text-[11px] text-[#66758A] flex items-center gap-2 mt-0.5 flex-wrap tabular-nums">
+                                  <span>{capitalDisplay}</span>
+                                  {cashReserve !== null && cashReserve > 0 && (
+                                    <>
+                                      <span>•</span>
+                                      <span>Cash ₹{cashReserve.toLocaleString("en-IN")}</span>
+                                    </>
+                                  )}
                                   <span>•</span>
-                                  <span>{holdings} stocks</span>
+                                  <span>{holdingsCount} {holdingsCount === 1 ? "stock" : "stocks"}</span>
                                   <span>•</span>
                                   <span>Created {dateStr}</span>
                                 </div>
@@ -1725,8 +1867,8 @@ export function ProfileAuthModal({
           onDeleted={handlePortfoliosDeleted}
         />
 
-        {/* Footer */}
-        <div className="pt-4 border-t border-[#E5E3DA] flex items-center justify-between">
+        {/* Sticky Footer */}
+        <div className="px-6 py-4 sm:px-8 border-t border-[#E5E3DA] bg-[#FDFBF7] flex items-center justify-between shrink-0">
           <span className="text-[11px] text-[#66758A]">
             Lucid Portfolio Engine &bull; Non-Custodial Wealth Analytics
           </span>

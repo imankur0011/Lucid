@@ -197,14 +197,26 @@ except ImportError:
 
 try:
     from backend.config import settings
-    from backend.services.llm_governance import llm_governance
+    from backend.services.llm_governance import (
+        llm_governance,
+        build_chat_gemini_llm,
+        extract_llm_response_text,
+    )
 except ImportError:
     try:
         from config import settings
-        from services.llm_governance import llm_governance
+        from services.llm_governance import (
+            llm_governance,
+            build_chat_gemini_llm,
+            extract_llm_response_text,
+        )
     except ImportError:
         settings = None
-        from backend.services.llm_governance import llm_governance
+        from backend.services.llm_governance import (
+            llm_governance,
+            build_chat_gemini_llm,
+            extract_llm_response_text,
+        )
 
 logger = logging.getLogger(__name__)
 
@@ -223,14 +235,7 @@ def get_llm():
             llm_governance.cooldown_seconds = int(getattr(settings, "llm_quota_cooldown_seconds", 180))
             llm_governance.daily_cost_budget_usd = float(getattr(settings, "llm_daily_cost_budget_usd", 5.0))
             llm_governance.daily_user_request_limit = int(getattr(settings, "llm_daily_user_limit", 200))
-            from langchain_google_genai import ChatGoogleGenerativeAI
-            return ChatGoogleGenerativeAI(
-                model=getattr(settings, "llm_model", "gemini-3.8-flash") or "gemini-3.8-flash",
-                google_api_key=api_key,
-                temperature=0.2,
-                timeout=float(getattr(settings, "llm_timeout_seconds", 8.0)),
-                max_retries=int(getattr(settings, "llm_max_retries", 1)),
-            )
+            return build_chat_gemini_llm(settings, api_key, temperature=0.2)
         except Exception:
             return None
     return None
@@ -253,7 +258,7 @@ def _invoke_governed_llm(
         _, cb_reason = llm_governance.is_available(user_id=user_id)
         return None, (cb_reason or "no_api_key_configured"), "fiduciary-rule-engine"
 
-    model_name = getattr(llm, "model", None) or (getattr(settings, "llm_model", "gemini-3.8-flash") if settings else "gemini-3.8-flash")
+    model_name = getattr(llm, "model", None) or (getattr(settings, "llm_model", "gemini-4-hydrogen") if settings else "gemini-4-hydrogen")
     t0 = time.perf_counter()
     llm_governance.record_attempt(user_id=user_id)
     try:
@@ -263,7 +268,7 @@ def _invoke_governed_llm(
             HumanMessage(content=user_prompt),
         ])
         latency_ms = (time.perf_counter() - t0) * 1000.0
-        text = str(resp.content).strip() if resp and getattr(resp, "content", None) else ""
+        text = extract_llm_response_text(resp) if resp else ""
         if len(text) >= min_len:
             llm_governance.record_success(
                 resp,

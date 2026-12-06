@@ -190,7 +190,7 @@ def extract_profile_from_natural_language(
 ):
     """
     Extracts structured financial parameters, goals, horizons, and risk suitability
-    from unformatted natural language text using Gemini 3.8 Flash (with deterministic fallback).
+    from unformatted natural language text using Gemini 4 Hydrogen (with deterministic fallback).
     """
     try:
         profile = extract_investor_profile_nlp(payload.text, db=db)

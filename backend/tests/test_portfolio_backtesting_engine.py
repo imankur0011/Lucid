@@ -711,3 +711,55 @@ def test_api_lucid_portfolio_import_and_failed_run_isolation():
         assert pts_cnt == 0
     finally:
         db2.close()
+
+
+def test_unit_monthly_rebalance_snapshot_counts_new_added_bought_sold_and_held():
+    """Verifies monthly rebalancing snapshots accurately count Day-0 adds, delayed NEW_ADD entries, BOUGHT, SOLD, and HOLD actions."""
+    n = 70
+    prices_a = [1000.0 + (22.0 * i) for i in range(n)]
+    prices_b = [1000.0 for _ in range(n)]  # flat price -> HOLD or minor adjustments
+    prices_c = [25000.0 if i < 20 else 14000.0 for i in range(n)]  # unaffordable at 20% of 100k on Day 0, enters later!
+    dates, df_a = _make_synthetic_df(date(2025, 1, 2), prices_a)
+    _, df_b = _make_synthetic_df(date(2025, 1, 2), prices_b)
+    _, df_c = _make_synthetic_df(date(2025, 1, 2), prices_c)
+
+    res = simulate_backtest(
+        holdings=[
+            {"symbol": "A", "exchange": "NSE", "weight_pct": 40.0},
+            {"symbol": "B", "exchange": "NSE", "weight_pct": 40.0},
+            {"symbol": "C", "exchange": "NSE", "weight_pct": 20.0},
+        ],
+        price_frames={"A": df_a, "B": df_b, "C": df_c},
+        requested_start_date=dates[0],
+        requested_end_date=dates[-1],
+        initial_capital=100000.0,
+        rebalance_frequency="monthly",
+        include_transaction_costs=True,
+    )
+
+    alloc = res["allocation_snapshots"]
+    rb_sum = alloc["rebalance_summary"]
+    snaps = alloc["rebalance_snapshots"]
+
+    assert rb_sum["rebalance_frequency"] == "monthly"
+    assert rb_sum["total_rebalance_events"] == len(snaps) >= 2
+    assert rb_sum["initial_stocks_added"] == 2  # A & B bought on Day 0; C (25,000 > 20,000) skipped initially
+    assert rb_sum["total_new_stocks_added"] >= 1  # C newly entered once price dropped to 14,000
+    assert rb_sum["total_stock_buys"] >= 1
+    assert rb_sum["total_stock_sells"] >= 1
+    assert rb_sum["total_shares_bought"] > 0
+    assert rb_sum["total_shares_sold"] > 0
+
+    all_statuses = {act["status"] for snap in snaps for act in snap["actions"]}
+    assert "NEW_ADD" in all_statuses
+    assert "SOLD" in all_statuses or "EXITED" in all_statuses
+
+    for snap in snaps:
+        assert snap["new_stocks_added_count"] + snap["stocks_bought_existing_count"] == snap["stocks_bought_count"]
+        assert (
+            snap["stocks_bought_count"]
+            + snap["stocks_sold_count"]
+            + snap["stocks_held_count"]
+            + snap["stocks_uninvested_count"]
+        ) == 3
+    assert res["summary_metrics"]["unrounded_reconciliation_diff_inr"] == pytest.approx(0.0, abs=1e-6)

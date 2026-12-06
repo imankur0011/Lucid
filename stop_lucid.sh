@@ -70,7 +70,7 @@ stop_by_port() {
             if kill -0 "$pid" 2>/dev/null; then
                 local cmdline
                 cmdline=$(ps -p "$pid" -o command= 2>/dev/null || true)
-                if echo "$cmdline" | grep -qE "uvicorn|backend\.main|next-server|node.*3000|$ROOT_DIR"; then
+                if echo "$cmdline" | grep -qE "uvicorn|backend\.main|broker_app\.main|next-server|node.*3000|$ROOT_DIR"; then
                     echo -e "   Releasing port ${port} (Lucid PID: ${pid} - ${service_name})..."
                     kill "$pid" 2>/dev/null || true
                     sleep 1
@@ -88,18 +88,20 @@ stop_by_port() {
 }
 
 echo -e "\n${BOLD}[1/2] Terminating Lucid Processes by PID file...${NC}"
+stop_by_pid_file "External Broker Host" "$ROOT_DIR/.lucid_broker.pid"
 stop_by_pid_file "Lucid Frontend" "$ROOT_DIR/.lucid_frontend.pid"
 stop_by_pid_file "Lucid Backend" "$ROOT_DIR/.lucid_backend.pid"
 
-echo -e "\n${BOLD}[2/2] Checking Ports 8000 and 3000 for Remaining Listeners...${NC}"
+echo -e "\n${BOLD}[2/2] Checking Ports 8000, 3000, and 4000 for Remaining Listeners...${NC}"
 stop_by_port "FastAPI Backend" 8000
 stop_by_port "Next.js Frontend" 3000
+stop_by_port "External Broker Host" 4000
 
 echo ""
 if [ $stopped_anything -eq 1 ]; then
     echo -e "${GREEN}${BOLD}✅ All Lucid application services have been stopped successfully.${NC}"
 else
-    echo -e "${YELLOW}ℹ️ No running Lucid services were found on ports 8000 or 3000.${NC}"
+    echo -e "${YELLOW}ℹ️ No running Lucid services were found on ports 8000, 3000, or 4000.${NC}"
 fi
 
 echo -e "${CYAN}Note: PostgreSQL database server remains untouched and running.${NC}"

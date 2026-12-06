@@ -204,7 +204,7 @@ class StructuredInvestorProfile(BaseModel):
     fiduciary_audit_notes: List[str] = Field(default_factory=list)
     field_evidence: Dict[str, ExtractedFieldMeta] = Field(default_factory=dict)
     mapped_questionnaire_answers: List[MappedQuestionnaireAnswerItem] = Field(default_factory=list)
-    extraction_method: str = "gemini-3.8-flash"
+    extraction_method: str = "gemini-4-hydrogen"
     confidence_score: float = 0.95
 
     @property
@@ -277,5 +277,5 @@ class NaturalLanguageProfileResponse(BaseModel):
     mapped_option_codes: Dict[str, str] = Field(default_factory=dict)
     fiduciary_notes: List[str] = Field(default_factory=list)
     confidence_score: float = 0.95
-    extraction_method: str = "gemini-3.8-flash"
+    extraction_method: str = "gemini-4-hydrogen"
     resolved_questionnaire_answers: Optional[List[Dict[str, Any]]] = None

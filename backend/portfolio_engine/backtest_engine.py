@@ -827,12 +827,16 @@ def simulate_backtest(
         desired_weights: Dict[str, float],
         prices_today: Dict[str, float],
         reason_label: str,
-    ) -> None:
+    ) -> Optional[Dict[str, Any]]:
         # Total valuation strictly prior to trades at exec_dt prices
+        before_shares = {s: int(shares.get(s, 0)) for s in target_weights}
+        cash_before = float(cash_balance)
         equity_val = sum(shares[s] * prices_today.get(s, last_known_price.get(s, 0.0)) for s in shares)
-        total_val = equity_val + cash_balance
+        total_val = equity_val + cash_before
         if total_val <= 0:
-            return
+            return None
+
+        trade_log_start_idx = len(trades_log)
 
         # Group by exchange for accurate statutory charge calculations
         sell_orders: Dict[str, List[Dict[str, Any]]] = {"NSE": [], "BSE": []}
@@ -906,6 +910,125 @@ def simulate_backtest(
                         precomputed_cost=by_order_cost.get(o["symbol"]),
                     )
 
+        # 3. Record deterministic per-stock and aggregate rebalancing snapshot
+        new_trades = trades_log[trade_log_start_idx:]
+        trade_stats: Dict[str, Dict[str, float]] = {}
+        for tr in new_trades:
+            sym_t = tr["symbol"]
+            entry = trade_stats.setdefault(sym_t, {"buy_inr": 0.0, "sell_inr": 0.0, "cost_inr": 0.0})
+            if tr["action"] == "BUY":
+                entry["buy_inr"] += float(tr["gross_amount"])
+            elif tr["action"] == "SELL":
+                entry["sell_inr"] += float(tr["gross_amount"])
+            entry["cost_inr"] += float(tr["total_cost"])
+
+        cash_after = float(cash_balance)
+        equity_after = sum(shares[s] * prices_today.get(s, last_known_price.get(s, 0.0)) for s in shares)
+        total_after = equity_after + cash_after
+
+        actions: List[Dict[str, Any]] = []
+        post_weights: Dict[str, float] = {}
+        new_added_cnt = 0
+        bought_existing_cnt = 0
+        sold_cnt = 0
+        exited_cnt = 0
+        held_cnt = 0
+        uninvested_cnt = 0
+        active_cnt = 0
+        tot_bought_sh = 0
+        tot_sold_sh = 0
+        held_unchanged_sh = 0
+        tot_buy_inr = 0.0
+        tot_sell_inr = 0.0
+        tot_cost_inr = 0.0
+
+        for sym, tw in desired_weights.items():
+            b_sh = before_shares.get(sym, 0)
+            a_sh = int(shares.get(sym, 0))
+            d_sh = a_sh - b_sh
+            px = float(prices_today.get(sym, last_known_price.get(sym, 0.0)))
+            b_wt = _round2(((b_sh * px) / total_val) * 100.0) if total_val > 0 else 0.0
+            a_wt = _round2(((a_sh * px) / total_after) * 100.0) if total_after > 0 else 0.0
+            post_weights[sym] = a_wt
+
+            if b_sh == 0 and a_sh > 0:
+                status_code = "NEW_ADD"
+                new_added_cnt += 1
+            elif b_sh > 0 and a_sh == 0:
+                status_code = "EXITED"
+                exited_cnt += 1
+                sold_cnt += 1
+            elif d_sh > 0:
+                status_code = "BOUGHT"
+                bought_existing_cnt += 1
+            elif d_sh < 0:
+                status_code = "SOLD"
+                sold_cnt += 1
+            elif b_sh > 0 and a_sh > 0:
+                status_code = "HOLD"
+                held_cnt += 1
+                held_unchanged_sh += a_sh
+            else:
+                status_code = "UNINVESTED"
+                uninvested_cnt += 1
+
+            if a_sh > 0:
+                active_cnt += 1
+            if d_sh > 0:
+                tot_bought_sh += d_sh
+            elif d_sh < 0:
+                tot_sold_sh += abs(d_sh)
+
+            tstat = trade_stats.get(sym, {"buy_inr": 0.0, "sell_inr": 0.0, "cost_inr": 0.0})
+            tot_buy_inr += tstat["buy_inr"]
+            tot_sell_inr += tstat["sell_inr"]
+            tot_cost_inr += tstat["cost_inr"]
+
+            actions.append({
+                "symbol": sym,
+                "exchange": exchange_by_sym.get(sym, "NSE"),
+                "status": status_code,
+                "before_shares": b_sh,
+                "after_shares": a_sh,
+                "delta_shares": d_sh,
+                "execution_price": _round2(px),
+                "buy_value_inr": _round2(tstat["buy_inr"]),
+                "sell_value_inr": _round2(tstat["sell_inr"]),
+                "transaction_cost_inr": _round2(tstat["cost_inr"]),
+                "before_weight_pct": b_wt,
+                "after_weight_pct": a_wt,
+                "target_weight_pct": _round2(tw),
+            })
+
+        return {
+            "signal_date": sig_dt.isoformat(),
+            "execution_date": exec_dt.isoformat(),
+            "month_label": exec_dt.strftime("%b %Y"),
+            "reason": reason_label,
+            "cash_pct": _round2((cash_after / total_after) * 100.0) if total_after > 0 else 0.0,
+            "cash_before_inr": _round2(cash_before),
+            "cash_after_inr": _round2(cash_after),
+            "portfolio_value_before_inr": _round2(total_val),
+            "portfolio_value_after_inr": _round2(total_after),
+            "new_stocks_added_count": new_added_cnt,
+            "stocks_bought_existing_count": bought_existing_cnt,
+            "stocks_bought_count": new_added_cnt + bought_existing_cnt,
+            "stocks_sold_count": sold_cnt,
+            "stocks_exited_count": exited_cnt,
+            "stocks_held_count": held_cnt,
+            "stocks_uninvested_count": uninvested_cnt,
+            "active_positions_count": active_cnt,
+            "total_bought_shares": tot_bought_sh,
+            "total_sold_shares": tot_sold_sh,
+            "held_unchanged_shares": held_unchanged_sh,
+            "total_buy_value_inr": _round2(tot_buy_inr),
+            "total_sell_value_inr": _round2(tot_sell_inr),
+            "turnover_inr": _round2(tot_buy_inr + tot_sell_inr),
+            "total_cost_inr": _round2(tot_cost_inr),
+            "weights": post_weights,
+            "actions": actions,
+        }
+
     # Normalize benchmarks anchored cleanly on effective_start_date
     n50_base = float(n50_map.get(effective_start, 0.0)) if n50_map else 0.0
     n500_base = float(n500_map.get(effective_start, 0.0)) if n500_map else 0.0
@@ -941,7 +1064,7 @@ def simulate_backtest(
 
         # 1. Execute initial portfolio purchase on Day 0 (effective_start)
         if step_idx == 0:
-            _execute_rebalance_orders(
+            init_snap = _execute_rebalance_orders(
                 exec_dt=cur_dt,
                 sig_dt=cur_dt,
                 desired_weights=target_weights,
@@ -953,6 +1076,7 @@ def simulate_backtest(
             for sym in target_weights:
                 actual_initial_weight[sym] = _round2(((shares[sym] * prices_today.get(sym, 0.0)) / tot_v0) * 100.0) if tot_v0 > 0 else 0.0
             initial_alloc_snapshot = {
+                **(init_snap or {}),
                 "date": cur_dt.isoformat(),
                 "cash_pct": _round2((cash_balance / tot_v0) * 100.0) if tot_v0 > 0 else 100.0,
                 "weights": dict(actual_initial_weight),
@@ -1004,7 +1128,7 @@ def simulate_backtest(
 
             # 3. Execute scheduled rebalancing queued from previous closing signal (Zero Look-Ahead!)
             if pending_rebalance_reason is not None and pending_rebalance_signal_date is not None:
-                _execute_rebalance_orders(
+                rb_snap = _execute_rebalance_orders(
                     exec_dt=cur_dt,
                     sig_dt=pending_rebalance_signal_date,
                     desired_weights=target_weights,
@@ -1015,16 +1139,23 @@ def simulate_backtest(
                 last_rebalance_date = cur_dt
                 eq_rb = sum(shares[s] * prices_today.get(s, last_known_price.get(s, 0.0)) for s in shares)
                 tot_rb = eq_rb + cash_balance
-                rebalance_history_snapshots.append({
-                    "signal_date": pending_rebalance_signal_date.isoformat(),
-                    "execution_date": cur_dt.isoformat(),
-                    "reason": pending_rebalance_reason,
-                    "cash_pct": _round2((cash_balance / tot_rb) * 100.0) if tot_rb > 0 else 0.0,
-                    "weights": {
-                        s: _round2(((shares[s] * prices_today.get(s, last_known_price.get(s, 0.0))) / tot_rb) * 100.0)
-                        for s in target_weights
-                    },
-                })
+                if rb_snap is not None:
+                    rb_snap["event_number"] = len(rebalance_history_snapshots) + 1
+                    rebalance_history_snapshots.append(rb_snap)
+                else:
+                    rebalance_history_snapshots.append({
+                        "event_number": len(rebalance_history_snapshots) + 1,
+                        "signal_date": pending_rebalance_signal_date.isoformat(),
+                        "execution_date": cur_dt.isoformat(),
+                        "month_label": cur_dt.strftime("%b %Y"),
+                        "reason": pending_rebalance_reason,
+                        "cash_pct": _round2((cash_balance / tot_rb) * 100.0) if tot_rb > 0 else 0.0,
+                        "weights": {
+                            s: _round2(((shares[s] * prices_today.get(s, last_known_price.get(s, 0.0))) / tot_rb) * 100.0)
+                            for s in target_weights
+                        },
+                        "actions": [],
+                    })
                 pending_rebalance_reason = None
                 pending_rebalance_signal_date = None
 
@@ -1233,6 +1364,29 @@ def simulate_backtest(
     div_contrib_pct = _round2((agg_costs["total_dividends_received"] / initial_capital) * 100.0)
     avg_cash_pct = _round2(float(np.mean([r["cash_balance"] / max(r["portfolio_value"], 1.0) * 100.0 for r in equity_curve_rows])))
 
+    rebalance_summary = {
+        "rebalance_frequency": rebalance_frequency,
+        "total_rebalance_events": len(rebalance_history_snapshots),
+        "initial_stocks_added": int(initial_alloc_snapshot.get("new_stocks_added_count", 0)),
+        "initial_shares_bought": int(initial_alloc_snapshot.get("total_bought_shares", 0)),
+        "initial_buy_value_inr": _round2(float(initial_alloc_snapshot.get("total_buy_value_inr", 0.0))),
+        "total_new_stocks_added": sum(int(e.get("new_stocks_added_count", 0)) for e in rebalance_history_snapshots),
+        "total_stock_buys": sum(int(e.get("stocks_bought_count", 0)) for e in rebalance_history_snapshots),
+        "total_stock_sells": sum(int(e.get("stocks_sold_count", 0)) for e in rebalance_history_snapshots),
+        "total_stock_exits": sum(int(e.get("stocks_exited_count", 0)) for e in rebalance_history_snapshots),
+        "total_stock_holds": sum(int(e.get("stocks_held_count", 0)) for e in rebalance_history_snapshots),
+        "total_shares_bought": sum(int(e.get("total_bought_shares", 0)) for e in rebalance_history_snapshots),
+        "total_shares_sold": sum(int(e.get("total_sold_shares", 0)) for e in rebalance_history_snapshots),
+        "total_buy_value_inr": _round2(sum(float(e.get("total_buy_value_inr", 0.0)) for e in rebalance_history_snapshots)),
+        "total_sell_value_inr": _round2(sum(float(e.get("total_sell_value_inr", 0.0)) for e in rebalance_history_snapshots)),
+        "total_rebalance_costs_inr": _round2(sum(float(e.get("total_cost_inr", 0.0)) for e in rebalance_history_snapshots)),
+        "note": (
+            "Mode A evaluates a fixed historical equity basket: Day 0 establishes the starting positions, "
+            "and each scheduled rebalance records positions newly entered from 0 shares, bought/increased, "
+            "trimmed/sold, exited, or held unchanged."
+        ),
+    }
+
     final_weights = {c["symbol"]: c["ending_weight_pct"] for c in contributions}
     allocation_snapshots = {
         "recommended": {s: _round2(w) for s, w in target_weights.items()},
@@ -1243,6 +1397,7 @@ def simulate_backtest(
             "weights": final_weights,
         },
         "rebalance_snapshots": rebalance_history_snapshots,
+        "rebalance_summary": rebalance_summary,
         "avg_cash_pct": avg_cash_pct,
     }
 
@@ -1257,6 +1412,11 @@ def simulate_backtest(
         "total_sell_value": _round2(agg_costs["total_sell_value"]),
         "number_of_trades": int(agg_costs["total_trades"]),
         "rebalance_events": int(agg_costs["rebalance_events"]),
+        "initial_stocks_added": rebalance_summary["initial_stocks_added"],
+        "rebalance_new_stocks_added": rebalance_summary["total_new_stocks_added"],
+        "rebalance_bought_shares": rebalance_summary["total_shares_bought"],
+        "rebalance_sold_shares": rebalance_summary["total_shares_sold"],
+        "rebalance_hold_decisions": rebalance_summary["total_stock_holds"],
         "dividend_events": int(agg_costs["dividend_events"]),
         "brokerage": _round2(agg_costs["brokerage"]),
         "stt": _round2(agg_costs["stt"]),

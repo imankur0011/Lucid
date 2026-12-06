@@ -26,10 +26,15 @@ mkdir -p "$ROOT_DIR/logs"
 
 BACKEND_PID=""
 FRONTEND_PID=""
+BROKER_PID=""
 
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Shutting down Lucid services gracefully...${NC}"
+    if [ -n "$BROKER_PID" ] && kill -0 "$BROKER_PID" 2>/dev/null; then
+        echo "   Stopping External Broker Host (PID: $BROKER_PID)..."
+        kill "$BROKER_PID" 2>/dev/null || true
+    fi
     if [ -n "$FRONTEND_PID" ] && kill -0 "$FRONTEND_PID" 2>/dev/null; then
         echo "   Stopping Frontend (PID: $FRONTEND_PID)..."
         kill "$FRONTEND_PID" 2>/dev/null || true
@@ -38,7 +43,7 @@ cleanup() {
         echo "   Stopping Backend (PID: $BACKEND_PID)..."
         kill "$BACKEND_PID" 2>/dev/null || true
     fi
-    rm -f "$ROOT_DIR/.lucid_backend.pid" "$ROOT_DIR/.lucid_frontend.pid"
+    rm -f "$ROOT_DIR/.lucid_backend.pid" "$ROOT_DIR/.lucid_frontend.pid" "$ROOT_DIR/.lucid_broker.pid"
     echo -e "${GREEN}👋 Lucid services stopped. PostgreSQL remains active.${NC}"
     exit 0
 }
@@ -401,7 +406,7 @@ if [ -z "$GEMINI_KEY" ] || [ "$GEMINI_KEY" = "your_gemini_api_key_here" ]; then
     if [ -t 0 ]; then
         echo ""
         echo -e "${YELLOW}🔑 Optional Google Gemini API Key:${NC}"
-        echo "   Lucid uses Google Gemini 3.8 Flash for qualitative agent research."
+        echo "   Lucid uses Google Gemini 4 Hydrogen (XHIGH) for qualitative agent research."
         echo "   (If skipped, Lucid runs in fully deterministic rule-based fallback mode)."
         read -t 30 -r -p "   Enter GEMINI_API_KEY (press Enter or wait 30s to skip): " ENTERED_KEY || ENTERED_KEY=""
         if [ -n "$ENTERED_KEY" ]; then
@@ -530,7 +535,7 @@ kill_stale_process() {
         local port_pid=$(lsof -i :"$port" -sTCP:LISTEN -t | head -n 1)
         local cmdline
         cmdline=$(ps -p "$port_pid" -o command= 2>/dev/null || true)
-        if echo "$cmdline" | grep -qE "uvicorn|backend\.main|next-server|node.*3000|$ROOT_DIR"; then
+        if echo "$cmdline" | grep -qE "uvicorn|backend\.main|broker_app\.main|next-server|node.*3000|$ROOT_DIR"; then
             echo -e "   ${YELLOW}⚠️ Port $port occupied by stale Lucid process $port_pid. Releasing port...${NC}"
             kill "$port_pid" 2>/dev/null || true
             sleep 1
@@ -543,7 +548,8 @@ kill_stale_process() {
 
 kill_stale_process 8000 "Backend" "$ROOT_DIR/.lucid_backend.pid"
 kill_stale_process 3000 "Frontend" "$ROOT_DIR/.lucid_frontend.pid"
-echo -e "   ${GREEN}✅ Ports 8000 and 3000 are available.${NC}"
+kill_stale_process 4000 "BrokerHost" "$ROOT_DIR/.lucid_broker.pid"
+echo -e "   ${GREEN}✅ Ports 8000, 3000, and 4000 are available.${NC}"
 
 # ==============================================================================
 # 9. START BACKEND SERVER (FastAPI / Uvicorn)
@@ -613,6 +619,31 @@ done
 
 if [ $FRONTEND_HEALTHY -eq 1 ]; then
     echo -e "   ${GREEN}✅ Frontend is ready and listening on http://localhost:3000.${NC}"
+
+    # Start Standalone External Broker Backtesting Host (127.0.0.1:4000)
+    echo -e "\n${BOLD}[+] Starting External Broker Backtest Terminal (http://127.0.0.1:4000)...${NC}"
+    cd "$ROOT_DIR"
+    PYTHONPATH="$ROOT_DIR" BROKER_HOST="127.0.0.1" BROKER_PORT="4000" \
+        "$VENV_DIR/bin/uvicorn" broker_app.main:app --host 127.0.0.1 --port 4000 > "$ROOT_DIR/logs/broker.log" 2>&1 &
+    BROKER_PID=$!
+    echo "$BROKER_PID" > "$ROOT_DIR/.lucid_broker.pid"
+
+    BROKER_HEALTHY=0
+    for i in {1..20}; do
+        if ! kill -0 "$BROKER_PID" 2>/dev/null; then
+            echo -e "   ${YELLOW}⚠️ External Broker Host exited. Check logs/broker.log${NC}"
+            break
+        fi
+        BROKER_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:4000/api/broker/health" 2>/dev/null || true)
+        if [ "$BROKER_CODE" = "200" ]; then
+            BROKER_HEALTHY=1
+            break
+        fi
+        sleep 1
+    done
+    if [ $BROKER_HEALTHY -eq 1 ]; then
+        echo -e "   ${GREEN}✅ External Broker Backtest Host is healthy on http://127.0.0.1:4000.${NC}"
+    fi
     
     # Run End-to-End System Verification
     echo -e "
@@ -634,6 +665,7 @@ echo -e "${GREEN}${BOLD}                    🎉 LUCID IS RUNNING & READY!      
 echo -e "${GREEN}${BOLD}======================================================================${NC}"
 echo ""
 echo -e "  ${BOLD}Investor Frontend:${NC}            ${CYAN}http://localhost:3000${NC}"
+echo -e "  ${BOLD}External Broker Backtester:${NC}   ${CYAN}http://127.0.0.1:4000${NC}"
 echo -e "  ${BOLD}Backend REST API:${NC}             ${CYAN}http://localhost:8000${NC}"
 echo -e "  ${BOLD}Interactive Swagger Docs:${NC}     ${CYAN}http://localhost:8000/docs${NC}"
 echo -e "  ${BOLD}OpenAPI Schema:${NC}               ${CYAN}http://localhost:8000/openapi.json${NC}"
@@ -643,8 +675,8 @@ echo -e "  ${BOLD}Default Demo Credentials:${NC}"
 echo -e "    Email    : ${YELLOW}developer@lucid.local${NC}"
 echo -e "    Password : ${YELLOW}LucidDevPass123!${NC}"
 echo ""
-echo -e "  ${BOLD}Process IDs:${NC} Backend (PID: $BACKEND_PID) | Frontend (PID: $FRONTEND_PID)"
-echo -e "  ${BOLD}Logs:${NC}        tail -f logs/backend.log | tail -f logs/frontend.log"
+echo -e "  ${BOLD}Process IDs:${NC} Backend (PID: $BACKEND_PID) | Frontend (PID: $FRONTEND_PID) | Broker (PID: ${BROKER_PID:-N/A})"
+echo -e "  ${BOLD}Logs:${NC}        tail -f logs/backend.log | tail -f logs/frontend.log | tail -f logs/broker.log"
 echo ""
 echo -e "${CYAN}Opening Lucid in your default web browser...${NC}"
 

@@ -16,7 +16,7 @@ import re
 import threading
 import time
 from datetime import date, datetime, timezone
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -238,3 +238,49 @@ class LLMGovernanceManager:
 
 
 llm_governance = LLMGovernanceManager()
+
+
+def extract_llm_response_text(resp: Any) -> str:
+    """Normalizes plain string or Gemini 3/4 structured content-block outputs into clean text."""
+    if resp is None:
+        return ""
+    content = getattr(resp, "content", resp)
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts: List[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                if item.get("type") == "thinking":
+                    continue
+                txt = item.get("text")
+                if isinstance(txt, str) and txt:
+                    parts.append(txt)
+        return "".join(parts).strip()
+    text_attr = getattr(resp, "text", None)
+    if isinstance(text_attr, str) and text_attr.strip():
+        return text_attr.strip()
+    return str(content).strip() if content is not None else ""
+
+
+def build_chat_gemini_llm(settings_obj: Any, api_key: str, *, temperature: float = 0.2):
+    """Builds a ChatGoogleGenerativeAI instance honoring configured model, thinking_level, and timeout."""
+    from langchain_google_genai import ChatGoogleGenerativeAI
+
+    model_name = (getattr(settings_obj, "llm_model", "gemini-4-hydrogen") if settings_obj else None) or "gemini-4-hydrogen"
+    thinking_level = getattr(settings_obj, "llm_thinking_level", "XHIGH") if settings_obj else "XHIGH"
+    kwargs: Dict[str, Any] = {
+        "model": model_name,
+        "google_api_key": api_key,
+        "temperature": temperature,
+        "timeout": float(getattr(settings_obj, "llm_timeout_seconds", 30.0) if settings_obj else 30.0),
+        "max_retries": int(getattr(settings_obj, "llm_max_retries", 1) if settings_obj else 1),
+    }
+    if thinking_level:
+        level_upper = str(thinking_level).strip().upper()
+        lower_model = model_name.lower()
+        if level_upper and ("gemini-4" in lower_model or "gemini-3" in lower_model):
+            kwargs["thinking_config"] = {"thinking_level": level_upper}
+    return ChatGoogleGenerativeAI(**kwargs)

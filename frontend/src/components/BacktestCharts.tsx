@@ -15,6 +15,30 @@ interface GrowthChartProps {
 
 type ZoomWindow = "ALL" | "3Y" | "1Y" | "6M" | "3M";
 
+function fmtInrExact(val: number): string {
+  return `₹${val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function fmtSignedInrExact(val: number): string {
+  if (Math.abs(val) < 0.005) return "₹0.00";
+  const absFormatted = Math.abs(val).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${val > 0 ? "+" : "-"}₹${absFormatted}`;
+}
+
+function findFirstPositive(
+  points: BacktestEquityPointItem[],
+  getter: (p: BacktestEquityPointItem) => number | null,
+): number | null {
+  for (const p of points) {
+    const v = getter(p);
+    if (v !== null && Number.isFinite(v) && v > 0) return v;
+  }
+  return null;
+}
+
 function filterPointsByWindow(points: BacktestEquityPointItem[], win: ZoomWindow): BacktestEquityPointItem[] {
   if (win === "ALL" || points.length < 2) return points;
   const daysMap: Record<Exclude<ZoomWindow, "ALL">, number> = {
@@ -29,6 +53,42 @@ function filterPointsByWindow(points: BacktestEquityPointItem[], win: ZoomWindow
   return sliced.length >= 2 ? sliced : points;
 }
 
+function rebaseWindowPoints(
+  visiblePoints: BacktestEquityPointItem[],
+  isSubWindow: boolean,
+  initialCapital: number,
+  hasNifty50: boolean,
+  hasNifty500: boolean,
+): BacktestEquityPointItem[] {
+  if (!isSubWindow || visiblePoints.length < 2 || initialCapital <= 0) {
+    return visiblePoints;
+  }
+
+  const baseLucid = findFirstPositive(visiblePoints, (p) => p.portfolio_value);
+  const baseN50 = hasNifty50 ? findFirstPositive(visiblePoints, (p) => p.nifty50_tri_value) : null;
+  const baseN500 = hasNifty500 ? findFirstPositive(visiblePoints, (p) => p.nifty500_tri_value) : null;
+
+  return visiblePoints.map((p) => ({
+    ...p,
+    portfolio_value:
+      baseLucid !== null && baseLucid > 0
+        ? initialCapital * (p.portfolio_value / baseLucid)
+        : p.portfolio_value,
+    nifty50_tri_value:
+      hasNifty50 && p.nifty50_tri_value !== null && baseN50 !== null && baseN50 > 0
+        ? initialCapital * (p.nifty50_tri_value / baseN50)
+        : hasNifty50
+        ? p.nifty50_tri_value
+        : null,
+    nifty500_tri_value:
+      hasNifty500 && p.nifty500_tri_value !== null && baseN500 !== null && baseN500 > 0
+        ? initialCapital * (p.nifty500_tri_value / baseN500)
+        : hasNifty500
+        ? p.nifty500_tri_value
+        : null,
+  }));
+}
+
 export function BacktestGrowthChart({
   points,
   initialCapital,
@@ -39,9 +99,18 @@ export function BacktestGrowthChart({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const visiblePoints = useMemo(() => filterPointsByWindow(points, zoomWindow), [points, zoomWindow]);
+  const isSubWindow =
+    zoomWindow !== "ALL" &&
+    visiblePoints.length >= 2 &&
+    visiblePoints[0].trade_date !== points[0]?.trade_date;
 
-  const { minVal, valRange, pathLucid, pathN50, pathN500, yTicks } = useMemo(() => {
-    if (visiblePoints.length < 2) {
+  const displayPoints = useMemo(
+    () => rebaseWindowPoints(visiblePoints, isSubWindow, initialCapital, hasNifty50, hasNifty500),
+    [visiblePoints, isSubWindow, initialCapital, hasNifty50, hasNifty500],
+  );
+
+  const { minVal, valRange, pathLucid, pathN50, pathN500, yTicks, baselineY } = useMemo(() => {
+    if (displayPoints.length < 2) {
       return {
         minVal: 0,
         valRange: Math.max(1, initialCapital * 0.2),
@@ -49,29 +118,30 @@ export function BacktestGrowthChart({
         pathN50: "",
         pathN500: "",
         yTicks: [],
+        baselineY: null as number | null,
       };
     }
 
-    // Inside a zoomed sub-range, display actual simulated INR values directly from backend curve
-    const vals: number[] = [];
-    for (const p of visiblePoints) {
+    // Rebased curves all originate at initialCapital so relative gains and losses align vertically
+    const vals: number[] = initialCapital > 0 ? [initialCapital] : [];
+    for (const p of displayPoints) {
       vals.push(p.portfolio_value);
       if (hasNifty50 && p.nifty50_tri_value !== null) vals.push(p.nifty50_tri_value);
       if (hasNifty500 && p.nifty500_tri_value !== null) vals.push(p.nifty500_tri_value);
     }
     const rawMin = Math.min(...vals);
     const rawMax = Math.max(...vals);
-    const pad = Math.max(1000, (rawMax - rawMin) * 0.08);
+    const pad = Math.max(initialCapital * 0.005, (rawMax - rawMin) * 0.08);
     const lo = Math.max(0, rawMin - pad);
     const hi = rawMax + pad;
     const rng = Math.max(1, hi - lo);
 
     const buildPath = (getter: (p: BacktestEquityPointItem) => number | null) => {
       const coords: string[] = [];
-      visiblePoints.forEach((pt, idx) => {
+      displayPoints.forEach((pt, idx) => {
         const v = getter(pt);
         if (v === null) return;
-        const x = 64 + (idx / Math.max(1, visiblePoints.length - 1)) * 716;
+        const x = 64 + (idx / Math.max(1, displayPoints.length - 1)) * 716;
         const y = 240 - ((v - lo) / rng) * 205;
         coords.push(`${coords.length === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`);
       });
@@ -83,6 +153,8 @@ export function BacktestGrowthChart({
       value: lo + frac * rng,
     }));
 
+    const refBaselineY = initialCapital > 0 ? 240 - ((initialCapital - lo) / rng) * 205 : null;
+
     return {
       minVal: lo,
       valRange: rng,
@@ -90,39 +162,46 @@ export function BacktestGrowthChart({
       pathN50: hasNifty50 ? buildPath((p) => p.nifty50_tri_value) : "",
       pathN500: hasNifty500 ? buildPath((p) => p.nifty500_tri_value) : "",
       yTicks: ticks,
+      baselineY: refBaselineY,
     };
-  }, [visiblePoints, initialCapital, hasNifty50, hasNifty500]);
+  }, [displayPoints, initialCapital, hasNifty50, hasNifty500]);
 
   const activePoint =
-    hoverIdx !== null && visiblePoints[hoverIdx]
-      ? visiblePoints[hoverIdx]
-      : visiblePoints[visiblePoints.length - 1] || null;
+    hoverIdx !== null && displayPoints[hoverIdx]
+      ? displayPoints[hoverIdx]
+      : displayPoints[displayPoints.length - 1] || null;
 
   const activeX =
-    hoverIdx !== null && visiblePoints.length > 1
-      ? 64 + (hoverIdx / (visiblePoints.length - 1)) * 716
+    hoverIdx !== null && displayPoints.length > 1
+      ? 64 + (hoverIdx / (displayPoints.length - 1)) * 716
       : null;
 
-  const basePoint = visiblePoints[0] || null;
-  const pctFromStart = (cur: number | null, base: number | null) => {
-    if (cur === null || base === null || base <= 0) return null;
-    return ((cur / base) - 1) * 100;
+  const basePoint = displayPoints[0] || null;
+  const pctFromBase = (cur: number | null) => {
+    if (cur === null || initialCapital <= 0) return null;
+    return ((cur / initialCapital) - 1) * 100;
   };
 
   const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (visiblePoints.length < 2) return;
+    if (displayPoints.length < 2) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const relX = ((e.clientX - rect.left) / rect.width) * 800;
     const norm = Math.max(0, Math.min(1, (relX - 64) / 716));
-    setHoverIdx(Math.round(norm * (visiblePoints.length - 1)));
+    setHoverIdx(Math.round(norm * (displayPoints.length - 1)));
   };
 
-  const lucidBaseVal = zoomWindow === "ALL" ? initialCapital : (basePoint?.portfolio_value ?? initialCapital);
-  const n50BaseVal = zoomWindow === "ALL" ? initialCapital : (basePoint?.nifty50_tri_value ?? initialCapital);
-  const n500BaseVal = zoomWindow === "ALL" ? initialCapital : (basePoint?.nifty500_tri_value ?? initialCapital);
-  const lucidDisplayPct = pctFromStart(activePoint?.portfolio_value ?? null, lucidBaseVal) ?? 0;
-  const n50DisplayPct = pctFromStart(activePoint?.nifty50_tri_value ?? null, n50BaseVal) ?? 0;
-  const n500DisplayPct = pctFromStart(activePoint?.nifty500_tri_value ?? null, n500BaseVal) ?? 0;
+  const lucidDisplayPct = pctFromBase(activePoint?.portfolio_value ?? null) ?? 0;
+  const lucidDisplayPnl = activePoint ? activePoint.portfolio_value - initialCapital : 0;
+  const n50DisplayPct = pctFromBase(activePoint?.nifty50_tri_value ?? null) ?? 0;
+  const n50DisplayPnl =
+    activePoint?.nifty50_tri_value !== null && activePoint?.nifty50_tri_value !== undefined
+      ? activePoint.nifty50_tri_value - initialCapital
+      : 0;
+  const n500DisplayPct = pctFromBase(activePoint?.nifty500_tri_value ?? null) ?? 0;
+  const n500DisplayPnl =
+    activePoint?.nifty500_tri_value !== null && activePoint?.nifty500_tri_value !== undefined
+      ? activePoint.nifty500_tri_value - initialCapital
+      : 0;
 
   return (
     <div className="space-y-3" data-testid="backtest-growth-chart">
@@ -171,45 +250,72 @@ export function BacktestGrowthChart({
             <span className="text-[10px] font-bold uppercase text-[#66758A] block">
               {hoverIdx !== null ? "Inspected Date" : "Latest Valuation"}
             </span>
-            <span className="font-bold text-[#142A3B] tabular-nums">{activePoint.trade_date}</span>
-          </div>
-          <div>
-            <span className="text-[10px] font-bold uppercase text-[#166534] block">Lucid Portfolio</span>
-            <span className="font-bold text-[#142A3B] tabular-nums">
-              ₹{activePoint.portfolio_value.toLocaleString("en-IN")}
+            <span className="font-bold text-[#142A3B] tabular-nums block">{activePoint.trade_date}</span>
+            <span className="text-[10px] text-[#66758A] tabular-nums block mt-0.5">
+              Base: {fmtInrExact(initialCapital)}
             </span>
-            <span className={`ml-1.5 text-[11px] font-semibold ${lucidDisplayPct >= 0 ? "text-[#166534]" : "text-[#B91C1C]"}`}>
-              ({lucidDisplayPct >= 0 ? "+" : ""}
+          </div>
+          <div data-testid="growth-strip-lucid">
+            <span className="text-[10px] font-bold uppercase text-[#166534] block">Lucid Portfolio</span>
+            <span
+              data-testid="growth-lucid-value"
+              className="font-bold text-[#142A3B] tabular-nums block"
+            >
+              {fmtInrExact(activePoint.portfolio_value)}
+            </span>
+            <span
+              data-testid="growth-lucid-return"
+              className={`text-[11px] font-semibold tabular-nums block mt-0.5 ${
+                lucidDisplayPct >= 0 ? "text-[#166534]" : "text-[#B91C1C]"
+              }`}
+            >
+              {fmtSignedInrExact(lucidDisplayPnl)} ({lucidDisplayPct >= 0 ? "+" : ""}
               {lucidDisplayPct.toFixed(2)}%)
             </span>
           </div>
           {hasNifty50 && (
-            <div>
+            <div data-testid="growth-strip-n50">
               <span className="text-[10px] font-bold uppercase text-[#1D4ED8] block">Nifty 50 TRI</span>
-              <span className="font-bold text-[#142A3B] tabular-nums">
+              <span
+                data-testid="growth-n50-value"
+                className="font-bold text-[#142A3B] tabular-nums block"
+              >
                 {activePoint.nifty50_tri_value !== null
-                  ? `₹${activePoint.nifty50_tri_value.toLocaleString("en-IN")}`
+                  ? fmtInrExact(activePoint.nifty50_tri_value)
                   : "N/A"}
               </span>
-              {activePoint.nifty50_tri_value !== null && basePoint.nifty50_tri_value !== null && (
-                <span className="ml-1.5 text-[11px] font-semibold text-[#1D4ED8]">
-                  ({n50DisplayPct >= 0 ? "+" : ""}
+              {activePoint.nifty50_tri_value !== null && (
+                <span
+                  data-testid="growth-n50-return"
+                  className={`text-[11px] font-semibold tabular-nums block mt-0.5 ${
+                    n50DisplayPct >= 0 ? "text-[#1D4ED8]" : "text-[#B91C1C]"
+                  }`}
+                >
+                  {fmtSignedInrExact(n50DisplayPnl)} ({n50DisplayPct >= 0 ? "+" : ""}
                   {n50DisplayPct.toFixed(2)}%)
                 </span>
               )}
             </div>
           )}
           {hasNifty500 && (
-            <div>
+            <div data-testid="growth-strip-n500">
               <span className="text-[10px] font-bold uppercase text-[#B45309] block">Nifty 500 TRI</span>
-              <span className="font-bold text-[#142A3B] tabular-nums">
+              <span
+                data-testid="growth-n500-value"
+                className="font-bold text-[#142A3B] tabular-nums block"
+              >
                 {activePoint.nifty500_tri_value !== null
-                  ? `₹${activePoint.nifty500_tri_value.toLocaleString("en-IN")}`
+                  ? fmtInrExact(activePoint.nifty500_tri_value)
                   : "N/A"}
               </span>
-              {activePoint.nifty500_tri_value !== null && basePoint.nifty500_tri_value !== null && (
-                <span className="ml-1.5 text-[11px] font-semibold text-[#B45309]">
-                  ({n500DisplayPct >= 0 ? "+" : ""}
+              {activePoint.nifty500_tri_value !== null && (
+                <span
+                  data-testid="growth-n500-return"
+                  className={`text-[11px] font-semibold tabular-nums block mt-0.5 ${
+                    n500DisplayPct >= 0 ? "text-[#B45309]" : "text-[#B91C1C]"
+                  }`}
+                >
+                  {fmtSignedInrExact(n500DisplayPnl)} ({n500DisplayPct >= 0 ? "+" : ""}
                   {n500DisplayPct.toFixed(2)}%)
                 </span>
               )}
@@ -237,17 +343,30 @@ export function BacktestGrowthChart({
             </g>
           ))}
 
+          {/* Break-even baseline at initial hypothetical capital */}
+          {baselineY !== null && baselineY >= 30 && baselineY <= 242 && (
+            <line
+              x1="64"
+              y1={baselineY}
+              x2="780"
+              y2={baselineY}
+              stroke="#94A3B8"
+              strokeWidth="1.2"
+              strokeDasharray="5 4"
+            />
+          )}
+
           {/* X-axis start and end labels */}
-          {visiblePoints.length >= 2 && (
+          {displayPoints.length >= 2 && (
             <>
               <text x="64" y="260" textAnchor="start" fontSize="10" fill="#66758A" fontWeight="600">
-                {visiblePoints[0].trade_date}
+                {displayPoints[0].trade_date}
               </text>
               <text x="422" y="260" textAnchor="middle" fontSize="10" fill="#66758A" fontWeight="600">
-                {visiblePoints[Math.floor(visiblePoints.length / 2)].trade_date}
+                {displayPoints[Math.floor(displayPoints.length / 2)].trade_date}
               </text>
               <text x="780" y="260" textAnchor="end" fontSize="10" fill="#66758A" fontWeight="600">
-                {visiblePoints[visiblePoints.length - 1].trade_date}
+                {displayPoints[displayPoints.length - 1].trade_date}
               </text>
             </>
           )}
@@ -293,7 +412,7 @@ export function BacktestGrowthChart({
           )}
         </svg>
         <div className="px-2 pt-1 text-[11px] text-[#66758A]">
-          Values normalized to initial hypothetical capital at effective start ({visiblePoints[0]?.trade_date}).
+          Values normalized to initial hypothetical capital ({fmtInrExact(initialCapital)}) at effective start ({displayPoints[0]?.trade_date}) — dashed line marks break-even capital.
         </div>
       </div>
     </div>

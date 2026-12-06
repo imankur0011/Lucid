@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import {
   loginDemoUser,
+  verifyAuthSession,
   getAuthToken,
   fetchProfile,
   fetchGoals,
@@ -46,6 +47,7 @@ export type AppView = "landing" | "auth" | "onboarding" | "dashboard";
 export default function Home() {
   // Primary application view state machine
   const [appView, setAppView] = useState<AppView>("landing");
+  const [authInitialMode, setAuthInitialMode] = useState<"register" | "login">("register");
   const [activeTab, setActiveTab] = useState<NavigationTab>("results");
 
   // Loading & Generation Stepper State
@@ -113,7 +115,8 @@ export default function Home() {
   };
 
   // Helper to load all authenticated user data
-  const loadUserData = useCallback(async (options?: { skipBenchmark?: boolean }) => {
+  const loadUserData = useCallback(async (options?: { skipBenchmark?: boolean }): Promise<{ hasPortfolio: boolean }> => {
+    let hasPortfolio = false;
     try {
       const [prof, userGoals, qList, latestAss, ports, bench] = await Promise.allSettled([
         fetchProfile(),
@@ -132,12 +135,14 @@ export default function Home() {
         setAllPortfolios(ports.value);
         if (ports.value.length > 0 && ports.value[0].latest_version) {
           setPortfolio(ports.value[0].latest_version);
+          hasPortfolio = true;
         }
       }
       if (bench.status === "fulfilled" && bench.value) setBenchmarkData(bench.value);
     } catch (err: unknown) {
       console.error("Error loading user data:", err);
     }
+    return { hasPortfolio };
   }, []);
 
   const hydrateDefaultBenchmark = useCallback(() => {
@@ -146,31 +151,38 @@ export default function Home() {
       .catch(() => {});
   }, []);
 
-  // Check initial authentication token on load
+  // Restore and verify an existing session token without triggering automatic demo login
   useEffect(() => {
     let active = true;
     const existingToken = getAuthToken();
-    const tokenPromise = existingToken
-      ? Promise.resolve(existingToken)
-      : loginDemoUser().then((res) => res.access_token);
+    if (!existingToken) {
+      return;
+    }
 
-    tokenPromise
-      .then((tok) => {
-        if (!active) return;
-        setJwtToken(tok);
-        return loadUserData({ skipBenchmark: true });
-      })
-      .then(() => {
-        if (active) hydrateDefaultBenchmark();
+    verifyAuthSession()
+      .then((valid) => {
+        if (!active || !valid) {
+          if (active) setJwtToken(null);
+          return;
+        }
+        setJwtToken(existingToken);
+        return loadUserData({ skipBenchmark: true }).then(() => {
+          if (active) hydrateDefaultBenchmark();
+        });
       })
       .catch((err) => {
-        console.warn("Background demo login initialization note:", err);
+        console.warn("Session restoration note:", err);
       });
 
     return () => {
       active = false;
     };
   }, [loadUserData, hydrateDefaultBenchmark]);
+
+  const openAuthView = (mode: "register" | "login") => {
+    setAuthInitialMode(mode);
+    setAppView("auth");
+  };
 
   // Derived client-safe auth flags to prevent SSR/client hydration mismatches
   const isUserAuthenticated = mounted && Boolean(jwtToken);
@@ -205,8 +217,12 @@ export default function Home() {
     setProfile(null);
     setPortfolio(null);
     setAllPortfolios([]);
+    setGoals([]);
     setAssessment(null);
     setDiagnosisResult(null);
+    setScenarioResult(null);
+    setBenchmarkData(null);
+    setBacktestPreloadTarget(null);
     setAppView("landing");
   };
 
@@ -410,6 +426,10 @@ export default function Home() {
         onTabChange={setActiveTab}
         assessment={assessment}
         onOpenAuthModal={async () => {
+          if (!isUserAuthenticated && !getAuthToken()) {
+            openAuthView("login");
+            return;
+          }
           setIsAuthModalOpen(true);
           try {
             const freshProfile = await fetchProfile();
@@ -418,13 +438,21 @@ export default function Home() {
             // Non-blocking
           }
         }}
+        onLogin={() => openAuthView("login")}
         onStartOnboarding={() => {
-          if (!isUserAuthenticated && !getAuthToken()) setAppView("auth");
+          if (!isUserAuthenticated && !getAuthToken()) openAuthView("register");
           else setAppView("onboarding");
         }}
         onGoToLanding={() => setAppView("landing")}
-        onGoToDashboard={() => setAppView("dashboard")}
+        onGoToDashboard={() => {
+          if (!isUserAuthenticated && !getAuthToken()) openAuthView("login");
+          else setAppView("dashboard");
+        }}
         onGoToBacktesting={() => {
+          if (!isUserAuthenticated && !getAuthToken()) {
+            openAuthView("login");
+            return;
+          }
           setAppView("dashboard");
           setActiveTab("benchmarks");
         }}
@@ -460,9 +488,9 @@ export default function Home() {
           <LandingPage
             onGetStarted={() => {
               if (isUserAuthenticated || getAuthToken()) setAppView("onboarding");
-              else setAppView("auth");
+              else openAuthView("register");
             }}
-            onLogin={() => setAppView("auth")}
+            onLogin={() => openAuthView("login")}
             onDemoLogin={handleDemoLogin}
             existingPortfolio={userHasPortfolio ? portfolio : null}
             onViewExistingPortfolio={() => {
@@ -479,11 +507,18 @@ export default function Home() {
         {/* ======================================================== */}
         {appView === "auth" && (
           <AuthView
-            onSuccess={async () => {
+            key={`auth-${authInitialMode}`}
+            initialMode={authInitialMode}
+            onSuccess={async (authMethod) => {
               const tok = getAuthToken();
               setJwtToken(tok);
-              await loadUserData();
-              setAppView("onboarding");
+              const { hasPortfolio } = await loadUserData();
+              if (authMethod === "login" && hasPortfolio) {
+                setAppView("dashboard");
+                setActiveTab("results");
+              } else {
+                setAppView("onboarding");
+              }
             }}
             onCancel={() => setAppView("landing")}
             onProfileUpdated={(updated) => setProfile(updated)}
@@ -502,6 +537,10 @@ export default function Home() {
             onCancel={() => {
               if (portfolio) setAppView("dashboard");
               else setAppView("landing");
+            }}
+            onRequireAuth={() => {
+              setErrorMessage("Please log in or create an account before generating a portfolio.");
+              openAuthView("login");
             }}
             loading={loading}
             generationStage={generationStage}

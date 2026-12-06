@@ -105,10 +105,60 @@ test.describe.serial('Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark
     await expect(page.locator('text=Portfolio growth comparison')).toBeVisible();
     await expect(page.locator('[data-testid="backtest-growth-chart"]')).toBeVisible();
 
-    // Test interactive zoom timeframe controls
-    await page.locator('[data-testid="backtest-growth-chart"] button:has-text("3M")').click();
-    await page.locator('[data-testid="backtest-growth-chart"] button:has-text("6M")').click();
-    await page.locator('[data-testid="backtest-growth-chart"] button:has-text("Full Period")').click();
+    // Test interactive zoom timeframe controls: both valuations/returns and curve rebasing update per window
+    const chartBox = page.locator('[data-testid="backtest-growth-chart"]');
+    const fullLucidVal = await chartBox.locator('[data-testid="growth-lucid-value"]').innerText();
+    const fullLucidRet = await chartBox.locator('[data-testid="growth-lucid-return"]').innerText();
+    expect(fullLucidVal).toContain('₹');
+    expect(fullLucidRet).toMatch(/₹.*%/);
+
+    const parseSvgEndpointY = (d: string | null, which: 'start' | 'end'): number => {
+      expect(d).toBeTruthy();
+      const cmds = (d || '').trim().split(/\s+/);
+      const target = which === 'start' ? cmds[0] : cmds[cmds.length - 1];
+      const coords = target.replace(/^[ML]/, '').split(',');
+      return Number.parseFloat(coords[1]);
+    };
+
+    await chartBox.locator('button:has-text("6M")').click();
+    const val6M = await chartBox.locator('[data-testid="growth-lucid-value"]').innerText();
+    const ret6M = await chartBox.locator('[data-testid="growth-lucid-return"]').innerText();
+    expect(val6M).not.toBe(fullLucidVal);
+    expect(ret6M).not.toBe(fullLucidRet);
+
+    // All series in a rebased 6M sub-window must originate at the same normalized initial-capital Y coordinate
+    const lucidStart6M = parseSvgEndpointY(await chartBox.locator('svg path[stroke="#16A34A"]').getAttribute('d'), 'start');
+    const n50Start6M = parseSvgEndpointY(await chartBox.locator('svg path[stroke="#2563EB"]').getAttribute('d'), 'start');
+    const n500Start6M = parseSvgEndpointY(await chartBox.locator('svg path[stroke="#D97706"]').getAttribute('d'), 'start');
+    expect(Math.abs(lucidStart6M - n50Start6M)).toBeLessThan(0.5);
+    expect(Math.abs(lucidStart6M - n500Start6M)).toBeLessThan(0.5);
+
+    await chartBox.locator('button:has-text("3M")').click();
+    const val3M = await chartBox.locator('[data-testid="growth-lucid-value"]').innerText();
+    const ret3M = await chartBox.locator('[data-testid="growth-lucid-return"]').innerText();
+    expect(val3M).not.toBe(fullLucidVal);
+    expect(ret3M).not.toBe(fullLucidRet);
+
+    await chartBox.locator('button:has-text("Full Period")').click();
+    await expect(chartBox.locator('[data-testid="growth-lucid-value"]')).toHaveText(fullLucidVal);
+
+    // Verify Monthly Rebalancing Activity & Holdings Breakdown renders real cycles & expandable per-stock actions
+    const rbSection = page.locator('[data-testid="backtest-rebalancing-section"]');
+    await expect(rbSection).toBeVisible();
+    await expect(rbSection.locator('text=Periodic Rebalancing Activity (MONTHLY)')).toBeVisible();
+    const rbCyclesText = await rbSection.locator('[data-testid="rebalance-cycles-count"]').innerText();
+    expect(Number.parseInt(rbCyclesText, 10)).toBeGreaterThanOrEqual(6);
+    await expect(rbSection.locator('[data-testid="rebalance-initial-added"]')).toBeVisible();
+    await expect(rbSection.locator('[data-testid="rebalance-new-added-count"]')).toBeVisible();
+    await expect(rbSection.locator('[data-testid="rebalance-bought-summary"]')).toBeVisible();
+    await expect(rbSection.locator('[data-testid="rebalance-sold-summary"]')).toBeVisible();
+    await expect(rbSection.locator('[data-testid="rebalance-held-summary"]')).toBeVisible();
+
+    await rbSection.getByRole('button', { name: 'Details', exact: true }).first().click();
+    await expect(rbSection.locator('th:has-text("Shares (Before → After)")')).toBeVisible();
+    await expect(rbSection.locator('th:has-text("Delta Qty")')).toBeVisible();
+    await rbSection.getByRole('button', { name: 'Include Day 0 Initial Allocation' }).click();
+    await expect(rbSection.getByText('Day 0 Init', { exact: true })).toBeVisible();
 
     // Verify Risk & Return Comparison Table, Drawdown, Monthly Heatmap, Stock Contributions & Cost Breakdown
     await expect(page.locator('h3:has-text("Return & Risk Benchmark Comparison")')).toBeVisible();
@@ -255,5 +305,179 @@ test.describe.serial('Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark
     await page.locator('button[title="Delete Backtest"]').first().click();
     await page.click('button:has-text("Confirm Delete")');
     await expect(page.locator('h2:has-text("Saved Backtests (0)")')).toBeVisible({ timeout: 10000 });
+  });
+
+  test('Workflow 4: Sub-period zoom rebases INR returns & places negative-return curves below positive benchmarks', async ({ page }) => {
+    expect(primaryToken).toBeTruthy();
+
+    const syntheticId = '11111111-2222-4333-8444-555555555555';
+    const syntheticPoints = [
+      { trade_date: '2021-11-30', portfolio_value: 100000, cash_balance: 500, invested_equity_value: 99500, cumulative_dividends: 0, cumulative_costs: 100, nifty50_tri_value: 100000, nifty500_tri_value: 100000, portfolio_drawdown_pct: 0, nifty50_drawdown_pct: 0, nifty500_drawdown_pct: 0 },
+      { trade_date: '2023-11-28', portfolio_value: 179134.31, cash_balance: 2000, invested_equity_value: 177134.31, cumulative_dividends: 1200, cumulative_costs: 300, nifty50_tri_value: 119937.03, nifty500_tri_value: 123738.01, portfolio_drawdown_pct: 0, nifty50_drawdown_pct: 0, nifty500_drawdown_pct: 0 },
+      { trade_date: '2025-11-27', portfolio_value: 360403.50, cash_balance: 5000, invested_equity_value: 355403.50, cumulative_dividends: 3400, cumulative_costs: 600, nifty50_tri_value: 161941.73, nifty500_tri_value: 170269.45, portfolio_drawdown_pct: -2.5, nifty50_drawdown_pct: -1.1, nifty500_drawdown_pct: -1.4 },
+      { trade_date: '2026-05-29', portfolio_value: 317752.22, cash_balance: 6000, invested_equity_value: 311752.22, cumulative_dividends: 4100, cumulative_costs: 720, nifty50_tri_value: 145899.76, nifty500_tri_value: 161542.13, portfolio_drawdown_pct: -25.18, nifty50_drawdown_pct: -10.2, nifty500_drawdown_pct: -8.9 },
+      { trade_date: '2026-08-28', portfolio_value: 337936.25, cash_balance: 7000, invested_equity_value: 330936.25, cumulative_dividends: 4400, cumulative_costs: 780, nifty50_tri_value: 150701.72, nifty500_tri_value: 168566.23, portfolio_drawdown_pct: -10.5, nifty50_drawdown_pct: -7.1, nifty500_drawdown_pct: -3.2 },
+      { trade_date: '2026-11-27', portfolio_value: 346857.77, cash_balance: 7502, invested_equity_value: 339355.77, cumulative_dividends: 4800, cumulative_costs: 850, nifty50_tri_value: 159804.10, nifty500_tri_value: 171785.85, portfolio_drawdown_pct: -6.1, nifty50_drawdown_pct: -2.2, nifty500_drawdown_pct: -0.5 },
+    ];
+
+    await page.route(`**/api/v1/backtests`, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          backtests: [
+            {
+              backtest_id: syntheticId,
+              title: 'Rebased Window Regression Test',
+              simulation_mode: 'MODE_A_RETROSPECTIVE_BASKET',
+              initial_capital: 100000,
+              holdings_count: 5,
+              requested_start_date: '2021-11-30',
+              requested_end_date: '2026-11-27',
+              effective_start_date: '2021-11-30',
+              effective_end_date: '2026-11-27',
+              rebalance_frequency: 'QUARTERLY',
+              portfolio_return_pct: 246.86,
+              nifty50_tri_return_pct: 59.8,
+              nifty500_tri_return_pct: 71.79,
+              status: 'completed',
+              created_at: '2026-11-30T10:00:00Z',
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route(`**/api/v1/backtests/${syntheticId}/results`, async (route) => {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          backtest_id: syntheticId,
+          title: 'Rebased Window Regression Test',
+          backtest_mode: 'MODE_A_HISTORICAL_BASKET',
+          simulation_mode: 'MODE_A_RETROSPECTIVE_BASKET',
+          status: 'completed',
+          initial_capital: 100000,
+          effective_start_date: '2021-11-30',
+          effective_end_date: '2026-11-27',
+          rebalance_frequency: 'QUARTERLY',
+          broker_profile: 'zerodha_delivery',
+          config: {
+            rebalance_frequency: 'QUARTERLY',
+            broker_profile_id: 'zerodha_delivery',
+            dp_account_type: 'standard',
+            fee_schedule_version: 'IN_COST_MODEL_2026_03_01',
+            risk_free_rate_pct: 7.0,
+          },
+          summary_metrics: {
+            initial_value: 100000,
+            final_value: 346857.77,
+            total_pnl: 246857.77,
+            total_return_pct: 246.86,
+            gross_return_pct: 247.02,
+            cagr_pct: 28.3,
+            annualized_volatility_pct: 21.58,
+            max_drawdown_pct: 25.18,
+            max_drawdown_peak_date: '2025-11-27',
+            max_drawdown_trough_date: '2026-05-29',
+            sharpe_ratio: 0.99,
+            sortino_ratio: 1.32,
+            calmar_ratio: 1.12,
+            beta_nifty50_tri: 0.94,
+            alpha_nifty50_tri_pct: 18.2,
+            beta_nifty500_tri: 0.92,
+            alpha_nifty500_tri_pct: 16.85,
+            excess_return_vs_nifty50_tri_pct: 187.06,
+            excess_return_vs_nifty500_tri_pct: 175.07,
+            excess_cagr_vs_nifty500_tri_pct: 16.85,
+            cash_balance_final: 7502,
+            reconciliation_diff_inr: 0,
+            trading_days: syntheticPoints.length,
+            trading_days_count: syntheticPoints.length,
+          },
+          benchmark_metrics: {
+            nifty50_tri: { initial_value: 100000, final_value: 159804.1, total_return_pct: 59.8, cagr_pct: 9.83, annualized_volatility_pct: 14.2, max_drawdown_pct: 12.1, sharpe_ratio: 0.52 },
+            nifty500_tri: { initial_value: 100000, final_value: 171785.85, total_return_pct: 71.79, cagr_pct: 11.45, annualized_volatility_pct: 15.1, max_drawdown_pct: 13.4, sharpe_ratio: 0.61 },
+          },
+          returns_breakdown: { monthly_grid: [], best_month: null, worst_month: null },
+          transaction_summary: {},
+          data_quality: { warnings: [] },
+          disclosures: [],
+        }),
+      });
+    });
+
+    await page.route(`**/api/v1/backtests/${syntheticId}/equity-curve`, async (route) => {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ backtest_id: syntheticId, initial_capital: 100000, points: syntheticPoints }),
+      });
+    });
+
+    await page.route(`**/api/v1/backtests/${syntheticId}/trades`, async (route) => {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ backtest_id: syntheticId, trades: [] }) });
+    });
+
+    await page.route(`**/api/v1/backtests/${syntheticId}/contributions`, async (route) => {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ backtest_id: syntheticId, contributions: [], sector_contributions: [] }) });
+    });
+
+    await page.goto('/');
+    await page.evaluate((jwt) => {
+      localStorage.setItem('lucid_jwt', jwt);
+    }, primaryToken);
+    await page.reload();
+
+    const viewBtn = page.locator('button:has-text("View My Portfolio"), button:has-text("My Portfolio")').first();
+    await expect(viewBtn).toBeVisible({ timeout: 10000 });
+    await viewBtn.click();
+    await expect(page.locator('text=Your Money, in Perspective')).toBeVisible({ timeout: 15000 });
+
+    await page.locator('nav button:has-text("Backtesting"), header button:has-text("Backtesting")').first().click();
+    await expect(page.locator('text=Rebased Window Regression Test')).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'View', exact: true }).first().click();
+
+    const chartBox = page.locator('[data-testid="backtest-growth-chart"]');
+    await expect(chartBox).toBeVisible({ timeout: 10000 });
+
+    // Full Period displays original end values
+    await expect(chartBox.locator('[data-testid="growth-lucid-value"]')).toHaveText('₹3,46,857.77');
+    await expect(chartBox.locator('[data-testid="growth-lucid-return"]')).toContainText('+246.86%');
+
+    // Switching to 1Y where Lucid is -3.76%, N50 is -1.32%, N500 is +0.89%
+    await chartBox.locator('button:has-text("1Y")').click();
+    await expect(chartBox.locator('[data-testid="growth-lucid-value"]')).toHaveText('₹96,241.51');
+    await expect(chartBox.locator('[data-testid="growth-lucid-return"]')).toHaveText('-₹3,758.49 (-3.76%)');
+    await expect(chartBox.locator('[data-testid="growth-n50-value"]')).toHaveText('₹98,680.00');
+    await expect(chartBox.locator('[data-testid="growth-n50-return"]')).toHaveText('-₹1,320.00 (-1.32%)');
+    await expect(chartBox.locator('[data-testid="growth-n500-value"]')).toHaveText('₹1,00,890.59');
+    await expect(chartBox.locator('[data-testid="growth-n500-return"]')).toHaveText('+₹890.59 (+0.89%)');
+
+    // Verify SVG coordinates place negative -3.76% Lucid BELOW -1.32% N50 and +0.89% N500 (larger Y = lower on screen)
+    const parseEndY = (d: string | null): number => {
+      const parts = (d || '').trim().split(/\s+/);
+      return Number.parseFloat(parts[parts.length - 1].replace(/^[ML]/, '').split(',')[1]);
+    };
+    const yEndLucid = parseEndY(await chartBox.locator('svg path[stroke="#16A34A"]').getAttribute('d'));
+    const yEndN50 = parseEndY(await chartBox.locator('svg path[stroke="#2563EB"]').getAttribute('d'));
+    const yEndN500 = parseEndY(await chartBox.locator('svg path[stroke="#D97706"]').getAttribute('d'));
+    expect(yEndLucid).toBeGreaterThan(yEndN50);
+    expect(yEndN50).toBeGreaterThan(yEndN500);
+
+    // Switching to 3Y, 6M, and 3M changes valuations and returns cleanly each time
+    await chartBox.locator('button:has-text("3Y")').click();
+    await expect(chartBox.locator('[data-testid="growth-lucid-value"]')).toHaveText('₹1,93,630.00');
+    await expect(chartBox.locator('[data-testid="growth-lucid-return"]')).toContainText('+93.63%');
+
+    await chartBox.locator('button:has-text("6M")').click();
+    await expect(chartBox.locator('[data-testid="growth-lucid-value"]')).toHaveText('₹1,09,159.83');
+    await expect(chartBox.locator('[data-testid="growth-lucid-return"]')).toContainText('+9.16%');
+
+    await chartBox.locator('button:has-text("3M")').click();
+    await expect(chartBox.locator('[data-testid="growth-lucid-value"]')).toHaveText('₹1,02,640.00');
+    await expect(chartBox.locator('[data-testid="growth-lucid-return"]')).toContainText('+2.64%');
   });
 });

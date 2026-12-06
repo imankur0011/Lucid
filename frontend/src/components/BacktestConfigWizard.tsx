@@ -62,7 +62,7 @@ export function BacktestConfigWizard({
   const [allocationMethod, setAllocationMethod] = useState<"lucid_recommended" | "equal_weight" | "custom">(
     "lucid_recommended",
   );
-  const [rebalanceFrequency, setRebalanceFrequency] = useState<string>("buy_and_hold");
+  const [rebalanceFrequency, setRebalanceFrequency] = useState<string>("monthly");
   const [driftThresholdPct, setDriftThresholdPct] = useState<string>("5");
   const [dividendHandling, setDividendHandling] = useState<"reinvest_pro_rata" | "accumulate_cash">(
     "reinvest_pro_rata",
@@ -109,7 +109,7 @@ export function BacktestConfigWizard({
           setAllocationMethod(
             (duplicateConfig.allocation_method as "lucid_recommended" | "equal_weight" | "custom") || "custom",
           );
-          setRebalanceFrequency(String(duplicateConfig.rebalance_frequency || "buy_and_hold"));
+          setRebalanceFrequency(String(duplicateConfig.rebalance_frequency || "monthly"));
           return;
         }
 
@@ -803,8 +803,8 @@ export function BacktestConfigWizard({
                 className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm"
               >
                 {(metadata?.rebalance_options || [
-                  { id: "buy_and_hold", label: "Buy and Hold (Default)" },
-                  { id: "monthly", label: "Monthly Rebalancing" },
+                  { id: "monthly", label: "Monthly Rebalancing (Default)" },
+                  { id: "buy_and_hold", label: "Buy and Hold" },
                   { id: "quarterly", label: "Quarterly Rebalancing" },
                   { id: "half_yearly", label: "Half-Yearly Rebalancing" },
                   { id: "yearly", label: "Yearly Rebalancing" },

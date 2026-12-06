@@ -6,13 +6,19 @@ import { registerUser, loginWithCredentials, loginDemoUser, updateProfile, UserP
 import { IconShield, IconAlertTriangle, IconBolt } from "./icons";
 
 interface AuthViewProps {
-  onSuccess: () => void;
+  initialMode?: "register" | "login";
+  onSuccess: (authMethod?: "register" | "login" | "demo") => void | Promise<void>;
   onCancel: () => void;
   onProfileUpdated?: (profile: UserProfile) => void;
 }
 
-export function AuthView({ onSuccess, onCancel, onProfileUpdated }: AuthViewProps) {
-  const [mode, setMode] = useState<"register" | "login">("register");
+export function AuthView({
+  initialMode = "register",
+  onSuccess,
+  onCancel,
+  onProfileUpdated,
+}: AuthViewProps) {
+  const [mode, setMode] = useState<"register" | "login">(initialMode);
   const [fullName, setFullName] = useState("");
   const [mobileNumber, setMobileNumber] = useState("");
   const [email, setEmail] = useState("");
@@ -63,7 +69,7 @@ export function AuthView({ onSuccess, onCancel, onProfileUpdated }: AuthViewProp
       } else {
         await loginWithCredentials(cleanEmail, password);
       }
-      onSuccess();
+      await onSuccess(mode);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Authentication failed. Please check your credentials.";
       setError(msg);
@@ -77,7 +83,7 @@ export function AuthView({ onSuccess, onCancel, onProfileUpdated }: AuthViewProp
     setError(null);
     try {
       await loginDemoUser();
-      onSuccess();
+      await onSuccess("demo");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load demo account.";
       setError(msg);

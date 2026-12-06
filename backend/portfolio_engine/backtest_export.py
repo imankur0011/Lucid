@@ -478,8 +478,59 @@ def export_backtest_pdf(
     story.append(tx_tbl)
     story.append(Spacer(1, 8))
 
+    # Rebalancing Activity Breakdown Table
+    alloc_snaps = getattr(run, "allocation_snapshots_json", None) or {}
+    rb_summary = alloc_snaps.get("rebalance_summary") or {}
+    rb_events = alloc_snaps.get("rebalance_snapshots") or []
+    story.append(Paragraph("5. Periodic Rebalancing Activity (New Added / Bought / Sold / Held)", h2_style))
+    rb_kpi_rows = [
+        ["Rebalance Strategy", str(rb_summary.get("rebalance_frequency", run.rebalance_frequency)).replace("_", " ").upper(), "Rebalance Events", str(rb_summary.get("total_rebalance_events", len(rb_events)))],
+        ["Initial Stocks Added (Day 0)", f"{rb_summary.get('initial_stocks_added', 0)} stocks ({rb_summary.get('initial_shares_bought', 0)} sh)", "New Added (Rebalances)", f"{rb_summary.get('total_new_stocks_added', 0)} stock additions"],
+        ["Bought (Rebalances)", f"{rb_summary.get('total_stock_buys', 0)} actions / +{rb_summary.get('total_shares_bought', 0)} sh ({_fmt_inr(rb_summary.get('total_buy_value_inr', 0))})", "Sold (Rebalances)", f"{rb_summary.get('total_stock_sells', 0)} actions / -{rb_summary.get('total_shares_sold', 0)} sh ({_fmt_inr(rb_summary.get('total_sell_value_inr', 0))})"],
+        ["Held Unchanged (Rebalances)", f"{rb_summary.get('total_stock_holds', 0)} stock-checks", "Rebalance Fees", _fmt_inr(rb_summary.get("total_rebalance_costs_inr", 0))],
+    ]
+    rb_kpi_tbl = Table(rb_kpi_rows, colWidths=[115, 130, 125, 135])
+    rb_kpi_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F1F5F9")),
+        ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#F1F5F9")),
+        ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),
+        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 7.5),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
+        ("PADDING", (0, 0), (-1, -1), 3.5),
+    ]))
+    story.append(rb_kpi_tbl)
+    if rb_events:
+        story.append(Spacer(1, 5))
+        ev_rows = [["#", "Month / Exec Date", "New", "Bought (Sh / INR)", "Sold (Sh / INR)", "Held", "Costs", "Cash %"]]
+        for idx_ev, ev in enumerate(rb_events[:24]):
+            ev_rows.append([
+                str(ev.get("event_number", idx_ev + 1)),
+                f"{ev.get('month_label', '')} ({ev.get('execution_date', '')})".strip(),
+                str(ev.get("new_stocks_added_count", 0)),
+                f"{ev.get('stocks_bought_count', 0)} (+{ev.get('total_bought_shares', 0)} sh | {_fmt_inr(ev.get('total_buy_value_inr', 0))})",
+                f"{ev.get('stocks_sold_count', 0)} (-{ev.get('total_sold_shares', 0)} sh | {_fmt_inr(ev.get('total_sell_value_inr', 0))})",
+                f"{ev.get('stocks_held_count', 0)} ({ev.get('held_unchanged_shares', 0)} sh)",
+                _fmt_inr(ev.get("total_cost_inr", 0)),
+                f"{float(ev.get('cash_pct', 0.0)):.1f}%",
+            ])
+        ev_tbl = Table(ev_rows, colWidths=[20, 92, 26, 118, 118, 56, 42, 33])
+        ev_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#142A3B")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
+            ("FONTSIZE", (0, 0), (-1, -1), 6.8),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+            ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
+            ("PADDING", (0, 0), (-1, -1), 3),
+        ]))
+        story.append(ev_tbl)
+    story.append(Spacer(1, 8))
+
     # Data Provenance, Assumptions, Warnings & Disclosures
-    story.append(Paragraph("5. Data Provenance, Methodology Assumptions & Limitations", h2_style))
+    story.append(Paragraph("6. Data Provenance, Methodology Assumptions & Limitations", h2_style))
     prov = dq.get("provenance") or {}
     bm_meta = dq.get("benchmark_sources") or {}
     n50_meta = bm_meta.get("NIFTY_50_TRI") or {}
@@ -502,7 +553,7 @@ def export_backtest_pdf(
     if warnings_list:
         story.append(Paragraph("<b>Data Quality Warnings:</b><br/>" + "<br/>".join(f"- {w}" for w in warnings_list), disc_style))
     story.append(Spacer(1, 5))
-    story.append(Paragraph("6. Mandatory Regulatory & Selection-Bias Disclosures", h2_style))
+    story.append(Paragraph("7. Mandatory Regulatory & Selection-Bias Disclosures", h2_style))
     for d in (run.disclosures_json or []):
         story.append(Paragraph(f"• {d}", disc_style))
         story.append(Spacer(1, 2))

@@ -87,6 +87,9 @@ export function DiagnosisView({
   const [parseError, setParseError] = useState<string | null>(null);
   const [previewData, setPreviewData] = useState<PortfolioImportPreviewResponse | null>(null);
   const [freshness, setFreshness] = useState<DataFreshnessMetadata | null>(null);
+  const [selectedPreset, setSelectedPreset] = useState<"balanced" | "tech" | "banking" | null>(null);
+  const [editingBannerCount, setEditingBannerCount] = useState<number | null>(null);
+  const editorCardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchMarketDataHealth()
@@ -140,6 +143,8 @@ export function DiagnosisView({
       const res = isPdf
         ? await uploadCasPdf(file, passwordOverride ?? casPassword)
         : await uploadHoldingsCsv(file);
+      syncManualRowsFromStaged(res.valid_holdings);
+      setEditingBannerCount(null);
       setPreviewData(res);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to parse uploaded holdings file";
@@ -171,6 +176,41 @@ export function DiagnosisView({
     );
   };
 
+  // Sync staged valid holdings into editable manual table rows
+  const syncManualRowsFromStaged = (holdings: ParsedHoldingPreview[]) => {
+    if (holdings.length === 0) return;
+    setManualRows(
+      holdings.map((h, idx) => ({
+        id: `${Date.now()}-${idx}`,
+        symbol: h.symbol,
+        exchange: h.exchange || "NSE",
+        quantity: String(h.quantity),
+        average_purchase_price:
+          h.average_purchase_price !== null && h.average_purchase_price !== undefined
+            ? String(h.average_purchase_price)
+            : "",
+      })),
+    );
+  };
+
+  // Transition cleanly from staging review back into an editable holdings view
+  const handleEditStagedHoldings = () => {
+    if (previewData && previewData.valid_holdings.length > 0) {
+      syncManualRowsFromStaged(previewData.valid_holdings);
+      setEditingBannerCount(previewData.valid_holdings.length);
+      if (activeTab !== "paste") {
+        setActiveTab("table");
+      }
+    } else if (activeTab === "presets") {
+      setActiveTab("table");
+    }
+    setParseError(null);
+    setPreviewData(null);
+    setTimeout(() => {
+      editorCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+
   // Parse Manual Rows to Staging Preview
   const handleStageManualRows = async () => {
     setParseError(null);
@@ -187,6 +227,7 @@ export function DiagnosisView({
     setParsingText(true);
     try {
       const res = await parseHoldingsText(textPayload, "manual");
+      setEditingBannerCount(null);
       setPreviewData(res);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to validate manual holdings";
@@ -206,6 +247,8 @@ export function DiagnosisView({
     setParsingText(true);
     try {
       const res = await parseHoldingsText(holdingsInput, "copy_paste");
+      syncManualRowsFromStaged(res.valid_holdings);
+      setEditingBannerCount(null);
       setPreviewData(res);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to parse holdings text";
@@ -217,19 +260,49 @@ export function DiagnosisView({
 
   // Load Preset
   const handleLoadPreset = async (preset: "balanced" | "tech" | "banking") => {
-    let presetText = "";
-    if (preset === "tech") {
-      presetText = "TCS: 50\nINFY: 60\nWIPRO: 80\nHCLTECH: 40\nTECHM: 30";
-    } else if (preset === "banking") {
-      presetText = "HDFCBANK: 80\nICICIBANK: 70\nSBIN: 90\nKOTAKBANK: 40";
-    } else {
-      presetText = "RELIANCE: 40\nTCS: 25\nHDFCBANK: 60\nINFY: 30";
-    }
+    const presetDefinitions: Record<
+      "balanced" | "tech" | "banking",
+      Array<{ symbol: string; quantity: string }>
+    > = {
+      tech: [
+        { symbol: "TCS", quantity: "50" },
+        { symbol: "INFY", quantity: "60" },
+        { symbol: "WIPRO", quantity: "80" },
+        { symbol: "HCLTECH", quantity: "40" },
+        { symbol: "TECHM", quantity: "30" },
+      ],
+      banking: [
+        { symbol: "HDFCBANK", quantity: "80" },
+        { symbol: "ICICIBANK", quantity: "70" },
+        { symbol: "SBIN", quantity: "90" },
+        { symbol: "KOTAKBANK", quantity: "40" },
+      ],
+      balanced: [
+        { symbol: "RELIANCE", quantity: "40" },
+        { symbol: "TCS", quantity: "25" },
+        { symbol: "HDFCBANK", quantity: "60" },
+        { symbol: "INFY", quantity: "30" },
+      ],
+    };
+    const chosen = presetDefinitions[preset];
+    const presetText = chosen.map((r) => `${r.symbol}: ${r.quantity}`).join("\n");
+    setSelectedPreset(preset);
     setHoldingsInput(presetText);
+    setManualRows(
+      chosen.map((r, idx) => ({
+        id: `${Date.now()}-${idx}`,
+        symbol: r.symbol,
+        exchange: "NSE",
+        quantity: r.quantity,
+        average_purchase_price: "",
+      })),
+    );
+    setEditingBannerCount(null);
     setParsingText(true);
     setParseError(null);
     try {
       const res = await parseHoldingsText(presetText, "copy_paste");
+      syncManualRowsFromStaged(res.valid_holdings);
       setPreviewData(res);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load preset holdings";
@@ -294,7 +367,7 @@ export function DiagnosisView({
 
       {/* 2. Input Methods & Staging Step */}
       {!diagnosisResult && (
-        <div className="space-y-6">
+        <div className="space-y-6" ref={editorCardRef}>
           <div className="bg-white rounded-2xl border border-[#E5E3DA] p-6 shadow-xs">
             {/* Input Method Navigation Tabs */}
             <div className="flex flex-wrap items-center gap-2 border-b border-[#E5E3DA] pb-4 mb-6">
@@ -303,7 +376,10 @@ export function DiagnosisView({
               </span>
               <button
                 type="button"
-                onClick={() => setActiveTab("presets")}
+                onClick={() => {
+                  setEditingBannerCount(null);
+                  setActiveTab("presets");
+                }}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "presets"
                     ? "bg-[#142A3B] text-white shadow-xs"
@@ -316,7 +392,10 @@ export function DiagnosisView({
 
               <button
                 type="button"
-                onClick={() => setActiveTab("table")}
+                onClick={() => {
+                  setEditingBannerCount(null);
+                  setActiveTab("table");
+                }}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "table"
                     ? "bg-[#142A3B] text-white shadow-xs"
@@ -329,7 +408,10 @@ export function DiagnosisView({
 
               <button
                 type="button"
-                onClick={() => setActiveTab("csv")}
+                onClick={() => {
+                  setEditingBannerCount(null);
+                  setActiveTab("csv");
+                }}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "csv"
                     ? "bg-[#142A3B] text-white shadow-xs"
@@ -342,7 +424,10 @@ export function DiagnosisView({
 
               <button
                 type="button"
-                onClick={() => setActiveTab("paste")}
+                onClick={() => {
+                  setEditingBannerCount(null);
+                  setActiveTab("paste");
+                }}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "paste"
                     ? "bg-[#142A3B] text-white shadow-xs"
@@ -361,68 +446,56 @@ export function DiagnosisView({
                   Select a pre-built portfolio to immediately simulate diagnosis and integer rebalancing across Indian equities:
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <button
-                    type="button"
-                    onClick={() => handleLoadPreset("balanced")}
-                    className="p-4 rounded-xl border border-[#E5E3DA] bg-[#F7F6F1] hover:border-[#285C4D] hover:bg-white text-left transition-all cursor-pointer group"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-bold text-sm text-[#142A3B] group-hover:text-[#285C4D]">
-                        Balanced Bluechip Core
-                      </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
-                        Diverse
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#66758A] mb-2">
-                      40 RELIANCE, 25 TCS, 60 HDFCBANK, 30 INFY across energy, IT, and banking.
-                    </p>
-                    <span className="text-[11px] font-semibold text-[#285C4D] flex items-center gap-1">
-                      Load &amp; Stage Preset <IconArrowRight className="w-3 h-3" />
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleLoadPreset("tech")}
-                    className="p-4 rounded-xl border border-[#E5E3DA] bg-[#F7F6F1] hover:border-[#285C4D] hover:bg-white text-left transition-all cursor-pointer group"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-bold text-sm text-[#142A3B] group-hover:text-[#285C4D]">
-                        Concentrated IT Heavy
-                      </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
-                        High Drift
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#66758A] mb-2">
-                      50 TCS, 60 INFY, 80 WIPRO, 40 HCLTECH, 30 TECHM with severe sector overweight.
-                    </p>
-                    <span className="text-[11px] font-semibold text-[#285C4D] flex items-center gap-1">
-                      Load &amp; Stage Preset <IconArrowRight className="w-3 h-3" />
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleLoadPreset("banking")}
-                    className="p-4 rounded-xl border border-[#E5E3DA] bg-[#F7F6F1] hover:border-[#285C4D] hover:bg-white text-left transition-all cursor-pointer group"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-bold text-sm text-[#142A3B] group-hover:text-[#285C4D]">
-                        Banking &amp; Financials Heavy
-                      </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold">
-                        Cyclical
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#66758A] mb-2">
-                      80 HDFCBANK, 70 ICICIBANK, 90 SBIN, 40 KOTAKBANK across private and PSU lenders.
-                    </p>
-                    <span className="text-[11px] font-semibold text-[#285C4D] flex items-center gap-1">
-                      Load &amp; Stage Preset <IconArrowRight className="w-3 h-3" />
-                    </span>
-                  </button>
+                  {[
+                    {
+                      key: "balanced" as const,
+                      title: "Balanced Bluechip Core",
+                      badge: "Diverse",
+                      badgeClass: "bg-emerald-100 text-emerald-800",
+                      summary: "40 RELIANCE, 25 TCS, 60 HDFCBANK, 30 INFY across energy, IT, and banking.",
+                    },
+                    {
+                      key: "tech" as const,
+                      title: "Concentrated IT Heavy",
+                      badge: "High Drift",
+                      badgeClass: "bg-amber-100 text-amber-800",
+                      summary: "50 TCS, 60 INFY, 80 WIPRO, 40 HCLTECH, 30 TECHM with severe sector overweight.",
+                    },
+                    {
+                      key: "banking" as const,
+                      title: "Banking & Financials Heavy",
+                      badge: "Cyclical",
+                      badgeClass: "bg-blue-100 text-blue-800",
+                      summary: "80 HDFCBANK, 70 ICICIBANK, 90 SBIN, 40 KOTAKBANK across private and PSU lenders.",
+                    },
+                  ].map((p) => {
+                    const isSelected = selectedPreset === p.key;
+                    return (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() => handleLoadPreset(p.key)}
+                        className={`p-4 rounded-xl border text-left transition-all cursor-pointer group ${
+                          isSelected
+                            ? "border-[#285C4D] bg-white ring-1 ring-[#285C4D]"
+                            : "border-[#E5E3DA] bg-[#F7F6F1] hover:border-[#285C4D] hover:bg-white"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-bold text-sm text-[#142A3B] group-hover:text-[#285C4D]">
+                            {p.title}
+                          </span>
+                          <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${p.badgeClass}`}>
+                            {p.badge}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#66758A] mb-2">{p.summary}</p>
+                        <span className="text-[11px] font-semibold text-[#285C4D] flex items-center gap-1">
+                          Load &amp; Stage Preset <IconArrowRight className="w-3 h-3" />
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-[#E5E3DA]">
@@ -434,6 +507,15 @@ export function DiagnosisView({
                     onClick={() => {
                       if (previewData && previewData.valid_holdings.length > 0) {
                         handleCommitDiagnosis();
+                      } else if (selectedPreset) {
+                        const rowsPayload = manualRows
+                          .filter((r) => r.symbol.trim() && parseFloat(r.quantity) > 0)
+                          .map((r) => ({
+                            symbol: r.symbol.trim().toUpperCase(),
+                            quantity: parseFloat(r.quantity),
+                            average_purchase_price: r.average_purchase_price ? parseFloat(r.average_purchase_price) : undefined,
+                          }));
+                        onDiagnose(rowsPayload);
                       } else {
                         onDiagnose([
                           { symbol: "RELIANCE", quantity: 40, average_purchase_price: 2500 },
@@ -456,6 +538,16 @@ export function DiagnosisView({
             {/* TAB 2: Table-Based Manual Entry */}
             {activeTab === "table" && (
               <div className="space-y-4">
+                {editingBannerCount !== null && (
+                  <div
+                    data-testid="diagnosis-edit-staged-banner"
+                    className="px-3.5 py-2.5 rounded-xl bg-[#ECF3F0] border border-[#C6D8D1] text-xs text-[#142A3B] flex items-center justify-between gap-2"
+                  >
+                    <span>
+                      Editing <strong>{editingBannerCount}</strong> staged holding{editingBannerCount === 1 ? "" : "s"} — adjust symbols, share counts, or buy prices below, then click <strong>Validate &amp; Stage Portfolio</strong>.
+                    </span>
+                  </div>
+                )}
                 <div className="text-xs text-[#66758A]">
                   Enter stock symbols, whole share quantities, and optional purchase prices to track unrealized gains:
                 </div>
@@ -818,7 +910,7 @@ export function DiagnosisView({
                 <div className="flex items-center gap-3 w-full sm:w-auto">
                   <button
                     type="button"
-                    onClick={() => setPreviewData(null)}
+                    onClick={handleEditStagedHoldings}
                     className="px-4 py-2.5 rounded-xl border border-[#E5E3DA] hover:bg-[#F7F6F1] text-xs font-semibold text-[#4A5568] transition-all cursor-pointer"
                   >
                     Edit Holdings

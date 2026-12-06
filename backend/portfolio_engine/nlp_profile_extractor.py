@@ -1007,7 +1007,7 @@ def deterministic_extract_investor_profile(text: str) -> StructuredInvestorProfi
 def extract_investor_profile_nlp(text: str, db: Optional[Session] = None) -> StructuredInvestorProfile:
     """
     Main extraction pipeline:
-    1. Runs Gemini 3.8 Flash structured reasoning with structured JSON prompt.
+    1. Runs configured Gemini LLM (default Gemini 4 Hydrogen XHIGH) structured reasoning with JSON prompt.
     2. Falls back gracefully to deterministic rule extractor upon rate limit, timeout, or failure.
     3. Maps extracted profile to active PostgreSQL RiskQuestion and RiskQuestionOption UUIDs.
     """
@@ -1020,9 +1020,9 @@ def extract_investor_profile_nlp(text: str, db: Optional[Session] = None) -> Str
     if llm:
         import time as _time
         try:
-            from backend.services.llm_governance import llm_governance
+            from backend.services.llm_governance import llm_governance, extract_llm_response_text
         except ImportError:
-            from services.llm_governance import llm_governance
+            from services.llm_governance import llm_governance, extract_llm_response_text
 
         _t0 = _time.perf_counter()
         llm_governance.record_attempt()
@@ -1061,13 +1061,14 @@ def extract_investor_profile_nlp(text: str, db: Optional[Session] = None) -> Str
                 SystemMessage(content=prompt),
                 HumanMessage(content=f"Investor Text:\n'''{text}'''"),
             ])
+            used_model = str(getattr(llm, "model", None) or getattr(settings, "llm_model", "gemini-4-hydrogen") or "gemini-4-hydrogen")
             llm_governance.record_success(
                 resp,
                 node_name="nlp_profile_extractor",
-                model=str(getattr(llm, "model", "gemini-3.8-flash")),
+                model=used_model,
                 latency_ms=(_time.perf_counter() - _t0) * 1000.0,
             )
-            raw = resp.content if hasattr(resp, "content") else str(resp)
+            raw = extract_llm_response_text(resp)
             clean_json = raw.strip()
             if clean_json.startswith("```"):
                 clean_json = re.sub(r"^```(?:json)?\n?", "", clean_json)
@@ -1149,7 +1150,7 @@ def extract_investor_profile_nlp(text: str, db: Optional[Session] = None) -> Str
             if data.get("has_contradiction"):
                 det_profile.contradictions = detect_contradictions(text)
 
-            det_profile.extraction_method = "gemini-3.8-flash"
+            det_profile.extraction_method = used_model
             profile = det_profile
         except Exception as exc:
             reason = llm_governance.record_failure(
