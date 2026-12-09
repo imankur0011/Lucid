@@ -2038,6 +2038,8 @@ def get_scheduler_telemetry(
 
 class AdoptAlternativeRequest(BaseModel):
     strategy_key: str
+    refresh_round: int = 0
+    exclude_symbols: Optional[List[str]] = None
 
 
 @router.get("/portfolios/{portfolio_id}/change-log")
@@ -2147,12 +2149,16 @@ def get_portfolio_crisis_replay(
 @router.get("/portfolios/{portfolio_id}/alternatives")
 def get_portfolio_alternatives(
     portfolio_id: uuid.UUID,
+    refresh_round: int = Query(0, ge=0, description="Iteration round (>=1 unlocks dynamic rotation across 9 strategy families)"),
+    exclude_strategies: Optional[str] = Query(None, description="Comma-separated strategy_keys already shown to cycle unseen mandates"),
+    exclude_symbols: Optional[str] = Query(None, description="Comma-separated NSE/BSE tickers to deprioritize for fresh cohort exploration"),
+    dynamic: bool = Query(False, description="Enable portfolio-aware dynamic mandate selection even on round 0"),
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    FR-D03 Alternative Scenarios: Generates parallel Defensive, Balanced Core, and
-    High-Conviction Growth portfolio alternatives using the investor's capital budget.
+    FR-D03 Alternative Scenarios: Generates parallel portfolio alternatives tailored to the
+    investor's capital budget and current portfolio, supporting dynamic strategy & cohort rotation.
     """
     port = (
         db.query(InvestorPortfolio)
@@ -2176,7 +2182,16 @@ def get_portfolio_alternatives(
     except ImportError:
         from portfolio_engine.alternatives_service import generate_alternative_scenarios
 
-    return generate_alternative_scenarios(latest_ver, db=db)
+    ex_strats = [s.strip() for s in exclude_strategies.split(",") if s.strip()] if exclude_strategies else None
+    ex_syms = [s.strip() for s in exclude_symbols.split(",") if s.strip()] if exclude_symbols else None
+    return generate_alternative_scenarios(
+        latest_ver,
+        db=db,
+        refresh_round=refresh_round,
+        exclude_strategies=ex_strats,
+        exclude_symbols=ex_syms,
+        dynamic_mode=dynamic,
+    )
 
 
 @router.post("/portfolios/{portfolio_id}/adopt-alternative", response_model=PortfolioVersionDetail)
@@ -2187,7 +2202,7 @@ def adopt_portfolio_alternative(
     db: Session = Depends(get_db),
 ):
     """
-    FR-D03 Adopts a generated alternative scenario (defensive | balanced | aggressive)
+    FR-D03 Adopts any generated alternative scenario strategy across the 9-strategy catalog
     as a new tracked PortfolioVersion (vN -> vN+1) so the investor can switch posture cleanly.
     """
     port = (
@@ -2213,7 +2228,15 @@ def adopt_portfolio_alternative(
         from portfolio_engine.alternatives_service import adopt_alternative_scenario
 
     try:
-        new_pv = adopt_alternative_scenario(port, latest_ver, payload.strategy_key, current_user, db)
+        new_pv = adopt_alternative_scenario(
+            port,
+            latest_ver,
+            payload.strategy_key,
+            current_user,
+            db,
+            refresh_round=payload.refresh_round,
+            exclude_symbols=payload.exclude_symbols,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

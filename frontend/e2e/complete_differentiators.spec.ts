@@ -26,7 +26,7 @@ async function enterDashboardWithPortfolio(page: Page) {
 }
 
 test.describe('Complete Differentiating & Core Features E2E Suite', () => {
-  test.setTimeout(90000);
+  test.setTimeout(120000);
 
   test('FR-D03 Alternatives, FR-D05 Freshness, FR-D07 Changelog, FR-D08 Risk Radar, FR-D02 Crisis Replay, FR-C10 CAS PDF UI, and Benchmarks Chart', async ({ page }) => {
     await enterDashboardWithPortfolio(page);
@@ -42,6 +42,21 @@ test.describe('Complete Differentiating & Core Features E2E Suite', () => {
     await expect(page.getByText('Defensive Capital Shield', { exact: true })).toBeVisible({ timeout: 25000 });
     await expect(page.getByText('Balanced Core Equilibrium', { exact: true })).toBeVisible();
     await expect(page.getByText('High-Conviction Growth', { exact: true })).toBeVisible();
+    await expect(page.getByText(/What This Recommendation Means/i)).toHaveCount(3);
+    await expect(page.getByText(/Parameters & Weights Used/i).first()).toBeVisible();
+
+    // FR-D03 Dynamic Refresh: Refresh Alternatives swaps to non-identical strategies & stock cohorts
+    const refreshAltBtn = page.locator('[data-testid="refresh-alternatives-btn"]');
+    await expect(refreshAltBtn).toBeVisible({ timeout: 10000 });
+    await refreshAltBtn.click();
+    await expect(page.getByText('Defensive Capital Shield', { exact: true })).toHaveCount(0, { timeout: 25000 });
+    await expect(page.getByText(/What This Recommendation Means/i)).toHaveCount(3);
+
+    // FR-D03 Suggest More (+3): Appends 3 more distinct recommendations (3 -> 6 visible cards)
+    const suggestMoreBtn = page.locator('[data-testid="suggest-more-alternatives-btn"]');
+    await expect(suggestMoreBtn).toBeVisible({ timeout: 10000 });
+    await suggestMoreBtn.click();
+    await expect(page.getByText(/What This Recommendation Means/i)).toHaveCount(6, { timeout: 25000 });
 
     // FR-D07: Narrated Change Log Tab
     await page.click('button:has-text("Narrated Change Log")');
@@ -69,5 +84,13 @@ test.describe('Complete Differentiating & Core Features E2E Suite', () => {
     await page.click('button:has-text("SLSQP Optimizer Baseline")');
     await expect(page.locator('text=Backtesting & Benchmark Comparative Evaluation')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=Cumulative Portfolio Growth Trajectory')).toBeVisible({ timeout: 15000 });
+    const eqCard = page.locator('[data-testid="benchmark-card-equal_weight"]');
+    const mktCard = page.locator('[data-testid="benchmark-card-market_index"]');
+    await expect(eqCard).toBeVisible();
+    await expect(mktCard).toBeVisible();
+    const eqText = await eqCard.innerText();
+    const mktText = await mktCard.innerText();
+    expect(mktText).toContain('RELIANCE 30.0%');
+    expect(mktText).not.toEqual(eqText);
   });
 });

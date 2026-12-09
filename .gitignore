@@ -65,7 +65,9 @@ logs/
 *.blg
 *.lof
 *.lot
+*.nav
 *.out
+*.snm
 *.toc
 *.fls
 *.fdb_latexmk

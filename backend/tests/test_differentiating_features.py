@@ -284,3 +284,106 @@ def test_empirical_historical_backtesting_engine(db_and_client):
     api_resp = client.get("/api/v1/portfolios/benchmark-evaluation?risk_category=growth&amount=250000")
     assert api_resp.status_code == 200
     assert api_resp.json()["strategies"]["optimized"]["backtest_mode"] == "EMPIRICAL_DB_HISTORY"
+
+
+def test_fr_d03_dynamic_alternatives_rotation_and_parameter_transparency(db_and_client):
+    """FR-D03 Dynamic Rotation: Refreshing rotates strategies & stock cohorts and exposes transparent parameters."""
+    db, user, client = db_and_client
+    port = _get_or_create_test_portfolio(db, user.user_id)
+    port_id = str(port.portfolio_id)
+
+    try:
+        # 1. Baseline round 0 preserves canonical core keys while adding transparency fields
+        r0 = client.get(f"/api/v1/portfolios/{port_id}/alternatives")
+        assert r0.status_code == 200
+        d0 = r0.json()
+        assert d0["available_strategies_count"] == 9
+        keys0 = [a["strategy_key"] for a in d0["alternatives"]]
+        assert keys0 == ["defensive", "balanced", "aggressive"]
+        assert "portfolio_context" in d0
+        for alt in d0["alternatives"]:
+            assert alt["what_it_means"]
+            assert alt["focus_tag"]
+            params = alt["parameters_used"]
+            assert "risk_aversion_lambda" in params
+            assert "scoring_weights" in params
+            assert "selection_rules" in params
+            assert "metrics_methodology" in params
+            chars = alt["realized_characteristics"]
+            assert "weighted_beta" in chars
+            assert "weighted_roe_pct" in chars
+            assert "weighted_dividend_yield_pct" in chars
+            assert "weighted_pe_ratio" in chars
+            assert len(alt["holdings"]) >= 1
+            h0 = alt["holdings"][0]
+            for metric_key in ("beta", "roe_pct", "dividend_yield_pct", "pe_ratio"):
+                assert metric_key in h0
+
+        # Collect symbols seen in round 0 top picks to pass cleanly into refresh round 1
+        seen_syms = sorted(
+            {h["symbol"] for alt in d0["alternatives"] for h in alt["holdings"]}
+        )
+
+        # 2. Refresh round 1 with dynamic=true returns non-core strategies
+        r1 = client.get(
+            f"/api/v1/portfolios/{port_id}/alternatives",
+            params={
+                "refresh_round": 1,
+                "dynamic": "true",
+                "exclude_strategies": ",".join(keys0),
+                "exclude_symbols": ",".join(seen_syms),
+            },
+        )
+        assert r1.status_code == 200
+        d1 = r1.json()
+        assert d1["refresh_round"] == 1
+        keys1 = [a["strategy_key"] for a in d1["alternatives"]]
+        assert len(keys1) == 3
+        assert len(set(keys1)) == 3
+        assert set(keys1).isdisjoint(set(keys0)), f"Expected non-repeating strategies, got {keys1}"
+
+        # 3. Refresh round 2 excluding both round 0 and round 1 returns a third distinct batch
+        seen_syms_2 = sorted(
+            set(seen_syms) | {h["symbol"] for alt in d1["alternatives"] for h in alt["holdings"]}
+        )
+        r2 = client.get(
+            f"/api/v1/portfolios/{port_id}/alternatives",
+            params={
+                "refresh_round": 2,
+                "dynamic": "true",
+                "exclude_strategies": ",".join(keys0 + keys1),
+                "exclude_symbols": ",".join(seen_syms_2),
+            },
+        )
+        assert r2.status_code == 200
+        d2 = r2.json()
+        assert d2["refresh_round"] == 2
+        keys2 = [a["strategy_key"] for a in d2["alternatives"]]
+        assert len(keys2) == 3
+        assert len(set(keys2)) == 3
+        assert set(keys2).isdisjoint(set(keys0 + keys1)), f"Expected 3rd unique batch, got {keys2}"
+
+        # 4. Adopting a dynamic non-core strategy reproduces the exact holdings in immutable vN+1
+        chosen = d1["alternatives"][0]
+        base_ver = d1["base_version_number"]
+        adopt_resp = client.post(
+            f"/api/v1/portfolios/{port_id}/adopt-alternative",
+            json={
+                "strategy_key": chosen["strategy_key"],
+                "refresh_round": chosen["parameters_used"]["refresh_round"],
+                "exclude_symbols": chosen["parameters_used"]["effective_exclude_symbols"],
+            },
+        )
+        assert adopt_resp.status_code == 200
+        adopted = adopt_resp.json()
+        assert adopted["version_number"] == base_ver + 1
+        assert adopted["risk_category"] == chosen["risk_category"]
+
+        # Verify persisted version matches expected symbols from the dynamic card
+        ver_resp = client.get(f"/api/v1/portfolios/{port_id}/versions/{adopted['portfolio_version_id']}")
+        assert ver_resp.status_code == 200
+        persisted_syms = {h["symbol"] for h in ver_resp.json()["holdings"]}
+        expected_syms = {h["symbol"] for h in chosen["holdings"]}
+        assert persisted_syms == expected_syms
+    finally:
+        client.delete(f"/api/v1/portfolios/{port_id}")

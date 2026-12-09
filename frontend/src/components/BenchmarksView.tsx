@@ -147,6 +147,7 @@ export function BenchmarksView({
           return (
             <div
               key={key}
+              data-testid={`benchmark-card-${key}`}
               className={`p-6 rounded-2xl border transition-all flex flex-col justify-between ${
                 isOptimized
                   ? "bg-white border-[#142A3B] shadow-md ring-1 ring-[#142A3B]"
@@ -154,12 +155,17 @@ export function BenchmarksView({
               }`}
             >
               <div>
-                <div className="flex justify-between items-start mb-4">
+                <div className="flex justify-between items-start mb-4 gap-2">
                   <div>
                     <h3 className="font-bold text-[#142A3B] text-base">{strat.strategy_name}</h3>
-                    <span className="text-xs text-[#66758A]">
+                    <span className="text-xs text-[#66758A] block">
                       {isOptimized ? "Disciplined Mean-Variance" : "Comparative Benchmark"}
                     </span>
+                    {strat.weighting_summary && (
+                      <span className="text-[11px] text-[#4A5568] mt-1 block leading-snug">
+                        {strat.weighting_summary}
+                      </span>
+                    )}
                   </div>
                   {isOptimized && (
                     <span className="text-xs uppercase font-bold px-2.5 py-0.5 rounded-full bg-[#F0FDF4] text-[#166534] border border-[#BBF7D0]">

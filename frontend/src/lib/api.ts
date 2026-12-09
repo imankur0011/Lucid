@@ -540,6 +540,7 @@ export interface DataFreshnessMetadata {
 
 export interface StrategyPerformance {
   strategy_name: string;
+  weighting_summary?: string;
   annualized_return_pct: number;
   annualized_volatility_pct: number;
   sharpe_ratio: number;
@@ -1914,8 +1915,11 @@ export interface PortfolioCrisisReplayResponse {
 export interface AlternativeScenarioVariant {
   strategy_key: "defensive" | "balanced" | "aggressive" | string;
   label: string;
+  focus_tag?: string;
   risk_category: string;
   summary: string;
+  what_it_means?: string;
+  cohort_tier?: number;
   is_current_risk: boolean;
   max_single_stock_pct: number;
   max_sector_pct: number;
@@ -1927,7 +1931,30 @@ export interface AlternativeScenarioVariant {
   unallocated_cash: number;
   holdings_count: number;
   overlap_with_current: number;
+  new_picks_count?: number;
   sector_breakdown: Record<string, number>;
+  parameters_used?: {
+    risk_profile: string;
+    risk_aversion_lambda: number;
+    target_return_prior_pct: number;
+    max_single_stock_pct: number;
+    max_sector_pct: number;
+    target_holdings_count: number;
+    realized_holdings_count: number;
+    scoring_weights: Record<string, string>;
+    selection_rules: string[];
+    metrics_methodology: string;
+    solver_status: string;
+    refresh_round: number;
+    effective_exclude_symbols?: string[];
+  };
+  realized_characteristics?: {
+    weighted_beta: number;
+    weighted_roe_pct: number;
+    weighted_dividend_yield_pct: number;
+    weighted_debt_to_equity: number;
+    weighted_pe_ratio: number;
+  };
   holdings: Array<{
     symbol: string;
     security_name: string;
@@ -1936,6 +1963,13 @@ export interface AlternativeScenarioVariant {
     target_amount: number;
     shares_quantity: number;
     latest_price: number;
+    alpha_score?: number;
+    beta?: number;
+    roe_pct?: number;
+    dividend_yield_pct?: number;
+    debt_to_equity?: number;
+    pe_ratio?: number;
+    three_year_cagr_pct?: number;
   }>;
 }
 
@@ -1944,6 +1978,14 @@ export interface PortfolioAlternativesResponse {
   base_version_id: string;
   base_version_number: number;
   investment_amount: number;
+  refresh_round?: number;
+  available_strategies_count?: number;
+  portfolio_context?: {
+    weighted_beta: number;
+    risk_category: string;
+    overweight_sectors: string[];
+    current_holdings_count: number;
+  };
   alternatives: AlternativeScenarioVariant[];
 }
 
@@ -2007,9 +2049,29 @@ export async function fetchPortfolioCrisisReplay(
 
 export async function fetchPortfolioAlternatives(
   portfolioId: string,
+  options?: {
+    refreshRound?: number;
+    excludeStrategies?: string[];
+    excludeSymbols?: string[];
+    dynamic?: boolean;
+  },
 ): Promise<PortfolioAlternativesResponse | null> {
+  const params = new URLSearchParams();
+  if (options?.refreshRound !== undefined && options.refreshRound > 0) {
+    params.set("refresh_round", String(options.refreshRound));
+  }
+  if (options?.excludeStrategies && options.excludeStrategies.length > 0) {
+    params.set("exclude_strategies", options.excludeStrategies.join(","));
+  }
+  if (options?.excludeSymbols && options.excludeSymbols.length > 0) {
+    params.set("exclude_symbols", options.excludeSymbols.join(","));
+  }
+  if (options?.dynamic) {
+    params.set("dynamic", "true");
+  }
+  const qs = params.toString();
   const res = await fetch(
-    `${API_BASE}/portfolios/${portfolioId}/alternatives`,
+    `${API_BASE}/portfolios/${portfolioId}/alternatives${qs ? `?${qs}` : ""}`,
     { headers: getHeaders() },
   );
   if (!res.ok) return null;
@@ -2019,13 +2081,21 @@ export async function fetchPortfolioAlternatives(
 export async function adoptPortfolioAlternative(
   portfolioId: string,
   strategyKey: string,
+  options?: {
+    refreshRound?: number;
+    excludeSymbols?: string[];
+  },
 ): Promise<PortfolioVersion> {
   const res = await fetch(
     `${API_BASE}/portfolios/${portfolioId}/adopt-alternative`,
     {
       method: "POST",
       headers: getHeaders(),
-      body: JSON.stringify({ strategy_key: strategyKey }),
+      body: JSON.stringify({
+        strategy_key: strategyKey,
+        refresh_round: options?.refreshRound ?? 0,
+        exclude_symbols: options?.excludeSymbols ?? [],
+      }),
     },
   );
   if (!res.ok) {

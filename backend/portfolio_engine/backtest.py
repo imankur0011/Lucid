@@ -18,21 +18,32 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
 try:
-    from backend.models import Security, InstrumentListing, MarketPrice
+    from backend.models import Security, InstrumentListing, MarketPrice, DataSource
     from backend.portfolio_engine import (
         CandidateUniverseSelector,
         PortfolioConstraints,
         optimize_portfolio_allocations,
         compute_portfolio_metrics,
     )
+    from backend.portfolio_engine.factors import EQUITY_FACTORS
 except ImportError:
-    from models import Security, InstrumentListing, MarketPrice
+    from models import Security, InstrumentListing, MarketPrice, DataSource
     from portfolio_engine import (
         CandidateUniverseSelector,
         PortfolioConstraints,
         optimize_portfolio_allocations,
         compute_portfolio_metrics,
     )
+    from portfolio_engine.factors import EQUITY_FACTORS
+
+
+_BELLWETHER_MARKET_WEIGHTS: Dict[str, float] = {
+    "RELIANCE": 30.0,
+    "HDFCBANK": 25.0,
+    "TCS": 20.0,
+    "INFY": 15.0,
+}
+_BELLWETHER_PRIORITY: Dict[str, int] = {sym: idx for idx, sym in enumerate(_BELLWETHER_MARKET_WEIGHTS)}
 
 
 _BENCHMARK_CACHE_LOCK = threading.Lock()
@@ -83,13 +94,24 @@ class PortfolioBacktestEngine:
                     return out
 
         selector = CandidateUniverseSelector(self.db)
-        candidates = selector.select_eligible_candidates()
-        if len(candidates) < 3:
+        eligible_candidates = selector.select_eligible_candidates()
+        if len(eligible_candidates) < 3:
             raise ValueError("Insufficient eligible candidates for backtesting")
 
-        # For institutional benchmark comparison, evaluate across the top representative liquid basket
-        if len(candidates) > 25:
-            candidates = candidates[:25]
+        # Select representative top-25 liquid institutional basket rather than arbitrary alphabetical DB order.
+        # Ensure NIFTY 50 bellwethers (RELIANCE, HDFCBANK, TCS, INFY) and established large-cap equities
+        # are included ahead of unranked tickers so Equal-Weight and Cap-Weighted Proxy compare a real liquid basket.
+        ranked_candidates = sorted(
+            eligible_candidates,
+            key=lambda c: (
+                0 if str(c.get("symbol", "")).upper() in _BELLWETHER_PRIORITY else 1,
+                _BELLWETHER_PRIORITY.get(str(c.get("symbol", "")).upper(), 99),
+                0 if str(c.get("symbol", "")).upper() in EQUITY_FACTORS else 1,
+                -float(c.get("avg_daily_turnover") or 0.0),
+                str(c.get("symbol", "")).upper(),
+            ),
+        )
+        candidates = ranked_candidates[:25] if len(ranked_candidates) > 25 else ranked_candidates
 
         constraints = PortfolioConstraints(
             max_single_stock_pct=max_single_stock_pct,
@@ -110,19 +132,38 @@ class PortfolioBacktestEngine:
         n = len(candidates)
         eq_weight = round(100.0 / n, 6)
         eq_allocs = [dict(c, target_weight_pct=eq_weight) for c in candidates]
-        # Adjust remainder on first
         eq_allocs[0]["target_weight_pct"] += round(100.0 - sum(c["target_weight_pct"] for c in eq_allocs), 6)
 
-        # 3. Market Proxy (Cap-weighted top stocks)
-        mkt_allocs = []
-        # Stylized market cap weights: Reliance (30%), HDFC Bank (25%), TCS (20%), Infosys (15%), Others (10%)
-        mkt_weights = {"RELIANCE": 30.0, "HDFCBANK": 25.0, "TCS": 20.0, "INFY": 15.0}
-        rem_symbols = [c for c in candidates if c["symbol"] not in mkt_weights]
-        rem_wt = 10.0 / max(1, len(rem_symbols))
+        # 3. Market Proxy (Cap-weighted bellwethers: Reliance 30%, HDFC Bank 25%, TCS 20%, Infosys 15%, Others 10%)
+        matched_bellwethers = [
+            c for c in candidates if str(c.get("symbol", "")).upper() in _BELLWETHER_MARKET_WEIGHTS
+        ]
+        mkt_allocs: List[Dict[str, Any]] = []
+        if matched_bellwethers:
+            rem_symbols = [c for c in candidates if str(c.get("symbol", "")).upper() not in _BELLWETHER_MARKET_WEIGHTS]
+            bellwether_sum = sum(_BELLWETHER_MARKET_WEIGHTS[str(c.get("symbol", "")).upper()] for c in matched_bellwethers)
+            # Reserve 10% for remaining constituents when non-bellwethers exist, keeping matched bellwethers proportional to 90%
+            bellwether_scale = (90.0 / bellwether_sum) if (rem_symbols and bellwether_sum > 0) else 1.0
+            rem_wt = 10.0 / max(1, len(rem_symbols)) if rem_symbols else 0.0
+            for c in candidates:
+                sym_u = str(c.get("symbol", "")).upper()
+                if sym_u in _BELLWETHER_MARKET_WEIGHTS:
+                    w = _BELLWETHER_MARKET_WEIGHTS[sym_u] * bellwether_scale
+                else:
+                    w = rem_wt
+                mkt_allocs.append(dict(c, target_weight_pct=w))
+        else:
+            # Fallback for synthetic universes lacking named NIFTY bellwethers: concentrate top 4 by turnover (30/25/20/15/10)
+            by_turnover = sorted(candidates, key=lambda c: float(c.get("avg_daily_turnover") or 0.0), reverse=True)
+            rank_weights = [30.0, 25.0, 20.0, 15.0]
+            top_slots = min(len(rank_weights), max(1, n - 1))
+            top_map = {str(by_turnover[i].get("symbol", "")).upper(): rank_weights[i] for i in range(top_slots)}
+            rem_symbols = [c for c in candidates if str(c.get("symbol", "")).upper() not in top_map]
+            rem_wt = 10.0 / max(1, len(rem_symbols))
+            for c in candidates:
+                sym_u = str(c.get("symbol", "")).upper()
+                mkt_allocs.append(dict(c, target_weight_pct=top_map.get(sym_u, rem_wt)))
 
-        for c in candidates:
-            w = mkt_weights.get(c["symbol"], rem_wt)
-            mkt_allocs.append(dict(c, target_weight_pct=w))
         tot_mkt = sum(a["target_weight_pct"] for a in mkt_allocs)
         for a in mkt_allocs:
             a["target_weight_pct"] = round((a["target_weight_pct"] / tot_mkt) * 100.0, 6)
@@ -130,21 +171,39 @@ class PortfolioBacktestEngine:
         # Single batch query across all candidate listings eliminates ~75 N+1 SQL roundtrips
         prefetched_returns = self._prefetch_daily_returns_map([c.get("listing_id") for c in candidates if c.get("listing_id")])
 
+        def _summarize_weights(allocs: List[Dict[str, Any]], label_type: str) -> str:
+            ordered = sorted(allocs, key=lambda a: float(a.get("target_weight_pct") or 0.0), reverse=True)
+            if label_type == "equal_weight":
+                return f"Equal {(100.0 / max(1, len(ordered))):.1f}% weight across {len(ordered)} liquid stocks"
+            top_str = ", ".join(
+                f"{str(a.get('symbol', '')).upper()} {float(a.get('target_weight_pct') or 0.0):.1f}%"
+                for a in ordered[:4]
+                if float(a.get("target_weight_pct") or 0.0) > 0
+            )
+            others_count = max(0, len(ordered) - 4)
+            if label_type == "market_index" and others_count > 0:
+                others_wt = sum(float(a.get("target_weight_pct") or 0.0) for a in ordered[4:])
+                return f"Cap-weighted: {top_str}, {others_count} others {others_wt:.1f}%"
+            return f"Top weights: {top_str}" + (f" (+{others_count} more)" if others_count > 0 else "")
+
         # Evaluate Performance Metrics for each strategy
         strategies = {
             "optimized": {
-                "name": f"AI Disciplined Optimizer ({risk_category.capitalize()})",
+                "name": f"AI Disciplined Optimizer ({risk_category.replace('_', ' ').title()})",
                 "allocations": opt_allocs,
+                "weighting_summary": _summarize_weights(opt_allocs, "optimized"),
                 "is_candidate": True,
             },
             "equal_weight": {
                 "name": "Equal-Weight Benchmark (1/N)",
                 "allocations": eq_allocs,
+                "weighting_summary": _summarize_weights(eq_allocs, "equal_weight"),
                 "is_candidate": False,
             },
             "market_index": {
                 "name": "Market Index Benchmark (NIFTY 50 Proxy)",
                 "allocations": mkt_allocs,
+                "weighting_summary": _summarize_weights(mkt_allocs, "market_index"),
                 "is_candidate": False,
             },
         }
@@ -161,6 +220,7 @@ class PortfolioBacktestEngine:
                 empirical_count += 1
             results[key] = {
                 "strategy_name": strat["name"],
+                "weighting_summary": strat["weighting_summary"],
                 "holdings_count": len(strat["allocations"]),
                 "annualized_return_pct": metrics["annualized_return_pct"],
                 "annualized_volatility_pct": metrics["annualized_volatility_pct"],
@@ -219,29 +279,54 @@ class PortfolioBacktestEngine:
         listing_ids: List[Any],
         lookback_days: int = 120,
     ) -> Dict[Any, pd.Series]:
-        """Batch-loads historical OHLCV closes across all candidate listings in one SQL query."""
+        """
+        Batch-loads deduplicated, single-source historical OHLCV closes across candidate listings.
+        Avoids mixing incompatible feed scales on holidays and eliminates duplicate-date index errors.
+        """
         unique_lids = list({lid for lid in listing_ids if lid is not None})
         if self.db is None or not unique_lids:
             return {}
 
+        source_codes = {
+            ds_id: code
+            for ds_id, code in self.db.query(DataSource.data_source_id, DataSource.source_code).all()
+        }
         cutoff = date.today() - timedelta(days=lookback_days)
         rows = (
-            self.db.query(MarketPrice.listing_id, MarketPrice.price_date, MarketPrice.close_price)
+            self.db.query(
+                MarketPrice.listing_id,
+                MarketPrice.data_source_id,
+                MarketPrice.price_date,
+                MarketPrice.close_price,
+            )
             .filter(MarketPrice.listing_id.in_(unique_lids), MarketPrice.price_date >= cutoff)
-            .order_by(MarketPrice.listing_id.asc(), MarketPrice.price_date.asc())
+            .order_by(
+                MarketPrice.listing_id.asc(),
+                MarketPrice.price_date.asc(),
+                MarketPrice.retrieved_at.asc(),
+            )
             .all()
         )
-        grouped: Dict[Any, Tuple[List[Any], List[float]]] = {}
-        for r in rows:
-            dates_list, prices_list = grouped.setdefault(r.listing_id, ([], []))
-            dates_list.append(r.price_date)
-            prices_list.append(float(r.close_price))
+        by_lid_src: Dict[Any, Dict[Any, Dict[Any, float]]] = {}
+        for lid, dsid, p_date, p_close in rows:
+            if p_close is None or float(p_close) <= 0:
+                continue
+            by_lid_src.setdefault(lid, {}).setdefault(dsid, {})[p_date] = float(p_close)
 
         returns_map: Dict[Any, pd.Series] = {}
-        for lid, (dates_list, prices_list) in grouped.items():
-            if len(prices_list) < 12:
+        for lid, src_map in by_lid_src.items():
+            _, best_date_map = max(
+                src_map.items(),
+                key=lambda kv: (
+                    1 if source_codes.get(kv[0]) == "yfinance_historical" and len(kv[1]) >= 12 else 0,
+                    len(kv[1]),
+                ),
+            )
+            if len(best_date_map) < 12:
                 continue
-            s = pd.Series(prices_list, index=pd.to_datetime(dates_list), dtype=float).pct_change().dropna()
+            dates_sorted = sorted(best_date_map.keys())
+            prices_sorted = [best_date_map[d] for d in dates_sorted]
+            s = pd.Series(prices_sorted, index=pd.to_datetime(dates_sorted), dtype=float).pct_change().dropna()
             if len(s) >= 10:
                 returns_map[lid] = s
         return returns_map

@@ -15,6 +15,7 @@ import {
   PortfolioMonitoringResponse,
   RebalancePreviewResponse,
   PortfolioAlternativesResponse,
+  AlternativeScenarioVariant,
   NarratedChangeLogEntry,
   CorporateRiskScanResponse,
 } from "../lib/api";
@@ -85,8 +86,25 @@ export function HoldingsView({
   const [rebalanceChecking, setRebalanceChecking] = useState(false);
 
   // FR-D03 Alternative Scenarios, FR-D07 Narrated Change Log, FR-D08 Corporate Risk Radar
-  const [alternativesData, setAlternativesData] =
-    useState<PortfolioAlternativesResponse | null>(null);
+  const currentVersionKey = `${portfolio?.portfolio_id ?? ""}:${portfolio?.portfolio_version_id ?? ""}`;
+  const [altState, setAltState] = useState<{
+    ownerKey: string;
+    data: PortfolioAlternativesResponse | null;
+    refreshRound: number;
+    seenSymbols: string[];
+    expandedKeys: Record<string, boolean>;
+  }>({
+    ownerKey: "",
+    data: null,
+    refreshRound: 0,
+    seenSymbols: [],
+    expandedKeys: {},
+  });
+  const isAltStateCurrent = altState.ownerKey === currentVersionKey;
+  const alternativesData = isAltStateCurrent ? altState.data : null;
+  const altRefreshRound = isAltStateCurrent ? altState.refreshRound : 0;
+  const seenAltSymbols = isAltStateCurrent ? altState.seenSymbols : [];
+  const expandedAltKeys = isAltStateCurrent ? altState.expandedKeys : {};
   const [alternativesLoading, setAlternativesLoading] = useState(false);
   const [adoptingKey, setAdoptingKey] = useState<string | null>(null);
   const [changeLogEntries, setChangeLogEntries] = useState<
@@ -137,12 +155,59 @@ export function HoldingsView({
     holdingSymbolsKey,
   ]);
 
-  const handleLoadAlternatives = async () => {
+  const handleLoadAlternatives = async (
+    mode: "initial" | "refresh" | "more" = "initial",
+  ) => {
     if (!portfolio?.portfolio_id || alternativesLoading) return;
+    const requestOwnerKey = currentVersionKey;
     setAlternativesLoading(true);
     try {
-      const res = await fetchPortfolioAlternatives(portfolio.portfolio_id);
-      if (res) setAlternativesData(res);
+      const isReset = mode === "initial";
+      const nextRound = isReset ? 0 : altRefreshRound + 1;
+      const existingAlts = alternativesData?.alternatives || [];
+
+      const excludeStrategies = isReset
+        ? []
+        : Array.from(new Set(existingAlts.map((a) => a.strategy_key)));
+
+      // Collect top picks from current cards so subsequent retries explore fresh stocks
+      const currentTopSymbols = existingAlts.flatMap((a) =>
+        a.holdings.slice(0, 3).map((h) => h.symbol),
+      );
+      const excludeSymbols = isReset
+        ? []
+        : Array.from(new Set([...seenAltSymbols, ...currentTopSymbols])).slice(
+            -36,
+          );
+
+      const res = await fetchPortfolioAlternatives(portfolio.portfolio_id, {
+        refreshRound: nextRound,
+        excludeStrategies,
+        excludeSymbols,
+        dynamic: nextRound > 0,
+      });
+
+      if (res) {
+        setAltState((prev) => {
+          const prevAlts =
+            mode === "more" && prev.ownerKey === requestOwnerKey && prev.data
+              ? prev.data.alternatives
+              : [];
+          return {
+            ownerKey: requestOwnerKey,
+            data:
+              mode === "more" && prevAlts.length > 0
+                ? { ...res, alternatives: [...prevAlts, ...res.alternatives] }
+                : res,
+            refreshRound: nextRound,
+            seenSymbols: excludeSymbols,
+            expandedKeys:
+              mode === "more" && prev.ownerKey === requestOwnerKey
+                ? prev.expandedKeys
+                : {},
+          };
+        });
+      }
     } catch (err) {
       console.debug("Failed to load alternatives:", err);
     } finally {
@@ -150,17 +215,27 @@ export function HoldingsView({
     }
   };
 
-  const handleAdoptAlternative = async (strategyKey: string) => {
+  const handleAdoptAlternative = async (alt: AlternativeScenarioVariant) => {
     if (!portfolio?.portfolio_id || adoptingKey) return;
-    setAdoptingKey(strategyKey);
+    setAdoptingKey(alt.strategy_key);
     try {
       const newVer = await adoptPortfolioAlternative(
         portfolio.portfolio_id,
-        strategyKey,
+        alt.strategy_key,
+        {
+          refreshRound: alt.parameters_used?.refresh_round ?? 0,
+          excludeSymbols: alt.parameters_used?.effective_exclude_symbols ?? [],
+        },
       );
       onSelectVersion(newVer);
       onPortfolioUpdated?.(newVer);
-      setAlternativesData(null);
+      setAltState({
+        ownerKey: "",
+        data: null,
+        refreshRound: 0,
+        seenSymbols: [],
+        expandedKeys: {},
+      });
     } catch (err) {
       console.error("Failed to adopt alternative:", err);
     } finally {
@@ -1137,7 +1212,7 @@ export function HoldingsView({
                     !alternativesData &&
                     !alternativesLoading
                   ) {
-                    handleLoadAlternatives();
+                    handleLoadAlternatives("initial");
                   }
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
@@ -1157,106 +1232,400 @@ export function HoldingsView({
           {activeInsightTab === "alternatives" && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs sm:text-sm text-[#4A5568]">
-                  Compare parallel optimizer runs built on your exact ₹
-                  {totalBudget.toLocaleString("en-IN")} capital across
-                  Defensive, Balanced Core, and Growth mandates.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleLoadAlternatives}
-                  disabled={alternativesLoading}
-                  className="px-4 py-2 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
-                >
-                  {alternativesLoading
-                    ? "Solving Parallel Optimizations..."
-                    : alternativesData
-                      ? "Refresh Alternatives"
-                      : "Generate Defensive / Balanced / Growth"}
-                </button>
+                <div className="space-y-1">
+                  <p className="text-xs sm:text-sm text-[#4A5568]">
+                    Compare parallel optimizer runs built on your exact ₹
+                    {totalBudget.toLocaleString("en-IN")} capital across{" "}
+                    {alternativesData?.available_strategies_count ?? 9}{" "}
+                    distinct strategy mandates. Click{" "}
+                    <strong>Refresh Alternatives</strong> or{" "}
+                    <strong>Suggest More</strong> to rotate into unseen
+                    strategies and fresh equity cohorts.
+                  </p>
+                  {alternativesData?.portfolio_context && (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#66758A]">
+                      <span className="px-2 py-0.5 rounded bg-[#F7F6F1] border border-[#E5E3DA] font-semibold text-[#142A3B]">
+                        Current Basket:{" "}
+                        {alternativesData.portfolio_context.weighted_beta.toFixed(
+                          2,
+                        )}
+                        x Beta &bull;{" "}
+                        {alternativesData.portfolio_context.current_holdings_count}{" "}
+                        stocks
+                      </span>
+                      {alternativesData.portfolio_context.overweight_sectors
+                        .length > 0 && (
+                        <span>
+                          Overweight sectors:{" "}
+                          <strong className="text-[#142A3B]">
+                            {alternativesData.portfolio_context.overweight_sectors.join(
+                              ", ",
+                            )}
+                          </strong>
+                        </span>
+                      )}
+                      {altRefreshRound > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-[#ECFDF5] border border-[#BBF7D0] font-semibold text-[#166534]">
+                          Dynamic Batch #{altRefreshRound + 1} &bull;{" "}
+                          {seenAltSymbols.length} prior picks rotated out
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {!alternativesData ? (
+                    <button
+                      type="button"
+                      onClick={() => handleLoadAlternatives("initial")}
+                      disabled={alternativesLoading}
+                      className="px-4 py-2 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
+                    >
+                      {alternativesLoading
+                        ? "Solving Parallel Optimizations..."
+                        : "Generate Defensive / Balanced / Growth"}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadAlternatives("refresh")}
+                        disabled={alternativesLoading}
+                        data-testid="refresh-alternatives-btn"
+                        className="px-4 py-2 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
+                      >
+                        {alternativesLoading
+                          ? "Generating Fresh Scenarios..."
+                          : "Refresh Alternatives"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadAlternatives("more")}
+                        disabled={alternativesLoading}
+                        data-testid="suggest-more-alternatives-btn"
+                        className="px-3.5 py-2 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
+                      >
+                        Suggest More (+3)
+                      </button>
+                      {(altRefreshRound > 0 ||
+                        alternativesData.alternatives.length > 3) && (
+                        <button
+                          type="button"
+                          onClick={() => handleLoadAlternatives("initial")}
+                          disabled={alternativesLoading}
+                          className="px-3 py-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#4A5568] text-xs font-semibold transition-all cursor-pointer disabled:opacity-60"
+                        >
+                          Reset Core 3
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
 
               {alternativesData && alternativesData.alternatives.length > 0 && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-                  {alternativesData.alternatives.map((alt) => (
-                    <div
-                      key={alt.strategy_key}
-                      className={`p-4 rounded-2xl border flex flex-col justify-between space-y-3 ${
-                        alt.is_current_risk
-                          ? "bg-[#ECF3F0]/60 border-[#285C4D] ring-1 ring-[#285C4D]"
-                          : "bg-[#F7F6F1] border-[#E5E3DA]"
-                      }`}
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-[#142A3B]">
-                            {alt.label}
-                          </span>
-                          {alt.is_current_risk && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#285C4D] text-white uppercase">
-                              Active Mandate
+                  {alternativesData.alternatives.map((alt, altIdx) => {
+                    const cardKey = `${alt.strategy_key}-${alt.cohort_tier ?? 1}-${altIdx}`;
+                    const isExpanded = Boolean(expandedAltKeys[cardKey]);
+                    const params = alt.parameters_used;
+                    const realized = alt.realized_characteristics;
+                    return (
+                      <div
+                        key={cardKey}
+                        data-testid={`alt-card-${alt.strategy_key}`}
+                        className={`p-4 rounded-2xl border flex flex-col justify-between space-y-3 ${
+                          alt.is_current_risk
+                            ? "bg-[#ECF3F0]/60 border-[#285C4D] ring-1 ring-[#285C4D]"
+                            : "bg-[#F7F6F1] border-[#E5E3DA]"
+                        }`}
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-start justify-between gap-1.5">
+                            <div>
+                              <span className="text-sm font-bold text-[#142A3B] block">
+                                {alt.label}
+                              </span>
+                              {alt.focus_tag && (
+                                <span className="text-[10px] font-semibold text-[#285C4D]">
+                                  {alt.focus_tag}
+                                  {alt.cohort_tier && alt.cohort_tier > 1
+                                    ? ` • Cohort #${alt.cohort_tier}`
+                                    : ""}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-[#E5E3DA] text-[#4A5568] uppercase">
+                                {alt.risk_category.replace(/_/g, " ")}
+                              </span>
+                              {alt.is_current_risk && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#285C4D] text-white uppercase">
+                                  Active Risk
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="p-2.5 rounded-xl bg-white/80 border border-[#E5E3DA] space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-[#66758A] block">
+                              What This Recommendation Means
                             </span>
+                            <p className="text-[11.5px] text-[#334155] leading-relaxed">
+                              {alt.what_it_means || alt.summary}
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                            <div>
+                              <span className="text-[10px] text-[#66758A] uppercase font-bold block">
+                                Exp. Return
+                              </span>
+                              <span
+                                className={`font-bold tabular-nums ${
+                                  alt.expected_return_pct >= 0
+                                    ? "text-[#166534]"
+                                    : "text-[#B91C1C]"
+                                }`}
+                              >
+                                {alt.expected_return_pct.toFixed(2)}%
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-[#66758A] uppercase font-bold block">
+                                Volatility
+                              </span>
+                              <span className="font-bold text-[#B45309] tabular-nums">
+                                {alt.expected_volatility_pct.toFixed(2)}%
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-[#66758A] uppercase font-bold block">
+                                Sharpe
+                              </span>
+                              <span className="font-bold text-[#142A3B] tabular-nums">
+                                {alt.sharpe_ratio.toFixed(2)}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-[#66758A] uppercase font-bold block">
+                                Diversification
+                              </span>
+                              <span className="font-bold text-[#4338CA] tabular-nums">
+                                {alt.diversification_score.toFixed(1)}/100
+                              </span>
+                            </div>
+                          </div>
+
+                          {realized && (
+                            <div className="grid grid-cols-4 gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-[#E5E3DA] text-[10px]">
+                              <div>
+                                <span className="text-[#66758A] block">
+                                  Beta
+                                </span>
+                                <strong className="text-[#142A3B] tabular-nums">
+                                  {realized.weighted_beta.toFixed(2)}x
+                                </strong>
+                              </div>
+                              <div>
+                                <span className="text-[#66758A] block">ROE</span>
+                                <strong className="text-[#142A3B] tabular-nums">
+                                  {realized.weighted_roe_pct.toFixed(1)}%
+                                </strong>
+                              </div>
+                              <div>
+                                <span className="text-[#66758A] block">
+                                  Div Yld
+                                </span>
+                                <strong className="text-[#166534] tabular-nums">
+                                  {realized.weighted_dividend_yield_pct.toFixed(
+                                    2,
+                                  )}
+                                  %
+                                </strong>
+                              </div>
+                              <div>
+                                <span className="text-[#66758A] block">
+                                  P/E
+                                </span>
+                                <strong className="text-[#142A3B] tabular-nums">
+                                  {realized.weighted_pe_ratio.toFixed(1)}x
+                                </strong>
+                              </div>
+                            </div>
+                          )}
+
+                          {params && (
+                            <div className="p-2.5 rounded-xl bg-white/90 border border-[#E5E3DA] space-y-1.5 text-[10.5px]">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold uppercase text-[#142A3B]">
+                                  Parameters &amp; Weights Used
+                                </span>
+                                <span className="text-[#66758A] tabular-nums">
+                                  &lambda;={params.risk_aversion_lambda} &bull;{" "}
+                                  {params.max_single_stock_pct}%/
+                                  {params.max_sector_pct}% caps
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {Object.entries(params.scoring_weights).map(
+                                  ([metricName, wtLabel]) => (
+                                    <span
+                                      key={metricName}
+                                      className="px-1.5 py-0.5 rounded bg-[#F7F6F1] border border-[#E5E3DA] text-[#334155]"
+                                    >
+                                      {metricName}: <strong>{wtLabel}</strong>
+                                    </span>
+                                  ),
+                                )}
+                              </div>
+                              <div className="text-[#66758A]">
+                                {alt.holdings_count} stocks &bull; Invested ₹
+                                {alt.total_invested.toLocaleString("en-IN")}{" "}
+                                &bull; Cash ₹
+                                {alt.unallocated_cash.toLocaleString("en-IN")}{" "}
+                                &bull;{" "}
+                                {alt.new_picks_count ??
+                                  Math.max(
+                                    0,
+                                    alt.holdings_count -
+                                      alt.overlap_with_current,
+                                  )}{" "}
+                                new picks
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="text-[11px] text-[#66758A] flex items-center justify-between gap-2">
+                            <span className="truncate">
+                              Top picks:{" "}
+                              <strong className="text-[#142A3B]">
+                                {alt.holdings
+                                  .slice(0, 4)
+                                  .map((h) => h.symbol)
+                                  .join(", ")}
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAltState((prev) => {
+                                  const sameOwner =
+                                    prev.ownerKey === currentVersionKey;
+                                  const baseExpanded = sameOwner
+                                    ? prev.expandedKeys
+                                    : {};
+                                  return {
+                                    ownerKey: currentVersionKey,
+                                    data: sameOwner ? prev.data : alternativesData,
+                                    refreshRound: sameOwner
+                                      ? prev.refreshRound
+                                      : altRefreshRound,
+                                    seenSymbols: sameOwner
+                                      ? prev.seenSymbols
+                                      : seenAltSymbols,
+                                    expandedKeys: {
+                                      ...baseExpanded,
+                                      [cardKey]: !baseExpanded[cardKey],
+                                    },
+                                  };
+                                })
+                              }
+                              className="text-[10.5px] font-bold text-[#285C4D] hover:underline shrink-0 cursor-pointer"
+                            >
+                              {isExpanded
+                                ? "Hide Details"
+                                : `Inspect All ${alt.holdings_count} Stocks`}
+                            </button>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="p-2.5 rounded-xl bg-white border border-[#E5E3DA] space-y-2 text-[10.5px]">
+                              {params?.selection_rules && (
+                                <div className="space-y-0.5 text-[#4A5568]">
+                                  <span className="font-bold text-[#142A3B] uppercase text-[9.5px] block">
+                                    Selection &amp; Solver Rules
+                                  </span>
+                                  {params.selection_rules.map((rule, rIdx) => (
+                                    <div key={rIdx}>&bull; {rule}</div>
+                                  ))}
+                                  <div className="text-[#66758A] pt-0.5">
+                                    Eval basis: {params.metrics_methodology}
+                                  </div>
+                                </div>
+                              )}
+                              <div className="overflow-x-auto border-t border-[#E5E3DA] pt-1.5">
+                                <table className="w-full text-left text-[10px]">
+                                  <thead className="text-[#66758A] uppercase border-b border-[#E5E3DA]">
+                                    <tr>
+                                      <th className="py-1 pr-2">Stock</th>
+                                      <th className="py-1 pr-2 text-right">
+                                        Sh / Wt
+                                      </th>
+                                      <th className="py-1 pr-2 text-right">
+                                        &beta; / ROE
+                                      </th>
+                                      <th className="py-1 text-right">
+                                        Yld / PE
+                                      </th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#F1EFE9]">
+                                    {alt.holdings.map((h) => (
+                                      <tr key={h.symbol}>
+                                        <td className="py-1 pr-2">
+                                          <strong className="text-[#142A3B]">
+                                            {h.symbol}
+                                          </strong>
+                                          <span className="block text-[9px] text-[#66758A] truncate max-w-[105px]">
+                                            {h.sector_name}
+                                          </span>
+                                        </td>
+                                        <td className="py-1 pr-2 text-right tabular-nums">
+                                          <strong>{h.shares_quantity}</strong>{" "}
+                                          sh
+                                          <span className="block text-[9px] text-[#66758A]">
+                                            {h.target_weight_pct.toFixed(1)}%
+                                          </span>
+                                        </td>
+                                        <td className="py-1 pr-2 text-right tabular-nums">
+                                          {(h.beta ?? 1.0).toFixed(2)}x
+                                          <span className="block text-[9px] text-[#66758A]">
+                                            {(h.roe_pct ?? 14.0).toFixed(1)}%
+                                          </span>
+                                        </td>
+                                        <td className="py-1 text-right tabular-nums">
+                                          {(h.dividend_yield_pct ?? 1.0).toFixed(
+                                            2,
+                                          )}
+                                          %
+                                          <span className="block text-[9px] text-[#66758A]">
+                                            {(h.pe_ratio ?? 22.0).toFixed(1)}x
+                                          </span>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
                           )}
                         </div>
-                        <p className="text-xs text-[#4A5568] leading-relaxed">
-                          {alt.summary}
-                        </p>
-                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E5E3DA] text-xs">
-                          <div>
-                            <span className="text-[10px] text-[#66758A] uppercase font-bold block">
-                              Exp. Return
-                            </span>
-                            <span className="font-bold text-[#166534] tabular-nums">
-                              {alt.expected_return_pct.toFixed(2)}%
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-[#66758A] uppercase font-bold block">
-                              Volatility
-                            </span>
-                            <span className="font-bold text-[#B45309] tabular-nums">
-                              {alt.expected_volatility_pct.toFixed(2)}%
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-[#66758A] uppercase font-bold block">
-                              Sharpe
-                            </span>
-                            <span className="font-bold text-[#142A3B] tabular-nums">
-                              {alt.sharpe_ratio.toFixed(2)}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-[#66758A] uppercase font-bold block">
-                              Diversification
-                            </span>
-                            <span className="font-bold text-[#4338CA] tabular-nums">
-                              {alt.diversification_score.toFixed(1)}/100
-                            </span>
-                          </div>
-                        </div>
-                        <div className="text-[11px] text-[#66758A] pt-1">
-                          Top picks:{" "}
-                          <strong className="text-[#142A3B]">
-                            {alt.holdings
-                              .slice(0, 4)
-                              .map((h) => h.symbol)
-                              .join(", ")}
-                          </strong>
-                        </div>
+
+                        <button
+                          type="button"
+                          disabled={adoptingKey !== null}
+                          onClick={() => handleAdoptAlternative(alt)}
+                          className="w-full py-2 rounded-xl bg-white hover:bg-[#142A3B] hover:text-white border border-[#142A3B] text-[#142A3B] text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          {adoptingKey === alt.strategy_key
+                            ? "Promoting Version..."
+                            : `Adopt ${alt.label} (New Version)`}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        disabled={adoptingKey !== null}
-                        onClick={() => handleAdoptAlternative(alt.strategy_key)}
-                        className="w-full py-2 rounded-xl bg-white hover:bg-[#142A3B] hover:text-white border border-[#142A3B] text-[#142A3B] text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
-                      >
-                        {adoptingKey === alt.strategy_key
-                          ? "Promoting Version..."
-                          : `Adopt ${alt.label} (New Version)`}
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

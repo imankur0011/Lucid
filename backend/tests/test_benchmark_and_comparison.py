@@ -46,8 +46,19 @@ def test_quantitative_backtest_benchmark_engine():
         assert "market_index" in strats
         mkt = strats["market_index"]
         assert mkt["annualized_return_pct"] > 0
-        # Market cap weighting is more concentrated, so diversification score should be lower than equal weight
-        assert mkt["diversification_score"] <= eq["diversification_score"]
+        # Market cap weighting is more concentrated than naive 1/N equal weight (never collapse to 1/N)
+        assert mkt["diversification_score"] < eq["diversification_score"]
+        assert (
+            mkt["annualized_return_pct"],
+            mkt["annualized_volatility_pct"],
+            mkt["sharpe_ratio"],
+        ) != (
+            eq["annualized_return_pct"],
+            eq["annualized_volatility_pct"],
+            eq["sharpe_ratio"],
+        )
+        assert mkt.get("weighting_summary")
+        assert eq.get("weighting_summary")
 
         assert len(results["key_findings"]) >= 3
     finally:
@@ -178,4 +189,125 @@ def test_export_portfolio_orders_json_and_csv():
     assert "text/csv" in res_zk.headers["content-type"]
     assert "Instrument,Exchange,Action,Order Type,Quantity,Price,Product" in res_zk.text
     assert "BUY,LIMIT" in res_zk.text
+
+
+def test_benchmark_bellwether_selection_and_single_source_deduplication(monkeypatch):
+    """
+    Regression test for Equal-Weight (1/N) vs NIFTY 50 Proxy collision:
+    1. When bellwethers appear after index 25 in unsorted DB order, run_benchmark_comparison
+       must still include them and produce distinct concentrated cap-weights vs 1/N.
+    2. When a listing has duplicate price_date rows across incompatible DataSources,
+       _prefetch_daily_returns_map must select one consistent source with unique date labels.
+    """
+    from datetime import date, timedelta
+    import uuid
+    from backend.models import DataSource, InstrumentListing, MarketPrice
+    from backend.portfolio_engine.backtest import clear_benchmark_cache
+    import backend.portfolio_engine.backtest as bt_mod
+
+    clear_benchmark_cache()
+    db = SessionLocal()
+    created_price_ids = []
+    try:
+        # Part A: Verify unsorted candidate ordering (AAA00..AAA24 first, bellwethers after index 25)
+        sectors = ["Financials", "Information Technology", "Energy", "Consumer Goods", "Healthcare"]
+        synth_cands = [
+            {
+                "security_id": uuid.uuid4(),
+                "listing_id": uuid.uuid4(),
+                "symbol": f"AAA{i:02d}",
+                "security_name": f"Synthetic Co {i}",
+                "isin": f"INE000A{i:05d}",
+                "sector_name": sectors[i % len(sectors)],
+                "sector_code": f"SEC{i % len(sectors)}",
+                "industry_name": "General",
+                "latest_price": 100.0 + i,
+                "price_date": date.today(),
+                "avg_daily_volume": 50000.0,
+                "avg_daily_turnover": 5000000.0 + i * 1000.0,
+                "liquidity_tier": "TIER_2_BROAD_LIQUID",
+            }
+            for i in range(25)
+        ]
+        for idx, sym in enumerate(("RELIANCE", "HDFCBANK", "TCS", "INFY")):
+            synth_cands.append(
+                {
+                    "security_id": uuid.uuid4(),
+                    "listing_id": uuid.uuid4(),
+                    "symbol": sym,
+                    "security_name": sym,
+                    "isin": f"INE999B000{idx}0",
+                    "sector_name": sectors[idx % len(sectors)],
+                    "sector_code": f"BSEC{idx}",
+                    "industry_name": "Large Cap",
+                    "latest_price": 1000.0 + idx * 250.0,
+                    "price_date": date.today(),
+                    "avg_daily_volume": 2000000.0,
+                    "avg_daily_turnover": 2000000000.0,
+                    "liquidity_tier": "TIER_1_ULTRA_LIQUID",
+                }
+            )
+
+        monkeypatch.setattr(bt_mod.CandidateUniverseSelector, "select_eligible_candidates", lambda self: synth_cands)
+        eng = PortfolioBacktestEngine(db)
+        res = eng.run_benchmark_comparison(risk_category="moderate", investment_amount=100000.0, use_cache=False)
+        eq = res["strategies"]["equal_weight"]
+        mkt = res["strategies"]["market_index"]
+        assert "RELIANCE 30.0%" in mkt["weighting_summary"]
+        assert "HDFCBANK 25.0%" in mkt["weighting_summary"]
+        assert "TCS 20.0%" in mkt["weighting_summary"]
+        assert "INFY 15.0%" in mkt["weighting_summary"]
+        assert mkt["diversification_score"] < eq["diversification_score"]
+
+        # Part B: Verify duplicate date & cross-source isolation in _prefetch_daily_returns_map
+        listing = db.query(InstrumentListing).first()
+        assert listing is not None
+        used_dsids = {
+            r[0]
+            for r in db.query(MarketPrice.data_source_id)
+            .filter(MarketPrice.listing_id == listing.listing_id)
+            .distinct()
+            .all()
+        }
+        free_sources = db.query(DataSource).filter(~DataSource.data_source_id.in_(used_dsids)).limit(2).all() if used_dsids else db.query(DataSource).limit(2).all()
+        if len(free_sources) >= 2:
+            ds_a, ds_b = free_sources[0], free_sources[1]
+            start_dt = date.today() - timedelta(days=30)
+            for offset in range(15):
+                p_dt = start_dt + timedelta(days=offset)
+                p1 = MarketPrice(
+                    listing_id=listing.listing_id,
+                    data_source_id=ds_a.data_source_id,
+                    price_date=p_dt,
+                    close_price=100.0 + offset,
+                    adjusted_close_price=100.0 + offset,
+                )
+                db.add(p1)
+                db.flush()
+                created_price_ids.append(p1.market_price_id)
+                if offset % 2 == 0:
+                    p2 = MarketPrice(
+                        listing_id=listing.listing_id,
+                        data_source_id=ds_b.data_source_id,
+                        price_date=p_dt,
+                        close_price=500.0 + offset,
+                        adjusted_close_price=500.0 + offset,
+                    )
+                    db.add(p2)
+                    db.flush()
+                    created_price_ids.append(p2.market_price_id)
+
+            pref = eng._prefetch_daily_returns_map([listing.listing_id], lookback_days=120)
+            s = pref.get(listing.listing_id)
+            assert s is not None
+            assert s.index.is_unique
+            assert s.abs().max() < 0.50  # Zero cross-source 400% jump
+    finally:
+        clear_benchmark_cache()
+        if created_price_ids:
+            db.query(MarketPrice).filter(MarketPrice.market_price_id.in_(created_price_ids)).delete(synchronize_session=False)
+            db.commit()
+        else:
+            db.rollback()
+        db.close()
 
