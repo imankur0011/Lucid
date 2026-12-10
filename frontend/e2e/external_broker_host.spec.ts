@@ -194,6 +194,8 @@ test.describe.serial('External Broker Backtesting Host (Separate Origin) Workflo
     await page.click('#parsePasteBtn');
 
     await expect(page.locator('#importSummaryBox')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#extractionNudge')).toBeVisible();
+    await expect(page.locator('#extractionNudgeTitle')).toContainText('Extracted Successfully');
     await expect(page.locator('#importFormatBadge')).toContainText('Lucid Standard Order CSV');
     await expect(page.locator('#importStatsGrid')).toContainText('32 sh');
     await expect(page.locator('#importStatsGrid')).toContainText('2,000.00');
@@ -207,7 +209,7 @@ test.describe.serial('External Broker Backtesting Host (Separate Origin) Workflo
     await page.click('#useTargetWeightsBtn');
     await expect(page.locator('#cashReserveInput')).toHaveValue('0.00');
 
-    // Also test Zerodha Kite CSV derives capital from Qty * Price
+    // Also test Zerodha Kite CSV derives capital from Qty * Price & triggers extraction nudge
     const zerodhaCsv = [
       'Instrument,Exchange,Action,Order Type,Quantity,Price,Product',
       'RELIANCE,NSE,BUY,LIMIT,30,2000.00,CNC',
@@ -216,19 +218,40 @@ test.describe.serial('External Broker Backtesting Host (Separate Origin) Workflo
     await page.fill('#pasteTextarea', zerodhaCsv);
     await page.click('#parsePasteBtn');
 
+    await expect(page.locator('#extractionNudge')).toBeVisible();
+    await expect(page.locator('#extractionNudgeMeta')).toContainText('50 shares');
     await expect(page.locator('#importFormatBadge')).toContainText('Zerodha Kite Basket CSV');
     await expect(page.locator('#capitalInput')).toHaveValue('80000');
     await expect(page.locator('#holdingsTbody')).toContainText('30 sh');
     await expect(page.locator('#holdingsTbody')).toContainText('20 sh');
 
-    // Run full historical backtest and verify benchmark comparison & non-null risk metrics
-    await page.click('#runBacktestBtn');
+    // Run full historical backtest from the top Extraction Nudge button
+    await page.click('#nudgeRunBacktestBtn');
     await expect(page.locator('#resultsDashboard')).toBeVisible({ timeout: 45000 });
+    await expect(page.locator('#topRerunBtn')).toBeVisible();
+    await expect(page.locator('#newBacktestBtn')).toBeVisible();
     await expect(page.locator('#kpiGrid')).not.toContainText('Gross: Unavailable');
     await expect(page.locator('#benchmarkTableBody')).toContainText('Total Return');
     await expect(page.locator('#benchmarkTableBody')).toContainText('CAGR (Annualized)');
     await expect(page.locator('#benchmarkTableBody')).toContainText('Information Ratio');
     await expect(page.locator('#calendarReturnsStrip')).not.toContainText('CY 0');
     await expect(page.locator('#calendarReturnsStrip')).not.toContainText('Unavailable');
+
+    // Clicking New Backtest resets dashboard cleanly so another CSV / backtest can be run
+    await page.click('#newBacktestBtn');
+    await expect(page.locator('#resultsDashboard')).toBeHidden();
+    await expect(page.locator('#emptyStateCard')).toBeVisible();
+    await expect(page.locator('#emptyRunExtractedBtn')).toBeVisible();
+
+    // Uploading a CSV file directly works and surfaces filename in Extraction Nudge
+    await page.click('button[data-import-tab="upload"]');
+    await page.setInputFiles('#fileInput', {
+      name: 'lucid_orders_v134.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(standardCsv, 'utf-8'),
+    });
+    await expect(page.locator('#extractionNudge')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#extractionNudgeTitle')).toContainText('lucid_orders_v134.csv');
+    await expect(page.locator('#emptyRunExtractedBtn')).toBeVisible();
   });
 });

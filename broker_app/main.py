@@ -109,6 +109,16 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="broker_static")
 
 
+@app.middleware("http")
+async def _no_cache_broker_ui(request, call_next):
+    """Prevents stale browser caching of HTML/JS/CSS on the external broker host."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
 class BrokerHoldingInput(BaseModel):
     symbol: str
     exchange: Optional[str] = None

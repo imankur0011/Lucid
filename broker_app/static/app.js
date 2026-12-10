@@ -154,7 +154,45 @@
     renderHoldingsTable();
   }
 
-  function applyImportedBasket(data) {
+  function updateEmptyCardState(extractedInfo) {
+    const kicker = $("emptyStateKicker");
+    const title = $("emptyStateTitle");
+    const desc = $("emptyStateDesc");
+    const runExtBtn = $("emptyRunExtractedBtn");
+    if (!kicker || !title || !desc || !runExtBtn) return;
+
+    if (extractedInfo && state.holdings.length > 0) {
+      kicker.textContent = "Basket Extracted & Validated";
+      title.textContent = `Ready to Backtest ${state.holdings.length} Imported Stocks`;
+      desc.textContent = extractedInfo;
+      runExtBtn.classList.remove("hidden");
+    } else {
+      kicker.textContent = "External Broker Simulation Workspace";
+      title.textContent = "Import a Lucid Stock Basket to Backtest";
+      desc.innerHTML = `You are viewing the standalone Broker Backtest Host on <strong id="emptyHostSpan">${escapeHtml(window.location.host)}</strong>. Import stocks suggested by Lucid via CSV upload, Order Slip paste, or Lucid's 1-click <strong>Broker Backtest</strong> button, then evaluate historical returns against Nifty 50 TRI and Nifty 500 TRI.`;
+      runExtBtn.classList.add("hidden");
+    }
+  }
+
+  function resetBacktestWorkspace() {
+    showError("");
+    state.activeResult = null;
+    $("resultsDashboard").classList.add("hidden");
+    $("loadingCard").classList.add("hidden");
+    $("handoffBanner").classList.add("hidden");
+    $("extractionNudge").classList.add("hidden");
+    if (window.location.hash && window.location.hash.includes("lucid_import=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    const summaryText = state.holdings.length
+      ? `${state.holdings.length} stocks currently staged (${fmtInrExact(Number($("capitalInput").value) || 100000)} capital). Upload a new CSV/JSON, adjust settings, or run a fresh backtest.`
+      : null;
+    updateEmptyCardState(summaryText);
+    $("emptyStateCard").classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function applyImportedBasket(data, opts = {}) {
     const valid = Array.isArray(data.holdings) ? data.holdings : [];
     state.holdings = valid.map((h) => ({
       symbol: h.symbol,
@@ -173,6 +211,7 @@
 
     state.importMeta = {
       source_format: data.source_format || "imported_basket",
+      filename: opts.filename || data.filename || null,
       initial_capital: data.initial_capital != null ? Number(data.initial_capital) : null,
       cash_reserve_pct: Number(data.cash_reserve_pct || 0),
       exported_order_value_inr: data.exported_order_value_inr != null ? Number(data.exported_order_value_inr) : null,
@@ -202,6 +241,36 @@
     showError(errs.length ? `Some rows were rejected: ${errs.join(" | ")}` : "");
     renderImportSummary();
     renderHoldingsTable();
+
+    if (opts.fromUserImport && state.holdings.length > 0) {
+      if (window.location.hash && window.location.hash.includes("lucid_import=")) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+      state.activeResult = null;
+      $("handoffBanner").classList.add("hidden");
+      $("resultsDashboard").classList.add("hidden");
+
+      const capNum = Number($("capitalInput").value || data.initial_capital || 100000);
+      const totalSh = state.holdings.reduce((a, h) => a + (Number(h.shares_quantity) || 0), 0);
+      const totalAmt = state.holdings.reduce((a, h) => a + (Number(h.allocated_amount) || 0), 0);
+      const cashInr = data.exported_cash_reserve_inr;
+      const srcName = state.importMeta.filename
+        ? `${state.importMeta.filename} (${formatImportFormatLabel(state.importMeta.source_format)})`
+        : formatImportFormatLabel(state.importMeta.source_format);
+      const detailParts = [
+        `${state.holdings.length} stocks extracted`,
+        totalSh > 0 ? `${totalSh.toLocaleString("en-IN")} shares` : null,
+        totalAmt > 0 ? `Order Value ${fmtInrExact(totalAmt)}` : null,
+        cashInr != null ? `Cash Reserve ${fmtInrExact(cashInr)} (${Number(data.exported_cash_reserve_pct || 0).toFixed(2)}%)` : null,
+        `Initial Capital ${fmtInrExact(capNum)}`,
+      ].filter(Boolean);
+
+      $("extractionNudgeTitle").textContent = `Extracted Successfully from ${srcName}`;
+      $("extractionNudgeMeta").textContent = detailParts.join(" • ");
+      $("extractionNudge").classList.remove("hidden");
+      updateEmptyCardState(`${detailParts.join(" • ")}. Review parameters on the left or click below to simulate vs Nifty 50 & 500 TRI.`);
+      $("emptyStateCard").classList.remove("hidden");
+    }
   }
 
   function renderHoldingsTable() {
@@ -314,13 +383,16 @@
       const res = await fetch("/api/broker/import/file", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Failed to parse uploaded file.");
-      applyImportedBasket(data);
+      applyImportedBasket(data, { fromUserImport: true, filename: file.name });
     } catch (err) {
       showError(err.message || "File import failed.");
+    } finally {
+      const fileInp = $("fileInput");
+      if (fileInp) fileInp.value = "";
     }
   }
 
-  async function importText(mode, content) {
+  async function importText(mode, content, opts = {}) {
     showError("");
     const res = await fetch("/api/broker/import/parse", {
       method: "POST",
@@ -329,7 +401,7 @@
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Failed to import basket text.");
-    applyImportedBasket(data);
+    applyImportedBasket(data, { fromUserImport: opts.fromUserImport !== false });
     return data;
   }
 
@@ -541,6 +613,7 @@
   }
 
   function renderResults(res) {
+    $("extractionNudge").classList.add("hidden");
     $("resultsDashboard").classList.remove("hidden");
     $("resTitle").textContent = res.title || "Broker Backtest Results";
     const sm = res.summary_metrics || {};
@@ -839,7 +912,7 @@
     }
 
     if (rawJson) {
-      const parsed = await importText("json", rawJson);
+      const parsed = await importText("json", rawJson, { fromUserImport: false });
       $("handoffBanner").classList.remove("hidden");
       $("handoffTitle").textContent = `Imported Portfolio from Lucid (${parsed.holdings.length} stocks)`;
       $("handoffMeta").textContent = `Basket: ${parsed.title} • Capital: ${fmtInr(parsed.initial_capital)} • Host Isolation Active (${window.location.host})`;
@@ -854,7 +927,7 @@
         const res = await fetch(`/api/broker/handoff/${encodeURIComponent(handoffId)}`);
         if (!res.ok) throw new Error("Handoff basket expired or not found.");
         const parsed = await res.json();
-        applyImportedBasket(parsed);
+        applyImportedBasket(parsed, { fromUserImport: false });
         $("handoffBanner").classList.remove("hidden");
         $("handoffTitle").textContent = `Imported Portfolio from Lucid (${parsed.holdings.length} stocks)`;
         $("handoffMeta").textContent = `Basket: ${parsed.title} • Capital: ${fmtInr(parsed.initial_capital)}`;
@@ -874,7 +947,11 @@
 
     const dz = $("dropzone");
     const fileInp = $("fileInput");
-    $("browseFileBtn").addEventListener("click", () => fileInp.click());
+    $("browseFileBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      fileInp.click();
+    });
+    dz.addEventListener("click", () => fileInp.click());
     fileInp.addEventListener("change", () => {
       if (fileInp.files && fileInp.files[0]) importFile(fileInp.files[0]);
     });
@@ -982,6 +1059,12 @@
 
     $("runBacktestBtn").addEventListener("click", runBacktest);
     $("rerunHandoffBtn").addEventListener("click", runBacktest);
+    if ($("nudgeRunBacktestBtn")) $("nudgeRunBacktestBtn").addEventListener("click", runBacktest);
+    if ($("emptyRunExtractedBtn")) $("emptyRunExtractedBtn").addEventListener("click", runBacktest);
+    if ($("topRerunBtn")) $("topRerunBtn").addEventListener("click", runBacktest);
+    if ($("newBacktestBtn")) $("newBacktestBtn").addEventListener("click", resetBacktestWorkspace);
+    if ($("nudgeResetBtn")) $("nudgeResetBtn").addEventListener("click", resetBacktestWorkspace);
+    if ($("handoffNewBtn")) $("handoffNewBtn").addEventListener("click", resetBacktestWorkspace);
 
     $("tradeFilterGroup").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-side]");
