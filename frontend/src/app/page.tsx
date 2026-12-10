@@ -490,7 +490,6 @@ export default function Home() {
               if (isUserAuthenticated || getAuthToken()) setAppView("onboarding");
               else openAuthView("register");
             }}
-            onLogin={() => openAuthView("login")}
             onDemoLogin={handleDemoLogin}
             existingPortfolio={userHasPortfolio ? portfolio : null}
             onViewExistingPortfolio={() => {

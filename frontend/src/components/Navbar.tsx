@@ -129,13 +129,15 @@ export function Navbar({
                 </>
               ) : null}
 
-              <button
-                onClick={onStartOnboarding}
-                type="button"
-                className="px-4.5 py-2.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-sm font-bold transition-all shadow-xs cursor-pointer"
-              >
-                {hasPortfolio ? "New Portfolio" : "Get Started"}
-              </button>
+              {isAuthenticated && hasPortfolio && (
+                <button
+                  onClick={onStartOnboarding}
+                  type="button"
+                  className="px-4.5 py-2.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-sm font-bold transition-all shadow-xs cursor-pointer"
+                >
+                  New Portfolio
+                </button>
+              )}
 
               {isAuthenticated ? (
                 <button
@@ -151,7 +153,7 @@ export function Navbar({
                 <button
                   onClick={onLogin || onOpenAuthModal}
                   type="button"
-                  className="px-3.5 py-2 rounded-xl border border-[#E5E3DA] text-sm font-semibold text-[#142A3B] hover:bg-[#F7F6F1] transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-[#E5E3DA] text-sm font-semibold text-[#142A3B] hover:bg-[#F7F6F1] transition-colors cursor-pointer"
                 >
                   Log In
                 </button>

@@ -14,10 +14,11 @@ test.describe('Explicit Authentication & No Auto-Login Flow', () => {
     await expect(navLoginBtn).toBeVisible();
     await expect(page.locator('button[aria-label="Profile Account"]')).toHaveCount(0);
 
-    // Landing page should show unauthenticated CTAs
-    await expect(page.locator('button:has-text("Get Started Free")')).toBeVisible();
+    // Landing page should have clean, non-redundant auth CTAs (single Create Account, single Log In, single Demo)
+    await expect(page.locator('button:has-text("Create Account"), button:has-text("Get Started"), button:has-text("Start Your Onboarding")')).toHaveCount(1);
+    await expect(page.locator('button:has-text("Create Account")')).toBeVisible();
     await expect(page.locator('button:has-text("Try as Demo Investor")')).toBeVisible();
-    await expect(page.locator('button:has-text("Have an account?")')).toBeVisible();
+    await expect(page.locator('button:has-text("Log In")')).toHaveCount(1);
     await expect(page.locator('text=Active Portfolio Ready')).toHaveCount(0);
 
     // Clicking Navbar "Log In" opens AuthView on Login tab ("Welcome Back")
@@ -25,9 +26,9 @@ test.describe('Explicit Authentication & No Auto-Login Flow', () => {
     await expect(page.locator('h2:has-text("Welcome Back")')).toBeVisible();
     await expect(page.locator('button:has-text("Log In to Lucid")')).toBeVisible();
 
-    // Return to Landing and click "Get Started Free" -> opens Registration tab
+    // Return to Landing and click "Create Account" -> opens Registration tab
     await page.click('button:has-text("← Back to Overview")');
-    await page.click('button:has-text("Get Started Free")');
+    await page.click('button:has-text("Create Account")');
     await expect(page.locator('h2:has-text("Create Your Investor Profile")')).toBeVisible();
     await expect(page.locator('button:has-text("Create Profile & Continue")')).toBeVisible();
 

@@ -15,7 +15,6 @@ import { PortfolioVersion } from "../lib/api";
 
 interface LandingPageProps {
   onGetStarted: () => void;
-  onLogin: () => void;
   onDemoLogin: () => void;
   existingPortfolio: PortfolioVersion | null;
   onViewExistingPortfolio: () => void;
@@ -25,7 +24,6 @@ interface LandingPageProps {
 
 export function LandingPage({
   onGetStarted,
-  onLogin,
   onDemoLogin,
   existingPortfolio,
   onViewExistingPortfolio,
@@ -151,36 +149,28 @@ export function LandingPage({
               type="button"
               className="px-7 py-3.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-sm font-bold transition-all shadow-sm hover:shadow-md cursor-pointer flex items-center justify-center gap-2"
             >
-              <span>{isAuthenticated ? "Build a Portfolio" : "Get Started Free"}</span>
+              <span>{isAuthenticated ? "Build a Portfolio" : "Create Account"}</span>
               <IconArrowUpRight className="w-4 h-4 text-white" />
-            </button>
-
-            <button
-              onClick={onDemoLogin}
-              disabled={isLoading}
-              type="button"
-              className="px-6 py-3.5 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] text-sm font-bold transition-all shadow-2xs cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
-            >
-              {isLoading ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-[#142A3B]/30 border-t-[#142A3B] rounded-full animate-spin"></span>
-                  <span>Loading Demo...</span>
-                </>
-              ) : (
-                <span className="flex items-center gap-1.5">
-                  <IconBolt className="w-4 h-4 text-[#142A3B]" />
-                  <span>Try as Demo Investor</span>
-                </span>
-              )}
             </button>
 
             {!isAuthenticated && (
               <button
-                onClick={onLogin}
+                onClick={onDemoLogin}
+                disabled={isLoading}
                 type="button"
-                className="px-4 py-3.5 rounded-xl text-[#4A5568] hover:text-[#142A3B] text-sm font-semibold transition-colors cursor-pointer text-center"
+                className="px-6 py-3.5 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] text-sm font-bold transition-all shadow-2xs cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
               >
-                Have an account? <span className="underline font-bold text-[#142A3B]">Log In</span>
+                {isLoading ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-[#142A3B]/30 border-t-[#142A3B] rounded-full animate-spin"></span>
+                    <span>Loading Demo...</span>
+                  </>
+                ) : (
+                  <span className="flex items-center gap-1.5">
+                    <IconBolt className="w-4 h-4 text-[#142A3B]" />
+                    <span>Try as Demo Investor</span>
+                  </span>
+                )}
               </button>
             )}
           </div>
@@ -344,18 +334,9 @@ export function LandingPage({
               </div>
             </div>
 
-            {/* Action Footer */}
-            <div className="p-4 bg-white border-t border-[#E5E3DA] flex flex-col sm:flex-row items-center justify-between gap-3 text-sm">
-              <span className="text-[#4A5568] font-medium">
-                Ready to generate your own personalized equity basket?
-              </span>
-              <button
-                onClick={onGetStarted}
-                type="button"
-                className="px-4 py-2 rounded-lg bg-[#142A3B] hover:bg-[#0E1E2B] text-white font-bold transition-colors cursor-pointer text-sm"
-              >
-                Start Your Onboarding →
-              </button>
+            {/* Sample Preview Footnote */}
+            <div className="px-4 py-3 bg-white border-t border-[#E5E3DA] text-xs text-[#66758A]">
+              Illustrative sample basket — weights adapt dynamically to your risk comfort and active market regime.
             </div>
           </div>
         </div>
@@ -490,16 +471,6 @@ export function LandingPage({
               Simulate historical market shocks like the 2020 Covid Crash and Oil Shocks before you invest a single rupee.
             </p>
           </div>
-        </div>
-
-        <div className="pt-2 text-center">
-          <button
-            onClick={onGetStarted}
-            type="button"
-            className="px-8 py-3.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-sm font-bold transition-all shadow-xs hover:shadow-sm cursor-pointer"
-          >
-            Get started
-          </button>
         </div>
       </section>
     </div>
