@@ -374,11 +374,23 @@ class PortfolioVersionDetail(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PortfolioVersionSummaryItem(BaseModel):
+    portfolio_version_id: UUID
+    version_number: int
+    version_status: str
+    risk_category: Optional[str] = None
+    investment_amount: Decimal
+    validation_status: str = "passed"
+    generated_at: datetime
+
+
 class PortfolioSummary(BaseModel):
     portfolio_id: UUID
     portfolio_name: str
     portfolio_status: str
     latest_version: Optional[PortfolioVersionDetail] = None
+    versions_count: int = 1
+    version_history: List[PortfolioVersionSummaryItem] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

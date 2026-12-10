@@ -446,4 +446,93 @@ test.describe.serial('Intelligent Portfolio Creator - User Journey & Modules', (
     await expect(page.locator('text=Step 1 of 6: About You')).toBeVisible();
   });
 
+  test('Module 11: Multi-Portfolio selector, Version selector, and Account & Data Open switcher work end-to-end', async ({ page }) => {
+    const uniqueEmail = `multi_port_${Date.now()}@lucid.local`;
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api/v1';
+
+    const regRes = await page.request.post(`${apiBase}/auth/register`, {
+      data: {
+        email: uniqueEmail,
+        password: 'LucidMultiPort!2026',
+        full_name: 'Multi Portfolio Tester',
+        experience_level: 'intermediate',
+      },
+    });
+    expect(regRes.ok()).toBeTruthy();
+    const { access_token: token } = await regRes.json();
+
+    // Create Portfolio A (v1) + Rebalance / Regenerate v2 + Portfolio B (growth)
+    const p1Res = await page.request.post(`${apiBase}/portfolio-generation-requests`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        portfolio_name: 'Portfolio Alpha Core',
+        investment_amount: 200000,
+        currency_code: 'INR',
+        investment_horizon_months: 48,
+        risk_category: 'conservative',
+      },
+    });
+    expect(p1Res.ok()).toBeTruthy();
+    const p1 = await p1Res.json();
+
+    // Create a second version on Portfolio Alpha by adopting a defensive alternative variant or direct generation
+    const altRes = await page.request.get(`${apiBase}/portfolios/${p1.portfolio_id}/alternatives`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(altRes.ok()).toBeTruthy();
+    const altJson = await altRes.json();
+    const firstVariantKey = altJson.alternatives[0].strategy_key;
+    const adoptRes = await page.request.post(`${apiBase}/portfolios/${p1.portfolio_id}/adopt-alternative`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { strategy_key: firstVariantKey, refresh_round: 0, exclude_symbols: [] },
+    });
+    expect(adoptRes.ok()).toBeTruthy();
+    const p1v2 = await adoptRes.json();
+
+    const p2Res = await page.request.post(`${apiBase}/portfolio-generation-requests`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        portfolio_name: 'Portfolio Beta Growth',
+        investment_amount: 350000,
+        currency_code: 'INR',
+        investment_horizon_months: 60,
+        risk_category: 'growth',
+      },
+    });
+    expect(p2Res.ok()).toBeTruthy();
+    const p2 = await p2Res.json();
+
+    await page.goto('/');
+    await page.evaluate((jwt) => localStorage.setItem('lucid_jwt', jwt), token);
+    await page.reload();
+
+    await page.click('button:has-text("View My Portfolio"), button:has-text("My Portfolio")');
+    await expect(page.locator('text=Your Money, in Perspective')).toBeVisible({ timeout: 15000 });
+
+    // Switch portfolio via top Portfolio dropdown from Portfolio Beta -> Portfolio Alpha
+    const portSelect = page.locator('[data-testid="portfolio-selector"]');
+    await expect(portSelect).toBeVisible();
+    await portSelect.selectOption(p1.portfolio_id);
+    await expect(portSelect).toHaveValue(p1.portfolio_id);
+    await expect(page.locator('div.font-black:has-text("₹2,00,000")')).toBeVisible({ timeout: 10000 });
+
+    // Switch version via Version dropdown from v2 -> v1 on Portfolio Alpha
+    const verSelect = page.locator('[data-testid="version-selector"]');
+    await expect(verSelect).toBeVisible();
+    await expect(verSelect).toHaveValue(p1v2.portfolio_version_id);
+    await verSelect.selectOption(p1.portfolio_version_id);
+    await expect(verSelect).toHaveValue(p1.portfolio_version_id, { timeout: 10000 });
+
+    // Open Profile -> Account & Data and switch back to Portfolio Beta via "Open" button
+    await page.click('button[aria-label="User Account Profile"]');
+    await page.click('button:has-text("Account & Data")');
+    const openBetaBtn = page.locator(`[data-testid="open-portfolio-${p2.portfolio_id}"]`);
+    await expect(openBetaBtn).toBeVisible({ timeout: 10000 });
+    await openBetaBtn.click();
+
+    await expect(page.locator('text=Investor Profile & Account')).not.toBeVisible();
+    await expect(portSelect).toHaveValue(p2.portfolio_id);
+    await expect(page.locator('div.font-black:has-text("₹3,50,000")')).toBeVisible({ timeout: 10000 });
+  });
+
 });

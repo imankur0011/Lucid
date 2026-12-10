@@ -620,12 +620,23 @@ export interface PortfolioComparisonResult {
   change_log?: NarratedChangeLogEntry;
 }
 
+export interface PortfolioVersionSummaryItem {
+  portfolio_version_id: string;
+  version_number: number;
+  version_status: string;
+  risk_category?: string;
+  investment_amount: number;
+  validation_status?: string;
+  generated_at: string;
+}
+
 export interface PortfolioSummary {
   portfolio_id: string;
   portfolio_name: string;
   user_id: string;
   latest_version?: PortfolioVersion;
   versions_count?: number;
+  version_history?: PortfolioVersionSummaryItem[];
   created_at: string;
 }
 
@@ -759,6 +770,20 @@ export async function fetchPortfolioVersions(
     headers: getHeaders(),
   });
   if (!res.ok) return [];
+  return res.json();
+}
+
+export async function fetchPortfolioVersion(
+  portfolioId: string,
+  versionId: string,
+): Promise<PortfolioVersion> {
+  const res = await fetch(
+    `${API_BASE}/portfolios/${portfolioId}/versions/${versionId}`,
+    {
+      headers: getHeaders(),
+    },
+  );
+  if (!res.ok) throw new Error("Failed to load portfolio version");
   return res.json();
 }
 

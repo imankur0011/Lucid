@@ -53,6 +53,7 @@ interface ProfileAuthModalProps {
   activePortfolio?: PortfolioVersion | null;
   allPortfolios?: PortfolioSummary[];
   onPortfolioDeleted?: () => void;
+  onSelectPortfolio?: (version: PortfolioVersion) => void;
 }
 
 type AccountTab = "profile" | "preferences" | "security" | "connected" | "account";
@@ -70,6 +71,7 @@ export function ProfileAuthModal({
   activePortfolio,
   allPortfolios,
   onPortfolioDeleted,
+  onSelectPortfolio,
 }: ProfileAuthModalProps) {
   const [activeTab, setActiveTab] = useState<AccountTab>("profile");
   const scrollBodyRef = useRef<HTMLDivElement>(null);
@@ -1569,14 +1571,14 @@ export function ProfileAuthModal({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h4 className="text-sm font-bold text-[#142A3B] flex items-center gap-2">
-                      <IconTrash className="w-4 h-4 text-[#B45309]" />
+                      <IconLayers className="w-4 h-4 text-[#285C4D]" />
                       <span>Manage &amp; Delete Portfolios</span>
                       <span className="text-xs px-2 py-0.5 rounded-full bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA] font-semibold">
                         {portfoliosList.length} {portfoliosList.length === 1 ? "portfolio" : "portfolios"}
                       </span>
                     </h4>
                     <p className="text-xs text-[#66758A] mt-1 leading-relaxed">
-                      Select specific portfolios to delete, batch remove multiple allocations, or wipe all portfolios without deleting your account or financial goals.
+                      Switch directly to any saved portfolio, select specific portfolios to delete, or wipe all portfolios without deleting your account.
                     </p>
                   </div>
 
@@ -1750,15 +1752,32 @@ export function ProfileAuthModal({
                               </div>
                             </div>
 
-                            <button
-                              onClick={() => handleRequestDeleteSingle(p)}
-                              type="button"
-                              aria-label={`Delete portfolio ${pName}`}
-                              className="px-2.5 py-1.5 rounded-lg border border-[#E5E3DA] hover:border-red-300 bg-white hover:bg-red-50 text-red-600 font-semibold text-xs flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
-                            >
-                              <IconTrash className="w-3.5 h-3.5" />
-                              <span className="hidden sm:inline">Delete</span>
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {!isActive && lv && onSelectPortfolio && (
+                                <button
+                                  onClick={() => {
+                                    onSelectPortfolio(lv);
+                                    onClose();
+                                  }}
+                                  type="button"
+                                  aria-label={`Open portfolio ${pName}`}
+                                  data-testid={`open-portfolio-${p.portfolio_id}`}
+                                  className="px-2.5 py-1.5 rounded-lg border border-[#C6D8D1] bg-[#ECF3F0] hover:bg-[#DCEAE4] text-[#285C4D] font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                  <span>Open</span>
+                                  <IconArrowRight className="w-3 h-3" />
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleRequestDeleteSingle(p)}
+                                type="button"
+                                aria-label={`Delete portfolio ${pName}`}
+                                className="px-2.5 py-1.5 rounded-lg border border-[#E5E3DA] hover:border-red-300 bg-white hover:bg-red-50 text-red-600 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <IconTrash className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Delete</span>
+                              </button>
+                            </div>
                           </div>
                         );
                       })}

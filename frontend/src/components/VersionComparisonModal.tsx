@@ -3,8 +3,10 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
   PortfolioSummary,
+  PortfolioVersion,
   PortfolioComparisonResult,
   comparePortfolioVersions,
+  fetchPortfolioVersion,
   fetchPortfolioVersions,
 } from "../lib/api";
 import {
@@ -21,6 +23,7 @@ interface VersionComparisonModalProps {
   onClose: () => void;
   allPortfolios: PortfolioSummary[];
   onBacktestVersion?: (portfolioId: string, versionId: string) => void;
+  onSelectVersion?: (version: PortfolioVersion) => void;
 }
 
 export interface ComparisonOption {
@@ -39,31 +42,54 @@ export function VersionComparisonModal({
   onClose,
   allPortfolios,
   onBacktestVersion,
+  onSelectVersion,
 }: VersionComparisonModalProps) {
-  // Build initial options directly from allPortfolios latest versions
+  // Build initial options from allPortfolios version_history (instant, covers all versions) + latest_version
   const initialOptions: ComparisonOption[] = useMemo(() => {
     return allPortfolios.flatMap((p) => {
-      if (!p.latest_version) return [];
-      const v = p.latest_version;
-      const capital = v.investment_amount
-        ? Number(v.investment_amount).toLocaleString("en-IN")
+      const lv = p.latest_version;
+      const latestHoldingsCount = lv?.holdings?.length ?? 0;
+      if (p.version_history && p.version_history.length > 0) {
+        return p.version_history.map((vh) => {
+          const capital = vh.investment_amount
+            ? Number(vh.investment_amount).toLocaleString("en-IN")
+            : "2,50,000";
+          const risk = (vh.risk_category || "moderate").replace(/_/g, " ").toUpperCase();
+          const hCount =
+            lv && vh.portfolio_version_id === lv.portfolio_version_id ? latestHoldingsCount : undefined;
+          return {
+            version_id: vh.portfolio_version_id,
+            portfolio_id: p.portfolio_id,
+            portfolio_name: p.portfolio_name || `Portfolio v#${vh.version_number}`,
+            version_number: vh.version_number,
+            risk_category: vh.risk_category || "moderate",
+            investment_amount: Number(vh.investment_amount) || 0,
+            holdings_count: hCount ?? latestHoldingsCount,
+            label: `${p.portfolio_name || "Portfolio"} • v#${vh.version_number} (${risk} • ₹${capital}${hCount !== undefined ? ` • ${hCount} stocks` : ""})`,
+          };
+        });
+      }
+      if (!lv) return [];
+      const capital = lv.investment_amount
+        ? Number(lv.investment_amount).toLocaleString("en-IN")
         : "2,50,000";
-      const holdings = v.holdings?.length ?? 0;
-      const risk = (v.risk_category || "moderate").replace("_", " ").toUpperCase();
+      const risk = (lv.risk_category || "moderate").replace(/_/g, " ").toUpperCase();
       return [
         {
-          version_id: v.portfolio_version_id,
+          version_id: lv.portfolio_version_id,
           portfolio_id: p.portfolio_id,
-          portfolio_name: p.portfolio_name || `Portfolio v#${v.version_number}`,
-          version_number: v.version_number,
-          risk_category: v.risk_category || "moderate",
-          investment_amount: Number(v.investment_amount) || 0,
-          holdings_count: holdings,
-          label: `${p.portfolio_name || "Portfolio"} • v#${v.version_number} (${risk} • ₹${capital} • ${holdings} stocks)`,
+          portfolio_name: p.portfolio_name || `Portfolio v#${lv.version_number}`,
+          version_number: lv.version_number,
+          risk_category: lv.risk_category || "moderate",
+          investment_amount: Number(lv.investment_amount) || 0,
+          holdings_count: latestHoldingsCount,
+          label: `${p.portfolio_name || "Portfolio"} • v#${lv.version_number} (${risk} • ₹${capital} • ${latestHoldingsCount} stocks)`,
         },
       ];
     });
   }, [allPortfolios]);
+
+  const [openingVersionId, setOpeningVersionId] = useState<string | null>(null);
 
   const [fetchedOptions, setFetchedOptions] = useState<ComparisonOption[] | null>(null);
   const [selectedVersionAId, setVersionAId] = useState<string>("");
@@ -131,7 +157,7 @@ export function VersionComparisonModal({
       }
     }
 
-    if (isOpen) {
+    if (isOpen && !allPortfolios.some((p) => (p.version_history?.length ?? 0) > 0)) {
       void loadAllVersions();
     }
 
@@ -184,6 +210,20 @@ export function VersionComparisonModal({
       isMounted = false;
     };
   }, [isOpen, versionAId, versionBId, options]);
+
+    const handleOpenInDashboard = async (pid?: string, vid?: string) => {
+      if (!pid || !vid || !onSelectVersion) return;
+      setOpeningVersionId(vid);
+      try {
+        const fullVer = await fetchPortfolioVersion(pid, vid);
+        onSelectVersion(fullVer);
+        onClose();
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Failed to load selected portfolio version");
+      } finally {
+        setOpeningVersionId(null);
+      }
+    };
 
   // Swap sides button
   const handleSwapSides = () => {
@@ -358,13 +398,25 @@ export function VersionComparisonModal({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Side A Card */}
                 <div className="p-4 rounded-2xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[#142A3B] uppercase tracking-wider bg-white px-2 py-0.5 rounded border border-[#E5E3DA]">
                       BASELINE (SIDE A)
                     </span>
-                    <span className="text-xs text-[#66758A] font-semibold">
-                      v#{comparisonResult.version_a.version_number}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {onSelectVersion && selectedA && (
+                        <button
+                          onClick={() => handleOpenInDashboard(selectedA.portfolio_id, selectedA.version_id)}
+                          disabled={openingVersionId === selectedA.version_id}
+                          type="button"
+                          className="text-[11px] font-bold px-2 py-0.5 rounded bg-white hover:bg-[#ECF3F0] text-[#285C4D] border border-[#C6D8D1] cursor-pointer disabled:opacity-50"
+                        >
+                          {openingVersionId === selectedA.version_id ? "Opening..." : "Open in Dashboard"}
+                        </button>
+                      )}
+                      <span className="text-xs text-[#66758A] font-semibold">
+                        v#{comparisonResult.version_a.version_number}
+                      </span>
+                    </div>
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-[#142A3B] truncate">
@@ -400,13 +452,25 @@ export function VersionComparisonModal({
 
                 {/* Side B Card */}
                 <div className="p-4 rounded-2xl bg-[#ECF3F0]/60 border border-[#C6D8D1] space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[#285C4D] uppercase tracking-wider bg-white px-2 py-0.5 rounded border border-[#C6D8D1]">
                       TARGET (SIDE B)
                     </span>
-                    <span className="text-xs text-[#285C4D] font-semibold">
-                      v#{comparisonResult.version_b.version_number}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {onSelectVersion && selectedB && (
+                        <button
+                          onClick={() => handleOpenInDashboard(selectedB.portfolio_id, selectedB.version_id)}
+                          disabled={openingVersionId === selectedB.version_id}
+                          type="button"
+                          className="text-[11px] font-bold px-2 py-0.5 rounded bg-white hover:bg-[#ECF3F0] text-[#285C4D] border border-[#C6D8D1] cursor-pointer disabled:opacity-50"
+                        >
+                          {openingVersionId === selectedB.version_id ? "Opening..." : "Open in Dashboard"}
+                        </button>
+                      )}
+                      <span className="text-xs text-[#285C4D] font-semibold">
+                        v#{comparisonResult.version_b.version_number}
+                      </span>
+                    </div>
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-[#142A3B] truncate">

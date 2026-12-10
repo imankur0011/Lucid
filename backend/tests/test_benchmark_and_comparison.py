@@ -136,6 +136,16 @@ def test_portfolio_version_comparison_and_explanations_endpoints():
     assert len(versions_list) >= 2
     assert any(v["portfolio_version_id"] == v1_id for v in versions_list)
 
+    # 5b. List Portfolios Summary includes versions_count & version_history
+    ports_res = client.get("/api/v1/portfolios")
+    assert ports_res.status_code == 200, ports_res.text
+    matched_port = next((p for p in ports_res.json() if p["portfolio_id"] == portfolio_id), None)
+    assert matched_port is not None
+    assert matched_port["versions_count"] >= 2
+    assert len(matched_port["version_history"]) >= 2
+    vh_ids = {vh["portfolio_version_id"] for vh in matched_port["version_history"]}
+    assert v1_id in vh_ids and v2_id in vh_ids
+
     # 6. Universal Compare Endpoint (Cross-Portfolio or Same Portfolio)
     univ_res = client.post(
         "/api/v1/portfolios/compare",

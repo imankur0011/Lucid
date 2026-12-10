@@ -44,6 +44,7 @@ try:
         PortfolioGenerationRequestCreate,
         PortfolioGenerationRequestRead,
         PortfolioSummary,
+        PortfolioVersionSummaryItem,
         PortfolioVersionDetail,
         PortfolioHoldingItem,
         PortfolioValidationItem,
@@ -91,6 +92,7 @@ except ImportError:
         PortfolioGenerationRequestCreate,
         PortfolioGenerationRequestRead,
         PortfolioSummary,
+        PortfolioVersionSummaryItem,
         PortfolioVersionDetail,
         PortfolioHoldingItem,
         PortfolioValidationItem,
@@ -342,8 +344,39 @@ def list_portfolios(
         .all()
     )
 
+    portfolio_ids = [p.portfolio_id for p in portfolios]
+    versions_by_pid: Dict[uuid.UUID, List[PortfolioVersionSummaryItem]] = {pid: [] for pid in portfolio_ids}
+    if portfolio_ids:
+        version_rows = (
+            db.query(
+                PortfolioVersion.portfolio_id,
+                PortfolioVersion.portfolio_version_id,
+                PortfolioVersion.version_number,
+                PortfolioVersion.version_status,
+                PortfolioVersion.risk_category,
+                PortfolioVersion.investment_amount,
+                PortfolioVersion.generated_at,
+            )
+            .filter(PortfolioVersion.portfolio_id.in_(portfolio_ids))
+            .order_by(desc(PortfolioVersion.version_number))
+            .all()
+        )
+        for pid, pvid, vnum, vstat, rcat, inv_amt, gen_at in version_rows:
+            versions_by_pid.setdefault(pid, []).append(
+                PortfolioVersionSummaryItem(
+                    portfolio_version_id=pvid,
+                    version_number=int(vnum),
+                    version_status=vstat or "active",
+                    risk_category=rcat,
+                    investment_amount=inv_amt,
+                    validation_status="passed",
+                    generated_at=gen_at,
+                )
+            )
+
     summaries = []
     for p in portfolios:
+        ver_history = versions_by_pid.get(p.portfolio_id, [])
         latest_ver = (
             db.query(PortfolioVersion)
             .filter(PortfolioVersion.portfolio_id == p.portfolio_id)
@@ -360,6 +393,8 @@ def list_portfolios(
                 portfolio_name=p.portfolio_name,
                 portfolio_status=p.portfolio_status,
                 latest_version=ver_detail,
+                versions_count=max(len(ver_history), 1 if latest_ver else 0),
+                version_history=ver_history,
                 created_at=p.created_at,
                 updated_at=p.updated_at,
             )

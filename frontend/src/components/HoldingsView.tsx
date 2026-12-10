@@ -5,6 +5,7 @@ import {
   PortfolioVersion,
   PortfolioSummary,
   exportPortfolioOrders,
+  fetchPortfolioVersion,
   fetchPortfolioMonitoring,
   checkPortfolioDriftAndTrigger,
   fetchPortfolioAlternatives,
@@ -75,6 +76,7 @@ export function HoldingsView({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [copiedState, setCopiedState] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [switchingVersion, setSwitchingVersion] = useState(false);
 
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -390,17 +392,73 @@ export function HoldingsView({
     setIsExportMenuOpen(false);
   };
 
+  const activePortfolioSummary = allPortfolios.find(
+    (p) => p.portfolio_id === portfolio.portfolio_id,
+  );
+  const versionHistory = activePortfolioSummary?.version_history || [];
+
+  const handleVersionChange = async (versionId: string) => {
+    if (!portfolio?.portfolio_id || versionId === portfolio.portfolio_version_id) return;
+    setSwitchingVersion(true);
+    try {
+      const fullVer = await fetchPortfolioVersion(portfolio.portfolio_id, versionId);
+      onSelectVersion(fullVer);
+    } catch (err) {
+      console.error("Failed to switch portfolio version:", err);
+    } finally {
+      setSwitchingVersion(false);
+    }
+  };
+
   return (
     <div className="space-y-8">
       {/* Portfolio Summary Banner */}
       <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
             <span className="text-xs font-bold text-[#285C4D] uppercase tracking-widest">
               PORTFOLIO / OVERVIEW
             </span>
             <span className="text-[#D6D3C8]">&bull;</span>
-            <span className="text-sm text-[#4A5568]">Balanced by design</span>
+            {allPortfolios.length > 1 ? (
+              <label className="inline-flex items-center gap-1.5 text-xs text-[#4A5568]">
+                <span className="font-semibold">Portfolio:</span>
+                <select
+                  aria-label="Select Active Portfolio"
+                  data-testid="portfolio-selector"
+                  value={portfolio.portfolio_id}
+                  onChange={(e) => {
+                    const chosen = allPortfolios.find(
+                      (p) => p.portfolio_id === e.target.value,
+                    );
+                    if (chosen?.latest_version) {
+                      onSelectVersion(chosen.latest_version);
+                    }
+                  }}
+                  className="text-xs border border-[#D6D3C8] rounded-md px-2 py-0.5 bg-[#FDFBF7] text-[#142A3B] font-bold cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#285C4D]"
+                >
+                  {allPortfolios.map((p) => {
+                    const lv = p.latest_version;
+                    const cap = lv?.investment_amount
+                      ? `₹${Math.round(Number(lv.investment_amount)).toLocaleString("en-IN")}`
+                      : "";
+                    const vc = p.versions_count || p.version_history?.length || 1;
+                    return lv ? (
+                      <option key={p.portfolio_id} value={p.portfolio_id}>
+                        {p.portfolio_name} ({vc}v{cap ? ` • ${cap}` : ""})
+                      </option>
+                    ) : null;
+                  })}
+                </select>
+                <span className="text-[11px] text-[#66758A] font-medium">
+                  ({allPortfolios.length} saved)
+                </span>
+              </label>
+            ) : (
+              <span className="text-sm text-[#4A5568]">
+                {activePortfolioSummary?.portfolio_name || "Balanced by design"}
+              </span>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-2xl sm:text-3xl font-editorial text-[#142A3B]">
@@ -412,9 +470,34 @@ export function HoldingsView({
             <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-[#F7F6F1] text-[#142A3B] border border-[#E5E3DA] uppercase">
               {portfolio.risk_category.replace("_", " ")}
             </span>
-            <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#EFECE4] text-[#4A5568] border border-[#E5E3DA]">
-              Version #{portfolio.version_number}
-            </span>
+            {versionHistory.length > 1 ? (
+              <select
+                aria-label="Select Portfolio Version"
+                data-testid="version-selector"
+                disabled={switchingVersion}
+                value={portfolio.portfolio_version_id}
+                onChange={(e) => handleVersionChange(e.target.value)}
+                className="text-xs border border-[#D6D3C8] rounded-md px-2 py-0.5 bg-[#EFECE4] text-[#142A3B] font-bold cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#285C4D] disabled:opacity-60"
+                title="Switch between saved historical versions of this portfolio"
+              >
+                {versionHistory.map((vh) => (
+                  <option key={vh.portfolio_version_id} value={vh.portfolio_version_id}>
+                    Version #{vh.version_number}
+                    {vh.risk_category ? ` • ${vh.risk_category.replace(/_/g, " ").toUpperCase()}` : ""}
+                    {` • ₹${Math.round(Number(vh.investment_amount || 0)).toLocaleString("en-IN")}`}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#EFECE4] text-[#4A5568] border border-[#E5E3DA]">
+                Version #{portfolio.version_number}
+              </span>
+            )}
+            {switchingVersion && (
+              <span className="text-xs text-[#285C4D] font-semibold animate-pulse">
+                Loading version...
+              </span>
+            )}
             {monitoringData && (
               <span
                 className={`px-2.5 py-0.5 rounded-md text-xs font-bold border ${
@@ -442,33 +525,6 @@ export function HoldingsView({
                 {monitoringData.data_freshness.badge_label}
               </span>
             )}
-            {allPortfolios.length > 1 &&
-              allPortfolios[0]?.versions_count &&
-              allPortfolios[0].versions_count > 1 && (
-                <select
-                  value={portfolio.portfolio_version_id}
-                  onChange={(e) => {
-                    const selected = allPortfolios
-                      .flatMap((p) =>
-                        p.latest_version ? [p.latest_version] : [],
-                      )
-                      .find((v) => v.portfolio_version_id === e.target.value);
-                    if (selected) onSelectVersion(selected);
-                  }}
-                  className="text-xs border border-[#E5E3DA] rounded-md px-2 py-0.5 bg-white text-[#4A5568] font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#142A3B]"
-                >
-                  {allPortfolios.map((p) =>
-                    p.latest_version ? (
-                      <option
-                        key={p.latest_version.portfolio_version_id}
-                        value={p.latest_version.portfolio_version_id}
-                      >
-                        {p.portfolio_name} v#{p.latest_version.version_number}
-                      </option>
-                    ) : null,
-                  )}
-                </select>
-              )}
           </div>
           <p className="text-sm text-[#4A5568] mt-1.5">
             A clearer view of risk, diversification, and trade-offs &bull;

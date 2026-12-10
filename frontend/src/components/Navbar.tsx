@@ -22,6 +22,7 @@ interface NavbarProps {
   activeTab: NavigationTab;
   onTabChange: (tab: NavigationTab) => void;
   assessment: RiskAssessment | null;
+  activeRiskCategory?: string | null;
   onOpenAuthModal: () => void;
   onLogin?: () => void;
   onStartOnboarding: () => void;
@@ -38,6 +39,7 @@ export function Navbar({
   activeTab,
   onTabChange,
   assessment,
+  activeRiskCategory,
   onOpenAuthModal,
   onLogin,
   onStartOnboarding,
@@ -199,10 +201,10 @@ export function Navbar({
               )}
 
               {/* Active Risk Profile Pill */}
-              {assessment && (
+              {(activeRiskCategory || assessment?.risk_category) && (
                 <div className="hidden md:flex items-center gap-1.5 text-xs bg-[#ECF3F0] border border-[#C6D8D1] px-3 py-1.5 rounded-lg text-[#285C4D] font-bold uppercase tracking-wide">
                   <IconShield className="w-3.5 h-3.5 text-[#285C4D]" />
-                  <span>{assessment.risk_category.replace("_", " ")}</span>
+                  <span>{(activeRiskCategory || assessment?.risk_category || "moderate").replace(/_/g, " ")}</span>
                 </div>
               )}
 

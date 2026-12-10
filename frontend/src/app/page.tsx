@@ -243,6 +243,17 @@ export default function Home() {
     }
   };
 
+  // Portfolio & Version Selection Handler (keeps dashboard views synced with active portfolio/version)
+  const handleSelectPortfolioOrVersion = (selectedVer: PortfolioVersion, navigateToPortfolio = false) => {
+    setPortfolio(selectedVer);
+    setScenarioResult(null);
+    setExplainabilityInitialSymbol(null);
+    if (navigateToPortfolio) {
+      setAppView("dashboard");
+      setActiveTab("results");
+    }
+  };
+
   // Portfolio Rebalancing / Update Handler
   const handlePortfolioUpdated = async (newVersion: PortfolioVersion) => {
     setPortfolio(newVersion);
@@ -425,6 +436,7 @@ export default function Home() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         assessment={assessment}
+        activeRiskCategory={portfolio?.risk_category || assessment?.risk_category}
         onOpenAuthModal={async () => {
           if (!isUserAuthenticated && !getAuthToken()) {
             openAuthView("login");
@@ -557,7 +569,7 @@ export default function Home() {
                 <HoldingsView
                   portfolio={portfolio}
                   allPortfolios={allPortfolios}
-                  onSelectVersion={(v) => setPortfolio(v)}
+                  onSelectVersion={(v) => handleSelectPortfolioOrVersion(v, false)}
                   onOpenCompareModal={() => setIsCompareModalOpen(true)}
                   onGoToGenerator={() => setAppView("onboarding")}
                   onAskAboutStock={handleAskAboutStock}
@@ -650,6 +662,7 @@ export default function Home() {
         isOpen={isCompareModalOpen}
         onClose={() => setIsCompareModalOpen(false)}
         allPortfolios={allPortfolios}
+        onSelectVersion={(v) => handleSelectPortfolioOrVersion(v, true)}
         onBacktestVersion={(pid, vid) => {
           setBacktestPreloadTarget({ portfolioId: pid, versionId: vid });
           setActiveTab("benchmarks");
@@ -688,6 +701,7 @@ export default function Home() {
         activePortfolio={portfolio}
         allPortfolios={allPortfolios}
         onPortfolioDeleted={handlePortfolioDeleted}
+        onSelectPortfolio={(v) => handleSelectPortfolioOrVersion(v, true)}
       />
 
       {/* Floating Ask Lucid AI Copilot Launcher */}
