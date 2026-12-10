@@ -492,9 +492,8 @@
     \begin{column}{0.46\textwidth}
       \begin{accentcard}[LucidNavy]{How Live Scanning Protects Investors}
         \begin{itemize}\scriptsize
-          \item \textbf{Multi-Source Feed:} Scans 45-day PostgreSQL filings + live RSS (\textit{Economic Times}, \textit{Moneycontrol}, \textit{LiveMint}).
-          \item \textbf{Auto-Exclude + Alerts:} \texttt{CRITICAL}/\texttt{HIGH} flags set \texttt{auto\_exclude\_recommended = True}, warn the News AI, and notify holders.
-          \item \textbf{SpiceJet Example:} Unmatched NSE tickers fall back to \texttt{MARKET\_WIDE} instead of dropping warnings.
+          \item \textbf{5 Live RSS Feeds:} Queries PostgreSQL + \textit{ET}, \textit{Moneycontrol}, \textit{LiveMint} with HTTP latency \& audited headlines.
+          \item \textbf{Auto-Exclude + Scope:} Matches tickers \& company names, notifies holders, and separates holding risks from \texttt{MARKET\_WIDE} alerts (SpiceJet).
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -703,7 +702,7 @@
         \begin{itemize}\scriptsize
           \item \textbf{Dependency Security:} 0 CVEs across 160 locked Python pkgs (\texttt{pip-audit}), 0 \texttt{npm audit} CVEs, 0 High/Medium Bandit issues.
           \item \textbf{PostgreSQL 16 (\texttt{b1d4e8f2a9c3}):} 70 tables, 45 fee rows, GiST overlap lock; clean install, upgrade, rollback \& \texttt{pg\_dump/restore} verified.
-          \item \textbf{Tests \& Build:} 276 backend pytest + 35 Playwright E2E passed (incl.\ dynamic \texttt{FR-D03}, Nifty proxy separation, broker-app \& auth flows); 0 ESLint/TS errors.
+          \item \textbf{Tests \& Build:} 277 backend + 35 Playwright E2E passed (incl.\ dynamic \texttt{FR-D03}, Nifty proxy, RSS telemetry, \texttt{?} formulas, Day-0 backfill); 0 ESLint/TS errors.
         \end{itemize}
       \end{accentcard}
     \end{column}

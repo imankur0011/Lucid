@@ -114,6 +114,8 @@ export function HoldingsView({
     null,
   );
   const [scanningRisks, setScanningRisks] = useState(false);
+  const [showLiveFeedDetails, setShowLiveFeedDetails] = useState(false);
+  const [showMarketWideAlerts, setShowMarketWideAlerts] = useState(true);
   const [activeInsightTab, setActiveInsightTab] = useState<
     "alternatives" | "changelog" | "risks"
   >("alternatives");
@@ -246,8 +248,12 @@ export function HoldingsView({
   const handleTriggerLiveRiskScan = async () => {
     setScanningRisks(true);
     try {
-      const res = await triggerCorporateNewsRiskScan(true);
-      if (res) setRiskScan(res);
+      const syms = holdingSymbolsKey ? holdingSymbolsKey.split(",") : [];
+      const res = await triggerCorporateNewsRiskScan(true, syms);
+      if (res) {
+        setRiskScan(res);
+        setShowLiveFeedDetails(true);
+      }
     } catch (err) {
       console.debug("News risk scan note:", err);
     } finally {
@@ -1680,14 +1686,15 @@ export function HoldingsView({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs sm:text-sm text-[#4A5568]">
-                  Automated scanner auditing exchange disclosures &amp;
-                  financial news feeds for SEBI orders, fraud investigations,
+                  Automated scanner auditing exchange disclosures &amp; live Indian
+                  financial RSS feeds for SEBI orders, fraud investigations,
                   credit defaults, and auditor flags.
                 </p>
                 <button
                   type="button"
                   onClick={handleTriggerLiveRiskScan}
                   disabled={scanningRisks}
+                  data-testid="run-live-risk-scan-btn"
                   className="px-4 py-2 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
                 >
                   {scanningRisks
@@ -1696,17 +1703,147 @@ export function HoldingsView({
                 </button>
               </div>
 
+              {riskScan && (
+                <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2 text-[#4A5568]">
+                    {riskScan.live_rss_scanned ? (
+                      <span
+                        className={`px-2 py-0.5 rounded font-bold ${
+                          (riskScan.live_rss_online_feeds ?? 0) > 0
+                            ? "bg-[#DCFCE7] text-[#166534]"
+                            : "bg-[#FEF3C7] text-[#92400E]"
+                        }`}
+                      >
+                        {(riskScan.live_rss_online_feeds ?? 0) > 0
+                          ? `LIVE RSS CONNECTED (${riskScan.live_rss_online_feeds}/${riskScan.live_rss_total_feeds ?? 5} feeds)`
+                          : "RSS OFFLINE / RATE-LIMITED (DB-ONLY)"}
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded font-bold bg-[#EFF6FF] text-[#1D4ED8]">
+                        DB DISCLOSURE CACHE
+                      </span>
+                    )}
+                    <span>
+                      Checked{" "}
+                      <strong className="text-[#142A3B]">
+                        {riskScan.live_rss_scanned
+                          ? `${riskScan.live_articles_scanned ?? 0} live headlines`
+                          : `${riskScan.scanned_articles_count} stored disclosures`}
+                      </strong>
+                      {riskScan.scan_timestamp && (
+                        <>
+                          {" "}
+                          &bull; Updated{" "}
+                          {new Date(riskScan.scan_timestamp).toLocaleTimeString(
+                            "en-IN",
+                          )}
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  {riskScan.live_rss_scanned && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowLiveFeedDetails(!showLiveFeedDetails)
+                      }
+                      data-testid="toggle-live-feed-details"
+                      className="font-bold text-[#285C4D] hover:underline cursor-pointer"
+                    >
+                      {showLiveFeedDetails
+                        ? "Hide Live Feed Proof"
+                        : `Inspect ${riskScan.live_headlines_sample?.length ?? 0} Live Headlines`}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {riskScan && riskScan.live_rss_scanned && showLiveFeedDetails && (
+                <div className="p-3.5 rounded-xl bg-white border border-[#E5E3DA] space-y-3 text-xs">
+                  {riskScan.feed_statuses && riskScan.feed_statuses.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {riskScan.feed_statuses.map((fs) => (
+                        <span
+                          key={fs.feed_name}
+                          className={`px-2 py-1 rounded-lg border text-[10.5px] font-semibold ${
+                            fs.status === "OK"
+                              ? "bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]"
+                              : "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+                          }`}
+                        >
+                          {fs.feed_name}:{" "}
+                          {fs.status === "OK"
+                            ? `HTTP ${fs.http_status} • ${fs.articles_fetched} articles (${fs.latency_ms}ms)`
+                            : fs.error || "Offline"}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {riskScan.live_headlines_sample &&
+                    riskScan.live_headlines_sample.length > 0 && (
+                      <div className="space-y-1.5 border-t border-[#EFECE4] pt-2">
+                        <div className="text-[10px] font-bold uppercase text-[#66758A]">
+                          Latest Live Market Headlines Audited Just Now
+                        </div>
+                        {riskScan.live_headlines_sample.map((hl, idx) => (
+                          <div
+                            key={`${hl.feed_name}-${idx}`}
+                            className="flex flex-wrap items-center justify-between gap-2 py-1 border-b border-[#F7F6F1] last:border-b-0 text-[11px]"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <span className="px-1.5 py-0.5 rounded bg-[#F7F6F1] border border-[#E5E3DA] text-[9.5px] font-bold text-[#4A5568] shrink-0">
+                                {hl.feed_name}
+                              </span>
+                              {hl.article_url ? (
+                                <a
+                                  href={hl.article_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[#142A3B] hover:text-[#285C4D] hover:underline truncate"
+                                >
+                                  {hl.headline}
+                                </a>
+                              ) : (
+                                <span className="text-[#142A3B] truncate">
+                                  {hl.headline}
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
+                                hl.risk_flagged
+                                  ? "bg-[#FEE2E2] text-[#991B1B]"
+                                  : "bg-[#F0FDF4] text-[#166534]"
+                              }`}
+                            >
+                              {hl.risk_flagged
+                                ? `${hl.severity} • ${hl.risk_category}`
+                                : "Clean"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                </div>
+              )}
+
               {riskScan && riskScan.alerts.length === 0 ? (
                 <div className="p-4 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] font-semibold flex items-center gap-2">
                   <IconCheck className="w-4 h-4 shrink-0" />
                   <span>
-                    All Clear across {riskScan.scanned_articles_count} audited
-                    disclosures — zero SEBI enforcement bans, defaults, or
-                    governance alerts detected on your holdings.
+                    All Clear on your active holdings across{" "}
+                    {riskScan.live_rss_scanned
+                      ? `${riskScan.live_articles_scanned ?? 0} live RSS items & ${riskScan.scanned_articles_count} DB disclosures`
+                      : `${riskScan.scanned_articles_count} audited disclosures`}{" "}
+                    — zero SEBI enforcement bans, defaults, or governance alerts
+                    detected on your stocks.
                   </span>
                 </div>
               ) : riskScan && riskScan.alerts.length > 0 ? (
                 <div className="space-y-2.5">
+                  <div className="text-[11px] font-bold uppercase text-[#991B1B]">
+                    Direct Holding Governance Alerts ({riskScan.alerts.length})
+                  </div>
                   {riskScan.alerts.map((al) => (
                     <div
                       key={al.news_article_id}
@@ -1737,6 +1874,59 @@ export function HoldingsView({
                   ))}
                 </div>
               ) : null}
+
+              {riskScan &&
+                riskScan.market_wide_alerts &&
+                riskScan.market_wide_alerts.length > 0 && (
+                  <div className="pt-2 border-t border-[#EFECE4] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase text-[#66758A]">
+                        Broader Market Disclosures Outside Your Portfolio (
+                        {riskScan.market_wide_alerts.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowMarketWideAlerts(!showMarketWideAlerts)
+                        }
+                        className="text-[11px] font-bold text-[#4A5568] hover:underline cursor-pointer"
+                      >
+                        {showMarketWideAlerts ? "Collapse" : "Show"}
+                      </button>
+                    </div>
+                    {showMarketWideAlerts &&
+                      riskScan.market_wide_alerts.map((al) => (
+                        <div
+                          key={al.news_article_id}
+                          className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="px-2 py-0.5 rounded bg-[#B45309] text-white text-[10px] font-bold">
+                                {al.severity} &bull; {al.risk_category}
+                              </span>
+                              <span className="text-[11px] font-bold text-[#142A3B]">
+                                {al.symbols.join(", ")}
+                              </span>
+                              {al.published_at && (
+                                <span className="text-[10px] text-[#66758A]">
+                                  {new Date(al.published_at).toLocaleDateString(
+                                    "en-IN",
+                                  )}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10px] font-semibold text-[#92400E]">
+                              Not in Your Portfolio
+                            </span>
+                          </div>
+                          <p className="text-xs font-semibold text-[#142A3B]">
+                            {al.headline}
+                          </p>
+                        </div>
+                      ))}
+                  </div>
+                )}
             </div>
           )}
         </div>

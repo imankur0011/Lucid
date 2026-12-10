@@ -12,6 +12,8 @@ import hashlib
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+import time
 from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
 
@@ -24,6 +26,7 @@ try:
         InvestorPortfolio,
         PortfolioVersion,
         PortfolioSecurityDecision,
+        Security,
     )
     from backend.services.notification_service import NotificationService
 except ImportError:
@@ -35,13 +38,16 @@ except ImportError:
         InvestorPortfolio,
         PortfolioVersion,
         PortfolioSecurityDecision,
+        Security,
     )
     from services.notification_service import NotificationService
 
 
 LIVE_RSS_FEEDS: List[Tuple[str, str]] = [
     ("Economic Times Markets", "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms"),
+    ("Economic Times Stocks", "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms"),
     ("Moneycontrol Business", "https://www.moneycontrol.com/rss/business.xml"),
+    ("Moneycontrol Market Reports", "https://www.moneycontrol.com/rss/marketreports.xml"),
     ("LiveMint Companies", "https://www.livemint.com/rss/companies"),
 ]
 
@@ -124,9 +130,63 @@ def classify_article_risk(headline: str, summary: str = "", sentiment_score: Opt
     }
 
 
-def _match_symbols_in_text(text: str, symbol_map: Dict[str, InstrumentListing]) -> List[InstrumentListing]:
-    """Matches known NSE ticker symbols or company names referenced in an article."""
+def _parse_entry_published_at(entry: Any) -> datetime:
+    """Parses RSS entry publication time into timezone-aware UTC datetime."""
+    for attr in ("published", "updated"):
+        raw = getattr(entry, attr, None)
+        if raw:
+            try:
+                dt = parsedate_to_datetime(str(raw))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                return dt.astimezone(timezone.utc)
+            except Exception:
+                pass
+    for attr in ("published_parsed", "updated_parsed"):
+        st = getattr(entry, attr, None)
+        if st:
+            try:
+                return datetime(*st[:6], tzinfo=timezone.utc)
+            except Exception:
+                pass
+    return datetime.now(timezone.utc)
+
+
+def _normalize_company_phrase(name: str) -> str:
+    cleaned = re.sub(
+        r"\b(limited|ltd\.?|industries|ind\.?|india|corp\.?|corporation|enterprises?|services?|company|co\.?|the)\b",
+        " ",
+        (name or "").lower(),
+    )
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _build_symbol_matcher(
+    listings: List[InstrumentListing],
+) -> Tuple[Dict[str, InstrumentListing], Dict[str, InstrumentListing]]:
+    symbol_map: Dict[str, InstrumentListing] = {}
+    name_map: Dict[str, InstrumentListing] = {}
+    for l in listings:
+        if not l.symbol:
+            continue
+        sym_u = l.symbol.upper()
+        symbol_map[sym_u] = l
+        sec_name = l.security.security_name if getattr(l, "security", None) else None
+        if sec_name:
+            phrase = _normalize_company_phrase(sec_name)
+            if len(phrase) >= 6:
+                name_map[phrase] = l
+    return symbol_map, name_map
+
+
+def _match_symbols_in_text(
+    text: str,
+    symbol_map: Dict[str, InstrumentListing],
+    name_map: Optional[Dict[str, InstrumentListing]] = None,
+) -> List[InstrumentListing]:
+    """Matches known NSE/BSE ticker symbols and company names referenced in an article."""
     upper_text = (text or "").upper()
+    lower_text = re.sub(r"\s+", " ", (text or "").lower())
     tokens = set(re.findall(r"\b[A-Z0-9&-]{2,15}\b", upper_text))
     matches: List[InstrumentListing] = []
     seen_secs = set()
@@ -136,20 +196,31 @@ def _match_symbols_in_text(text: str, symbol_map: Dict[str, InstrumentListing]) 
             matches.append(listing)
             seen_secs.add(listing.security_id)
             if len(matches) >= 5:
-                break
+                return matches
+
+    if name_map:
+        for phrase, listing in name_map.items():
+            if phrase in lower_text and listing.security_id not in seen_secs:
+                matches.append(listing)
+                seen_secs.add(listing.security_id)
+                if len(matches) >= 5:
+                    break
     return matches
 
 
-def _fetch_and_ingest_live_rss_risks(db: Session, timeout_sec: float = 2.5) -> int:
+def _fetch_and_ingest_live_rss_risks(
+    db: Session,
+    timeout_sec: float = 3.5,
+) -> Tuple[int, List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
-    Best-effort live RSS news ingestion using feedparser for Indian equity risk headlines.
-    Silently degrades to DB-only scanning if network is unreachable or feedparser raises.
+    Live RSS news fetcher and classifier for Indian equity risk headlines.
+    Returns (ingested_count, feed_statuses, live_headlines_sample).
     """
     try:
         import feedparser
         import requests
     except ImportError:
-        return 0
+        return 0, [{"feed_name": "RSS Client", "status": "ERROR", "error": "feedparser/requests unavailable"}], []
 
     data_source = db.query(DataSource).filter(DataSource.source_code == "indian_financial_rss").first()
     if not data_source:
@@ -163,30 +234,75 @@ def _fetch_and_ingest_live_rss_risks(db: Session, timeout_sec: float = 2.5) -> i
         db.add(data_source)
         db.flush()
 
+    from sqlalchemy.orm import joinedload
+
     listings = (
         db.query(InstrumentListing)
+        .options(joinedload(InstrumentListing.security))
         .filter(InstrumentListing.trading_status == "active")
         .all()
     )
-    symbol_map = {l.symbol.upper(): l for l in listings if l.symbol}
+    symbol_map, name_map = _build_symbol_matcher(listings)
 
     ingested = 0
+    feed_statuses: List[Dict[str, Any]] = []
+    live_headlines_sample: List[Dict[str, Any]] = []
+    seen_sample_headlines: set[str] = set()
+
     for feed_name, url in LIVE_RSS_FEEDS:
+        t0 = time.monotonic()
         try:
-            resp = requests.get(url, timeout=timeout_sec, headers={"User-Agent": "LucidFiduciaryMonitor/1.0"})
+            resp = requests.get(
+                url,
+                timeout=timeout_sec,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; LucidFiduciaryMonitor/1.0)"},
+            )
+            elapsed_ms = int((time.monotonic() - t0) * 1000)
             if resp.status_code != 200 or not resp.text:
+                feed_statuses.append({
+                    "feed_name": feed_name,
+                    "url": url,
+                    "status": "ERROR",
+                    "http_status": resp.status_code,
+                    "articles_fetched": 0,
+                    "flagged_count": 0,
+                    "latency_ms": elapsed_ms,
+                    "error": f"HTTP {resp.status_code}",
+                })
                 continue
+
             parsed = feedparser.parse(resp.text)
-            for entry in (parsed.entries or [])[:25]:
+            entries = parsed.entries or []
+            feed_flagged = 0
+            for entry in entries[:30]:
                 headline = (getattr(entry, "title", "") or "").strip()
                 summary = re.sub(r"<[^>]+>", " ", (getattr(entry, "summary", "") or "")).strip()
                 link = (getattr(entry, "link", "") or "").strip() or None
                 if not headline:
                     continue
 
+                pub_dt = _parse_entry_published_at(entry)
+                matched = _match_symbols_in_text(f"{headline} {summary}", symbol_map, name_map)
+                matched_syms = [l.symbol.upper() for l in matched if l.symbol]
                 risk_info = classify_article_risk(headline, summary)
+
+                hl_key = headline.lower()
+                if hl_key not in seen_sample_headlines and len(live_headlines_sample) < 10:
+                    seen_sample_headlines.add(hl_key)
+                    live_headlines_sample.append({
+                        "feed_name": feed_name,
+                        "headline": headline[:220],
+                        "article_url": link,
+                        "published_at": pub_dt.isoformat(),
+                        "matched_symbols": matched_syms,
+                        "risk_flagged": risk_info is not None,
+                        "severity": risk_info["severity"] if risk_info else None,
+                        "risk_category": risk_info["risk_category"] if risk_info else None,
+                    })
+
                 if not risk_info:
                     continue
+                feed_flagged += 1
 
                 prov_id = hashlib.sha256(f"{feed_name}:{headline}".encode("utf-8")).hexdigest()[:64]
                 exists = (
@@ -208,7 +324,7 @@ def _fetch_and_ingest_live_rss_risks(db: Session, timeout_sec: float = 2.5) -> i
                     headline=headline[:500],
                     summary=summary[:1200] if summary else headline,
                     language_code="en",
-                    published_at=datetime.now(timezone.utc),
+                    published_at=pub_dt,
                     sentiment_score=risk_info["sentiment_score"],
                     sentiment_label="negative",
                     licensing_notes=f"Live RSS Monitor ({feed_name})",
@@ -216,7 +332,6 @@ def _fetch_and_ingest_live_rss_risks(db: Session, timeout_sec: float = 2.5) -> i
                 db.add(article)
                 db.flush()
 
-                matched = _match_symbols_in_text(f"{headline} {summary}", symbol_map)
                 for l in matched:
                     db.add(
                         NewsArticleSecurity(
@@ -226,12 +341,34 @@ def _fetch_and_ingest_live_rss_risks(db: Session, timeout_sec: float = 2.5) -> i
                         )
                     )
                 ingested += 1
-        except Exception:
+
+            feed_statuses.append({
+                "feed_name": feed_name,
+                "url": url,
+                "status": "OK",
+                "http_status": resp.status_code,
+                "articles_fetched": min(len(entries), 30),
+                "flagged_count": feed_flagged,
+                "latency_ms": elapsed_ms,
+                "error": None,
+            })
+        except Exception as exc:
+            elapsed_ms = int((time.monotonic() - t0) * 1000)
+            feed_statuses.append({
+                "feed_name": feed_name,
+                "url": url,
+                "status": "ERROR",
+                "http_status": None,
+                "articles_fetched": 0,
+                "flagged_count": 0,
+                "latency_ms": elapsed_ms,
+                "error": str(exc)[:140],
+            })
             continue
 
     if ingested > 0:
         db.commit()
-    return ingested
+    return ingested, feed_statuses, live_headlines_sample
 
 
 def scan_corporate_news_risks(
@@ -246,8 +383,10 @@ def scan_corporate_news_risks(
     defaults, and adverse governance flags across the universe or specific tickers.
     """
     live_ingested = 0
+    feed_statuses: List[Dict[str, Any]] = []
+    live_headlines_sample: List[Dict[str, Any]] = []
     if scan_live_rss:
-        live_ingested = _fetch_and_ingest_live_rss_risks(db)
+        live_ingested, feed_statuses, live_headlines_sample = _fetch_and_ingest_live_rss_risks(db)
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=lookback_days)
     articles = (
@@ -267,6 +406,7 @@ def scan_corporate_news_risks(
 
     target_sym_set = {s.strip().upper() for s in (symbols or []) if s.strip()}
     alerts: List[Dict[str, Any]] = []
+    market_wide_alerts: List[Dict[str, Any]] = []
     flagged_symbols: set[str] = set()
 
     for art in articles:
@@ -283,18 +423,16 @@ def scan_corporate_news_risks(
                 linked_syms.append(sym)
                 linked_names.append(sec.security_name)
 
-        if target_sym_set and not (set(linked_syms) & target_sym_set):
-            # Also allow headline ticker match
-            headline_up = (art.headline or "").upper()
-            matched_targets = [s for s in target_sym_set if re.search(rf"\b{re.escape(s)}\b", headline_up)]
-            if not matched_targets:
-                continue
-            linked_syms.extend(matched_targets)
+        matched_targets: List[str] = []
+        if target_sym_set:
+            if not (set(linked_syms) & target_sym_set):
+                headline_up = (art.headline or "").upper()
+                matched_targets = [s for s in target_sym_set if re.search(rf"\b{re.escape(s)}\b", headline_up)]
+                if matched_targets:
+                    linked_syms.extend(matched_targets)
 
-        for sym in linked_syms:
-            flagged_symbols.add(sym)
-
-        alerts.append({
+        affects_holding = bool(target_sym_set and (set(linked_syms) & target_sym_set))
+        alert_obj = {
             "news_article_id": str(art.news_article_id),
             "symbols": linked_syms or ["MARKET_WIDE"],
             "company_names": linked_names,
@@ -302,8 +440,19 @@ def scan_corporate_news_risks(
             "summary": art.summary,
             "article_url": art.article_url,
             "published_at": art.published_at.isoformat() if art.published_at else None,
+            "source_label": art.licensing_notes or "Verified News Feed",
+            "affects_portfolio": affects_holding,
+            "scope": "DIRECT_HOLDING" if affects_holding else ("MARKET_WIDE" if not linked_syms else "OTHER_EQUITY"),
             **risk,
-        })
+        }
+
+        if target_sym_set and not affects_holding:
+            market_wide_alerts.append(alert_obj)
+            continue
+
+        for sym in linked_syms:
+            flagged_symbols.add(sym)
+        alerts.append(alert_obj)
 
     # Dispatch user notifications when CRITICAL/HIGH risks touch user's held securities
     notifications_created = 0
@@ -349,12 +498,23 @@ def scan_corporate_news_risks(
                 if notif:
                     notifications_created += 1
 
+    online_feeds = sum(1 for fs in feed_statuses if fs.get("status") == "OK")
+    live_articles_scanned = sum(int(fs.get("articles_fetched") or 0) for fs in feed_statuses)
+
     return {
         "scan_timestamp": datetime.now(timezone.utc).isoformat(),
         "scanned_articles_count": len(articles),
+        "live_rss_scanned": bool(scan_live_rss),
         "live_rss_ingested_count": live_ingested,
+        "live_rss_online_feeds": online_feeds,
+        "live_rss_total_feeds": len(feed_statuses) if scan_live_rss else len(LIVE_RSS_FEEDS),
+        "live_articles_scanned": live_articles_scanned,
+        "feed_statuses": feed_statuses,
+        "live_headlines_sample": live_headlines_sample,
         "alerts_count": len(alerts),
+        "market_wide_alerts_count": len(market_wide_alerts),
         "flagged_symbols": sorted(flagged_symbols),
         "notifications_dispatched": notifications_created,
         "alerts": alerts,
+        "market_wide_alerts": market_wide_alerts,
     }

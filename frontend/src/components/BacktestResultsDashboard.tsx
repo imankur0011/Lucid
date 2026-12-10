@@ -30,21 +30,86 @@ interface BacktestResultsDashboardProps {
   }>;
   onBackToOverview: () => void;
   onDuplicateConfig: () => void;
+  onDuplicateWithRebalance?: (rebalanceFreq: string) => void;
 }
 
-const METRIC_TOOLTIPS: Record<string, string> = {
-  "Total Return": "Cumulative percentage growth from initial capital to final portfolio value (net of configured transaction costs).",
-  CAGR: "Compound Annual Growth Rate annualized over calendar days elapsed (suppressed below 60 trading days).",
-  "Annualized Volatility": "Standard deviation of daily returns annualized by sqrt(252) trading days.",
-  "Maximum Drawdown": "Largest peak-to-trough percentage drop observed across the simulated daily valuation curve.",
-  "Sharpe Ratio": "Risk-adjusted excess return over India 10Y G-Sec benchmark (7% p.a.) per unit of annualized volatility.",
-  "Sortino Ratio": "Excess return per unit of downside deviation (penalizing only negative volatility below risk-free rate).",
-  "Calmar Ratio": "CAGR divided by Maximum Drawdown magnitude; measures return per unit of worst historical loss.",
-  "Beta vs Benchmark": "Sensitivity of daily portfolio returns relative to daily TRI benchmark movements.",
-  "Alpha (Jensen)": "Annualized excess return above CAPM expectation given the portfolio's Beta relative to benchmark TRI.",
-  "Tracking Error": "Annualized standard deviation of active daily return difference (Portfolio - Benchmark).",
-  "Information Ratio": "Active CAGR relative to benchmark divided by Tracking Error.",
+interface MetricDefinition {
+  meaning: string;
+  formula: string;
+  comparison: string;
+}
+
+const METRIC_DEFINITIONS: Record<string, MetricDefinition> = {
+  "Initial Investment": {
+    meaning: "Starting hypothetical capital deployed at the beginning of the backtest before Day-0 execution.",
+    formula: "Configured initial capital (₹), floored into whole NSE/BSE shares at Day-0 close with any remainder kept in cash.",
+    comparison: "Both Nifty 50 TRI and Nifty 500 TRI start from this exact same initial rupee base for an apples-to-apples comparison.",
+  },
+  "Final Value": {
+    meaning: "Ending portfolio value at the final trading date, combining market value of all held shares plus residual cash (including dividends minus costs).",
+    formula: "Ending Value = Sum(Shares_i × Close_i,end) + Ending Cash Balance",
+    comparison: "Directly compares the final corpus created by your portfolio against passively holding Nifty 50 TRI or Nifty 500 TRI.",
+  },
+  "Total Return": {
+    meaning: "Cumulative net percentage profit or loss over the entire evaluated trading period after brokerage, STT, exchange fees, DP charges, and slippage.",
+    formula: "Total Return (%) = ((Final Value - Initial Value) / Initial Value) × 100",
+    comparison: "Higher is better, though it should be read alongside Drawdown and Volatility to ensure gains were not purely high-beta risk.",
+  },
+  "Excess Return (Lucid - Index)": {
+    meaning: "How many percentage points your Lucid portfolio outperformed (+) or trailed (-) the benchmark Total Returns Index over the same window.",
+    formula: "Excess Return (%) = Portfolio Total Return (%) - Benchmark TRI Total Return (%)",
+    comparison: "Positive values indicate outperformance vs passive index investing on an unadjusted cumulative basis.",
+  },
+  CAGR: {
+    meaning: "Compound Annual Growth Rate — the smoothed annual compounded growth rate earned each year over the backtest duration.",
+    formula: "CAGR (%) = ((Final Value / Initial Value) ^ (365.25 / Calendar Days) - 1) × 100 (suppressed below 60 trading days)",
+    comparison: "Lets you compare runs of different lengths (e.g., 1Y vs 5Y) and compare annualized compounding against Nifty 50/500 TRI.",
+  },
+  "Annualized Volatility": {
+    meaning: "Measures how wildly daily portfolio returns swing up and down around their average over a year.",
+    formula: "Ann. Volatility (%) = StdDev(Daily Returns, ddof=1) × sqrt(252) × 100",
+    comparison: "Lower volatility means a smoother ride. Compare against Nifty 50 TRI (~13-15% typically) to gauge bumpiness.",
+  },
+  "Maximum Drawdown": {
+    meaning: "Worst peak-to-trough percentage drop suffered from any historical high before recovering — captures maximum investor pain.",
+    formula: "Max DD (%) = min_t ((Value_t - RunningPeak_t) / RunningPeak_t) × 100",
+    comparison: "Smaller magnitude (closer to 0%) indicates stronger capital preservation during market crashes than the benchmark.",
+  },
+  "Sharpe Ratio": {
+    meaning: "Total return earned per unit of total volatility above India's 7% risk-free G-Sec rate.",
+    formula: "Sharpe = (CAGR% - Rf%) / Annualized Volatility%  (where Rf = configured risk-free rate, default 7.0% p.a.)",
+    comparison: "Higher is better (>1.0 is generally strong). Shows whether higher returns justified extra price volatility vs Nifty TRI.",
+  },
+  "Sortino Ratio": {
+    meaning: "Like Sharpe Ratio, but penalizes only harmful downside volatility below the risk-free rate instead of upside rallies.",
+    formula: "Sortino = (CAGR% - Rf%) / Downside Deviation%  (using sqrt(mean(min(0, r_d - rf_d)^2)) × sqrt(252))",
+    comparison: "Sortino > Sharpe indicates positive skewness (volatility came more from upside breakouts than downside crashes).",
+  },
+  "Calmar Ratio": {
+    meaning: "Measures annualized compound growth relative to the worst historical crash (Maximum Drawdown).",
+    formula: "Calmar = CAGR% / |Maximum Drawdown%|",
+    comparison: "Higher is better: shows how much annual return was earned for each 1% of peak-to-trough crash risk endured.",
+  },
+  "Beta vs Benchmark": {
+    meaning: "Measures how sensitive daily portfolio moves are relative to daily movements of Nifty 50 TRI and Nifty 500 TRI.",
+    formula: "Beta = Cov(r_portfolio, r_benchmark) / Var(r_benchmark)",
+    comparison: "Beta = 1.0 moves in lockstep with the index; < 1.0 is defensive; > 1.0 amplifies market rallies and sell-offs.",
+  },
+  "Alpha (Jensen)": {
+    meaning: "Annualized excess return above what CAPM would predict solely from taking Benchmark Beta exposure.",
+    formula: "Alpha (%) = CAGR_p% - [Rf% + Beta × (CAGR_benchmark% - Rf%)]",
+    comparison: "Positive Alpha indicates skill or factor selection beyond simply riding broad market Beta.",
+  },
+  "Tracking Error / Info Ratio": {
+    meaning: "Tracking Error measures how tightly the portfolio hugs the benchmark; Information Ratio measures excess return per unit of active deviation.",
+    formula: "TE% = StdDev(r_p - r_b) × sqrt(252) × 100;  Info Ratio = (CAGR_p% - CAGR_b%) / TE%",
+    comparison: "Higher Information Ratio (> 0.5) shows active divergence from Nifty 50 TRI consistently paid off.",
+  },
 };
+
+function slugMetricName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+}
 
 function fmtInr(val: number | null | undefined): string {
   if (val === null || val === undefined || Number.isNaN(val)) return "—";
@@ -64,10 +129,13 @@ export function BacktestResultsDashboard({
   sectorContributions,
   onBackToOverview,
   onDuplicateConfig,
+  onDuplicateWithRebalance,
 }: BacktestResultsDashboardProps) {
   const [exportingFmt, setExportingFmt] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [showMethodology, setShowMethodology] = useState(false);
+  const [activeMetricHelp, setActiveMetricHelp] = useState<string | null>(null);
+  const [showAllMetricHelp, setShowAllMetricHelp] = useState(false);
   const [activeLedgerFilter, setActiveLedgerFilter] = useState<"ALL" | "BUY" | "SELL" | "DIVIDEND">("ALL");
   const [expandedRebalanceKey, setExpandedRebalanceKey] = useState<string | null>(null);
   const [showInitialAllocationRow, setShowInitialAllocationRow] = useState<boolean>(false);
@@ -103,12 +171,50 @@ export function BacktestResultsDashboard({
   const allocSnapshots = results.allocation_snapshots;
   const rebalanceEvents: RebalanceSnapshotItem[] = allocSnapshots?.rebalance_snapshots || [];
   const initialAlloc = allocSnapshots?.initial_executed;
+
+  // Fallback for legacy persisted runs whose initial_executed lacks share/value totals
+  const initDateStr = initialAlloc?.date || results.effective_start_date;
+  const day0BuyTrades = trades.filter(
+    (t) => t.action === "BUY" && (!initDateStr || t.execution_date === initDateStr),
+  );
+  const derivedInitShares =
+    initialAlloc?.total_bought_shares ??
+    day0BuyTrades.reduce((acc, t) => acc + Number(t.quantity || 0), 0);
+  const derivedInitBuyInr =
+    initialAlloc?.total_buy_value_inr ??
+    day0BuyTrades.reduce((acc, t) => acc + Number(t.gross_amount || 0), 0);
+  const derivedInitCostInr =
+    initialAlloc?.total_cost_inr ??
+    day0BuyTrades.reduce((acc, t) => acc + Number(t.total_cost || 0), 0);
+  const derivedInitActions =
+    initialAlloc?.actions && initialAlloc.actions.length > 0
+      ? initialAlloc.actions
+      : day0BuyTrades.map((t) => ({
+          symbol: t.symbol,
+          exchange: t.exchange,
+          status: "NEW_ADD" as const,
+          before_shares: 0,
+          after_shares: Number(t.quantity || 0),
+          delta_shares: Number(t.quantity || 0),
+          execution_price: Number(t.execution_price || 0),
+          buy_value_inr: Number(t.gross_amount || 0),
+          sell_value_inr: 0,
+          transaction_cost_inr: Number(t.total_cost || 0),
+          before_weight_pct: 0,
+          after_weight_pct: Number(initialAlloc?.weights?.[t.symbol] ?? 0),
+          target_weight_pct: Number(allocSnapshots?.recommended?.[t.symbol] ?? initialAlloc?.weights?.[t.symbol] ?? 0),
+        }));
+
   const rbSummary = allocSnapshots?.rebalance_summary || {
     rebalance_frequency: results.config.rebalance_frequency,
     total_rebalance_events: rebalanceEvents.length,
-    initial_stocks_added: initialAlloc?.new_stocks_added_count ?? Object.values(initialAlloc?.weights || {}).filter((w) => w > 0).length,
-    initial_shares_bought: initialAlloc?.total_bought_shares ?? 0,
-    initial_buy_value_inr: initialAlloc?.total_buy_value_inr ?? 0,
+    initial_stocks_added:
+      initialAlloc?.new_stocks_added_count ??
+      (day0BuyTrades.length > 0
+        ? day0BuyTrades.length
+        : Object.values(initialAlloc?.weights || {}).filter((w) => w > 0).length),
+    initial_shares_bought: derivedInitShares,
+    initial_buy_value_inr: derivedInitBuyInr,
     total_new_stocks_added: rebalanceEvents.reduce((acc, ev) => acc + (ev.new_stocks_added_count || 0), 0),
     total_stock_buys: rebalanceEvents.reduce((acc, ev) => acc + (ev.stocks_bought_count || 0), 0),
     total_stock_sells: rebalanceEvents.reduce((acc, ev) => acc + (ev.stocks_sold_count || 0), 0),
@@ -138,14 +244,14 @@ export function BacktestResultsDashboard({
             stocks_sold_count: 0,
             stocks_exited_count: 0,
             stocks_held_count: 0,
-            total_bought_shares: rbSummary.initial_shares_bought,
+            total_bought_shares: derivedInitShares,
             total_sold_shares: 0,
             held_unchanged_shares: 0,
-            total_buy_value_inr: rbSummary.initial_buy_value_inr,
+            total_buy_value_inr: derivedInitBuyInr,
             total_sell_value_inr: 0,
-            total_cost_inr: initialAlloc.total_cost_inr || 0,
+            total_cost_inr: derivedInitCostInr,
             weights: initialAlloc.weights || {},
-            actions: initialAlloc.actions,
+            actions: derivedInitActions,
           },
         ]
       : []),
@@ -422,12 +528,24 @@ export function BacktestResultsDashboard({
 
       {/* Section C: Return & Risk Comparison Matrix */}
       <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-bold text-[#142A3B] flex items-center gap-2">
             <IconTrendingUp className="w-4 h-4 text-[#285C4D]" />
             <span>Return &amp; Risk Benchmark Comparison</span>
           </h3>
-          <span className="text-xs text-[#66758A]">Hover any metric name for calculation definition</span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-[#66758A]">Click any <strong>?</strong> button for meaning &amp; formula</span>
+            <button
+              type="button"
+              onClick={() => {
+                setShowAllMetricHelp(!showAllMetricHelp);
+                setActiveMetricHelp(null);
+              }}
+              className="text-xs font-bold text-[#285C4D] hover:underline cursor-pointer"
+            >
+              {showAllMetricHelp ? "Collapse All Definitions" : "Show All Definitions"}
+            </button>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
@@ -483,21 +601,87 @@ export function BacktestResultsDashboard({
                   a: "0.00%",
                   b: "0.00%",
                 },
-              ].map((row) => (
-                <tr key={row.name} className="hover:bg-[#FAF9F5]">
-                  <td className="px-4 py-2.5 font-semibold text-[#142A3B]" title={METRIC_TOOLTIPS[row.name] || ""}>
-                    {row.name}
-                    {METRIC_TOOLTIPS[row.name] && (
-                      <span className="ml-1.5 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-[#EFECE4] text-[9px] text-[#4A5568]">
-                        ?
-                      </span>
+              ].map((row) => {
+                const def = METRIC_DEFINITIONS[row.name];
+                const slug = slugMetricName(row.name);
+                const isOpen = showAllMetricHelp || activeMetricHelp === row.name;
+                return (
+                  <React.Fragment key={row.name}>
+                    <tr className="hover:bg-[#FAF9F5]">
+                      <td className="px-4 py-2.5 font-semibold text-[#142A3B]">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveMetricHelp((prev) =>
+                                prev === row.name ? null : row.name,
+                              )
+                            }
+                            className="text-left hover:text-[#285C4D] cursor-pointer"
+                            title={def?.meaning || ""}
+                          >
+                            {row.name}
+                          </button>
+                          {def && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveMetricHelp((prev) =>
+                                  prev === row.name ? null : row.name,
+                                )
+                              }
+                              aria-label={`Explain ${row.name}`}
+                              aria-expanded={isOpen}
+                              data-testid={`metric-help-${slug}`}
+                              className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold transition-colors cursor-pointer ${
+                                isOpen
+                                  ? "bg-[#142A3B] text-white"
+                                  : "bg-[#EFECE4] text-[#4A5568] hover:bg-[#D3E4DE] hover:text-[#142A3B]"
+                              }`}
+                            >
+                              ?
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-bold tabular-nums text-[#142A3B]">{row.l}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-[#4A5568]">{row.a}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-[#4A5568]">{row.b}</td>
+                    </tr>
+                    {isOpen && def && (
+                      <tr className="bg-[#FAF9F5]" data-testid={`metric-help-panel-${slug}`}>
+                        <td colSpan={4} className="px-4 py-3 text-[11.5px] text-[#334155]">
+                          <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <span className="font-bold text-[#142A3B]">What It Means: </span>
+                                <span>{def.meaning}</span>
+                              </div>
+                              {!showAllMetricHelp && (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveMetricHelp(null)}
+                                  className="text-[10.5px] font-bold text-[#66758A] hover:text-[#142A3B] shrink-0 cursor-pointer"
+                                >
+                                  Close
+                                </button>
+                              )}
+                            </div>
+                            <div className="text-[11px] bg-[#FAF9F5] border border-[#EFECE4] rounded-lg px-2.5 py-1.5 font-mono text-[#142A3B]">
+                              <strong className="font-sans text-[#285C4D]">Calculation: </strong>
+                              {def.formula}
+                            </div>
+                            <div className="text-[11px] text-[#4A5568]">
+                              <strong className="text-[#142A3B]">How to Compare Benchmarks: </strong>
+                              {def.comparison}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
                     )}
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-bold tabular-nums text-[#142A3B]">{row.l}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-[#4A5568]">{row.a}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-[#4A5568]">{row.b}</td>
-                </tr>
-              ))}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -756,10 +940,23 @@ export function BacktestResultsDashboard({
         {displayedRebalanceRows.length === 0 ? (
           <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] text-xs text-[#4A5568] flex flex-wrap items-center justify-between gap-3">
             <span>
-              No periodic rebalancing cycles occurred because this simulation used{" "}
-              <strong>{results.config.rebalance_frequency.replace(/_/g, " ")}</strong>. Toggle &ldquo;Include Day 0 Initial Allocation&rdquo; to inspect Day 0 purchases, or click{" "}
-              <strong>Duplicate &amp; Edit</strong> to run Monthly Rebalancing.
+              No periodic rebalancing cycles occurred because this run used{" "}
+              <strong>{results.config.rebalance_frequency.replace(/_/g, " ")}</strong> (Day 0 purchases only).
+              {results.config.rebalance_frequency === "buy_and_hold" &&
+                " To see monthly buys, sells, holds, and turnover across the selected period, run a Monthly Rebalancing copy."}
             </span>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onDuplicateWithRebalance && results.config.rebalance_frequency === "buy_and_hold" && (
+                <button
+                  type="button"
+                  onClick={() => onDuplicateWithRebalance("monthly")}
+                  data-testid="switch-to-monthly-rebalance-btn"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-xs font-bold cursor-pointer"
+                >
+                  Run with Monthly Rebalancing
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="overflow-x-auto max-h-[28rem] border border-[#E5E3DA] rounded-xl">

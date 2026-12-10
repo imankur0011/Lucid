@@ -252,7 +252,17 @@ def test_fr_d08_news_risk_monitor_and_agent_exclusion_flags(db_and_client):
         # API route check
         api_res = client.get(f"/api/v1/market-data/risk-alerts?symbols={held_sym}")
         assert api_res.status_code == 200
-        assert api_res.json()["alerts_count"] >= 1
+        api_data = api_res.json()
+        assert api_data["alerts_count"] >= 1
+        assert "market_wide_alerts" in api_data
+        assert "feed_statuses" in api_data
+
+        # Unrelated symbol filter must route test article to market_wide_alerts, leaving direct alerts clean
+        other_res = client.get("/api/v1/market-data/risk-alerts?symbols=ZZZUNMATCHED99")
+        assert other_res.status_code == 200
+        other_data = other_res.json()
+        assert other_data["alerts_count"] == 0
+        assert other_data["market_wide_alerts_count"] >= 1
 
         # Verify news_filings_audit_tool surfaces governance_flags
         tool_out = news_filings_audit_tool([held_sym], db=db)

@@ -342,6 +342,7 @@ def get_corporate_news_risk_alerts(
 
 @router.post("/scan-news-risks")
 def scan_portfolio_news_risks(
+    symbols: Optional[str] = Query(None, description="Optional comma-separated held symbols to prioritize portfolio impact"),
     scan_live: bool = Query(True, description="Scan live Indian financial RSS feeds in addition to DB articles"),
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -356,8 +357,10 @@ def scan_portfolio_news_risks(
         from services.news_risk_monitor import scan_corporate_news_risks
 
     seed_macro_and_news_data(db)
+    sym_list = [s.strip().upper() for s in symbols.split(",")] if symbols else None
     return scan_corporate_news_risks(
         db=db,
+        symbols=sym_list,
         scan_live_rss=scan_live,
         notify_user_id=current_user.user_id,
     )

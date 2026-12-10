@@ -2004,6 +2004,9 @@ export interface CorporateRiskAlertItem {
   summary?: string | null;
   article_url?: string | null;
   published_at?: string | null;
+  source_label?: string | null;
+  affects_portfolio?: boolean;
+  scope?: "DIRECT_HOLDING" | "MARKET_WIDE" | "OTHER_EQUITY" | string;
   risk_category: string;
   severity: "CRITICAL" | "HIGH" | "ELEVATED" | string;
   sentiment_score: number;
@@ -2011,14 +2014,44 @@ export interface CorporateRiskAlertItem {
   recommended_action: string;
 }
 
+export interface RssFeedStatusItem {
+  feed_name: string;
+  url: string;
+  status: "OK" | "ERROR" | string;
+  http_status?: number | null;
+  articles_fetched: number;
+  flagged_count: number;
+  latency_ms: number;
+  error?: string | null;
+}
+
+export interface LiveRssHeadlineItem {
+  feed_name: string;
+  headline: string;
+  article_url?: string | null;
+  published_at?: string | null;
+  matched_symbols: string[];
+  risk_flagged: boolean;
+  severity?: string | null;
+  risk_category?: string | null;
+}
+
 export interface CorporateRiskScanResponse {
   scan_timestamp: string;
   scanned_articles_count: number;
+  live_rss_scanned?: boolean;
   live_rss_ingested_count: number;
+  live_rss_online_feeds?: number;
+  live_rss_total_feeds?: number;
+  live_articles_scanned?: number;
+  feed_statuses?: RssFeedStatusItem[];
+  live_headlines_sample?: LiveRssHeadlineItem[];
   alerts_count: number;
+  market_wide_alerts_count?: number;
   flagged_symbols: string[];
   notifications_dispatched?: number;
   alerts: CorporateRiskAlertItem[];
+  market_wide_alerts?: CorporateRiskAlertItem[];
 }
 
 export async function fetchMarketDataHealth(): Promise<{
@@ -2135,9 +2168,15 @@ export async function fetchCorporateRiskAlerts(
 
 export async function triggerCorporateNewsRiskScan(
   scanLive = true,
+  symbols?: string[],
 ): Promise<CorporateRiskScanResponse | null> {
+  const params = new URLSearchParams();
+  params.set("scan_live", String(scanLive));
+  if (symbols && symbols.length > 0) {
+    params.set("symbols", symbols.join(","));
+  }
   const res = await fetch(
-    `${API_BASE}/market-data/scan-news-risks?scan_live=${scanLive}`,
+    `${API_BASE}/market-data/scan-news-risks?${params.toString()}`,
     {
       method: "POST",
       headers: getHeaders(),
@@ -2146,7 +2185,6 @@ export async function triggerCorporateNewsRiskScan(
   if (!res.ok) return null;
   return res.json();
 }
-
 
 // ============================================================
 // Portfolio Backtesting & Nifty 50/500 TRI Benchmark APIs
@@ -2199,8 +2237,16 @@ export interface BacktestMetadataResponse {
   fee_schedule_history?: Array<Record<string, unknown>>;
   cost_model_version?: string;
   modes: {
-    MODE_A_HISTORICAL_BASKET: { available: boolean; label: string; description: string };
-    MODE_B_POINT_IN_TIME: { available: boolean; label: string; description: string };
+    MODE_A_HISTORICAL_BASKET: {
+      available: boolean;
+      label: string;
+      description: string;
+    };
+    MODE_B_POINT_IN_TIME: {
+      available: boolean;
+      label: string;
+      description: string;
+    };
   };
   engine_version: string;
   methodology_version: string;
@@ -2257,7 +2303,12 @@ export interface BacktestCoverageItem {
   expected_observations: number;
   dividend_events: number;
   split_bonus_events: number;
-  missing_date_ranges: Array<{ type: string; from: string; to: string; trading_days_missing: number }>;
+  missing_date_ranges: Array<{
+    type: string;
+    from: string;
+    to: string;
+    trading_days_missing: number;
+  }>;
   history_status: string;
 }
 
@@ -2267,16 +2318,19 @@ export interface BacktestPreflightResponse {
   requested_start_date: string;
   requested_end_date: string;
   security_validation?: BacktestImportValidationResult;
-  benchmark_metadata?: Record<string, {
-    label: string;
-    index_code: string;
-    index_type: string;
-    source_name: string;
-    data_quality: string;
-    is_available: boolean;
-    is_explicit_pri_fallback: boolean;
-    error?: string;
-  }>;
+  benchmark_metadata?: Record<
+    string,
+    {
+      label: string;
+      index_code: string;
+      index_type: string;
+      source_name: string;
+      data_quality: string;
+      is_available: boolean;
+      is_explicit_pri_fallback: boolean;
+      error?: string;
+    }
+  >;
   coverage?: BacktestCoverageItem[];
   incomplete_securities?: BacktestCoverageItem[];
   warnings?: string[];
@@ -2449,11 +2503,29 @@ export interface BacktestResultsResponse {
   benchmark_metrics: {
     nifty50_tri: SeriesPerformanceMetrics | null;
     nifty500_tri: SeriesPerformanceMetrics | null;
-    metadata?: Record<string, { label?: string; index_type?: string; source_name?: string; is_available?: boolean; error?: string }>;
+    metadata?: Record<
+      string,
+      {
+        label?: string;
+        index_type?: string;
+        source_name?: string;
+        is_available?: boolean;
+        error?: string;
+      }
+    >;
   };
   returns_breakdown: {
-    monthly_grid: Array<{ year: number; months: Record<number, number>; annual_return_pct: number }>;
-    monthly_series: Array<{ year: number; month: number; label: string; return_pct: number }>;
+    monthly_grid: Array<{
+      year: number;
+      months: Record<number, number>;
+      annual_return_pct: number;
+    }>;
+    monthly_series: Array<{
+      year: number;
+      month: number;
+      label: string;
+      return_pct: number;
+    }>;
     annual_returns: Array<{ year: number; return_pct: number }>;
     best_month?: { label: string; return_pct: number } | null;
     worst_month?: { label: string; return_pct: number } | null;
@@ -2488,7 +2560,15 @@ export interface BacktestResultsResponse {
     has_warnings?: boolean;
     observations_evaluated?: number;
     provenance?: Record<string, unknown>;
-    benchmark_sources?: Record<string, { label?: string; index_type?: string; source_name?: string; data_quality?: string }>;
+    benchmark_sources?: Record<
+      string,
+      {
+        label?: string;
+        index_type?: string;
+        source_name?: string;
+        data_quality?: string;
+      }
+    >;
     assumptions?: Record<string, unknown>;
     fee_assumptions?: Record<string, unknown>;
     limitations?: string[];
@@ -2559,7 +2639,12 @@ export interface BacktestStockContributionItem {
   contribution_to_return_pct: number;
   available_observations: number;
   expected_observations: number;
-  missing_date_ranges: Array<{ type: string; from: string; to: string; trading_days_missing: number }>;
+  missing_date_ranges: Array<{
+    type: string;
+    from: string;
+    to: string;
+    trading_days_missing: number;
+  }>;
   history_status: string;
 }
 
@@ -2572,7 +2657,10 @@ export interface SecuritySearchCandidate {
   score: number;
 }
 
-export async function searchMarketSecurities(query: string, limit = 8): Promise<{
+export async function searchMarketSecurities(
+  query: string,
+  limit = 8,
+): Promise<{
   matched_symbol?: string | null;
   company_name?: string | null;
   exchange?: string | null;
@@ -2588,19 +2676,29 @@ export async function searchMarketSecurities(query: string, limit = 8): Promise<
 }
 
 export async function fetchBacktestMetadata(): Promise<BacktestMetadataResponse> {
-  const res = await fetch(`${API_BASE}/backtests/metadata`, { headers: getHeaders() });
-  if (!res.ok) throw new Error("Failed to load backtest configuration metadata");
+  const res = await fetch(`${API_BASE}/backtests/metadata`, {
+    headers: getHeaders(),
+  });
+  if (!res.ok)
+    throw new Error("Failed to load backtest configuration metadata");
   return res.json();
 }
 
-export async function fetchBacktestImportSources(): Promise<{ portfolios: BacktestImportPortfolio[] }> {
-  const res = await fetch(`${API_BASE}/backtests/import-sources`, { headers: getHeaders() });
-  if (!res.ok) throw new Error("Failed to load saved portfolios for backtest import");
+export async function fetchBacktestImportSources(): Promise<{
+  portfolios: BacktestImportPortfolio[];
+}> {
+  const res = await fetch(`${API_BASE}/backtests/import-sources`, {
+    headers: getHeaders(),
+  });
+  if (!res.ok)
+    throw new Error("Failed to load saved portfolios for backtest import");
   return res.json();
 }
 
 export async function downloadBacktestCsvTemplate(): Promise<void> {
-  const res = await fetch(`${API_BASE}/backtests/csv-template`, { headers: getHeaders(false) });
+  const res = await fetch(`${API_BASE}/backtests/csv-template`, {
+    headers: getHeaders(false),
+  });
   if (!res.ok) throw new Error("Failed to download CSV template");
   const text = await res.text();
   const blob = new Blob([text], { type: "text/csv;charset=utf-8;" });
@@ -2615,7 +2713,12 @@ export async function downloadBacktestCsvTemplate(): Promise<void> {
 }
 
 export async function validateBacktestImport(
-  holdings: Array<{ symbol: string; exchange?: string | null; isin?: string | null; weight_pct?: number | null }>,
+  holdings: Array<{
+    symbol: string;
+    exchange?: string | null;
+    isin?: string | null;
+    weight_pct?: number | null;
+  }>,
 ): Promise<BacktestImportValidationResult> {
   const res = await fetch(`${API_BASE}/backtests/validate-import`, {
     method: "POST",
@@ -2629,7 +2732,9 @@ export async function validateBacktestImport(
   return res.json();
 }
 
-export async function uploadBacktestCsv(file: File): Promise<BacktestImportValidationResult> {
+export async function uploadBacktestCsv(
+  file: File,
+): Promise<BacktestImportValidationResult> {
   const form = new FormData();
   form.append("file", file);
   const res = await fetch(`${API_BASE}/backtests/import-csv`, {
@@ -2645,7 +2750,12 @@ export async function uploadBacktestCsv(file: File): Promise<BacktestImportValid
 }
 
 export async function runBacktestPreflight(payload: {
-  holdings: Array<{ symbol: string; exchange?: string | null; isin?: string | null; weight_pct?: number | null }>;
+  holdings: Array<{
+    symbol: string;
+    exchange?: string | null;
+    isin?: string | null;
+    weight_pct?: number | null;
+  }>;
   date_preset?: string;
   start_date?: string;
   end_date?: string;
@@ -2659,12 +2769,18 @@ export async function runBacktestPreflight(payload: {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(typeof err.detail === "string" ? err.detail : err.detail?.message || "Preflight check failed");
+    throw new Error(
+      typeof err.detail === "string"
+        ? err.detail
+        : err.detail?.message || "Preflight check failed",
+    );
   }
   return res.json();
 }
 
-export async function createBacktestRun(payload: Record<string, unknown>): Promise<{
+export async function createBacktestRun(
+  payload: Record<string, unknown>,
+): Promise<{
   backtest_id: string;
   status: string;
   status_message?: string;
@@ -2681,26 +2797,38 @@ export async function createBacktestRun(payload: Record<string, unknown>): Promi
     const msg =
       typeof err.detail === "string"
         ? err.detail
-        : err.detail?.errors?.join("; ") || err.detail?.message || "Failed to create backtest run";
+        : err.detail?.errors?.join("; ") ||
+          err.detail?.message ||
+          "Failed to create backtest run";
     throw new Error(msg);
   }
   return res.json();
 }
 
-export async function listBacktestRuns(): Promise<{ backtests: BacktestRunSummary[] }> {
+export async function listBacktestRuns(): Promise<{
+  backtests: BacktestRunSummary[];
+}> {
   const res = await fetch(`${API_BASE}/backtests`, { headers: getHeaders() });
   if (!res.ok) throw new Error("Failed to load backtest history");
   return res.json();
 }
 
-export async function fetchBacktestStatus(backtestId: string): Promise<Record<string, unknown>> {
-  const res = await fetch(`${API_BASE}/backtests/${backtestId}`, { headers: getHeaders() });
+export async function fetchBacktestStatus(
+  backtestId: string,
+): Promise<Record<string, unknown>> {
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}`, {
+    headers: getHeaders(),
+  });
   if (!res.ok) throw new Error("Failed to fetch backtest status");
   return res.json();
 }
 
-export async function fetchBacktestResults(backtestId: string): Promise<BacktestResultsResponse> {
-  const res = await fetch(`${API_BASE}/backtests/${backtestId}/results`, { headers: getHeaders() });
+export async function fetchBacktestResults(
+  backtestId: string,
+): Promise<BacktestResultsResponse> {
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}/results`, {
+    headers: getHeaders(),
+  });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || "Failed to load backtest results");
@@ -2713,7 +2841,9 @@ export async function fetchBacktestEquityCurve(backtestId: string): Promise<{
   initial_capital: number;
   points: BacktestEquityPointItem[];
 }> {
-  const res = await fetch(`${API_BASE}/backtests/${backtestId}/equity-curve`, { headers: getHeaders() });
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}/equity-curve`, {
+    headers: getHeaders(),
+  });
   if (!res.ok) throw new Error("Failed to fetch backtest equity curve");
   return res.json();
 }
@@ -2722,7 +2852,9 @@ export async function fetchBacktestTrades(backtestId: string): Promise<{
   backtest_id: string;
   trades: BacktestTradeItem[];
 }> {
-  const res = await fetch(`${API_BASE}/backtests/${backtestId}/trades`, { headers: getHeaders() });
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}/trades`, {
+    headers: getHeaders(),
+  });
   if (!res.ok) throw new Error("Failed to fetch backtest trades");
   return res.json();
 }
@@ -2738,12 +2870,16 @@ export async function fetchBacktestContributions(backtestId: string): Promise<{
     stocks_count: number;
   }>;
 }> {
-  const res = await fetch(`${API_BASE}/backtests/${backtestId}/contributions`, { headers: getHeaders() });
+  const res = await fetch(`${API_BASE}/backtests/${backtestId}/contributions`, {
+    headers: getHeaders(),
+  });
   if (!res.ok) throw new Error("Failed to fetch stock contributions");
   return res.json();
 }
 
-export async function cancelBacktestRun(backtestId: string): Promise<{ backtest_id: string; status: string }> {
+export async function cancelBacktestRun(
+  backtestId: string,
+): Promise<{ backtest_id: string; status: string }> {
   const res = await fetch(`${API_BASE}/backtests/${backtestId}/cancel`, {
     method: "POST",
     headers: getHeaders(true),
@@ -2752,7 +2888,9 @@ export async function cancelBacktestRun(backtestId: string): Promise<{ backtest_
   return res.json();
 }
 
-export async function deleteBacktestRun(backtestId: string): Promise<{ deleted: boolean }> {
+export async function deleteBacktestRun(
+  backtestId: string,
+): Promise<{ deleted: boolean }> {
   const res = await fetch(`${API_BASE}/backtests/${backtestId}`, {
     method: "DELETE",
     headers: getHeaders(),
@@ -2765,9 +2903,12 @@ export async function exportBacktestFile(
   backtestId: string,
   format: "pdf" | "performance_csv" | "trades_csv" | "contributions_csv",
 ): Promise<void> {
-  const res = await fetch(`${API_BASE}/backtests/${backtestId}/export?format=${format}`, {
-    headers: getHeaders(false),
-  });
+  const res = await fetch(
+    `${API_BASE}/backtests/${backtestId}/export?format=${format}`,
+    {
+      headers: getHeaders(false),
+    },
+  );
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || "Failed to export backtest report");

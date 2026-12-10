@@ -763,3 +763,99 @@ def test_unit_monthly_rebalance_snapshot_counts_new_added_bought_sold_and_held()
             + snap["stocks_uninvested_count"]
         ) == 3
     assert res["summary_metrics"]["unrounded_reconciliation_diff_inr"] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_legacy_day0_allocation_enrichment_from_trades():
+    """
+    Legacy runs whose allocation_snapshots_json.initial_executed omitted share/INR totals
+    must dynamically backfill Day 0 bought shares, INR value, costs, and actions on read.
+    """
+    from backend.auth.dependencies import get_current_user
+    from backend.models.backtest import BacktestTrade
+
+    db = SessionLocal()
+    bt_id = uuid.uuid4()
+    try:
+        user = db.query(AppUser).first()
+        assert user is not None
+        app.dependency_overrides[get_current_user] = lambda: user
+        run = BacktestRun(
+            backtest_id=bt_id,
+            user_id=user.user_id,
+            title="Legacy Day0 Enrichment Regression",
+            backtest_mode="MODE_A_HISTORICAL_BASKET",
+            source_type="manual",
+            requested_start_date=date(2025, 1, 2),
+            requested_end_date=date(2025, 6, 30),
+            effective_start_date=date(2025, 1, 2),
+            effective_end_date=date(2025, 6, 30),
+            initial_capital=100000.0,
+            cash_reserve_pct=0.0,
+            allocation_method="custom",
+            rebalance_frequency="buy_and_hold",
+            dividend_handling="reinvest_pro_rata",
+            include_transaction_costs=True,
+            broker_profile_id="zerodha",
+            slippage_bps=5.0,
+            risk_free_rate_pct=7.0,
+            input_composition_json=[{"symbol": "INFY", "exchange": "NSE", "weight_pct": 100.0}],
+            summary_metrics_json={"initial_value": 100000.0, "final_value": 105000.0, "total_pnl": 5000.0, "total_return_pct": 5.0, "max_drawdown_pct": 1.0, "trading_days": 120},
+            benchmark_metrics_json={},
+            returns_breakdown_json={"monthly_grid": []},
+            transaction_summary_json={},
+            # Minimal legacy initial_executed lacking total_bought_shares / actions / rebalance_summary
+            allocation_snapshots_json={
+                "recommended": {"INFY": 100.0},
+                "initial_executed": {"date": "2025-01-02", "cash_pct": 5.0, "weights": {"INFY": 95.0}},
+                "final": {"date": "2025-06-30", "cash_pct": 5.0, "weights": {"INFY": 95.0}},
+                "rebalance_snapshots": [],
+            },
+            data_quality_json={"warnings": []},
+            disclosures_json=[],
+            status="completed",
+            completed_at=datetime.now(timezone.utc),
+        )
+        db.add(run)
+        db.flush()
+        db.add(
+            BacktestTrade(
+                backtest_id=bt_id,
+                signal_date=date(2025, 1, 2),
+                execution_date=date(2025, 1, 2),
+                symbol="INFY",
+                exchange="NSE",
+                action="BUY",
+                quantity=50,
+                execution_price=1900.0,
+                gross_amount=95000.0,
+                brokerage=0.0,
+                stt=95.0,
+                exchange_charges=2.82,
+                nse_ipft_charges=0.10,
+                sebi_charges=0.10,
+                stamp_duty=14.0,
+                gst=0.53,
+                slippage_cost=47.5,
+                total_cost=160.05,
+                net_cash_impact=-95160.05,
+                fee_schedule_id="IN_COST_MODEL",
+                reason="Initial Portfolio Allocation",
+            )
+        )
+        db.commit()
+
+        resp = client.get(f"/api/v1/backtests/{bt_id}/results")
+        assert resp.status_code == 200, resp.text
+        snaps = resp.json()["allocation_snapshots"]
+        assert snaps["initial_executed"]["total_bought_shares"] == 50
+        assert snaps["initial_executed"]["total_buy_value_inr"] == 95000.0
+        assert snaps["initial_executed"]["total_cost_inr"] == pytest.approx(160.05, abs=0.01)
+        assert len(snaps["initial_executed"]["actions"]) == 1
+        assert snaps["rebalance_summary"]["initial_shares_bought"] == 50
+        assert snaps["rebalance_summary"]["initial_buy_value_inr"] == 95000.0
+    finally:
+        app.dependency_overrides.clear()
+        db.query(BacktestTrade).filter(BacktestTrade.backtest_id == bt_id).delete()
+        db.query(BacktestRun).filter(BacktestRun.backtest_id == bt_id).delete()
+        db.commit()
+        db.close()

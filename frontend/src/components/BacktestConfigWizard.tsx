@@ -110,6 +110,14 @@ export function BacktestConfigWizard({
             (duplicateConfig.allocation_method as "lucid_recommended" | "equal_weight" | "custom") || "custom",
           );
           setRebalanceFrequency(String(duplicateConfig.rebalance_frequency || "monthly"));
+          if (duplicateConfig.start_date && duplicateConfig.end_date) {
+            setDatePreset("CUSTOM");
+            setCustomStartDate(String(duplicateConfig.start_date));
+            setCustomEndDate(String(duplicateConfig.end_date));
+          }
+          if (duplicateConfig.broker_profile_id) {
+            setBrokerProfileId(String(duplicateConfig.broker_profile_id));
+          }
           return;
         }
 

@@ -124,16 +124,22 @@ export function BacktestingWorkspace({
     }
   };
 
-  const handleDuplicateFromId = async (backtestId: string) => {
+  const handleDuplicateFromId = async (backtestId: string, overrideRebalanceFreq?: string) => {
     setErrorMsg(null);
     try {
       const st = await fetchBacktestStatus(backtestId);
+      const nextFreq = overrideRebalanceFreq || st.rebalance_frequency || "monthly";
       setDuplicateConfig({
-        title: `${String(st.title || "Backtest")} (Copy)`,
+        title: overrideRebalanceFreq
+          ? `${String(st.title || "Backtest")} (${overrideRebalanceFreq.replace(/_/g, " ")})`
+          : `${String(st.title || "Backtest")} (Copy)`,
         holdings: st.input_composition || [],
         initial_capital: st.initial_capital || 100000,
         allocation_method: st.allocation_method || "custom",
-        rebalance_frequency: st.rebalance_frequency || "buy_and_hold",
+        rebalance_frequency: nextFreq,
+        start_date: st.requested_start_date,
+        end_date: st.requested_end_date,
+        broker_profile_id: st.broker_profile_id,
       });
       setActivePreload(null);
       setSubView("configure");
@@ -255,6 +261,7 @@ export function BacktestingWorkspace({
             setSubView("overview");
           }}
           onDuplicateConfig={() => handleDuplicateFromId(activeResults.backtest_id)}
+          onDuplicateWithRebalance={(freq) => handleDuplicateFromId(activeResults.backtest_id, freq)}
         />
       )}
 

@@ -479,5 +479,14 @@ test.describe.serial('Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark
     await chartBox.locator('button:has-text("3M")').click();
     await expect(chartBox.locator('[data-testid="growth-lucid-value"]')).toHaveText('₹1,02,640.00');
     await expect(chartBox.locator('[data-testid="growth-lucid-return"]')).toContainText('+2.64%');
+
+    // Interactive benchmark metric '?' explanation buttons expand calculation & comparison formulas
+    const sharpeHelpBtn = page.locator('[data-testid="metric-help-sharpe-ratio"]');
+    await expect(sharpeHelpBtn).toBeVisible();
+    await sharpeHelpBtn.click();
+    const sharpePanel = page.locator('[data-testid="metric-help-panel-sharpe-ratio"]');
+    await expect(sharpePanel).toBeVisible();
+    await expect(sharpePanel).toContainText('Calculation:');
+    await expect(sharpePanel).toContainText('Sharpe =');
   });
 });

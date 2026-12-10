@@ -992,6 +992,97 @@ def get_backtest_status(
     }
 
 
+def _enrich_legacy_allocation_snapshots(db: Session, r: BacktestRun) -> Dict[str, Any]:
+    """Backfills Day-0 share/cost metrics and actions from persisted trades on legacy runs."""
+    snaps = dict(r.allocation_snapshots_json or {})
+    init_exec = dict(snaps.get("initial_executed") or {})
+    reb_snaps = list(snaps.get("rebalance_snapshots") or [])
+    reb_sum = snaps.get("rebalance_summary")
+
+    needs_init_backfill = (
+        init_exec.get("total_bought_shares") is None
+        or init_exec.get("actions") is None
+        or reb_sum is None
+    )
+    if not needs_init_backfill:
+        return snaps
+
+    init_date_str = str(init_exec.get("date") or (r.effective_start_date.isoformat() if r.effective_start_date else ""))
+    day0_buys = []
+    if init_date_str:
+        try:
+            init_dt = date.fromisoformat(init_date_str[:10])
+            day0_buys = (
+                db.query(BacktestTrade)
+                .filter(
+                    BacktestTrade.backtest_id == r.backtest_id,
+                    BacktestTrade.execution_date == init_dt,
+                    BacktestTrade.action == "BUY",
+                )
+                .order_by(BacktestTrade.symbol.asc())
+                .all()
+            )
+        except Exception:
+            day0_buys = []
+
+    if day0_buys and init_exec.get("total_bought_shares") is None:
+        tot_sh = sum(int(t.quantity or 0) for t in day0_buys)
+        tot_inr = round(sum(float(t.gross_amount or 0.0) for t in day0_buys), 2)
+        tot_cost = round(sum(float(t.total_cost or 0.0) for t in day0_buys), 2)
+        weights_map = init_exec.get("weights") or {}
+        actions = [
+            {
+                "symbol": t.symbol,
+                "exchange": t.exchange,
+                "status": "NEW_ADD",
+                "before_shares": 0,
+                "after_shares": int(t.quantity or 0),
+                "delta_shares": int(t.quantity or 0),
+                "execution_price": float(t.execution_price or 0.0),
+                "buy_value_inr": float(t.gross_amount or 0.0),
+                "sell_value_inr": 0.0,
+                "transaction_cost_inr": float(t.total_cost or 0.0),
+                "before_weight_pct": 0.0,
+                "after_weight_pct": float(weights_map.get(t.symbol, 0.0)),
+                "target_weight_pct": float((snaps.get("recommended") or {}).get(t.symbol, weights_map.get(t.symbol, 0.0))),
+            }
+            for t in day0_buys
+        ]
+        init_exec.update({
+            "date": init_date_str,
+            "signal_date": init_date_str,
+            "execution_date": init_date_str,
+            "new_stocks_added_count": len(day0_buys),
+            "stocks_bought_count": len(day0_buys),
+            "total_bought_shares": tot_sh,
+            "total_buy_value_inr": tot_inr,
+            "total_cost_inr": tot_cost,
+            "actions": actions,
+        })
+        snaps["initial_executed"] = init_exec
+
+    if reb_sum is None:
+        init_cnt = int(init_exec.get("new_stocks_added_count") or len([w for w in (init_exec.get("weights") or {}).values() if float(w or 0) > 0]))
+        snaps["rebalance_summary"] = {
+            "rebalance_frequency": r.rebalance_frequency,
+            "total_rebalance_events": len(reb_snaps),
+            "initial_stocks_added": init_cnt,
+            "initial_shares_bought": int(init_exec.get("total_bought_shares") or 0),
+            "initial_buy_value_inr": float(init_exec.get("total_buy_value_inr") or 0.0),
+            "total_new_stocks_added": sum(int(e.get("new_stocks_added_count", 0)) for e in reb_snaps),
+            "total_stock_buys": sum(int(e.get("stocks_bought_count", 0)) for e in reb_snaps),
+            "total_stock_sells": sum(int(e.get("stocks_sold_count", 0)) for e in reb_snaps),
+            "total_stock_exits": sum(int(e.get("stocks_exited_count", 0)) for e in reb_snaps),
+            "total_stock_holds": sum(int(e.get("stocks_held_count", 0)) for e in reb_snaps),
+            "total_shares_bought": sum(int(e.get("total_bought_shares", 0)) for e in reb_snaps),
+            "total_shares_sold": sum(int(e.get("total_sold_shares", 0)) for e in reb_snaps),
+            "total_buy_value_inr": round(sum(float(e.get("total_buy_value_inr", 0.0)) for e in reb_snaps), 2),
+            "total_sell_value_inr": round(sum(float(e.get("total_sell_value_inr", 0.0)) for e in reb_snaps), 2),
+            "total_rebalance_costs_inr": round(sum(float(e.get("total_cost_inr", 0.0)) for e in reb_snaps), 2),
+        }
+    return snaps
+
+
 @router.get("/{backtest_id}/results")
 def get_backtest_results(
     backtest_id: uuid.UUID,
@@ -1002,6 +1093,7 @@ def get_backtest_results(
     _ensure_backtesting_enabled()
     r = _get_owned_backtest(db, backtest_id, current_user)
     _ensure_completed(r)
+    enriched_snapshots = _enrich_legacy_allocation_snapshots(db, r)
     return {
         "backtest_id": str(r.backtest_id),
         "title": r.title,
@@ -1036,7 +1128,7 @@ def get_backtest_results(
         "benchmark_metrics": r.benchmark_metrics_json,
         "returns_breakdown": r.returns_breakdown_json,
         "transaction_summary": r.transaction_summary_json,
-        "allocation_snapshots": r.allocation_snapshots_json,
+        "allocation_snapshots": enriched_snapshots,
         "data_quality": r.data_quality_json,
         "disclosures": r.disclosures_json,
         "created_at": r.created_at.isoformat(),
