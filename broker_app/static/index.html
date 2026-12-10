@@ -94,6 +94,22 @@
             </div>
           </div>
 
+          <!-- Extracted CSV / Order Basket Summary -->
+          <div id="importSummaryBox" class="hidden" style="margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 12px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
+              <strong id="importFormatBadge" style="color: var(--ink);">Imported Basket</strong>
+              <span id="importWeightBasisPill" class="pill">Target Weight (%)</span>
+            </div>
+            <div id="importStatsGrid" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; color: var(--muted);"></div>
+            <div id="importBasisToggleRow" class="hidden" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;">
+              <button type="button" id="useTargetWeightsBtn" class="btn btn-dark btn-sm">Use Target % (100% Eq)</button>
+              <button type="button" id="useOrderWeightsBtn" class="btn btn-outline btn-sm">Use Actual Order % (+Cash)</button>
+            </div>
+            <div style="margin-top: 6px; font-size: 11px; color: var(--subtle);">
+              Backtest computes Day-0 whole shares using historical prices on the selected start date; extracted shares &amp; limit prices reflect the exported order snapshot.
+            </div>
+          </div>
+
           <!-- Imported Holdings Basket Table -->
           <div style="margin-top: 14px;">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
@@ -112,13 +128,14 @@
                   <tr>
                     <th>Stock</th>
                     <th>Exch</th>
+                    <th class="num">Order (Qty / ₹)</th>
                     <th class="num">Weight %</th>
                     <th></th>
                   </tr>
                 </thead>
                 <tbody id="holdingsTbody">
                   <tr>
-                    <td colspan="4" style="text-align: center; color: var(--subtle); padding: 18px;">
+                    <td colspan="5" style="text-align: center; color: var(--subtle); padding: 18px;">
                       No stocks imported yet. Upload a Lucid file or open from Lucid.
                     </td>
                   </tr>
@@ -143,7 +160,7 @@
           <div class="field-row">
             <div>
               <label class="field-label" for="capitalInput">Initial Capital (INR)</label>
-              <input id="capitalInput" class="input" type="number" min="1000" step="1000" value="100000" />
+              <input id="capitalInput" class="input" type="number" min="1000" step="any" value="100000" />
             </div>
             <div>
               <label class="field-label" for="cashReserveInput">Cash Reserve (%)</label>
@@ -283,6 +300,25 @@
 
           <!-- 4 Hero KPIs -->
           <div class="kpi-grid" id="kpiGrid"></div>
+
+          <!-- Side-by-Side Benchmark Comparison Matrix -->
+          <div class="card">
+            <div class="section-kicker">Direct TRI Index Benchmarking (Dividend-Reinvested Total Return)</div>
+            <h3 class="card-title">Imported Portfolio vs Nifty 50 TRI &amp; Nifty 500 TRI</h3>
+            <div style="overflow-x: auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Metric</th>
+                    <th class="num">Imported Basket</th>
+                    <th class="num">Nifty 50 TRI</th>
+                    <th class="num">Nifty 500 TRI</th>
+                  </tr>
+                </thead>
+                <tbody id="benchmarkTableBody"></tbody>
+              </table>
+            </div>
+          </div>
 
           <!-- Growth Chart -->
           <div class="card">

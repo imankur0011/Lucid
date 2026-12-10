@@ -151,6 +151,7 @@ def parse_csv_basket(csv_text: str) -> Dict[str, Any]:
     raw_items: List[Dict[str, Any]] = []
     cash_reserve_inr: Optional[float] = None
     total_capital_hint: Optional[float] = None
+    saw_footer = False
 
     for row in rows[1:]:
         if not row or not any(_clean_cell(c) for c in row):
@@ -158,9 +159,20 @@ def parse_csv_basket(csv_text: str) -> Dict[str, Any]:
         first_cell = _clean_cell(row[0]).lower()
         if first_cell.startswith("cash reserve"):
             cash_reserve_inr = _clean_number(row[1]) if len(row) > 1 else None
+            saw_footer = True
             continue
         if first_cell.startswith("total investment capital") or first_cell.startswith("total capital"):
             total_capital_hint = _clean_number(row[1]) if len(row) > 1 else None
+            saw_footer = True
+            continue
+
+        # Stop cleanly if user pasted a second export table below a completed footer (e.g., Standard + Zerodha CSVs together)
+        second_hdr_cells = [_clean_cell(c).lower() for c in row if _clean_cell(c)]
+        if first_cell in ("symbol", "instrument", "ticker", "scrip", "isin") and (
+            "exchange" in second_hdr_cells or "action" in second_hdr_cells or "quantity" in second_hdr_cells
+        ):
+            if saw_footer or raw_items:
+                break
             continue
 
         # Skip explicit SELL rows when importing a buy/target basket if action column exists
@@ -180,31 +192,61 @@ def parse_csv_basket(csv_text: str) -> Dict[str, Any]:
         if not sym_v and not isin_v:
             continue
 
+        qty_int = int(round(shares_v)) if shares_v is not None and shares_v > 0 else None
+        if amt_v is None and qty_int is not None and price_v is not None and price_v > 0:
+            amt_v = round(qty_int * price_v, 2)
+
         raw_items.append({
             "symbol": sym_v,
             "isin": isin_v or None,
             "exchange": exch_v or None,
+            "action": action_val or None,
             "weight_pct": wt_v,
-            "shares_quantity": int(round(shares_v)) if shares_v is not None and shares_v > 0 else None,
-            "limit_price": price_v,
-            "allocated_amount": amt_v,
+            "target_weight_raw_pct": wt_v,
+            "shares_quantity": qty_int,
+            "limit_price": round(price_v, 2) if price_v is not None and price_v > 0 else None,
+            "allocated_amount": round(amt_v, 2) if amt_v is not None and amt_v > 0 else None,
             **({"bse_group": grp_v} if grp_v else {}),
         })
 
     if not raw_items:
         raise ValueError("No equity holdings found in uploaded CSV.")
 
+    order_value_total = round(sum(float(r.get("allocated_amount") or 0.0) for r in raw_items), 2)
+    total_shares = sum(int(r.get("shares_quantity") or 0) for r in raw_items)
+    had_explicit_weights = any(r.get("weight_pct") is not None and float(r["weight_pct"]) > 0 for r in raw_items)
+    effective_capital = (
+        round(total_capital_hint, 2)
+        if total_capital_hint and total_capital_hint >= 1000
+        else (order_value_total if order_value_total >= 1000 else None)
+    )
+
+    cap_denom = effective_capital if (effective_capital and effective_capital >= order_value_total and order_value_total > 0) else order_value_total
+    for r in raw_items:
+        amt = float(r.get("allocated_amount") or 0.0)
+        r["executed_weight_pct"] = round((amt / cap_denom) * 100.0, 4) if cap_denom and cap_denom > 0 and amt > 0 else None
+
     norm_items, cash_pct = _normalize_weights_from_amounts_or_equal(
         raw_items,
         total_capital_hint=total_capital_hint,
         cash_reserve_inr=cash_reserve_inr,
     )
+    exported_cash_pct = (
+        round(max(0.0, min(95.0, (cash_reserve_inr / cap_denom) * 100.0)), 4)
+        if (cash_reserve_inr and cash_reserve_inr > 0 and cap_denom and cap_denom > 0)
+        else 0.0
+    )
     detected_format = "zerodha_csv" if "instrument" in headers and "product" in headers else "lucid_csv"
     return {
         "source_format": detected_format,
         "title": "Lucid Exported Order Basket" if detected_format == "lucid_csv" else "Zerodha Kite Basket Import",
-        "initial_capital": round(total_capital_hint, 2) if total_capital_hint and total_capital_hint >= 1000 else None,
+        "initial_capital": effective_capital,
         "cash_reserve_pct": cash_pct,
+        "exported_order_value_inr": order_value_total if order_value_total > 0 else None,
+        "exported_total_shares": total_shares if total_shares > 0 else None,
+        "exported_cash_reserve_inr": round(cash_reserve_inr, 2) if cash_reserve_inr is not None and cash_reserve_inr >= 0 else None,
+        "exported_cash_reserve_pct": exported_cash_pct,
+        "weight_basis": "target_weight_pct" if had_explicit_weights else ("executed_order_value" if order_value_total > 0 else "equal_weight"),
         "raw_items": norm_items,
     }
 
@@ -403,16 +445,31 @@ def resolve_imported_basket(db: Session, parsed: Dict[str, Any]) -> Dict[str, An
         meta = extra_by_key.get(sym_key) or (extra_by_key.get(isin_key) if isin_key else {}) or {}
         enriched_valid.append({
             **item,
+            "action": meta.get("action"),
             "shares_quantity": meta.get("shares_quantity"),
             "limit_price": meta.get("limit_price"),
             "allocated_amount": meta.get("allocated_amount"),
+            "target_weight_raw_pct": meta.get("target_weight_raw_pct"),
+            "executed_weight_pct": meta.get("executed_weight_pct"),
         })
+
+    order_total = parsed.get("exported_order_value_inr")
+    if order_total is None:
+        order_total = round(sum(float(x.get("allocated_amount") or 0.0) for x in enriched_valid), 2) or None
+    total_shares = parsed.get("exported_total_shares")
+    if total_shares is None:
+        total_shares = sum(int(x.get("shares_quantity") or 0) for x in enriched_valid) or None
 
     return {
         "source_format": parsed.get("source_format", "manual"),
         "title": parsed.get("title") or "External Broker Backtest",
         "initial_capital": parsed.get("initial_capital") or 100000.0,
         "cash_reserve_pct": float(parsed.get("cash_reserve_pct") or 0.0),
+        "exported_order_value_inr": order_total,
+        "exported_total_shares": total_shares,
+        "exported_cash_reserve_inr": parsed.get("exported_cash_reserve_inr"),
+        "exported_cash_reserve_pct": float(parsed.get("exported_cash_reserve_pct") or 0.0),
+        "weight_basis": parsed.get("weight_basis") or "target_weight_pct",
         "portfolio_generated_at": parsed.get("portfolio_generated_at"),
         "holdings": enriched_valid,
         "validation": validation,

@@ -249,3 +249,68 @@ def test_broker_handoff_and_full_backtest_run_and_exports(monkeypatch):
         csv_res = client.get(f"/api/broker/backtest/{bid}/export?format={csv_fmt}")
         assert csv_res.status_code == 200
         assert len(csv_res.text.splitlines()) >= 2
+
+
+def test_user_standard_and_zerodha_csv_full_extraction_and_combined_paste():
+    """Verify Standard CSV, Zerodha CSV, and combined paste extract qty, price, order amount, capital, and weights accurately."""
+    std_csv = (
+        "Symbol,Security Name,Sector,Exchange,Action,Shares Quantity,Limit Price (INR),Order Amount (INR),Target Weight (%)\n"
+        "ITC,ITC Ltd.,Fast Moving Consumer Goods,NSE,BUY,10,3521.14,35211.40,15.00%\n"
+        "NESTLEIND,Nestle India Ltd.,Fast Moving Consumer Goods,NSE,BUY,9,3879.48,34915.32,15.00%\n"
+        "DIVISLAB,Divi's Laboratories Ltd.,Healthcare & Pharmaceuticals,NSE,BUY,23,1573.71,36195.33,15.00%\n"
+        "WEALTH,Wealth First Portfolio Managers Limited,General,NSE,BUY,586,63.97,37486.42,15.00%\n"
+        "ACMESOLAR,ACME Solar Holdings Ltd.,Power & Utilities,NSE,BUY,10,3314.56,33145.60,13.67%\n"
+        "SUNPHARMA,Sun Pharmaceutical Industries Ltd.,Healthcare & Pharmaceuticals,NSE,BUY,21,1604.31,33690.51,13.50%\n"
+        "TCS,Tata Consultancy Services Ltd.,Information Technology,NSE,BUY,8,3822.81,30582.48,12.83%\n"
+        "\n"
+        "Cash Reserve (INR),8772.94\n"
+        "Total Investment Capital (INR),250000.00\n"
+    )
+    zk_csv = (
+        "Instrument,Exchange,Action,Order Type,Quantity,Price,Product\n"
+        "ITC,NSE,BUY,LIMIT,10,3521.14,CNC\n"
+        "NESTLEIND,NSE,BUY,LIMIT,9,3879.48,CNC\n"
+        "DIVISLAB,NSE,BUY,LIMIT,23,1573.71,CNC\n"
+        "WEALTH,NSE,BUY,LIMIT,586,63.97,CNC\n"
+        "ACMESOLAR,NSE,BUY,LIMIT,10,3314.56,CNC\n"
+        "SUNPHARMA,NSE,BUY,LIMIT,21,1604.31,CNC\n"
+        "TCS,NSE,BUY,LIMIT,8,3822.81,CNC\n"
+    )
+
+    std_res = client.post("/api/broker/import/parse", json={"mode": "csv", "content": std_csv})
+    assert std_res.status_code == 200, std_res.text
+    s = std_res.json()
+    assert s["source_format"] == "lucid_csv"
+    assert s["can_proceed"] is True
+    assert s["initial_capital"] == 250000.0
+    assert s["exported_order_value_inr"] == 241227.06
+    assert s["exported_total_shares"] == 667
+    assert s["exported_cash_reserve_inr"] == 8772.94
+    assert round(s["exported_cash_reserve_pct"], 2) == 3.51
+    by_sym_std = {h["symbol"]: h for h in s["holdings"]}
+    assert by_sym_std["ITC"]["shares_quantity"] == 10
+    assert by_sym_std["ITC"]["limit_price"] == 3521.14
+    assert by_sym_std["ITC"]["allocated_amount"] == 35211.40
+    assert round(by_sym_std["ITC"]["executed_weight_pct"], 2) == 14.08
+    assert by_sym_std["TCS"]["weight_pct"] == 12.83
+
+    zk_res = client.post("/api/broker/import/parse", json={"mode": "csv", "content": zk_csv})
+    assert zk_res.status_code == 200, zk_res.text
+    z = zk_res.json()
+    assert z["source_format"] == "zerodha_csv"
+    assert z["can_proceed"] is True
+    assert z["initial_capital"] == 241227.06
+    assert z["exported_order_value_inr"] == 241227.06
+    assert z["exported_total_shares"] == 667
+    assert z["weight_basis"] == "executed_order_value"
+    by_sym_zk = {h["symbol"]: h for h in z["holdings"]}
+    assert by_sym_zk["ITC"]["allocated_amount"] == 35211.40
+    assert abs(by_sym_zk["ITC"]["weight_pct"] - (35211.40 / 241227.06 * 100.0)) < 0.01
+
+    # Pasting BOTH CSVs together must not crash on secondary "Instrument,..." header or duplicate rows
+    combo_res = client.post("/api/broker/import/parse", json={"mode": "auto", "content": std_csv + zk_csv})
+    assert combo_res.status_code == 200, combo_res.text
+    c = combo_res.json()
+    assert len(c["holdings"]) == 7
+    assert c["can_proceed"] is True
+    assert c["initial_capital"] == 250000.0

@@ -169,7 +169,66 @@ test.describe.serial('External Broker Backtesting Host (Separate Origin) Workflo
     await page.click('#runBacktestBtn');
 
     await expect(page.locator('#resultsDashboard')).toBeVisible({ timeout: 45000 });
+    await expect(page.locator('#kpiGrid')).not.toContainText('Unavailable');
+    await expect(page.locator('#benchmarkTableBody')).toContainText('Total Return');
+    await expect(page.locator('#benchmarkTableBody')).toContainText('Sharpe Ratio');
+    await expect(page.locator('#calendarReturnsStrip')).not.toContainText('Unavailable');
     await expect(page.locator('#contribTableBody')).toContainText('RELIANCE');
     await expect(page.locator('#contribTableBody')).toContainText('TCS');
+  });
+
+  test('External Broker Web UI extracts full metadata from Standard Order CSV & Zerodha Kite CSV and runs backtest', async ({ page }) => {
+    await page.goto(BROKER_URL);
+    await page.click('button[data-import-tab="paste"]');
+
+    const standardCsv = [
+      'Symbol,Security Name,Sector,Exchange,Action,Shares Quantity,Limit Price (INR),Order Amount (INR),Target Weight (%)',
+      'RELIANCE,Reliance Industries Ltd.,Energy,NSE,BUY,20,2500.00,50000.00,50.00%',
+      'TCS,Tata Consultancy Services Ltd.,IT,NSE,BUY,12,4000.00,48000.00,50.00%',
+      '',
+      'Cash Reserve (INR),2000.00',
+      'Total Investment Capital (INR),100000.00',
+    ].join('\n');
+
+    await page.fill('#pasteTextarea', standardCsv);
+    await page.click('#parsePasteBtn');
+
+    await expect(page.locator('#importSummaryBox')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#importFormatBadge')).toContainText('Lucid Standard Order CSV');
+    await expect(page.locator('#importStatsGrid')).toContainText('32 sh');
+    await expect(page.locator('#importStatsGrid')).toContainText('2,000.00');
+    await expect(page.locator('#holdingsTbody')).toContainText('20 sh');
+    await expect(page.locator('#holdingsTbody')).toContainText('12 sh');
+    await expect(page.locator('#capitalInput')).toHaveValue('100000');
+
+    // Toggle to Actual Order % (+Cash) and back
+    await page.click('#useOrderWeightsBtn');
+    await expect(page.locator('#cashReserveInput')).toHaveValue('2.00');
+    await page.click('#useTargetWeightsBtn');
+    await expect(page.locator('#cashReserveInput')).toHaveValue('0.00');
+
+    // Also test Zerodha Kite CSV derives capital from Qty * Price
+    const zerodhaCsv = [
+      'Instrument,Exchange,Action,Order Type,Quantity,Price,Product',
+      'RELIANCE,NSE,BUY,LIMIT,30,2000.00,CNC',
+      'INFY,NSE,BUY,LIMIT,20,1000.00,CNC',
+    ].join('\n');
+    await page.fill('#pasteTextarea', zerodhaCsv);
+    await page.click('#parsePasteBtn');
+
+    await expect(page.locator('#importFormatBadge')).toContainText('Zerodha Kite Basket CSV');
+    await expect(page.locator('#capitalInput')).toHaveValue('80000');
+    await expect(page.locator('#holdingsTbody')).toContainText('30 sh');
+    await expect(page.locator('#holdingsTbody')).toContainText('20 sh');
+
+    // Run full historical backtest and verify benchmark comparison & non-null risk metrics
+    await page.click('#runBacktestBtn');
+    await expect(page.locator('#resultsDashboard')).toBeVisible({ timeout: 45000 });
+    await expect(page.locator('#kpiGrid')).not.toContainText('Gross: Unavailable');
+    await expect(page.locator('#benchmarkTableBody')).toContainText('Total Return');
+    await expect(page.locator('#benchmarkTableBody')).toContainText('CAGR (Annualized)');
+    await expect(page.locator('#benchmarkTableBody')).toContainText('Information Ratio');
+    await expect(page.locator('#calendarReturnsStrip')).not.toContainText('CY 0');
+    await expect(page.locator('#calendarReturnsStrip')).not.toContainText('Unavailable');
   });
 });

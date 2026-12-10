@@ -3,6 +3,7 @@
 
   const state = {
     holdings: [],
+    importMeta: null,
     activePreset: "1Y",
     metadata: null,
     activeResult: null,
@@ -73,6 +74,86 @@
     });
   }
 
+  function formatImportFormatLabel(fmt) {
+    const map = {
+      lucid_csv: "Lucid Standard Order CSV",
+      zerodha_csv: "Zerodha Kite Basket CSV",
+      lucid_json: "Lucid Broker Basket JSON",
+      lucid_order_slip: "Lucid Order Slip Text",
+      text_list: "Custom Ticker / Weight List",
+    };
+    return map[fmt] || "Imported Basket";
+  }
+
+  function renderImportSummary() {
+    const box = $("importSummaryBox");
+    const m = state.importMeta;
+    if (!box) return;
+    if (!m || !state.holdings.length) {
+      box.classList.add("hidden");
+      return;
+    }
+    box.classList.remove("hidden");
+    $("importFormatBadge").textContent = formatImportFormatLabel(m.source_format);
+    $("importWeightBasisPill").textContent =
+      m.activeBasis === "order"
+        ? "Actual Order % (+Cash)"
+        : m.weight_basis === "executed_order_value"
+        ? "Derived from Qty × Price"
+        : "Target Equity Weight (%)";
+
+    const capVal = Number($("capitalInput").value || m.initial_capital || 0);
+    const totalShares = state.holdings.reduce((a, h) => a + (Number(h.shares_quantity) || 0), 0);
+    const totalOrderAmt = state.holdings.reduce((a, h) => a + (Number(h.allocated_amount) || 0), 0);
+    const statItems = [
+      `<div><strong>Extracted Stocks:</strong> ${state.holdings.length} (${escapeHtml(state.holdings[0]?.exchange || "NSE")})</div>`,
+      `<div><strong>Initial Capital:</strong> ${fmtInrExact(capVal)}</div>`,
+      totalShares > 0 ? `<div><strong>Total Shares Qty:</strong> ${totalShares.toLocaleString("en-IN")} sh</div>` : "",
+      totalOrderAmt > 0 ? `<div><strong>Order Value:</strong> ${fmtInrExact(totalOrderAmt)}</div>` : "",
+      m.exported_cash_reserve_inr != null
+        ? `<div><strong>Exported Cash Reserve:</strong> ${fmtInrExact(m.exported_cash_reserve_inr)} (${Number(m.exported_cash_reserve_pct || 0).toFixed(2)}%)</div>`
+        : "",
+      `<div><strong>Cash Reserve Input:</strong> ${Number($("cashReserveInput").value || 0).toFixed(2)}%</div>`,
+    ].filter(Boolean);
+    $("importStatsGrid").innerHTML = statItems.join("");
+
+    const canToggleOrderBasis =
+      state.holdings.some((h) => h.target_weight_raw_pct != null && h.executed_weight_pct != null) &&
+      Number(m.exported_cash_reserve_inr || 0) > 0;
+    const toggleRow = $("importBasisToggleRow");
+    if (canToggleOrderBasis) {
+      toggleRow.classList.remove("hidden");
+      $("useTargetWeightsBtn").className = m.activeBasis === "target" ? "btn btn-dark btn-sm" : "btn btn-outline btn-sm";
+      $("useOrderWeightsBtn").className = m.activeBasis === "order" ? "btn btn-dark btn-sm" : "btn btn-outline btn-sm";
+      $("useOrderWeightsBtn").textContent = `Use Actual Order % (+${Number(m.exported_cash_reserve_pct || 0).toFixed(2)}% Cash)`;
+    } else {
+      toggleRow.classList.add("hidden");
+    }
+  }
+
+  function applyWeightBasis(basis) {
+    if (!state.holdings.length || !state.importMeta) return;
+    if (basis === "order") {
+      state.holdings.forEach((h) => {
+        if (h.executed_weight_pct != null) {
+          h.weight_pct = Number(h.executed_weight_pct);
+        }
+      });
+      $("cashReserveInput").value = Number(state.importMeta.exported_cash_reserve_pct || 0).toFixed(2);
+      state.importMeta.activeBasis = "order";
+    } else {
+      state.holdings.forEach((h) => {
+        if (h.target_weight_raw_pct != null) {
+          h.weight_pct = Number(h.target_weight_raw_pct);
+        }
+      });
+      $("cashReserveInput").value = Number(state.importMeta.cash_reserve_pct || 0).toFixed(2);
+      state.importMeta.activeBasis = "target";
+    }
+    renderImportSummary();
+    renderHoldingsTable();
+  }
+
   function applyImportedBasket(data) {
     const valid = Array.isArray(data.holdings) ? data.holdings : [];
     state.holdings = valid.map((h) => ({
@@ -82,11 +163,30 @@
       isin: h.isin || null,
       sector_name: h.sector_name || "Indian Equities",
       weight_pct: Number(h.weight_pct || 0),
+      target_weight_raw_pct: h.target_weight_raw_pct != null ? Number(h.target_weight_raw_pct) : null,
+      executed_weight_pct: h.executed_weight_pct != null ? Number(h.executed_weight_pct) : null,
+      shares_quantity: h.shares_quantity != null ? Number(h.shares_quantity) : null,
+      limit_price: h.limit_price != null ? Number(h.limit_price) : null,
+      allocated_amount: h.allocated_amount != null ? Number(h.allocated_amount) : null,
+      action: h.action || null,
     }));
+
+    state.importMeta = {
+      source_format: data.source_format || "imported_basket",
+      initial_capital: data.initial_capital != null ? Number(data.initial_capital) : null,
+      cash_reserve_pct: Number(data.cash_reserve_pct || 0),
+      exported_order_value_inr: data.exported_order_value_inr != null ? Number(data.exported_order_value_inr) : null,
+      exported_total_shares: data.exported_total_shares != null ? Number(data.exported_total_shares) : null,
+      exported_cash_reserve_inr: data.exported_cash_reserve_inr != null ? Number(data.exported_cash_reserve_inr) : null,
+      exported_cash_reserve_pct: Number(data.exported_cash_reserve_pct || 0),
+      weight_basis: data.weight_basis || "target_weight_pct",
+      activeBasis: "target",
+    };
 
     if (data.title) $("titleInput").value = data.title;
     if (data.initial_capital && Number(data.initial_capital) >= 1000) {
-      $("capitalInput").value = String(Math.round(Number(data.initial_capital)));
+      const cap = Number(data.initial_capital);
+      $("capitalInput").value = Math.abs(cap - Math.round(cap)) < 0.005 ? String(Math.round(cap)) : cap.toFixed(2);
     }
     if (data.cash_reserve_pct !== undefined && data.cash_reserve_pct !== null) {
       $("cashReserveInput").value = String(Number(data.cash_reserve_pct).toFixed(2));
@@ -100,6 +200,7 @@
       }
     });
     showError(errs.length ? `Some rows were rejected: ${errs.join(" | ")}` : "");
+    renderImportSummary();
     renderHoldingsTable();
   }
 
@@ -108,10 +209,11 @@
     $("holdingsCount").textContent = String(state.holdings.length);
     const sumWt = state.holdings.reduce((acc, h) => acc + (Number(h.weight_pct) || 0), 0);
     $("weightsSum").textContent = `${sumWt.toFixed(1)}%`;
+    renderImportSummary();
 
     if (!state.holdings.length) {
       tbody.innerHTML =
-        '<tr><td colspan="4" style="text-align: center; color: var(--subtle); padding: 18px;">No stocks imported yet. Upload a Lucid file or search stocks above.</td></tr>';
+        '<tr><td colspan="5" style="text-align: center; color: var(--subtle); padding: 18px;">No stocks imported yet. Upload a Lucid file or search stocks above.</td></tr>';
       return;
     }
 
@@ -124,6 +226,14 @@
             <div style="font-size: 11px; color: var(--subtle);">${escapeHtml(h.company_name || h.sector_name || "")}</div>
           </td>
           <td><span class="pill">${escapeHtml(h.exchange || "NSE")}</span></td>
+          <td class="num" style="font-size: 11.5px; white-space: nowrap;">
+            ${
+              h.shares_quantity != null
+                ? `<div style="font-weight: 700;">${h.shares_quantity} sh${h.limit_price != null ? ` @ ${fmtInrExact(h.limit_price)}` : ""}</div>
+                   <div style="font-size: 10.5px; color: var(--subtle);">${h.allocated_amount != null ? fmtInrExact(h.allocated_amount) : ""}</div>`
+                : '<span style="color: var(--subtle);">Target Weight</span>'
+            }
+          </td>
           <td class="num">
             <input
               type="number"
@@ -133,7 +243,7 @@
               min="0"
               max="100"
               step="0.1"
-              style="width: 74px; text-align: right; padding: 4px 6px;"
+              style="width: 72px; text-align: right; padding: 4px 6px;"
             />
           </td>
           <td class="num">
@@ -300,7 +410,11 @@
 
     const getVals = (pt) =>
       drawdownMode
-        ? [Number(pt.portfolio_drawdown_pct || 0), pt.nifty50_drawdown_pct != null ? Number(pt.nifty50_drawdown_pct) : null, null]
+        ? [
+            Number(pt.portfolio_drawdown_pct || 0),
+            pt.nifty50_drawdown_pct != null ? Number(pt.nifty50_drawdown_pct) : null,
+            pt.nifty500_drawdown_pct != null ? Number(pt.nifty500_drawdown_pct) : null,
+          ]
         : [
             Number(pt.portfolio_value || 0),
             pt.nifty50_tri_value != null ? Number(pt.nifty50_tri_value) : null,
@@ -358,7 +472,7 @@
 
     const dPort = buildPath((p) => (drawdownMode ? p.portfolio_drawdown_pct : p.portfolio_value));
     const d50 = buildPath((p) => (drawdownMode ? p.nifty50_drawdown_pct : p.nifty50_tri_value));
-    const d500 = drawdownMode ? "" : buildPath((p) => p.nifty500_tri_value);
+    const d500 = buildPath((p) => (drawdownMode ? p.nifty500_drawdown_pct : p.nifty500_tri_value));
 
     const startLbl = points[0].trade_date;
     const midLbl = points[Math.floor(points.length / 2)].trade_date;
@@ -399,6 +513,7 @@
         ? [
             `<div>Portfolio DD: <strong>${fmtPct(pt.portfolio_drawdown_pct)}</strong></div>`,
             pt.nifty50_drawdown_pct != null ? `<div>Nifty 50 TRI DD: <strong>${fmtPct(pt.nifty50_drawdown_pct)}</strong></div>` : "",
+            pt.nifty500_drawdown_pct != null ? `<div>Nifty 500 TRI DD: <strong>${fmtPct(pt.nifty500_drawdown_pct)}</strong></div>` : "",
           ]
         : [
             `<div>Portfolio: <strong>${fmtInrExact(pt.portfolio_value)}</strong></div>`,
@@ -449,6 +564,8 @@
     const ex50 = sm.excess_return_vs_nifty50_tri_pct;
     const ex500 = sm.excess_return_vs_nifty500_tri_pct;
 
+    const grossRetPct = sm.gross_return_pct ?? ts.gross_return_pct ?? ts.gross_return_pct_before_costs;
+
     $("kpiGrid").innerHTML = `
       <div class="kpi-card">
         <div class="kpi-label">Imported Basket Final Value</div>
@@ -468,9 +585,53 @@
       <div class="kpi-card">
         <div class="kpi-label">Total Transaction Costs</div>
         <div class="kpi-value">${fmtInrExact(ts.total_transaction_costs || 0)}</div>
-        <div class="kpi-sub">Gross: <strong>${fmtPct(ts.gross_return_pct_before_costs)}</strong> &bull; Drag: <strong>-${Number(ts.transaction_cost_drag_pct || 0).toFixed(2)}%</strong></div>
+        <div class="kpi-sub">Gross: <strong>${fmtPct(grossRetPct)}</strong> &bull; Drag: <strong>-${Number(ts.transaction_cost_drag_pct || 0).toFixed(2)}%</strong></div>
       </div>
     `;
+
+    const benchRows = [
+      ["Final Portfolio Value", fmtInrExact(sm.final_value), n50.final_value ? fmtInrExact(n50.final_value) : "—", n500.final_value ? fmtInrExact(n500.final_value) : "—"],
+      ["Total Return", fmtPct(sm.total_return_pct), fmtPct(n50.total_return_pct), fmtPct(n500.total_return_pct)],
+      ["CAGR (Annualized)", fmtPct(sm.cagr_pct), fmtPct(n50.cagr_pct), fmtPct(n500.cagr_pct)],
+      [
+        "Annualized Volatility",
+        sm.annualized_volatility_pct != null ? `${Number(sm.annualized_volatility_pct).toFixed(2)}%` : "—",
+        n50.annualized_volatility_pct != null ? `${Number(n50.annualized_volatility_pct).toFixed(2)}%` : "—",
+        n500.annualized_volatility_pct != null ? `${Number(n500.annualized_volatility_pct).toFixed(2)}%` : "—",
+      ],
+      [
+        "Max Drawdown",
+        sm.max_drawdown_pct != null ? `-${Number(sm.max_drawdown_pct).toFixed(2)}%` : "—",
+        n50.max_drawdown_pct != null ? `-${Number(n50.max_drawdown_pct).toFixed(2)}%` : "—",
+        n500.max_drawdown_pct != null ? `-${Number(n500.max_drawdown_pct).toFixed(2)}%` : "—",
+      ],
+      ["Sharpe Ratio", fmtNum(sm.sharpe_ratio), fmtNum(n50.sharpe_ratio), fmtNum(n500.sharpe_ratio)],
+      ["Sortino Ratio", fmtNum(sm.sortino_ratio), fmtNum(n50.sortino_ratio), fmtNum(n500.sortino_ratio)],
+      ["Calmar Ratio", fmtNum(sm.calmar_ratio), fmtNum(n50.calmar_ratio), fmtNum(n500.calmar_ratio)],
+      ["Excess Return (vs Index)", "Baseline", fmtPct(sm.excess_return_vs_nifty50_tri_pct), fmtPct(sm.excess_return_vs_nifty500_tri_pct)],
+      ["Portfolio Beta (vs Index)", "1.00", fmtNum(sm.beta_nifty50_tri), fmtNum(sm.beta_nifty500_tri)],
+      ["Jensen's Alpha (vs Index)", "—", fmtPct(sm.alpha_nifty50_tri_pct), fmtPct(sm.alpha_nifty500_tri_pct)],
+      [
+        "Tracking Error",
+        "—",
+        sm.tracking_error_nifty50_tri_pct != null ? `${Number(sm.tracking_error_nifty50_tri_pct).toFixed(2)}%` : "—",
+        sm.tracking_error_nifty500_tri_pct != null ? `${Number(sm.tracking_error_nifty500_tri_pct).toFixed(2)}%` : "—",
+      ],
+      ["Information Ratio", "—", fmtNum(sm.information_ratio_nifty50_tri), fmtNum(sm.information_ratio_nifty500_tri)],
+    ];
+    if ($("benchmarkTableBody")) {
+      $("benchmarkTableBody").innerHTML = benchRows
+        .map(
+          ([m, pv, v50, v500]) => `
+          <tr>
+            <td style="font-weight: 600;">${escapeHtml(m)}</td>
+            <td class="num" style="font-weight: 700;">${escapeHtml(pv)}</td>
+            <td class="num">${escapeHtml(v50)}</td>
+            <td class="num">${escapeHtml(v500)}</td>
+          </tr>`
+        )
+        .join("");
+    }
 
     renderSvgLineChart($("growthChartBox"), res.equity_curve || [], false);
     renderSvgLineChart($("drawdownChartBox"), res.equity_curve || [], true);
@@ -485,8 +646,8 @@
       ["Calmar Ratio", fmtNum(sm.calmar_ratio)],
       ["Beta (vs N50)", fmtNum(sm.beta_nifty50_tri)],
       ["Jensen's Alpha", fmtPct(sm.alpha_nifty50_tri_pct)],
-      ["Tracking Error", sm.tracking_error_nifty50_pct != null ? `${Number(sm.tracking_error_nifty50_pct).toFixed(2)}%` : "—"],
-      ["Info Ratio", fmtNum(sm.information_ratio_nifty50)],
+      ["Tracking Error", sm.tracking_error_nifty50_tri_pct != null ? `${Number(sm.tracking_error_nifty50_tri_pct).toFixed(2)}%` : "—"],
+      ["Info Ratio", fmtNum(sm.information_ratio_nifty50_tri)],
       ["Dividends Rcvd", fmtInrExact(ts.dividend_receipts || 0)],
     ];
     $("riskMetricsGrid").innerHTML = ratios
@@ -525,8 +686,11 @@
           .join("")
       : '<tr><td colspan="5" style="color:var(--subtle);">No sector breakdown available.</td></tr>';
 
-    const annualRets = res.returns_breakdown?.annual_returns || {};
-    $("calendarReturnsStrip").innerHTML = Object.entries(annualRets)
+    const annualRets = res.returns_breakdown?.annual_returns || [];
+    const annualEntries = Array.isArray(annualRets)
+      ? annualRets.map((item) => [item.year, item.return_pct])
+      : Object.entries(annualRets);
+    $("calendarReturnsStrip").innerHTML = annualEntries
       .map(
         ([yr, pct]) => `
         <div class="metric-box">
@@ -797,6 +961,14 @@
 
     $("equalWeightBtn").addEventListener("click", equalizeWeights);
     $("normalizeWeightBtn").addEventListener("click", normalizeWeights);
+    if ($("useTargetWeightsBtn")) {
+      $("useTargetWeightsBtn").addEventListener("click", () => applyWeightBasis("target"));
+    }
+    if ($("useOrderWeightsBtn")) {
+      $("useOrderWeightsBtn").addEventListener("click", () => applyWeightBasis("order"));
+    }
+    $("capitalInput").addEventListener("input", renderImportSummary);
+    $("cashReserveInput").addEventListener("input", renderImportSummary);
 
     $("presetGroup").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-preset]");
