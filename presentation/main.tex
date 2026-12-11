@@ -42,8 +42,8 @@
 
 \newcommand{\rupee}{Rs.\,}
 
-% Compact itemize globally so slides stay airy and crisp
-\setlist[itemize]{leftmargin=1.05em, itemsep=1.5pt, topsep=1pt, parsep=0pt, partopsep=0pt}
+% Compact spacing so every slide stays airy, clean, and easy to scan
+\setlist[itemize]{leftmargin=1.05em, itemsep=1.2pt, topsep=1pt, parsep=0pt, partopsep=0pt}
 \setbeamersize{text margin left=5.5mm, text margin right=5.5mm}
 
 % =====================================================================
@@ -79,7 +79,7 @@
 }
 
 % =====================================================================
-% REUSABLE UI CARDS & SCREENSHOT FRAMES (Clean spacing & alignment)
+% REUSABLE UI CARDS & SCREENSHOT FRAMES
 % =====================================================================
 \newtcolorbox{lucidcard}[1][]{
   enhanced,
@@ -87,7 +87,7 @@
   colframe=LucidBorder,
   boxrule=0.6pt,
   arc=3pt,
-  left=5pt, right=5pt, top=3.5pt, bottom=3.5pt,
+  left=5.5pt, right=5.5pt, top=4pt, bottom=4pt,
   before upper=\raggedright,
   fonttitle=\bfseries\footnotesize\color{LucidNavy},
   coltitle=LucidNavy,
@@ -104,7 +104,7 @@
   boxrule=0.65pt,
   leftrule=2.4pt,
   arc=3pt,
-  left=5.5pt, right=5pt, top=3.5pt, bottom=3.5pt,
+  left=6pt, right=5.5pt, top=4pt, bottom=4pt,
   before upper=\raggedright,
   title={\textbf{\footnotesize\color{#1}#2}},
   colbacktitle=LucidCream,
@@ -125,7 +125,7 @@
 }
 
 \newcommand{\kpi}[3]{%
-  \begin{tcolorbox}[enhanced,colback=LucidCream,colframe=LucidBorder,boxrule=0.5pt,arc=3pt,left=4.5pt,right=4.5pt,top=3pt,bottom=3pt,width=\linewidth,before upper=\raggedright]
+  \begin{tcolorbox}[enhanced,colback=LucidCream,colframe=LucidBorder,boxrule=0.5pt,arc=3pt,left=4.5pt,right=4.5pt,top=3.5pt,bottom=3.5pt,width=\linewidth,before upper=\raggedright]
     {\tiny\color{LucidMuted}\textbf{\MakeUppercase{#1}}}\\[1pt]
     {\small\bfseries\color{LucidNavy}#2}\\[0.5pt]
     {\tiny\color{LucidEmerald}#3}
@@ -150,9 +150,9 @@
   \vspace{2mm}
   \begin{columns}[c]
     \begin{column}{0.73\textwidth}
-      {\footnotesize\bfseries\color{LucidEmerald} MAJOR PROJECT (IT898) $\bullet$ SYSTEM WALKTHROUGH \& TECHNICAL DEFENSE}\\[2.5mm]
+      {\footnotesize\bfseries\color{LucidEmerald} MAJOR PROJECT (IT898) $\bullet$ COMPLETE SYSTEM PRESENTATION}\\[2.5mm]
       {\LARGE\bfseries\color{LucidNavy} Agentic AI Application for Intelligent\\Portfolio Creation (\textit{Lucid v1.0})}\\[2mm]
-      {\small\color{LucidSlate} Core Architecture, Post-Phase-1 Differentiators, Constrained\\Optimization \& 5-Year Historical Backtesting for Indian Equities}\\[4mm]
+      {\small\color{LucidSlate} Helping Indian Retail Investors Build, Understand, Stress-Test,\\and Backtest Whole-Share Stock Portfolios with Real-World Cost Clarity}\\[4mm]
 
       \begin{tcolorbox}[enhanced,colback=white,colframe=LucidBorder,boxrule=0.6pt,arc=4pt,left=7pt,right=7pt,top=5pt,bottom=5pt]
         \scriptsize
@@ -161,7 +161,7 @@
           \textbf{\color{LucidMuted}Under Guidance Of:} & \textbf{\color{LucidNavy}Dr.~Biju R Mohan} \\
           \textbf{\color{LucidMuted}Department:} & Department of Information Technology \\
           \textbf{\color{LucidMuted}Institution:} & National Institute of Technology Karnataka, Surathkal \\
-          \textbf{\color{LucidMuted}Code Baseline:} & Branch \texttt{audit/e2e-production-readiness} (\texttt{3fdb366}, Dec 2026) \\
+          \textbf{\color{LucidMuted}Project Status:} & Release-Hardened Platform (Local Demo \& Academic Ready, Dec 2026) \\
         \end{tabularx}
       \end{tcolorbox}
     \end{column}
@@ -175,35 +175,37 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 2: EXECUTIVE OVERVIEW & ROADMAP
+% SLIDE 2: WHAT LUCID DOES & ROADMAP
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Executive Summary \& Presentation Roadmap}{What Lucid Solves}
+\begin{frame}[t]{What Lucid Does \& Feature Roadmap}{Big Picture Overview}
   \begin{columns}[T]
-    \begin{column}{0.24\textwidth}\kpi{Equity Universe}{2,637 Equities}{NSE/BSE Active + Nifty 500}\end{column}
-    \begin{column}{0.24\textwidth}\kpi{AI + Math Brain}{Gemini 4 + SLSQP}{13-Node Graph $\to$ Zero-LLM Math}\end{column}
-    \begin{column}{0.24\textwidth}\kpi{Cost Engine}{IN\_COST\_MODEL}{Mar 2026 Circulars + DP Fees}\end{column}
-    \begin{column}{0.24\textwidth}\kpi{Backend \& DB}{105 APIs / 70 Tables}{PostgreSQL 16 + GiST Lock}\end{column}
+    \begin{column}{0.24\textwidth}\kpi{Indian Stocks}{2,637 Equities}{NSE/BSE Active Universe}\end{column}
+    \begin{column}{0.24\textwidth}\kpi{AI + Math Design}{Smart + Accurate}{AI Picks Ideas, Math Sizes Shares}\end{column}
+    \begin{column}{0.24\textwidth}\kpi{Realistic Fees}{Full Indian Costs}{Taxes, Exchange, IPFT \& DP}\end{column}
+    \begin{column}{0.24\textwidth}\kpi{Testing}{5-Year History}{Nifty 50 \& Nifty 500 Benchmarks}\end{column}
   \end{columns}
 
-  \vspace{2mm}
+  \vspace{1.2mm}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \begin{accentcard}[LucidNavy]{1. Core Platform Flows (Phase 1)}
+      \begin{accentcard}[LucidNavy]{1. Core Portfolio Creation \& Guidance}
         \begin{itemize}\scriptsize
-          \item \textbf{Explicit Auth \& Suitability:} Argon2id/JWT login; SEBI-aligned tolerance vs.\ financial capacity guardrails.
-          \item \textbf{Decoupled Multi-Agent + SLSQP:} AI picks candidates; SciPy computes exact weights ($\le 25\%$ stock, $\le 40\%$ sector).
-          \item \textbf{Whole-Share Lot Sizing:} Allocates $Q_i \in \mathbb{Z}^+$ shares for NSE/BSE with conservative cash reserve.
-          \item \textbf{Explainability, Diagnosis \& Rebalance:} 2-level stock rationale, Demat CAS/preset health check, tax-aware drift alerts.
+          \item \textbf{Safe Onboarding:} Matches your goal, timeline, and cushion so risk fits what you can comfortably afford.
+          \item \textbf{Whole-Share Basket:} Sizes exact integer shares (no decimal shares) and shows spare cash clearly.
+          \item \textbf{Plain-English Explanations:} Explains why every stock fits—in simple cards and deeper numbers.
+          \item \textbf{Demat Checkup:} Flags over-concentrated sectors in existing holdings and previews rebalance trades.
+          \item \textbf{Multiple Portfolios:} Switch easily across saved portfolios and past versions anytime.
         \end{itemize}
       \end{accentcard}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \begin{accentcard}[LucidEmerald]{2. Post-Phase-1 Differentiators \& Verification}
+      \begin{accentcard}[LucidEmerald]{2. Differentiators \& Real-World Testing}
         \begin{itemize}\scriptsize
-          \item \textbf{Intelligence Suite:} Dynamic 9-mandate \textit{Alternative Scenarios}, \textit{Narrated Change Log}, and \textit{Live RSS Governance Radar}.
-          \item \textbf{Crisis \& Macro Context:} Live \textit{India VIX + Nifty 50/200-DMA} regime paired with 5 Indian historical crisis replays.
-          \item \textbf{Quantitative Baselines:} Interactive \textit{SLSQP Optimizer} across all 5 risk tiers vs.\ Equal-Weight ($1/N$) \& Nifty proxy.
-          \item \textbf{5-Year Backtesting + Broker Host:} Whole-share daily simulation vs.\ Official Nifty TRI, itemized statutory/DP fees, and isolated External Broker Terminal (\texttt{127.0.0.1:4000}).
+          \item \textbf{Alternative Styles:} Explore 9 fresh strategies (Defensive, Value, Dividend, Growth) in 1 click.
+          \item \textbf{Narrated Change Log:} Plain-English diary showing what changed between versions and why.
+          \item \textbf{Live News Radar:} Scans Indian news feeds for frauds, loan defaults, and auditor exits early.
+          \item \textbf{Market Mood \& Crisis Replay:} Tests how your basket held up in crashes like 2020 COVID \& 2008.
+          \item \textbf{5-Year Backtesting + Broker App:} Checks Nifty TRI benchmarks, Indian taxes/DP fees, and external CSV exports.
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -211,67 +213,67 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 3: PROBLEM STATEMENT & CORE ARCHITECTURAL PRINCIPLE
+% SLIDE 3: PROBLEM & DESIGN IDEA
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Problem Statement \& Architectural Principle}{AI $\leftrightarrow$ Math Decoupling}
+\begin{frame}[t]{The Problem We Solve \& Our Core Design Idea}{Keeping AI Helpful and Math Exact}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \begin{accentcard}[LucidRed]{The Dual Failure in Retail Investing}
+      \begin{accentcard}[LucidRed]{Why Retail Investors Struggle Today}
         \begin{itemize}\scriptsize
-          \item \textbf{Retail Investor Pain Points:}
+          \item \textbf{Common Mistakes:}
             \begin{itemize}\scriptsize
-              \item 2,600+ listed stocks cause analysis paralysis \& herd tips.
-              \item Hidden over-concentration (e.g., 100\% IT demat drift).
-              \item Panic selling in crashes; unquantified brokerage/STT/DP drag.
+              \item 2,600+ listed stocks cause confusion and tip-chasing.
+              \item Holdings pile up in one sector (e.g.\ 100\% IT without noticing).
+              \item Panic selling in crashes and ignoring brokerage, tax, and DP fees.
             \end{itemize}
-          \item \textbf{Why Direct LLMs Fail in Finance:}
+          \item \textbf{Why Standalone Chatbots Fail:}
             \begin{itemize}\scriptsize
-              \item Pure LLMs hallucinate weights that fail to sum to $100\%$.
-              \item Violate bounds or suggest fractional NSE shares ($1.43$ shares cannot settle on Indian equity delivery markets).
-              \item Invent past prices instead of verifying market history.
+              \item Weights often do not add up cleanly to 100\%.
+              \item Suggest impossible fractional shares (like 1.43 shares).
+              \item Guess past prices or invent financial numbers.
             \end{itemize}
         \end{itemize}
       \end{accentcard}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \begin{accentcard}[LucidEmerald]{Lucid's Architectural Guarantee}
+      \begin{accentcard}[LucidEmerald]{How Lucid Fixes This Safely}
         \begin{itemize}\scriptsize
-          \item \textbf{Strict AI $\leftrightarrow$ Math Separation:}
+          \item \textbf{Clear AI vs.\ Calculator Separation:}
             \begin{itemize}\scriptsize
-              \item \textbf{LLM Agents (Gemini 4 Hydrogen XHIGH)} read macro, news, and fundamentals to \emph{select \& critique candidates}—never compute final rupee math.
-              \item \textbf{Deterministic Python (SciPy SLSQP)} solves convex Markowitz utility under hard rules ($\le 25\%$ stock, $\le 40\%$ sector).
-              \item \textbf{Integer Allocator} floors whole NSE/BSE shares ($Q_i \in \mathbb{Z}^+$) with zero-deficit cash conservation ($C_{\text{res}} \ge 0$).
-              \item \textbf{Rule-Based Fallbacks} guarantee 100\% continuity even under zero LLM quota or network limits.
+              \item \textbf{AI Team (Gemini 4 Hydrogen):} Reads economy, news, and company health to shortlist stocks and write simple reasons.
+              \item \textbf{Verified Math Engine:} Calculates exact weights while enforcing hard safety caps ($\le 25\%$ stock, $\le 40\%$ sector).
+              \item \textbf{Whole-Share Sizing:} Buys exact integer shares inside your budget with zero negative cash.
+              \item \textbf{Built-In Backups:} Rule-based fallbacks keep working smoothly even if AI is busy.
             \end{itemize}
         \end{itemize}
       \end{accentcard}
     \end{column}
   \end{columns}
 
-  \vspace{1.5mm}
-  \begin{lucidcard}[title={Fiduciary Transparency Invariant}]
+  \vspace{1.2mm}
+  \begin{lucidcard}[title={Honesty \& Investor Protection Promise}]
     \centering\scriptsize
-    Every portfolio decision links to persisted PostgreSQL evidence, explicit data-quality tags (\texttt{DELAYED\_PROVIDER\_OBSERVATION}, never faked live feeds), and SEBI-aligned non-custodial disclosures.
+    Lucid never holds your money or places trades on its own. Research prices are honestly labeled as end-of-day/delayed, and every step saves a clear audit trail.
   \end{lucidcard}
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 4: SIX-TIER SYSTEM ARCHITECTURE
+% SLIDE 4: SYSTEM ARCHITECTURE
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Six-Tier Modular System Architecture}{Codebase Baseline: Dec 2026}
+\begin{frame}[t]{How the System Is Organized}{Six Clean Building Blocks}
   \begin{columns}[c]
     \begin{column}{0.60\textwidth}
-      \uishot[Architecture diagram (current v1.0 release updated to 70 tables, 105 REST routes, Gemini 4 Hydrogen XHIGH \& Broker Host :4000).]{0.98\linewidth}{0.71\textheight}{SYSTEM_ARCHITECTURE.png}
+      \uishot[Overall architecture connecting the investor web app, backend server, AI team, math engine, database, and separate broker simulator.]{0.98\linewidth}{0.71\textheight}{SYSTEM_ARCHITECTURE.png}
     \end{column}
     \begin{column}{0.38\textwidth}
-      \begin{accentcard}[LucidNavy]{Production Stack Highlights}
+      \begin{accentcard}[LucidNavy]{Main Parts in Simple Terms}
         \begin{itemize}\scriptsize
-          \item \textbf{Client UI (:3000):} Next.js 16.4, React 19, TypeScript, Tailwind CSS 4.
-          \item \textbf{API Gateway (:8000):} FastAPI (105 REST endpoints), Argon2id passwords, JWT revocation.
-          \item \textbf{Agent Layer:} LangGraph 13-node StateGraph using Gemini 4 Hydrogen (\texttt{XHIGH}) + fallback.
-          \item \textbf{Quant Core:} SciPy SLSQP, Integer Allocator, \texttt{TransactionCostEngine}.
-          \item \textbf{PostgreSQL 16:} 69 domain + 1 Alembic table (\texttt{b1d4e8f2a9c3}), GiST overlap lock.
-          \item \textbf{Broker Host (:4000):} Isolated origin external simulator importing Lucid baskets.
+          \item \textbf{Investor Website (Port 3000):} Clean screens for onboarding, viewing shares, stress testing, and backtesting.
+          \item \textbf{Backend Server (Port 8000):} Handles secure login, user accounts, and portfolio requests.
+          \item \textbf{AI Research Team:} Multi-step AI workflow that checks the economy, news, and companies before recommending stocks.
+          \item \textbf{Math \& Cost Engine:} Optimizes weights, rounds whole shares, and calculates Indian fees.
+          \item \textbf{Database (PostgreSQL):} Safely stores user portfolios, version history, prices, and cost rules.
+          \item \textbf{Separate Broker Simulator (Port 4000):} Standalone app showing that Lucid works with any external broker.
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -279,21 +281,22 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 5: 13-NODE LANGGRAPH MULTI-AGENT WORKFLOW
+% SLIDE 5: MULTI-AGENT WORKFLOW
 % ---------------------------------------------------------------------
-\begin{frame}[t]{13-Node LangGraph Multi-Agent Pipeline}{How Candidates Are Vetted}
+\begin{frame}[t]{How Lucid Picks Your Stocks Step by Step}{Teamwork Between Analysts \& Safety Checks}
   \begin{columns}[c]
     \begin{column}{0.61\textwidth}
-      \uishot[5-stage LangGraph pipeline decoupling qualitative AI analysis (Nodes 1--9, 12) from deterministic optimization (Nodes 10--11).]{0.98\linewidth}{0.72\textheight}{AGENTIC_AI_ARCHITECTURE.png}
+      \uishot[Step-by-step workflow separating AI research and critique from deterministic portfolio math.]{0.98\linewidth}{0.72\textheight}{AGENTIC_AI_ARCHITECTURE.png}
     \end{column}
     \begin{column}{0.37\textwidth}
-      \begin{accentcard}[LucidEmerald]{Stage-by-Stage Intuition}
+      \begin{accentcard}[LucidEmerald]{What Happens Under the Hood}
         \begin{itemize}\scriptsize
-          \item \textbf{Stage 1 (Suitability):} Blocks ineligible mandates; filters active liquid NSE/BSE universe.
-          \item \textbf{Stage 2 (4 Analysts):} Macro (Repo/CPI), Market (VIX/200-DMA), Fundamental (ROE/D-E), News (30d governance).
-          \item \textbf{Stage 3 (Strategist + Critic):} Picks 10--16 stocks; Adversarial Critic runs up to 2 rework loops on violations.
-          \item \textbf{Stage 4 (Zero-LLM Math):} SciPy SLSQP solves weights + whole shares; Compliance Gate verifies 100\% invariants.
-          \item \textbf{Stage 5 (Persistence):} Generates 2-level explanations and writes immutable \texttt{PortfolioVersion} atomically.
+          \item \textbf{Step 1 — Check Investor Fit:} Filters active NSE/BSE stocks and blocks unsafe choices (e.g., short horizon with high risk).
+          \item \textbf{Step 2 — Four Specialists Review:}
+            Economy (interest rates \& inflation), Market Mood (volatility), Company Health (profits \& debt), and Recent News.
+          \item \textbf{Step 3 — Draft \& Reviewer Check:} A Strategist picks 10--16 stocks; an independent Reviewer challenges any weak pick or sector overload.
+          \item \textbf{Step 4 — Exact Math Sizing:} Verified Python code solves weights and converts rupees into whole shares cleanly.
+          \item \textbf{Step 5 — Save \& Explain:} Saves an immutable version and writes easy-to-read stock explanations.
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -301,41 +304,40 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 6: CORE FLOW 1 - EXPLICIT AUTH & SUITABILITY ONBOARDING
+% SLIDE 6: LOGIN & ONBOARDING
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Core Flow 1: Explicit Auth \& Suitability}{Zero Auto-Login Hardening}
+\begin{frame}[t]{Core Flow 1: Clean Home Page, Explicit Login \& Onboarding}{Simple \& Safe Starting Experience}
   \begin{columns}[c]
     \begin{column}{0.48\textwidth}
-      \uishot[Landing view stays logged out (single Create Account, Log In, optional Demo).]{0.98\linewidth}{0.53\textheight}{ui_landing.png}
+      \uishot[Clean home page with just one Create Account button, one Log In button, and an optional Demo preview.]{0.98\linewidth}{0.53\textheight}{ui_landing.png}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \uishot[Explicit Login / Registration screen (\texttt{AuthView}) with encrypted JWT sessions.]{0.98\linewidth}{0.53\textheight}{ui_auth_login.png}
+      \uishot[Clear Sign Up / Log In screen protecting each user's saved portfolios and personal goals.]{0.98\linewidth}{0.53\textheight}{ui_auth_login.png}
     \end{column}
   \end{columns}
   \vspace{1.5mm}
   \begin{lucidcard}
     \scriptsize
-    \textbf{Why it is there:} Retail investors often chase aggressive returns without emergency funds or horizon. \textbf{How it works:} Fresh visits require explicit login (verified JWT via \texttt{/auth/me}); during 6-step onboarding (form or NLP), low financial capacity automatically caps risk posture to Conservative regardless of high risk appetite.
+    \textbf{Why it matters:} A beginner should never be confused by duplicate buttons or automatically signed into someone else's account. \textbf{How it works:} Users start cleanly logged out with a simplified home page (single \textit{Create Account}, \textit{Log In}, and \textit{Try as Demo Investor}). During onboarding, you can either answer 6 guided steps or type your goal in everyday English—and if your timeline is short or emergency savings are low, Lucid gently caps risk to keep your money safer.
   \end{lucidcard}
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 7: CORE FLOW 2 - MY PORTFOLIO & WHOLE-SHARE ALLOCATION
+% SLIDE 7: MY PORTFOLIO & MULTI-PORTFOLIO SWITCHING
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Core Flow 2: My Portfolio \& Whole-Share Sizing}{Actionable Order Basket}
+\begin{frame}[t]{Core Flow 2: My Portfolio, Whole Shares \& Switching Versions}{Actionable Order Basket}
   \begin{columns}[T]
     \begin{column}{0.57\textwidth}
-      \uishot[Whole-share holdings (\texttt{ITC} 10 sh, \texttt{NESTLEIND} 9 sh, \texttt{DIVISLAB} 23 sh), sector cap bars ($\le 40\%$), and Copilot CTA.]{0.98\linewidth}{0.64\textheight}{ui_portfolio_shares.png}
+      \uishot[Exact whole-share shopping list (e.g., ITC 10 shares, NESTLEIND 9 shares), sector exposure bars, and Cash Reserve.]{0.98\linewidth}{0.64\textheight}{ui_portfolio_shares.png}
     \end{column}
     \begin{column}{0.40\textwidth}
-      \uishot[Overview banner: Version \#15, Drift Status, Broker Host \& Backtest triggers.]{0.98\linewidth}{0.21\textheight}{ui_portfolio_header.png}
+      \uishot[Portfolio switcher (9 saved portfolios) \& Version selector (Version \#134 down to v\#1) right in the dashboard header.]{0.98\linewidth}{0.24\textheight}{ui_portfolio_header.png}
       \vspace{1mm}
-      \begin{accentcard}[LucidNavy]{How Whole-Share Sizing Works}
+      \begin{accentcard}[LucidNavy]{Key Things Users Can Do Here}
         \begin{itemize}\scriptsize
-          \item \textbf{Step 1:} Floor integer shares: $Q_i = \lfloor (w_i^* \cdot V) / P_i \rfloor$ so broker orders never fail.
-          \item \textbf{Step 2:} Greedy remainder pass allocates leftover rupees to under-weight picks without breaching stock/sector caps.
-          \item \textbf{Step 3:} Remaining rupees stay safely as transparent \textbf{Cash Reserve} (zero margin/leverage).
-          \item \textbf{Exports:} Zerodha Kite CSV, Standard CSV, or 1-click \textbf{Broker Host} handoff.
+          \item \textbf{Whole-Share Shopping List:} Converts target percentages into exact whole shares you can buy on your broker—any spare rupees stay visibly in \textbf{Cash Reserve}.
+          \item \textbf{Switch Portfolios \& Versions:} Use the top dropdowns (or the \textbf{Open} button in Profile) to jump between multiple saved portfolios and older versions anytime.
+          \item \textbf{One-Click Exports:} Download Zerodha Kite CSV, Standard Order CSV, or open straight in the External Broker Simulator.
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -343,24 +345,23 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 8: CORE FLOW 3 - WHY THIS PORTFOLIO (EXPLAINABLE AI FR-D01)
+% SLIDE 8: WHY THIS PORTFOLIO (EXPLAINABLE AI)
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Core Flow 3: \textit{Why This Portfolio?} (Explainable AI)}{Trust Through Auditability}
+\begin{frame}[t]{Core Flow 3: \textit{Why This Portfolio?} (Plain-English AI)}{Building Trust So Investors Stay Calm}
   \begin{columns}[c]
     \begin{column}{0.60\textwidth}
-      \uishot[Unanimous 5-agent committee view + 3 interactive explainability sections.]{0.98\linewidth}{0.71\textheight}{ui_why_this_portfolio.png}
+      \uishot[Team agreement summary plus 3 clear explanation sections: Why Picked, Safety Caps, and When to Review.]{0.98\linewidth}{0.71\textheight}{ui_why_this_portfolio.png}
     \end{column}
     \begin{column}{0.38\textwidth}
       \begin{accentcard}[LucidEmerald]{Why It Exists}
-        \scriptsize Automated portfolios fail if novices do not trust \emph{why} their money sits in a stock—leading to panic exits during dips.
+        \scriptsize If an app just shows ticker names without reasons, beginners lose confidence and sell in panic the moment the market dips.
       \end{accentcard}
       \vspace{1.2mm}
-      \begin{accentcard}[LucidNavy]{How Dual-Level XAI Works}
+      \begin{accentcard}[LucidNavy]{What It Shows in Simple Terms}
         \begin{itemize}\scriptsize
-          \item \textbf{5-Agent Consensus Strip:} Macro, Analyst (ROE), News (Clean), Strategist (Sharpe Max), and Critic ($\le 15\%$ cap).
-          \item \textbf{Section 1 (Plain-English Thesis):} Level-1 thesis card per holding + Level-2 deep dive with ROE, P/E, Altman Z-score \& exchange filings.
-          \item \textbf{Section 2 (Guardrails):} Explains how stock \& sector caps limit ruin risk.
-          \item \textbf{Section 3 (Exit Triggers):} Clear $\ge 5\%$ drift, earnings drop, or horizon review rules.
+          \item \textbf{Team Agreement View:} Shows how the Macro, Company, News, Strategy, and Safety reviewers agreed on this basket.
+          \item \textbf{Two-Level Detail:} Simple everyday reasons for each stock first, with deeper financial ratios available in 1 click if you want to dig further.
+          \item \textbf{Clear Exit \& Rebalance Rules:} Tells you beforehand when a stock should be trimmed (e.g., if it drifts too far or earnings weaken).
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -368,44 +369,44 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 9: CORE FLOW 4 - DEMAT CAS DIAGNOSIS & REBALANCING
+% SLIDE 9: DEMAT DIAGNOSIS & REBALANCING
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Core Flow 4: Demat Diagnosis \& Rebalance}{Auditing Existing Holdings}
+\begin{frame}[t]{Core Flow 4: Demat Diagnosis \& Rebalance}{Checking \& Fixing Existing Holdings}
   \begin{columns}[c]
     \begin{column}{0.48\textwidth}
-      \uishot[Import options (1-Click Presets, Manual Table, CAS PDF/CSV, Paste) staging verified NSE holdings.]{0.98\linewidth}{0.44\textheight}{ui_demat_staged.png}
+      \uishot[Stage your existing stocks via 1-Click Sample Presets, editable table, Demat CAS PDF/CSV upload, or copy-paste text.]{0.98\linewidth}{0.44\textheight}{ui_demat_staged.png}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \uishot[Live diagnosis flagging 100\% IT sector breach vs.\ 35\% policy cap and integer rebalance trades.]{0.98\linewidth}{0.46\textheight}{ui_demat_diagnosis_run.png}
+      \uishot[Instant health report flagging 100\% IT sector overload and showing exact whole-share buy/sell steps to rebalance safely.]{0.98\linewidth}{0.46\textheight}{ui_demat_diagnosis_run.png}
     \end{column}
   \end{columns}
   \vspace{1.5mm}
   \begin{lucidcard}
     \scriptsize
-    \textbf{Simple Example (Concentrated IT Heavy preset):} User holds \texttt{TCS} (31.1\%), \texttt{HCLTECH} (19.5\%), \texttt{TECHM} (19.4\%), \texttt{WIPRO} (18.3\%), \texttt{INFY}. Lucid computes HHI concentration, flags \textbf{4 single-stock breaches ($> 15\%$)} and \textbf{100.0\% IT sector exposure ($> 35\%$ cap)}, and previews integer sell/buy share orders factoring in Indian STT and STCG/LTCG tax drag alongside the 5-minute IST drift radar.
+    \textbf{Simple Example:} Suppose an investor already owns 5 IT stocks (\texttt{TCS}, \texttt{HCLTECH}, \texttt{TECHM}, \texttt{WIPRO}, \texttt{INFY}). Lucid immediately highlights that \textbf{100\% of their money sits in just one sector} (far above the 35\% safety guideline), and previews exact whole-share sell and buy trades—including estimated brokerage and taxes—to spread risk across safer sectors.
   \end{lucidcard}
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 10: STRESS TESTS & INTERACTIVE COPILOT (LIVE AI)
+% SLIDE 10: STRESS TESTS & ASK LUCID AI
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Core + Live AI: Copilot \& Stress Simulator}{FR-D01 \& FR-D08 Stress Engine}
+\begin{frame}[t]{Core + Live AI: Stress Tests \& Ask Lucid AI Copilot}{Rehearsing Bad Days Before Investing}
   \begin{columns}[c]
     \begin{column}{0.61\textwidth}
-      \uishot[Ask Lucid AI prompt chips + live $-20\%$ Market Shock impact (\rupee 2,50,000 $\to$ \rupee 2,00,000, -\rupee 50,000).]{0.98\linewidth}{0.71\textheight}{ui_stress_ai_result.png}
+      \uishot[Instant what-if simulator showing a -20\% Market Crash impact (Rs. 2,50,000 drops to Rs. 2,00,000) alongside plain-English AI Q\&A.]{0.98\linewidth}{0.71\textheight}{ui_stress_ai_result.png}
     \end{column}
     \begin{column}{0.37\textwidth}
-      \begin{accentcard}[LucidNavy]{Conversational Fiduciary Copilot}
+      \begin{accentcard}[LucidNavy]{Ask Lucid AI (Friendly Q\&A)}
         \begin{itemize}\scriptsize
-          \item Answers plain-English questions (``Why did you recommend ITC?'', ``Sector caps rule'').
-          \item Powered by \textbf{Gemini 4 Hydrogen (\texttt{XHIGH})} grounded strictly in the user's persisted portfolio \& factor metrics.
+          \item Investors can ask questions like ``Why did you pick ITC?'' or ``Why are sector weights capped?'' in everyday English.
+          \item Answers are grounded directly in the user's own saved portfolio—not generic internet guesses.
         \end{itemize}
       \end{accentcard}
       \vspace{1.5mm}
-      \begin{accentcard}[LucidAmber]{Instant Macro Crash Simulator}
+      \begin{accentcard}[LucidAmber]{What-If Stress Simulator}
         \begin{itemize}\scriptsize
-          \item 1-click shocks (\textbf{$-20\%$ Market}, \textbf{$-15\%$ IT Sector}, \textbf{$+50$ bps RBI Repo}) or typed scenarios (``COVID Crash -30\%'').
-          \item Re-values exact holdings using deterministic beta/sector sensitivity—so investors preview losses calmly beforehand.
+          \item Test 1-click shocks like a \textbf{20\% broad market fall}, a \textbf{15\% IT drop}, or an \textbf{RBI interest rate hike}, or type your own scenario.
+          \item Seeing potential rupee losses calmly before investing prevents emotional panic later.
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -413,51 +414,51 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 11: DIFFERENTIATOR 1 - ALTERNATIVE SCENARIOS (FR-D03)
+% SLIDE 11: DIFFERENTIATOR 1 - ALTERNATIVE SCENARIOS
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Differentiator 1: Dynamic Alternative Scenarios (\texttt{FR-D03})}{9 Mandates, Cohort Rotation \& Transparency}
-  \uishot[Dynamic Batch \#2 on \rupee 2,50,000 capital showing non-repeating mandates (\texttt{GARP Value}, \texttt{Empirical Trend}, \texttt{Domestic Capex}) \& factor transparency.]{0.94\linewidth}{0.38\textheight}{ui_alt_scenarios.png}
+\begin{frame}[t]{Differentiator 1: Dynamic Alternative Scenarios}{Exploring Fresh Portfolio Styles Anytime}
+  \uishot[Fresh set of 3 distinct investment styles (Value, Steady Trend, Domestic Growth) generated on your exact capital with clear metrics.]{0.94\linewidth}{0.38\textheight}{ui_alt_scenarios.png}
   \vspace{1mm}
   \begin{columns}[T]
     \begin{column}{0.32\textwidth}
-      \begin{accentcard}[LucidEmerald]{9 Mandates \& Cohort Rotation}
-        \scriptsize Starts with Core 3, then \textbf{Refresh} \& \textbf{Suggest More (+3)} dynamically rank 6 additional portfolio-tailored strategies and rotate out prior stock picks.
+      \begin{accentcard}[LucidEmerald]{9 Distinct Styles (No Repeats)}
+        \scriptsize Starts with 3 core options, and clicking \textbf{Refresh} or \textbf{Suggest More} rotates through 9 tailored strategies and fresh stocks instead of repeating the same cards.
       \end{accentcard}
     \end{column}
     \begin{column}{0.35\textwidth}
-      \begin{accentcard}[LucidNavy]{Full Parameter Transparency}
-        \scriptsize Each card states \textbf{What This Recommendation Means}, realized metrics ($\beta$, ROE, Div Yld, P/E), SLSQP $\lambda$ \& weights, and an expandable stock-level factor table.
+      \begin{accentcard}[LucidNavy]{Clear Reasons \& Trade-Offs}
+        \scriptsize Every card includes a \textbf{What This Means} explanation in plain English, plus return, risk, dividend, and stock-level weights so you can compare fairly.
       \end{accentcard}
     \end{column}
     \begin{column}{0.31\textwidth}
-      \begin{accentcard}[LucidIndigo]{Exact 1-Click Version Adoption}
-        \scriptsize Clicking \textbf{Adopt} replays that exact \texttt{(strategy\_key, refresh\_round, exclude\_symbols)} basket and commits immutable whole-share version \texttt{vN+1}.
+      \begin{accentcard}[LucidIndigo]{Safe 1-Click Switch}
+        \scriptsize Clicking \textbf{Adopt} saves that exact alternative as your new version while keeping every previous version safe in your history.
       \end{accentcard}
     \end{column}
   \end{columns}
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 12: DIFFERENTIATOR 2 - NARRATED CHANGE LOG (FR-D07)
+% SLIDE 12: DIFFERENTIATOR 2 - NARRATED CHANGE LOG
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Differentiator 2: Narrated Change Log (\texttt{FR-D07})}{Plain-English Git History}
+\begin{frame}[t]{Differentiator 2: Narrated Change Log}{A Plain-English Diary of Portfolio Edits}
   \begin{columns}[T]
     \begin{column}{0.59\textwidth}
-      \uishot[Plain-English evolution timeline (\texttt{v10 -> v11} through \texttt{v14 -> v15}) with impact pills.]{0.98\linewidth}{0.66\textheight}{ui_narrated_changelog.jpg}
+      \uishot[Version-by-version plain-English timeline showing added/removed stocks, capital changes, and before/after risk impact.]{0.98\linewidth}{0.66\textheight}{ui_narrated_changelog.jpg}
     \end{column}
     \begin{column}{0.39\textwidth}
       \begin{accentcard}[LucidNavy]{Why It Exists}
-        \scriptsize After 15 edits, raw tables hide \emph{why} holdings changed or whether edits improved risk/return.
+        \scriptsize After rebalancing or trying alternatives 10--15 times, users forget \emph{why} they changed a stock or whether those edits actually helped.
       \end{accentcard}
       \vspace{1.2mm}
-      \begin{accentcard}[LucidEmerald]{How It Works (\texttt{changelog\_service.py})}
+      \begin{accentcard}[LucidEmerald]{How It Works Simply}
         \begin{itemize}\scriptsize
-          \item Walks all saved versions pairwise ($v_{k-1} \to v_k$).
-          \item Classifies stocks (\texttt{ADDED}, \texttt{EXITED}, \texttt{INCREASED} $> +0.5\%$, \texttt{TRIMMED} $< -0.5\%$, else unchanged).
-          \item \textbf{Real Screenshot Examples:}
+          \item Compares each saved version step by step with the one before it.
+          \item Plainly labels stocks that were \textbf{Added}, \textbf{Exited}, \textbf{Increased}, or \textbf{Trimmed}.
+          \item \textbf{Real Examples Shown:}
             \begin{itemize}\scriptsize
-              \item \texttt{v14 -> v15}: Trimmed \texttt{PERSISTENT} ($25.00\% \to 24.37\%$) + capital base raised to \rupee 5,55,078.
-              \item \texttt{v10 -> v11}: Exited \texttt{NCLIND} (2.42\%), raised \texttt{BAJFINANCE} \& \texttt{TRENT} $\to$ Exp.\ Ret $+7.97\%$, Vol $-0.31\%$, HHI $+3.1$.
+              \item \texttt{v14 -> v15}: Slightly trimmed \texttt{PERSISTENT} to control concentration and updated capital to \rupee 5,55,078.
+              \item \texttt{v10 -> v11}: Exited \texttt{NCLIND} and added to \texttt{BAJFINANCE} \& \texttt{TRENT}, boosting expected return while lowering risk.
             \end{itemize}
         \end{itemize}
       \end{accentcard}
@@ -466,34 +467,34 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 13: DIFFERENTIATOR 3 - NEWS & GOVERNANCE RADAR (FR-D08)
+% SLIDE 13: DIFFERENTIATOR 3 - NEWS & GOVERNANCE RADAR
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Differentiator 3: News \& Governance Radar (\texttt{FR-D08})}{Corporate Scandal Shield}
-  \uishot[Live Governance Scan catching SpiceJet insolvency (CRITICAL) and auditor exit (HIGH) with Auto-Exclude Flagged.]{0.94\linewidth}{0.31\textheight}{ui_news_radar.png}
+\begin{frame}[t]{Differentiator 3: Live News \& Governance Radar}{Early Warning Against Corporate Red Flags}
+  \uishot[Live news scanner checking major Indian feeds and catching serious events (such as insolvency risks or auditor exits) with auto-exclude flags.]{0.92\linewidth}{0.25\textheight}{ui_news_radar.png}
   \vspace{1mm}
   \begin{columns}[T]
     \begin{column}{0.51\textwidth}
-      \begin{accentcard}[LucidRed]{5-Tier Risk Taxonomy (\texttt{news\_risk\_monitor.py})}
+      \begin{accentcard}[LucidRed]{What Warning Signs It Watches For}
         \scriptsize
         \setlength{\tabcolsep}{3pt}
         \begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
           \toprule
-          \textbf{Tier} & \textbf{Category} & \textbf{Trigger Signals} \\
+          \textbf{Urgency} & \textbf{Risk Area} & \textbf{Plain-English Trigger Examples} \\
           \midrule
-          CRITICAL & \texttt{SEBI\_ENFORCEMENT} & SEBI ban, insider trading \\
-          CRITICAL & \texttt{FINANCIAL\_FRAUD} & Fraud, forensic audit, SFIO \\
-          CRITICAL & \texttt{CREDIT\_DEFAULT} & Insolvency, NCLT, default \\
-          HIGH & \texttt{GOVERNANCE\_SHOCK} & Auditor/CEO exit, pledge \\
-          ELEVATED & \texttt{EARNINGS\_DISTRESS} & Margin collapse, shutdown \\
+          CRITICAL & Regulatory Ban & SEBI order, insider trading \\
+          CRITICAL & Accounting Fraud & Fraud probe, forensic audit \\
+          CRITICAL & Debt Default & Insolvency, loan default, NCLT \\
+          HIGH & Leadership Shock & Auditor resignation, high share pledge \\
+          ELEVATED & Business Stress & Sudden profit collapse, plant shutdown \\
           \bottomrule
         \end{tabularx}
       \end{accentcard}
     \end{column}
     \begin{column}{0.46\textwidth}
-      \begin{accentcard}[LucidNavy]{How Live Scanning Protects Investors}
+      \begin{accentcard}[LucidNavy]{How It Protects Everyday Investors}
         \begin{itemize}\scriptsize
-          \item \textbf{5 Live RSS Feeds:} Queries PostgreSQL + \textit{ET}, \textit{Moneycontrol}, \textit{LiveMint} with HTTP latency \& audited headlines.
-          \item \textbf{Auto-Exclude + Scope:} Matches tickers \& company names, notifies holders, and separates holding risks from \texttt{MARKET\_WIDE} alerts (SpiceJet).
+          \item \textbf{Checks Live Indian News Feeds:} Scans Economic Times, Moneycontrol, and LiveMint with timestamps and source counts visible in the UI.
+          \item \textbf{Protects Future Picks:} Automatically excludes flagged companies from new recommendations and clearly labels alerts affecting your own stocks vs.\ broader market news.
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -501,26 +502,25 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 14: DIFFERENTIATOR 4 - REGIME-AWARE CRISIS REPLAY (FR-D02)
+% SLIDE 14: DIFFERENTIATOR 4 - MARKET MOOD & CRISIS REPLAY
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Differentiator 4: Regime-Aware Crisis Replay (\texttt{FR-D02})}{VIX Regime + 5 Indian Shocks}
+\begin{frame}[t]{Differentiator 4: Market Mood \& Historical Crisis Replay}{Understanding Risk Through Real Past Crashes}
   \begin{columns}[T]
     \begin{column}{0.59\textwidth}
-      \uishot[Active Regime \texttt{BULL} (VIX 14.4) + Portfolio Weighted Beta $1.15\beta$ + 5 Crisis Cards on \rupee 5,55,078.]{0.98\linewidth}{0.66\textheight}{ui_crisis_replay.jpg}
+      \uishot[Current market mood (Bull Market, India VIX 14.4) paired with 5 real Indian crash simulations on your actual basket.]{0.98\linewidth}{0.66\textheight}{ui_crisis_replay.jpg}
     \end{column}
     \begin{column}{0.39\textwidth}
-      \begin{accentcard}[LucidEmerald]{1. Live Regime Engine (\texttt{regime.py})}
+      \begin{accentcard}[LucidEmerald]{1. Today's Market Mood Check}
         \begin{itemize}\scriptsize
-          \item Combines \textbf{India VIX} (14.4 = Moderate Vol, 13.5--18.0) + \textbf{Nifty 50 Trend} (above 50/200-DMA = \texttt{UPTREND}).
-          \item Synthesizes \textbf{\texttt{BULL}} $\to$ \textit{Constructive Accumulation} ($\sim$0--1\% / 2.5\% cash buffer).
+          \item Reads India's volatility gauge (\textbf{India VIX}) together with the Nifty 50's broader trend.
+          \item Classifies the market simply as \textbf{Bull} (calm uptrend), \textbf{Sideways}, or \textbf{Bear} (stressed), and adjusts cash safety buffers accordingly.
         \end{itemize}
       \end{accentcard}
-      \vspace{0.6mm}
-      \begin{accentcard}[LucidNavy]{2. Crisis Formula ($0.6\beta + 0.4 \cdot s_{\text{mult}}$)}
+      \vspace{1mm}
+      \begin{accentcard}[LucidNavy]{2. Five Real Indian Crash Replays}
         \begin{itemize}\scriptsize
-          \item Weights stock $\beta$ (60\%) + historical sector shock (40\%), e.g.\ IT hedges rupee falls in 2013 Taper ($0.35\times$) vs.\ 2022 RBI Hikes ($1.32\times$).
-          \item \textbf{2020 COVID ($-38.4\%$ Nifty):} $1.15\beta$ basket est.\ $-40.7\%$ $\to$ \rupee 3,29,217 (8m recovery; resilient: \texttt{PERSISTENT}, \texttt{BEL}).
-          \item \textbf{2008 GFC ($-55.2\%$):} est.\ $-61.2\%$ $\to$ \rupee 2,15,148.
+          \item Instead of vague ``high risk'' labels, shows how your stocks tend to react during real Indian shocks like the \textbf{2020 COVID Crash}, \textbf{2008 Crisis}, or \textbf{2016 Demonetization}.
+          \item Highlights which stocks cushioned losses and roughly how many months recovery took historically.
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -528,113 +528,113 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 15: DIFFERENTIATOR 5 - SLSQP OPTIMIZER BASELINE
+% SLIDE 15: DIFFERENTIATOR 5 - RISK-LEVEL OPTIMIZER & BENCHMARKS
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Differentiator 5: \texttt{SLSQP} Optimizer Baseline}{Risk Aversion ($\lambda$) \& Benchmark Separation}
+\begin{frame}[t]{Differentiator 5: Interactive Risk-Level Comparison}{Conservative vs.\ Aggressive Trade-Offs}
   \begin{columns}[c]
     \begin{column}{0.48\textwidth}
-      \uishot[Very Conservative ($\lambda=10.0$): Low vol (8.70\%), high Sharpe (6.71) vs.\ 1/N (70.15\%) \& Nifty Proxy (230.07\%).]{0.98\linewidth}{0.36\textheight}{ui_slsqp_very_conservative.png}
+      \uishot[Very Conservative: Tighter single-stock limits keep ups and downs small (8.70\% swing, calm ride) vs.\ Equal-Weight \& Nifty Proxy.]{0.98\linewidth}{0.36\textheight}{ui_slsqp_very_conservative.png}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \uishot[Aggressive ($\lambda=1.0$): Concentrated cap tier lifts Vol (19.91\%) \& Max DD (-3.73\%), Sharpe drops to 3.17.]{0.98\linewidth}{0.36\textheight}{ui_slsqp_aggressive.png}
+      \uishot[Aggressive: Wider limits allow higher concentration and bigger swings (19.91\% volatility and deeper dips).]{0.98\linewidth}{0.36\textheight}{ui_slsqp_aggressive.png}
     \end{column}
   \end{columns}
 
   \vspace{1mm}
   \begin{columns}[T]
     \begin{column}{0.61\textwidth}
-      \begin{lucidcard}[title={Observed 30-Day Empirical Trajectory Across Risk Tabs}]
+      \begin{lucidcard}[title={Observed 30-Day Performance Across Risk Levels}]
         \tiny
         \setlength{\tabcolsep}{3.5pt}
-        \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xcccccc@{}}
+        \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xccccc@{}}
           \toprule
-          \textbf{Risk Tier} & \textbf{$\lambda$} & \textbf{Caps (Stk/Sec)} & \textbf{Ann.\ Ret} & \textbf{Vol} & \textbf{Max DD} & \textbf{Sharpe} \\
+          \textbf{Risk Profile} & \textbf{Max Stock / Sector} & \textbf{Ann.\ Return} & \textbf{Price Swing} & \textbf{Worst Dip} & \textbf{Return/Risk} \\
           \midrule
-          Very Conservative & $10.0$ & $15\%$ / $35\%$ & $65.43\%$ & $8.70\%$ & $-1.33\%$ & $6.71$ \\
-          Conservative & $6.0$ & $20\%$ / $35\%$ & $56.32\%$ & $10.10\%$ & $-1.75\%$ & $4.88$ \\
-          Moderate & $3.5$ & $25\%$ / $40\%$ & $51.82\%$ & $13.25\%$ & $-1.73\%$ & $3.38$ \\
-          Growth & $2.0$ & $25\%$ / $40\%$ & $51.47\%$ & $16.17\%$ & $-2.85\%$ & $2.75$ \\
-          Aggressive & $1.0$ & $25\%$ / $40\%$ & $70.20\%$ & $19.91\%$ & $-3.73\%$ & $3.17$ \\
+          Very Conservative & $15\%$ / $35\%$ & $65.43\%$ & $8.70\%$ & $-1.33\%$ & $6.71$ \\
+          Conservative & $20\%$ / $35\%$ & $56.32\%$ & $10.10\%$ & $-1.75\%$ & $4.88$ \\
+          Moderate & $25\%$ / $40\%$ & $51.82\%$ & $13.25\%$ & $-1.73\%$ & $3.38$ \\
+          Growth & $25\%$ / $40\%$ & $51.47\%$ & $16.17\%$ & $-2.85\%$ & $2.75$ \\
+          Aggressive & $25\%$ / $40\%$ & $70.20\%$ & $19.91\%$ & $-3.73\%$ & $3.17$ \\
           \bottomrule
         \end{tabularx}
       \end{lucidcard}
     \end{column}
     \begin{column}{0.37\textwidth}
-      \begin{accentcard}[LucidNavy]{Math \& Benchmark Separation}
-        \tiny
-        Solver minimizes $\frac{1}{2}\lambda w^\top\mathbf{Cov}\, w - \mu^\top w$. Dropping $\lambda$ ($10 \to 1$) loosens concentration, raising volatility ($8.70\% \to 19.91\%$) and drawdown ($-1.33\% \to -3.73\%$).
-        \vspace{1mm}\hrule\vspace{1mm}
-        \textbf{Baselines (Single-Source Deduplicated):} \texttt{1/N} ($4\%$ each, Div $100$) returns $70.15\%$; \texttt{Nifty 50 Proxy} (\texttt{RELIANCE} $30\%$, \texttt{HDFCBANK} $25\%$, \texttt{TCS} $20\%$, \texttt{INFY} $15\%$, others $10\%$, Div $81.72$) returns $230.07\%$.
+      \begin{accentcard}[LucidNavy]{Why Two Reference Yardsticks?}
+        \begin{itemize}\scriptsize
+          \item Moving from \textbf{Very Conservative} to \textbf{Aggressive} relaxes caution and doubles price swings ($8.70\% \to 19.91\%$).
+          \item Lucid compares your basket against an \textbf{Equal-Split (1/N)} mix and a \textbf{Top-50 Nifty Proxy}—with \textbf{\texttt{?}} help buttons explaining every metric on screen.
+        \end{itemize}
       \end{accentcard}
     \end{column}
   \end{columns}
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 16: 5-YEAR BACKTESTING CONFIG & GROWTH VS OFFICIAL NIFTY TRI
+% SLIDE 16: 5-YEAR BACKTESTING & FAIR COMPARISON
 % ---------------------------------------------------------------------
-\begin{frame}[t]{5-Year Backtesting: Config, Mode A \& Rebased Charts}{Official Nifty TRI Comparison}
+\begin{frame}[t]{5-Year Historical Testing: Setup \& Fair Comparisons}{Checking Strategy History Against Official Nifty Benchmarks}
   \begin{columns}[T]
     \begin{column}{0.38\textwidth}
-      \uishot[Backtest Configuration: basket import, period, rebalancing, dividends \& broker tariff.]{0.98\linewidth}{0.36\textheight}{ui_backtest_config.png}
+      \uishot[Choose saved portfolio/version (or upload CSV), pick 1M--5Y timeframe, monthly rebalancing, and your Indian broker.]{0.98\linewidth}{0.36\textheight}{ui_backtest_config.png}
       \vspace{1mm}
-      \begin{accentcard}[LucidAmber]{Why Mode A + Official TRI?}
+      \begin{accentcard}[LucidAmber]{Fair Apples-to-Apples Testing}
         \scriptsize
-        Compares whole-share portfolios directly against \textbf{Nifty 50 TRI} \& \textbf{Nifty 500 TRI} (dividends included). Rebased sub-windows (1Y, 3M) reset all lines to \rupee 1,00,000 so recent dips ($-10.18\%$ vs $-6.77\%$) cannot hide behind 5-year winners!
+        Compares whole-share trading directly against \textbf{Nifty 50 TRI} and \textbf{Nifty 500 TRI} (including dividends). Clicking shorter windows like \textbf{1Y} resets all lines cleanly to \rupee 1,00,000 so recent losses are never hidden behind older multi-year gains.
       \end{accentcard}
     \end{column}
     \begin{column}{0.58\textwidth}
-      \uishot[5-Year growth (2021-11-30 to 2026-11-27): Lucid \rupee 3,46,858 (+246.86\%) vs Nifty TRI benchmarks.]{0.98\linewidth}{0.27\textheight}{ui_bt_hero_growth.jpg}
+      \uishot[5-Year Growth: Lucid Rs. 3,46,858 (+246.86\%) compared side-by-side against Nifty 50 TRI and Nifty 500 TRI.]{0.98\linewidth}{0.27\textheight}{ui_bt_hero_growth.jpg}
       \vspace{1mm}
-      \uishot[1Y Rebased Zoom (2026-07-29): Reveals -10.18\% slump vs Nifty indices + 7 Full-Period KPI cards.]{0.98\linewidth}{0.27\textheight}{ui_bt_1y_zoom.jpg}
+      \uishot[1Y Zoom View: Clearly highlights the -10.18\% pullback period so investors see both good years and tough years honestly.]{0.98\linewidth}{0.27\textheight}{ui_bt_1y_zoom.jpg}
     \end{column}
   \end{columns}
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 17: BACKTESTING RISK RATIOS, DRAWDOWN & MONTHLY HEATMAP
+% SLIDE 17: BACKTESTING ANALYTICS IN PLAIN ENGLISH
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Backtest Analytics: Risk Ratios, Drawdown \& Heatmap}{Quality Beyond Raw Profit}
+\begin{frame}[t]{Backtest Analytics: Risk Ratios, Dips \& Calendar Heatmap}{Looking Beyond Just Total Profit}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \uishot[13-Row Risk \& Return Matrix (Sharpe, Sortino, Calmar, Beta, Alpha, Info Ratio).]{0.98\linewidth}{0.35\textheight}{ui_bt_metrics_table.png}
+      \uishot[Side-by-side comparison table across return, volatility, worst drop, and risk-adjusted ratios against both Nifty indices.]{0.98\linewidth}{0.35\textheight}{ui_bt_metrics_table.png}
       \vspace{1mm}
-      \begin{accentcard}[LucidNavy]{Key Comparison Takeaways}
+      \begin{accentcard}[LucidNavy]{What Those Comparison Numbers Tell You}
         \begin{itemize}\scriptsize
-          \item \textbf{Sortino (1.40) $>$ Sharpe (0.99):} Volatility skewed toward upside rallies rather than crashes.
-          \item \textbf{Jensen Alpha (+18.24\% vs N50):} Excess CAGR beyond Beta 1.08 exposure.
-          \item \textbf{Info Ratio (1.18):} Consistent return per unit of active Tracking Error (15.59\%).
+          \item \textbf{Return vs.\ Risk:} Shows whether higher profits came smoothly or through wild rollercoaster swings.
+          \item \textbf{Downside Protection:} Compares losses specifically during bad days (\textit{Sortino}), not just overall movement.
+          \item \textbf{Skill vs.\ Market Luck:} Shows whether the portfolio beat the Nifty index even after accounting for its risk level.
         \end{itemize}
       \end{accentcard}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \uishot[Drawdown curve (Peak 2025-07-01 $\to$ Trough 2026-03-30: -25.18\%) + Monthly/Annual return heatmap.]{0.98\linewidth}{0.42\textheight}{ui_bt_drawdown_heatmap.jpg}
+      \uishot[Worst-drop chart (peak-to-bottom -25.18\%) paired with the month-by-month and year-by-year profit heatmap.]{0.98\linewidth}{0.42\textheight}{ui_bt_drawdown_heatmap.jpg}
       \vspace{1mm}
       \begin{lucidcard}
-        \scriptsize \textbf{Why Both Matter:} Drawdown measures worst emotional slump ($-25.18\%$ vs Nifty $-15.84\%$), while the heatmap reveals whether gains were steady (2023 $+78.4\%$, 2024 $+69.7\%$) or stalled (2025 $-0.86\%$, Jul 2022 $+16.97\%$, Feb 2025 $-13.32\%$).
+        \scriptsize \textbf{Why Investors Need Both Charts:} The drawdown chart reveals the worst drop you would have had to sit through ($-25.18\%$), while the monthly calendar heatmap shows whether returns came consistently across years or only in a single lucky rally.
       \end{lucidcard}
     \end{column}
   \end{columns}
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 18: STOCK & SECTOR ATTRIBUTION + REBALANCING INSIGHT
+% SLIDE 18: STOCK CONTRIBUTION & REBALANCING INSIGHT
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Backtest Attribution: P\&L, Drift \& \rupee 0 Reconciliation}{Where Every Rupee Came From}
+\begin{frame}[t]{Stock-by-Stock P\&L Attribution \& Exact Accounting}{Where Every Rupee of Profit Came From}
   \begin{columns}[c]
     \begin{column}{0.61\textwidth}
-      \uishot[Stock \& Sector P\&L attribution showing Reconciliation diff: \rupee 0, integer Day-0 weights, ending drift, dividends \& history counts.]{0.98\linewidth}{0.68\textheight}{ui_bt_attribution.jpg}
+      \uishot[Per-stock profit, dividends, fees, starting vs.\ ending weight drift, and Reconciliation difference: Rs. 0 verification.]{0.98\linewidth}{0.68\textheight}{ui_bt_attribution.jpg}
     \end{column}
     \begin{column}{0.37\textwidth}
-      \begin{accentcard}[LucidEmerald]{Accounting Proof (Reconciliation: \rupee 0)}
-        \scriptsize Independent check verifying that sum of all 5 stock P\&Ls (price gains + dividends minus transaction fees) equals exact Portfolio Net P\&L (\rupee 2,46,858).
+      \begin{accentcard}[LucidEmerald]{Every Rupee Adds Up (Rs. 0 Error)}
+        \scriptsize An independent check confirms that the profits, dividends, and fees across every individual stock add up to the exact total portfolio profit (\rupee 2,46,858) with zero rounding leakage.
       \end{accentcard}
       \vspace{1.2mm}
-      \begin{accentcard}[LucidNavy]{Reading TARGET / INIT / END WT}
+      \begin{accentcard}[LucidNavy]{Why Weight Drift Matters}
         \begin{itemize}\scriptsize
-          \item \textbf{Example (\texttt{BEL}):} 25.0\% / 24.6\% / 45.6\%.
-          \item Day-0 whole shares landed cleanly at 24.6\%.
-          \item Without rebalancing (Buy \& Hold), $+505.82\%$ gain caused \texttt{BEL} to swell to \textbf{45.6\%}, breaching single-stock risk limits—motivating periodic rebalancing!
+          \item \textbf{Real Example (\texttt{BEL}):} Started at 24.6\% of the basket.
+          \item Because \texttt{BEL} surged over $+500\%$ in a Buy-and-Hold test, it swelled to \textbf{45.6\%} of total wealth!
+          \item Seeing that drift explains why \textbf{Monthly or Quarterly Rebalancing} helps lock in some gains and keep risk balanced.
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -642,29 +642,29 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 19: PERIODIC REBALANCING, INDIAN COST ENGINE & TRADE LEDGER
+% SLIDE 19: INDIAN TRANSACTION COSTS & MONTHLY REBALANCING
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Indian Cost Model (\texttt{IN\_COST\_MODEL\_2026\_03\_01}) \& Ledger}{Fees, DP \& T+1 Reinvestment}
+\begin{frame}[t]{Real-World Indian Brokerage, Taxes \& Monthly Rebalancing}{Simulating What You Actually Keep After Fees}
   \begin{columns}[T]
     \begin{column}{0.49\textwidth}
-      \uishot[Periodic Rebalancing summary + 10 itemized fees (STT \rupee 99, Exch \rupee 3, Stamp \rupee 15, GST \rupee 1, Slippage \rupee 49, Total \rupee 167).]{0.98\linewidth}{0.35\textheight}{ui_bt_rebal_costs.jpg}
+      \uishot[Monthly rebalancing summary and itemized Indian fees: Brokerage, STT, Exchange/IPFT, Stamp Duty, SEBI fees, GST, DP \& Slippage.]{0.98\linewidth}{0.31\textheight}{ui_bt_rebal_costs.jpg}
       \vspace{1mm}
-      \begin{accentcard}[LucidNavy]{Key Financial Audit Guarantees}
+      \begin{accentcard}[LucidNavy]{Realistic Indian Cost Rules Included}
         \begin{itemize}\scriptsize
-          \item \textbf{NSE \texttt{NSE/FA/73061} (Mar 2026):} \rupee 306.99/Cr tx + \rupee 0.01/Cr IPFT = same \rupee 307/Cr total (prior \rupee 297 + \rupee 10).
-          \item \textbf{DP Charges:} Charged once per \textbf{ISIN per sell settlement day} (0 in Buy-and-Hold).
-          \item \textbf{BSE \& GST:} Group-aware BSE schedules; 18\% GST exempts sovereign STT \& Stamp Duty.
+          \item \textbf{Accurate Exchange \& IPFT Fees:} Includes updated NSE March 2026 rules and BSE security-group rules—no fee is ever counted twice.
+          \item \textbf{Smart Demat (DP) Fee Grouping:} Charged only when selling shares, once per stock per settlement day (not once per small order).
+          \item \textbf{Clean Tax \& GST Split:} 18\% GST applies only to brokerage/service fees, never on government STT or Stamp Duty.
         \end{itemize}
       \end{accentcard}
     \end{column}
     \begin{column}{0.47\textwidth}
-      \uishot[Trades \& Dividends Ledger (T+1 reinvestment: \texttt{BEL} div on 2022-02-09 $\to$ BUY 2 sh on 2022-02-10).]{0.98\linewidth}{0.29\textheight}{ui_bt_trade_ledger.png}
+      \uishot[Complete buy, sell, and dividend log showing realistic next-day (T+1) execution instead of peeking into the future.]{0.98\linewidth}{0.29\textheight}{ui_bt_trade_ledger.png}
       \vspace{1mm}
-      \begin{accentcard}[LucidEmerald]{Gross vs.\ Net \& Look-Ahead Prevention}
+      \begin{accentcard}[LucidEmerald]{Honest Execution Timeline}
         \begin{itemize}\scriptsize
-          \item \textbf{Gross vs.\ Net:} $+247.02\%$ gross minus $-0.17\%$ (\rupee 167) costs = $+246.86\%$ net, plus \rupee 6,424 dividends ($+6.42\%$).
-          \item \textbf{No Look-Ahead (Signal $\to$ Exec):} Dividends at close $t$ and rebalance trades buy whole shares on day $t+1$.
-          \item \textbf{Monthly Turnover View:} Periodic table tracks New Added, Bought, Sold, Held counts \& fees per cycle.
+          \item \textbf{Before vs.\ After Fees:} Shows gross return alongside exact fee drag so results are never overstated.
+          \item \textbf{No Future Peeking:} Rebalance orders and dividends only reinvest on the next trading day.
+          \item \textbf{Monthly Turnover Table:} Shows clearly how many stocks were newly added, bought, sold, or held unchanged each month.
         \end{itemize}
       \end{accentcard}
     \end{column}
@@ -672,60 +672,60 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 20: EXTERNAL INDEPENDENT BROKER HOST (127.0.0.1:4000)
+% SLIDE 20: EXTERNAL INDEPENDENT BROKER HOST (PORT 4000)
 % ---------------------------------------------------------------------
-\begin{frame}[t]{External Broker Host (\texttt{127.0.0.1:4000})}{Cross-Origin Broker Simulation}
+\begin{frame}[t]{External Broker Simulator App (\texttt{127.0.0.1:4000})}{Proving Lucid Is Broker-Independent}
   \begin{columns}[c]
     \begin{column}{0.48\textwidth}
-      \uishot[Isolated origin broker app accepting Lucid CSV, Zerodha Basket CSV, JSON, or Order Slip paste.]{0.98\linewidth}{0.48\textheight}{ui_broker_host_4000.png}
+      \uishot[Independent broker app extracting all 7 stocks, 667 shares, Order Value, Cash Reserve \& Capital from an exported Lucid CSV with green confirmation nudge.]{0.98\linewidth}{0.48\textheight}{ui_broker_host_4000.png}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \uishot[Independent monthly-rebalanced broker backtest (\rupee 88,945.66 vs Nifty TRI + \rupee 474.24 fees).]{0.98\linewidth}{0.48\textheight}{ui_broker_host_results.png}
+      \uishot[Full 1Y monthly-rebalanced simulation on the external app (Rs. 2,89,764.57 vs Nifty 50 \& Nifty 500 TRI) with Re-run and New Backtest buttons.]{0.98\linewidth}{0.48\textheight}{ui_broker_host_results.png}
     \end{column}
   \end{columns}
   \vspace{1.2mm}
   \begin{lucidcard}
     \scriptsize
-    \textbf{Why Build a Separate Host on \texttt{127.0.0.1:4000}?} Proves Lucid is truly \textbf{non-custodial and broker-agnostic}: suggested allocations export out of Lucid (\texttt{:3000}) via 1-click \textbf{Broker Host handoff}, CSV, or Order Slip into an independent broker simulator (\texttt{broker\_app/main.py}) with its own validation, monthly rebalancing, itemized fee accounting, and PDF/CSV downloads.
+    \textbf{Why Build a Separate Broker App?} It demonstrates that Lucid does not lock users in: you can export any Lucid portfolio via \textbf{Standard CSV}, \textbf{Zerodha Kite CSV}, or \textbf{1-Click Broker Host Handoff}, verify every extracted share count and rupee reserve on an independent web app, run monthly-rebalanced backtests against Nifty benchmarks, and download PDF/CSV reports.
   \end{lucidcard}
 \end{frame}
 
 % ---------------------------------------------------------------------
-% SLIDE 21: DATA PROVENANCE, TESTING & RELEASE READINESS
+% SLIDE 21: HONEST TESTING SUMMARY & NEXT STEPS
 % ---------------------------------------------------------------------
-\begin{frame}[t]{Verification, Disclosures \& Release Readiness}{Honest Engineering Closure}
+\begin{frame}[t]{Verification Summary, Transparency \& Project Readiness}{Honest Assessment of Where Lucid Stands Today}
   \begin{columns}[T]
     \begin{column}{0.52\textwidth}
-      \uishot[Transparent provenance, SEBI PaRRVA disclosure, and trading calendar gap notices in UI.]{0.98\linewidth}{0.34\textheight}{ui_bt_disclosures.jpg}
+      \uishot[Honest UI notices showing data sources, missing trading session counts, and clear non-advisory disclosures.]{0.98\linewidth}{0.24\textheight}{ui_bt_disclosures.jpg}
       \vspace{1mm}
-      \begin{accentcard}[LucidEmerald]{Verified Engineering Closure (Current Audit Branch)}
+      \begin{accentcard}[LucidEmerald]{Verified Engineering \& Quality Checks}
         \begin{itemize}\scriptsize
-          \item \textbf{Dependency Security:} 0 CVEs across 160 locked Python pkgs (\texttt{pip-audit}), 0 \texttt{npm audit} CVEs, 0 High/Medium Bandit issues.
-          \item \textbf{PostgreSQL 16 (\texttt{b1d4e8f2a9c3}):} 70 tables, 45 fee rows, GiST overlap lock; clean install, upgrade, rollback \& \texttt{pg\_dump/restore} verified.
-          \item \textbf{Tests \& Build:} 277 backend + 35 Playwright E2E passed (incl.\ dynamic \texttt{FR-D03}, Nifty proxy, RSS telemetry, \texttt{?} formulas, Day-0 backfill); 0 ESLint/TS errors.
+          \item \textbf{Automated Testing:} \textbf{278 backend tests} and \textbf{37 end-to-end browser tests} pass on clean isolated test databases (including portfolio/version switching, dynamic scenarios, live news radar, and CSV broker imports).
+          \item \textbf{Code \& Build Safety:} Zero TypeScript errors, zero ESLint errors, clean production build, and zero known frontend package vulnerabilities.
+          \item \textbf{Live Data Honesty:} Never hides missing dates or fakes live broker execution—all market data gaps and simulated fees are clearly disclosed.
         \end{itemize}
       \end{accentcard}
     \end{column}
     \begin{column}{0.45\textwidth}
-      \begin{lucidcard}[title={Tiered Operational Readiness Scorecard}]
+      \begin{lucidcard}[title={Readiness Summary by Use Case}]
         \tiny
-        \setlength{\tabcolsep}{3pt}
-        \begin{tabularx}{\linewidth}{@{}p{2.25cm}l>{\raggedright\arraybackslash}X@{}}
+        \setlength{\tabcolsep}{3.5pt}
+        \begin{tabularx}{\linewidth}{@{}p{2.3cm}l>{\raggedright\arraybackslash}X@{}}
           \toprule
-          \textbf{Target Tier} & \textbf{Status} & \textbf{Basis / Gate} \\
+          \textbf{Stage} & \textbf{Status} & \textbf{What This Means} \\
           \midrule
-          Local Dev & \textbf{\color{LucidGreen}READY} & Reproducible venv, isolated DBs \\
-          Academic Eval & \textbf{\color{LucidGreen}READY} & Full FR-C/D scope, \rupee 0 recon diff \\
-          Internal Staging & \textbf{\color{LucidGreen}READY} & 0 CVEs, safe schema migrations \\
+          Local Demo & \textbf{\color{LucidGreen}READY} & One-command startup works cleanly \\
+          Academic Review & \textbf{\color{LucidGreen}READY} & All core \& differentiator flows verified \\
+          Team Testing & \textbf{\color{LucidGreen}READY} & Safe accounts, clean backups \& tests \\
           \midrule
-          Commercial Pilot & \textbf{\color{LucidAmber}PENDING} & Commercial NSE/BSE TRI license \\
-          Public Launch & \textbf{\color{LucidAmber}PENDING} & SEBI RIA/PaRRVA + Human UAT \\
+          Paid Pilot & \textbf{\color{LucidAmber}PENDING} & Needs licensed NSE/BSE market feeds \\
+          Public Launch & \textbf{\color{LucidAmber}PENDING} & Needs SEBI registration \& investor UAT \\
           \bottomrule
         \end{tabularx}
       \end{lucidcard}
       \vspace{1.2mm}
-      \begin{accentcard}[LucidNavy]{Key Conclusion for Guide Review}
-        \scriptsize Lucid resolves AI numerical hallucinations through strict Agent/Solver decoupling, institutional diversification, real Indian fee accuracy (\texttt{IN\_COST\_MODEL\_2026\_03\_01}), and honest non-commercial provenance disclosures.
+      \begin{accentcard}[LucidNavy]{Key Takeaway for Guide Review}
+        \scriptsize Lucid combines AI research with strict Python financial math—making stock investing simple, explainable, whole-share accurate, and transparent about real Indian fees and historical risk.
       \end{accentcard}
     \end{column}
   \end{columns}
