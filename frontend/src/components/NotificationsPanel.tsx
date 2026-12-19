@@ -168,7 +168,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
         }}
         type="button"
         aria-label="Open notifications"
-        className="relative w-9 h-9 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] hover:border-[#D6D3C8] text-[#4A5568] flex items-center justify-center transition-colors cursor-pointer"
+        className="relative w-9 h-9 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] hover:border-[#D6D3C8] text-[#4A5568] flex items-center justify-center transition-colors cursor-pointer"
         title="Notifications & Portfolio Alerts"
       >
         <IconBell className="w-4.5 h-4.5 text-[#142A3B]" />
@@ -181,9 +181,9 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
 
       {/* Dropdown Panel */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-[#E5E3DA] overflow-hidden z-50 animate-fadeIn">
+        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-[#E3E0D6] overflow-hidden z-50 animate-fadeIn">
           {/* Header */}
-          <div className="px-4 py-3 bg-[#F7F6F1] border-b border-[#E5E3DA] flex items-center justify-between">
+          <div className="px-4 py-3 bg-[#F7F6F1] border-b border-[#E3E0D6] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="font-bold text-xs uppercase tracking-wider text-[#142A3B]">
                 Portfolio Alerts & Events
@@ -214,7 +214,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
                   <IconShield className="w-5 h-5" />
                 </div>
                 <p className="text-xs font-bold text-[#142A3B]">No New Alerts</p>
-                <p className="text-[11px] text-[#66758A] mt-1">
+                <p className="text-[11px] text-[#526277] mt-1">
                   Your portfolio holdings are operating within policy parameters.
                 </p>
               </div>
@@ -240,12 +240,12 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
                         >
                           {n.title}
                         </p>
-                        <span className="text-[10px] text-[#94A3B8] whitespace-nowrap">
+                        <span className="text-[10px] text-[#526277] whitespace-nowrap">
                           {formatTimeAgo(n.created_at)}
                         </span>
                       </div>
 
-                      <p className="text-[11px] text-[#66758A] mt-0.5 line-clamp-2 leading-relaxed">
+                      <p className="text-[11px] text-[#526277] mt-0.5 line-clamp-2 leading-relaxed">
                         {n.message}
                       </p>
 
@@ -265,7 +265,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
                     {/* Dismiss Button */}
                     <button
                       onClick={(e) => handleDismiss(e, n.notification_id)}
-                      className="absolute top-2.5 right-2 p-1 text-[#94A3B8] hover:text-[#DC2626] rounded transition-colors opacity-0 group-hover:opacity-100"
+                      className="absolute top-2.5 right-2 p-1 text-[#526277] hover:text-[#A91D1D] rounded transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                       title="Dismiss alert"
                     >
                       <IconX className="w-3.5 h-3.5" />

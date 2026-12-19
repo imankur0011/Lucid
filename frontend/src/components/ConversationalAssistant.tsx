@@ -47,14 +47,14 @@ function FormattedAssistantMessage({ text }: { text: string }) {
         // Check if paragraph is a subheader (### Heading or ## Heading)
         if (trimmedPara.startsWith("### ")) {
           return (
-            <h3 key={pIdx} className="text-sm font-bold text-[#142A3B] pt-2 pb-1 border-b border-[#E5E3DA]/80 flex items-center gap-1.5">
+            <h3 key={pIdx} className="text-sm font-bold text-[#142A3B] pt-2 pb-1 border-b border-[#E3E0D6]/80 flex items-center gap-1.5">
               {renderFormattedInline(trimmedPara.replace(/^###\s+/, ""))}
             </h3>
           );
         }
         if (trimmedPara.startsWith("## ")) {
           return (
-            <h2 key={pIdx} className="text-base font-extrabold text-[#142A3B] pt-3 pb-1.5 border-b border-[#E5E3DA] flex items-center gap-1.5">
+            <h2 key={pIdx} className="text-base font-extrabold text-[#142A3B] pt-3 pb-1.5 border-b border-[#E3E0D6] flex items-center gap-1.5">
               {renderFormattedInline(trimmedPara.replace(/^##\s+/, ""))}
             </h2>
           );
@@ -79,9 +79,9 @@ function FormattedAssistantMessage({ text }: { text: string }) {
           );
 
           return (
-            <div key={pIdx} className="overflow-x-auto my-3 rounded-xl border border-[#E5E3DA] shadow-2xs">
+            <div key={pIdx} className="overflow-x-auto my-3 rounded-xl border border-[#E3E0D6] shadow-2xs">
               <table className="w-full text-left text-xs bg-white">
-                <thead className="bg-[#F7F6F1] text-[#66758A] uppercase text-[10px] font-bold border-b border-[#E5E3DA]">
+                <thead className="bg-[#F7F6F1] text-[#526277] uppercase text-[10px] font-bold border-b border-[#E3E0D6]">
                   <tr>
                     {headerCells.map((cell, cIdx) => (
                       <th key={cIdx} className="py-2.5 px-3 whitespace-nowrap font-bold text-[#142A3B]">
@@ -90,7 +90,7 @@ function FormattedAssistantMessage({ text }: { text: string }) {
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E5E3DA] text-[#142A3B]">
+                <tbody className="divide-y divide-[#E3E0D6] text-[#142A3B]">
                   {bodyRows.map((row, rIdx) => (
                     <tr key={rIdx} className="hover:bg-[#F7F6F1]/60 transition-colors">
                       {row.map((cell, cIdx) => (
@@ -118,7 +118,7 @@ function FormattedAssistantMessage({ text }: { text: string }) {
                 return (
                   <div
                     key={lIdx}
-                    className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]/80"
+                    className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]/80"
                   >
                     <span className="w-5 h-5 rounded-full bg-[#285C4D] text-white flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5">
                       {num}
@@ -179,7 +179,7 @@ function renderFormattedInline(raw: string) {
     if (part.startsWith("`") && part.endsWith("`")) {
       const inner = part.slice(1, -1);
       return (
-        <code key={idx} className="px-1.5 py-0.5 rounded bg-[#EFECE4] text-[#142A3B] font-mono text-[11px] font-semibold border border-[#E5E3DA]">
+        <code key={idx} className="px-1.5 py-0.5 rounded bg-[#EFECE4] text-[#142A3B] font-mono text-[11px] font-semibold border border-[#E3E0D6]">
           {inner}
         </code>
       );
@@ -377,7 +377,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
 
   if (!portfolio) {
     return (
-      <div className="p-8 text-center rounded-2xl bg-white border border-[#E5E3DA] text-xs text-[#66758A]">
+      <div className="p-8 text-center rounded-2xl bg-white border border-[#E3E0D6] text-xs text-[#526277]">
         Please generate a portfolio first to enable the interactive conversational assistant.
       </div>
     );
@@ -395,9 +395,9 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
   ];
 
   return (
-    <div className="rounded-2xl bg-white border border-[#E5E3DA] shadow-xs overflow-hidden flex flex-col h-[680px] sm:h-[720px] transition-all relative">
+    <div className="rounded-2xl bg-white border border-[#E3E0D6] shadow-xs overflow-hidden flex flex-col h-[680px] sm:h-[720px] transition-all relative">
       {/* Header Bar */}
-      <div className="px-5 py-4 border-b border-[#E5E3DA] bg-[#F7F6F1] flex justify-between items-center flex-wrap gap-2">
+      <div className="px-5 py-4 border-b border-[#E3E0D6] bg-[#F7F6F1] flex justify-between items-center flex-wrap gap-2">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-[#142A3B] text-white flex items-center justify-center font-bold text-sm shadow-xs border border-[#285C4D]">
             <IconSparkles className="w-4 h-4 text-emerald-400" />
@@ -424,7 +424,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
             onClick={handleResetChat}
             type="button"
             title="Reset conversation"
-            className="p-1.5 rounded-lg border border-[#D6D3C8] bg-white text-[#66758A] hover:text-[#142A3B] hover:border-[#142A3B] transition-all cursor-pointer"
+            className="p-1.5 rounded-lg border border-[#D6D3C8] bg-white text-[#526277] hover:text-[#142A3B] hover:border-[#142A3B] transition-all cursor-pointer"
           >
             <IconRefresh className="w-4 h-4" />
           </button>
@@ -446,7 +446,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
               className={`max-w-2xl p-4 sm:p-5 rounded-2xl text-sm leading-relaxed ${
                 m.sender === "user"
                   ? "bg-[#142A3B] text-white rounded-br-xs shadow-xs"
-                  : "bg-white border border-[#E5E3DA] text-[#142A3B] rounded-bl-xs shadow-xs space-y-3"
+                  : "bg-white border border-[#E3E0D6] text-[#142A3B] rounded-bl-xs shadow-xs space-y-3"
               }`}
             >
               {/* Message Header for Assistant */}
@@ -463,7 +463,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
                   <button
                     onClick={() => handleCopyText(m.id, m.text)}
                     type="button"
-                    className="text-xs text-[#66758A] hover:text-[#142A3B] flex items-center gap-1 cursor-pointer transition-colors"
+                    className="text-xs text-[#526277] hover:text-[#142A3B] flex items-center gap-1 cursor-pointer transition-colors"
                   >
                     {copiedId === m.id ? (
                       <>
@@ -488,8 +488,8 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
               {m.simulation &&
                 m.simulation.baseline_value != null &&
                 m.simulation.stressed_value != null && (
-                <div className="mt-3 p-4 sm:p-5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-3.5 text-sm text-[#142A3B]">
-                  <div className="flex justify-between items-center pb-2.5 border-b border-[#E5E3DA]">
+                <div className="mt-3 p-4 sm:p-5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-3.5 text-sm text-[#142A3B]">
+                  <div className="flex justify-between items-center pb-2.5 border-b border-[#E3E0D6]">
                     <div className="font-bold flex items-center gap-2 text-[#B91C1C] text-sm sm:text-base">
                       <IconBolt className="w-5 h-5" />
                       <span>{m.simulation.scenario_title || "Market Stress Simulation"}</span>
@@ -500,14 +500,14 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 text-xs sm:text-sm">
-                    <div className="p-2.5 rounded-lg bg-white border border-[#E5E3DA]">
-                      <span className="text-[#66758A] block text-xs">Baseline Portfolio:</span>
+                    <div className="p-2.5 rounded-lg bg-white border border-[#E3E0D6]">
+                      <span className="text-[#526277] block text-xs">Baseline Portfolio:</span>
                       <strong className="text-sm font-bold tabular-nums text-[#142A3B]">
                         ₹{Number(m.simulation.baseline_value || 0).toLocaleString("en-IN")}
                       </strong>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-white border border-[#E5E3DA]">
-                      <span className="text-[#66758A] block text-xs">Stressed Valuation:</span>
+                    <div className="p-2.5 rounded-lg bg-white border border-[#E3E0D6]">
+                      <span className="text-[#526277] block text-xs">Stressed Valuation:</span>
                       <strong className="text-sm font-bold tabular-nums text-[#B91C1C]">
                         ₹{Number(m.simulation.stressed_value || 0).toLocaleString("en-IN")}
                       </strong>
@@ -523,19 +523,19 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
                   {/* Holding Impacts Table */}
                   {m.simulation.holding_impacts && m.simulation.holding_impacts.length > 0 && (
                     <div className="space-y-1.5 pt-1">
-                      <div className="text-xs uppercase font-bold text-[#66758A] tracking-wider">
+                      <div className="text-xs uppercase font-bold text-[#526277] tracking-wider">
                         Per-Holding Simulated Impact:
                       </div>
                       <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
                         {m.simulation.holding_impacts.map((hi) => (
                           <div
                             key={hi.symbol}
-                            className="flex justify-between items-center p-2.5 rounded-lg bg-white border border-[#E5E3DA] text-xs sm:text-sm"
+                            className="flex justify-between items-center p-2.5 rounded-lg bg-white border border-[#E3E0D6] text-xs sm:text-sm"
                           >
                             <div>
                               <span className="font-bold text-[#142A3B]">{hi.symbol}</span>{" "}
-                              <span className="text-[#66758A] text-xs">({hi.weight_pct}%)</span>
-                              <div className="text-xs text-[#66758A] mt-0.5">{hi.role_description}</div>
+                              <span className="text-[#526277] text-xs">({hi.weight_pct}%)</span>
+                              <div className="text-xs text-[#526277] mt-0.5">{hi.role_description}</div>
                             </div>
                             <div className="text-right flex-shrink-0 ml-2">
                               <span
@@ -557,7 +557,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
                   )}
 
                   {m.simulation.historical_recovery_context && (
-                    <div className="text-xs text-[#66758A] italic pt-1 flex items-center gap-1.5">
+                    <div className="text-xs text-[#526277] italic pt-1 flex items-center gap-1.5">
                       <IconLightbulb className="w-3.5 h-3.5 shrink-0 text-[#285C4D]" />
                       <span><strong>Historical Context:</strong> {m.simulation.historical_recovery_context}</span>
                     </div>
@@ -568,7 +568,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
               {/* Follow-up Prompts */}
               {m.followups && m.followups.length > 0 && (
                 <div className="pt-2 flex flex-wrap gap-2 border-t border-[#EFECE4]">
-                  <span className="text-xs font-semibold text-[#66758A] w-full mb-0.5">
+                  <span className="text-xs font-semibold text-[#526277] w-full mb-0.5">
                     Suggested Follow-up Questions:
                   </span>
                   {m.followups.map((f, fIdx) => (
@@ -577,7 +577,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
                       onClick={() => handleSend(f)}
                       disabled={loading}
                       type="button"
-                      className="text-xs px-3 py-1.5 rounded-lg bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-[#285C4D] font-medium transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="text-xs px-3 py-1.5 rounded-lg bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E3E0D6] text-[#285C4D] font-medium transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <span>{f}</span>
                       <IconArrowUpRight className="w-3 h-3 text-[#285C4D]" />
@@ -586,13 +586,13 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
                 </div>
               )}
             </div>
-            <span className="text-xs text-[#94A3B8] mt-1 px-1">{m.timestamp}</span>
+            <span className="text-xs text-[var(--text-muted)] mt-1 px-1">{m.timestamp}</span>
           </div>
         ))}
 
         {/* Live Loading Indicator */}
         {loading && (
-          <div className="flex items-center gap-3 text-sm text-[#285C4D] p-3.5 rounded-2xl bg-white border border-[#E5E3DA] w-fit shadow-xs animate-pulse">
+          <div className="flex items-center gap-3 text-sm text-[#285C4D] p-3.5 rounded-2xl bg-white border border-[#E3E0D6] w-fit shadow-xs animate-pulse">
             <span className="w-4 h-4 rounded-full border-2 border-[#285C4D] border-t-transparent animate-spin"></span>
             <span className="text-xs sm:text-sm font-semibold">
               Analyzing audited metrics, market betas, and portfolio correlations...
@@ -616,10 +616,10 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
       )}
 
       {/* Bottom Control Deck: Quick Suggestion Chips + Input Bar */}
-      <div className="border-t border-[#E5E3DA] bg-white p-3 sm:p-4 space-y-2.5">
+      <div className="border-t border-[#E3E0D6] bg-white p-3 sm:p-4 space-y-2.5">
         {/* Horizontal Quick-Action Prompt Chips */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs">
-          <span className="text-xs font-bold text-[#66758A] flex-shrink-0 flex items-center gap-1">
+          <span className="text-xs font-bold text-[#526277] flex-shrink-0 flex items-center gap-1">
             <IconSparkles className="w-3.5 h-3.5 text-[#285C4D]" />
             <span>Try:</span>
           </span>
@@ -629,7 +629,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
               type="button"
               onClick={() => handleSend(p.query)}
               disabled={loading}
-              className="px-2.5 py-1 rounded-lg bg-[#F7F6F1] hover:bg-[#ECF3F0] hover:text-[#285C4D] border border-[#E5E3DA] text-[#4A5568] whitespace-nowrap transition-colors cursor-pointer text-xs flex-shrink-0"
+              className="px-2.5 py-1 rounded-lg bg-[#F7F6F1] hover:bg-[#ECF3F0] hover:text-[#285C4D] border border-[#E3E0D6] text-[#4A5568] whitespace-nowrap transition-colors cursor-pointer text-xs flex-shrink-0"
             >
               {p.label}
             </button>
@@ -647,18 +647,21 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
           <div className="relative flex-1">
             <input
               ref={inputRef}
+              id="copilot-query-input"
+              aria-label="Ask Lucid AI about your portfolio or stress scenarios"
               type="text"
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
               placeholder="Ask about a stock (e.g. 'Why TCS?'), compare holdings, or ask anything (e.g. 'What does Lucid do?')..."
               disabled={loading}
-              className="w-full pl-4 pr-9 py-3 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] text-xs sm:text-sm text-[#142A3B] focus:bg-white focus:outline-none focus:border-[#285C4D] focus:ring-1 focus:ring-[#285C4D] transition-all"
+              className="w-full pl-4 pr-9 py-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-xs sm:text-sm text-[var(--text-primary)] focus:bg-[var(--bg-surface)] focus:outline-none focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/15 transition-all"
             />
             {inputQuery && (
               <button
                 type="button"
+                aria-label="Clear question"
                 onClick={() => setInputQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#142A3B] cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <IconX className="w-4 h-4" />
               </button>

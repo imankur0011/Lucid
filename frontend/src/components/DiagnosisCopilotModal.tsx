@@ -185,12 +185,12 @@ export function DiagnosisCopilotModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#142A3B]/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div
-        className="relative w-full max-w-5xl max-h-[92vh] flex flex-col bg-[#FBFBFA] rounded-2xl border border-[#E5E3DA] shadow-2xl overflow-hidden"
+        className="relative w-full max-w-5xl max-h-[92vh] flex flex-col bg-[#FBFBFA] rounded-2xl border border-[#E3E0D6] shadow-2xl overflow-hidden"
         role="dialog"
         aria-modal="true"
       >
         {/* Top Header */}
-        <div className="px-6 py-4 bg-white border-b border-[#E5E3DA] flex items-center justify-between shrink-0">
+        <div className="px-6 py-4 bg-white border-b border-[#E3E0D6] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
               <IconSparkles className="w-5 h-5" />
@@ -212,7 +212,7 @@ export function DiagnosisCopilotModal({
 
           <div className="flex items-center gap-2">
             {/* View Switcher Tabs */}
-            <div className="flex items-center bg-[#F7F6F1] p-1 rounded-xl border border-[#E5E3DA]">
+            <div className="flex items-center bg-[#F7F6F1] p-1 rounded-xl border border-[#E3E0D6]">
               <button
                 type="button"
                 onClick={() => setActiveTab("analysis")}
@@ -243,7 +243,7 @@ export function DiagnosisCopilotModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-xl bg-[#F7F6F1] hover:bg-[#E5E3DA] text-[#5A6E7C] hover:text-[#142A3B] flex items-center justify-center transition-all cursor-pointer ml-1"
+              className="w-9 h-9 rounded-xl bg-[#F7F6F1] hover:bg-[#E3E0D6] text-[#5A6E7C] hover:text-[#142A3B] flex items-center justify-center transition-all cursor-pointer ml-1"
               aria-label="Close Modal"
             >
               <IconX className="w-5 h-5" />
@@ -300,26 +300,26 @@ export function DiagnosisCopilotModal({
             <div className="space-y-6">
               {/* Summary Stats Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 bg-white rounded-xl border border-[#E5E3DA]">
+                <div className="p-3.5 bg-white rounded-xl border border-[#E3E0D6]">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-[#5A6E7C]">Total Valuation</div>
                   <div className="text-lg font-bold text-[#142A3B] mt-0.5">{formatCurrency(explanation.total_market_value)}</div>
                 </div>
-                <div className="p-3.5 bg-white rounded-xl border border-[#E5E3DA]">
+                <div className="p-3.5 bg-white rounded-xl border border-[#E3E0D6]">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-[#5A6E7C]">Single-Stock Cap</div>
                   <div className="text-lg font-bold text-emerald-700 mt-0.5">{explanation.effective_stock_limit.toFixed(1)}% Max</div>
                 </div>
-                <div className="p-3.5 bg-white rounded-xl border border-[#E5E3DA]">
+                <div className="p-3.5 bg-white rounded-xl border border-[#E3E0D6]">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-[#5A6E7C]">Sector Cap</div>
                   <div className="text-lg font-bold text-emerald-700 mt-0.5">{explanation.effective_sector_limit.toFixed(1)}% Max</div>
                 </div>
-                <div className="p-3.5 bg-white rounded-xl border border-[#E5E3DA]">
+                <div className="p-3.5 bg-white rounded-xl border border-[#E3E0D6]">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-[#5A6E7C]">Unallocated Cash</div>
                   <div className="text-lg font-bold text-[#142A3B] mt-0.5">{formatCurrency(explanation.unallocated_cash)}</div>
                 </div>
               </div>
 
               {/* Section 1: Portfolio Summary */}
-              <div className="p-5 bg-white rounded-2xl border border-[#E5E3DA] space-y-2">
+              <div className="p-5 bg-white rounded-2xl border border-[#E3E0D6] space-y-2">
                 <div className="flex items-center gap-2">
                   <span className="w-5 h-5 rounded-md bg-[#142A3B] text-white text-[11px] font-bold flex items-center justify-center">1</span>
                   <h3 className="text-sm font-bold uppercase tracking-wider text-[#142A3B]">Portfolio Status & Context</h3>
@@ -330,7 +330,7 @@ export function DiagnosisCopilotModal({
               </div>
 
               {/* Section 2: Identified Problems */}
-              <div className="p-5 bg-white rounded-2xl border border-[#E5E3DA] space-y-3">
+              <div className="p-5 bg-white rounded-2xl border border-[#E3E0D6] space-y-3">
                 <div className="flex items-center gap-2">
                   <span className="w-5 h-5 rounded-md bg-amber-600 text-white text-[11px] font-bold flex items-center justify-center">2</span>
                   <h3 className="text-sm font-bold uppercase tracking-wider text-[#142A3B]">Identified Imbalances & Vulnerabilities</h3>
@@ -354,7 +354,7 @@ export function DiagnosisCopilotModal({
               </div>
 
               {/* Section 3: Proposed Trades Table */}
-              <div className="p-5 bg-white rounded-2xl border border-[#E5E3DA] space-y-3">
+              <div className="p-5 bg-white rounded-2xl border border-[#E3E0D6] space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-md bg-emerald-600 text-white text-[11px] font-bold flex items-center justify-center">3</span>
@@ -370,7 +370,7 @@ export function DiagnosisCopilotModal({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-[#E5E3DA] text-[11px] font-bold uppercase text-[#5A6E7C] bg-[#F7F6F1]/60">
+                      <tr className="border-b border-[#E3E0D6] text-[11px] font-bold uppercase text-[#5A6E7C] bg-[#F7F6F1]/60">
                         <th className="py-2.5 px-3">Instrument</th>
                         <th className="py-2.5 px-2">Action</th>
                         <th className="py-2.5 px-2 text-right">Current Qty</th>
@@ -381,7 +381,7 @@ export function DiagnosisCopilotModal({
                         <th className="py-2.5 px-3">Plain-Language Rationale</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5E3DA]/60">
+                    <tbody className="divide-y divide-[#E3E0D6]/60">
                       {explanation.section_3_proposed_trades.map((trade, idx) => {
                         const isSell = trade.action === "SELL";
                         const isBuy = trade.action === "BUY";
@@ -445,14 +445,14 @@ export function DiagnosisCopilotModal({
               </div>
 
               {/* Section 4: Why Recommended */}
-              <div className="p-5 bg-white rounded-2xl border border-[#E5E3DA] space-y-3">
+              <div className="p-5 bg-white rounded-2xl border border-[#E3E0D6] space-y-3">
                 <div className="flex items-center gap-2">
                   <span className="w-5 h-5 rounded-md bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">4</span>
                   <h3 className="text-sm font-bold uppercase tracking-wider text-[#142A3B]">Why This Plan Is Recommended</h3>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   {explanation.section_4_why_recommended.map((reason, idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] text-xs text-[#2C3E50] flex items-start gap-2">
+                    <div key={idx} className="p-3 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] text-xs text-[#2C3E50] flex items-start gap-2">
                       <IconCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                       <span className="leading-relaxed">{reason}</span>
                     </div>
@@ -461,7 +461,7 @@ export function DiagnosisCopilotModal({
               </div>
 
               {/* Section 5: Before vs. After Comparison Table */}
-              <div className="p-5 bg-white rounded-2xl border border-[#E5E3DA] space-y-3">
+              <div className="p-5 bg-white rounded-2xl border border-[#E3E0D6] space-y-3">
                 <div className="flex items-center gap-2">
                   <span className="w-5 h-5 rounded-md bg-purple-600 text-white text-[11px] font-bold flex items-center justify-center">5</span>
                   <h3 className="text-sm font-bold uppercase tracking-wider text-[#142A3B]">Before vs. After Comparison</h3>
@@ -469,14 +469,14 @@ export function DiagnosisCopilotModal({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-[#E5E3DA] text-[11px] font-bold uppercase text-[#5A6E7C] bg-[#F7F6F1]/60">
+                      <tr className="border-b border-[#E3E0D6] text-[11px] font-bold uppercase text-[#5A6E7C] bg-[#F7F6F1]/60">
                         <th className="py-2.5 px-3">Metric</th>
                         <th className="py-2.5 px-3 text-right">Current Portfolio</th>
                         <th className="py-2.5 px-3 text-right">Proposed Rebalanced Portfolio</th>
                         <th className="py-2.5 px-3">Target Improvement</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5E3DA]/60">
+                    <tbody className="divide-y divide-[#E3E0D6]/60">
                       <tr>
                         <td className="py-2.5 px-3 font-semibold text-[#142A3B]">Total Portfolio Valuation</td>
                         <td className="py-2.5 px-3 text-right font-bold text-[#142A3B]">{explanation.section_5_before_after_comparison.total_portfolio_value?.current}</td>
@@ -519,7 +519,7 @@ export function DiagnosisCopilotModal({
               </div>
 
               {/* Section 6: Remaining Risks & Limitations */}
-              <div className="p-5 bg-white rounded-2xl border border-[#E5E3DA] space-y-3">
+              <div className="p-5 bg-white rounded-2xl border border-[#E3E0D6] space-y-3">
                 <div className="flex items-center gap-2">
                   <span className="w-5 h-5 rounded-md bg-slate-700 text-white text-[11px] font-bold flex items-center justify-center">6</span>
                   <h3 className="text-sm font-bold uppercase tracking-wider text-[#142A3B]">Downside Realities & Limitations</h3>
@@ -583,7 +583,7 @@ export function DiagnosisCopilotModal({
                         className={`p-4 rounded-2xl text-xs leading-relaxed max-w-[85%] whitespace-pre-wrap ${
                           isUser
                             ? "bg-[#142A3B] text-white rounded-tr-xs"
-                            : "bg-white text-[#142A3B] border border-[#E5E3DA] rounded-tl-xs shadow-xs"
+                            : "bg-white text-[#142A3B] border border-[#E3E0D6] rounded-tl-xs shadow-xs"
                         }`}
                       >
                         {m.text}
@@ -592,7 +592,7 @@ export function DiagnosisCopilotModal({
                   );
                 })}
                 {isSending && (
-                  <div className="flex items-center gap-2 p-3 bg-white rounded-xl border border-[#E5E3DA] w-fit text-xs text-[#5A6E7C]">
+                  <div className="flex items-center gap-2 p-3 bg-white rounded-xl border border-[#E3E0D6] w-fit text-xs text-[#5A6E7C]">
                     <IconRefresh className="w-3.5 h-3.5 animate-spin text-emerald-600" />
                     <span>Analyzing portfolio trades and calculating response...</span>
                   </div>
@@ -602,7 +602,7 @@ export function DiagnosisCopilotModal({
 
               {/* Suggested Followups */}
               {followups.length > 0 && (
-                <div className="space-y-1.5 pt-2 border-t border-[#E5E3DA]">
+                <div className="space-y-1.5 pt-2 border-t border-[#E3E0D6]">
                   <div className="text-[10px] font-bold uppercase text-[#5A6E7C]">Suggested Inquiries:</div>
                   <div className="flex flex-wrap gap-1.5">
                     {followups.map((q, idx) => (
@@ -611,7 +611,7 @@ export function DiagnosisCopilotModal({
                         type="button"
                         onClick={() => handleSendMessage(q)}
                         disabled={isSending}
-                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-[#E5E3DA] hover:border-emerald-300 text-[11px] font-medium text-[#142A3B] transition-all cursor-pointer text-left"
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-[#E3E0D6] hover:border-emerald-300 text-[11px] font-medium text-[#142A3B] transition-all cursor-pointer text-left"
                       >
                         {q}
                       </button>
@@ -634,12 +634,12 @@ export function DiagnosisCopilotModal({
                   onChange={(e) => setInputQuery(e.target.value)}
                   placeholder="Ask why a stock was trimmed/added, test a 30% crash, or ask what happens if you don't rebalance..."
                   disabled={isSending}
-                  className="flex-1 px-4 py-2.5 rounded-xl border border-[#E5E3DA] bg-white text-xs text-[#142A3B] placeholder-[#5A6E7C] focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-[#E3E0D6] bg-white text-xs text-[#142A3B] placeholder-[#5A6E7C] focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                 />
                 <button
                   type="submit"
                   disabled={!inputQuery.trim() || isSending}
-                  className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-[#E5E3DA] text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-[#E3E0D6] text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
                 >
                   <IconSend className="w-3.5 h-3.5" />
                   <span>Send</span>

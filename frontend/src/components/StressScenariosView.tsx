@@ -46,14 +46,14 @@ export function StressScenariosView({
 
   if (!portfolio && !existingPortfolioId) {
     return (
-      <div className="p-12 text-center rounded-2xl bg-white border border-[#E5E3DA] shadow-xs max-w-xl mx-auto my-8">
-        <div className="w-12 h-12 rounded-2xl bg-[#F7F6F1] border border-[#E5E3DA] text-[#66758A] flex items-center justify-center mx-auto mb-3">
+      <div className="p-12 text-center rounded-2xl bg-white border border-[#E3E0D6] shadow-xs max-w-xl mx-auto my-8">
+        <div className="w-12 h-12 rounded-2xl bg-[#F7F6F1] border border-[#E3E0D6] text-[#526277] flex items-center justify-center mx-auto mb-3">
           <IconBolt className="w-6 h-6 text-[#142A3B]" />
         </div>
         <h3 className="text-lg font-bold text-[#142A3B] mb-2 font-editorial">
           No Portfolio Available for Stress Testing
         </h3>
-        <p className="text-xs text-[#66758A] mb-5 leading-relaxed">
+        <p className="text-xs text-[#526277] mb-5 leading-relaxed">
           Please generate an optimized portfolio first before running market shock and conversational stress simulations.
         </p>
         <button
@@ -69,24 +69,24 @@ export function StressScenariosView({
 
   return (
     <div className="space-y-6">
-      {/* Header Panel */}
-      <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      {/* Executive Deep Navy Header Panel */}
+      <div className="lucid-navy-hero p-6 sm:p-8 rounded-[1.5rem]">
+        <div className="relative z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-bold text-[#B91C1C] uppercase tracking-wider">
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <span className="text-[11px] font-bold text-[#F7B7B7] uppercase tracking-[0.12em]">
                 Tail-Risk &amp; Macro Simulation
               </span>
-              <span className="text-[#D6D3C8]">&bull;</span>
-              <span className="text-xs font-bold text-[#285C4D] bg-[#ECF3F0] px-2.5 py-0.5 rounded border border-[#C6D8D1]">
+              <span className="text-white/30" aria-hidden="true">&bull;</span>
+              <span className="text-[11px] font-bold text-[#86E0BE] bg-[#5CC4A1]/15 px-2.5 py-0.5 rounded-md border border-[#5CC4A1]/30">
                 Live Fiduciary Copilot
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-editorial text-[#142A3B] tracking-tight flex items-center gap-2">
-              <IconBolt className="w-6 h-6 text-[#142A3B]" />
+            <h1 className="text-2xl sm:text-3xl font-editorial text-white tracking-tight flex items-center gap-2.5">
+              <IconBolt className="w-6 h-6 text-[#7FD4B5]" />
               <span>Stress Testing &amp; Downside Risk Containment</span>
             </h1>
-            <p className="text-sm text-[#4A5568] mt-1.5 max-w-3xl leading-relaxed">
+            <p className="text-sm text-white/75 mt-2 max-w-3xl leading-relaxed">
               Ask natural-language questions about your holdings, explore why specific companies were chosen, or simulate macroeconomic stress scenarios and interest rate shocks.
             </p>
           </div>
@@ -105,7 +105,7 @@ export function StressScenariosView({
       {/* Part 2: 1-Click Standard Preset Scenarios */}
       <div className="space-y-4 pt-4 border-t border-[#EFECE4]">
         <div className="flex items-center gap-2 mb-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-[#66758A]">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#526277]">
             One-Click Preset Macro Shocks
           </span>
         </div>
@@ -113,7 +113,7 @@ export function StressScenariosView({
             {/* Left Column: Interactive Scenario Cards */}
             <div className="space-y-4">
               {/* Scenario 1: Market Correction */}
-              <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs hover:border-[#D6D3C8] transition-all space-y-3">
+              <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-xs hover:border-[#D6D3C8] transition-all space-y-3">
                 <div className="flex justify-between items-center">
                   <h3 className="font-bold text-[#142A3B] text-base">Severe Market Correction</h3>
                   <span className="text-xs font-bold text-[#B91C1C] bg-[#FEF2F2] px-2.5 py-0.5 rounded border border-[#FECACA]">
@@ -136,7 +136,7 @@ export function StressScenariosView({
               </div>
 
               {/* Scenario 2: Tech Sector Headwind */}
-              <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs hover:border-[#D6D3C8] transition-all space-y-3">
+              <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-xs hover:border-[#D6D3C8] transition-all space-y-3">
                 <div className="flex justify-between items-center">
                   <h3 className="font-bold text-[#142A3B] text-base">Tech Sector Headwind</h3>
                   <span className="text-xs font-bold text-[#B45309] bg-[#FFFBEB] px-2.5 py-0.5 rounded border border-[#FDE68A]">
@@ -159,10 +159,10 @@ export function StressScenariosView({
               </div>
 
               {/* Scenario 3: Interest Rate Hike */}
-              <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs hover:border-[#D6D3C8] transition-all space-y-3">
+              <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-xs hover:border-[#D6D3C8] transition-all space-y-3">
                 <div className="flex justify-between items-center">
                   <h3 className="font-bold text-[#142A3B] text-base">RBI Monetary Tightening</h3>
-                  <span className="text-xs font-bold text-[#4338CA] bg-[#EEF2FF] px-2.5 py-0.5 rounded border border-[#C7D2FE]">
+                  <span className="text-xs font-bold text-[#1E4B7A] bg-[#EEF4FA] px-2.5 py-0.5 rounded border border-[#C5D7EA]">
                     +50 bps Repo
                   </span>
                 </div>
@@ -175,7 +175,7 @@ export function StressScenariosView({
                   }
                   disabled={runningScenario !== null}
                   type="button"
-                  className="w-full py-2.5 rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] border border-[#C7D2FE] text-[#4338CA] text-sm font-bold transition-all disabled:opacity-60 cursor-pointer shadow-xs"
+                  className="w-full py-2.5 rounded-xl bg-[#EEF4FA] hover:bg-[#DFECF7] border border-[#C5D7EA] text-[#1E4B7A] text-sm font-bold transition-all disabled:opacity-60 cursor-pointer shadow-xs"
                 >
                   {runningScenario === "interest_rate_hike" ? "Simulating Rate Hike..." : "Run +50 bps Rate Simulation"}
                 </button>
@@ -185,7 +185,7 @@ export function StressScenariosView({
             {/* Right 2 Columns: Stressed Outcomes */}
             <div className="lg:col-span-2">
               {scenarioResult ? (
-                <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs space-y-6">
+                <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E3E0D6] shadow-xs space-y-6">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                     <div>
                       <h3 className="text-lg font-bold text-[#142A3B]">{scenarioResult.scenario_name}</h3>
@@ -198,15 +198,15 @@ export function StressScenariosView({
 
                   {/* 3 Metric Cards */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                    <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
                       <div className="text-sm text-[#4A5568] font-medium">Baseline Capital</div>
                       <div className="text-xl font-bold text-[#142A3B] mt-1 tabular-nums">
                         ₹{Number(scenarioResult.baseline_value).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                       </div>
-                      <div className="text-xs text-[#66758A] mt-0.5">Pre-shock capital</div>
+                      <div className="text-xs text-[#526277] mt-0.5">Pre-shock capital</div>
                     </div>
 
-                    <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                    <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
                       <div className="text-sm text-[#4A5568] font-medium">Stressed Value</div>
                       <div className="text-xl font-bold text-[#B91C1C] mt-1 tabular-nums">
                         ₹{Number(scenarioResult.stressed_value).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
@@ -214,7 +214,7 @@ export function StressScenariosView({
                       <div className="text-xs text-[#B91C1C] mt-0.5">Post-shock residual</div>
                     </div>
 
-                    <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                    <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
                       <div className="text-sm text-[#4A5568] font-medium">Projected Drawdown</div>
                       <div className="text-xl font-bold text-[#B45309] mt-1 tabular-nums">
                         -₹{Number(scenarioResult.loss_amount).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
@@ -224,7 +224,7 @@ export function StressScenariosView({
                   </div>
 
                   {/* Downside Analysis Panel */}
-                  <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-2">
+                  <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-2">
                     <h4 className="text-sm font-bold text-[#142A3B] uppercase tracking-wider flex items-center gap-1.5">
                       <IconAlertTriangle className="w-4 h-4 text-[#B45309]" />
                       <span>Downside Containment &amp; Diversification Analysis</span>
@@ -235,17 +235,17 @@ export function StressScenariosView({
                   </div>
 
                   {/* Stress Testing Notice */}
-                  <div className="text-xs sm:text-sm text-[#4A5568] bg-[#F7F6F1] p-4 rounded-xl border border-[#E5E3DA] leading-relaxed">
+                  <div className="text-xs sm:text-sm text-[#4A5568] bg-[#F7F6F1] p-4 rounded-xl border border-[#E3E0D6] leading-relaxed">
                     <strong className="text-[#142A3B]">Hypothetical Simulation Disclaimer:</strong> Stress scenario outcomes reflect factor beta sensitivities and mathematical drawdown approximations under SEBI advisory risk modeling standards.
                   </div>
                 </div>
               ) : (
-                <div className="p-12 text-center rounded-2xl bg-white border border-[#E5E3DA] shadow-xs">
-                  <div className="w-12 h-12 rounded-2xl bg-[#F7F6F1] border border-[#E5E3DA] text-[#66758A] flex items-center justify-center mx-auto mb-3">
+                <div className="p-12 text-center rounded-2xl bg-white border border-[#E3E0D6] shadow-xs">
+                  <div className="w-12 h-12 rounded-2xl bg-[#F7F6F1] border border-[#E3E0D6] text-[#526277] flex items-center justify-center mx-auto mb-3">
                     <IconBolt className="w-6 h-6 text-[#142A3B]" />
                   </div>
                   <h3 className="text-base font-bold text-[#142A3B] mb-1">Select a Stress Scenario</h3>
-                  <p className="text-xs text-[#66758A] max-w-md mx-auto">
+                  <p className="text-xs text-[#526277] max-w-md mx-auto">
                     Choose any macroeconomic or sector shock scenario on the left to compute projected asset drawdowns and verify downside protection.
                   </p>
                 </div>
@@ -256,7 +256,7 @@ export function StressScenariosView({
 
       {/* Part 3: Regime-Aware Historical Indian Crisis Replay (FR-D02) */}
       {crisisReplay && (
-        <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs space-y-5">
+        <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E3E0D6] shadow-xs space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EFECE4] pb-4">
             <div>
               <div className="flex items-center gap-2 mb-1">
@@ -287,21 +287,21 @@ export function StressScenariosView({
             {crisisReplay.episode_replays.map((ep) => {
               const beatsBench = ep.capital_preservation_vs_benchmark_pct > 0;
               return (
-                <div key={ep.episode_id} className="p-4 rounded-2xl bg-[#F7F6F1] border border-[#E5E3DA] flex flex-col justify-between space-y-3">
+                <div key={ep.episode_id} className="p-4 rounded-2xl bg-[#F7F6F1] border border-[#E3E0D6] flex flex-col justify-between space-y-3">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#142A3B]">{ep.title}</span>
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white border border-[#E5E3DA] text-[#66758A]">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white border border-[#E3E0D6] text-[#526277]">
                         {ep.period}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-                      <div className="p-2 rounded-lg bg-white border border-[#E5E3DA]">
-                        <span className="text-[10px] text-[#66758A] uppercase font-bold block">NIFTY 50 Shock</span>
+                      <div className="p-2 rounded-lg bg-white border border-[#E3E0D6]">
+                        <span className="text-[10px] text-[#526277] uppercase font-bold block">NIFTY 50 Shock</span>
                         <span className="font-bold text-[#B91C1C] tabular-nums">{ep.nifty50_drawdown_pct.toFixed(1)}%</span>
                       </div>
-                      <div className="p-2 rounded-lg bg-white border border-[#E5E3DA]">
-                        <span className="text-[10px] text-[#66758A] uppercase font-bold block">Portfolio Est.</span>
+                      <div className="p-2 rounded-lg bg-white border border-[#E3E0D6]">
+                        <span className="text-[10px] text-[#526277] uppercase font-bold block">Portfolio Est.</span>
                         <span className="font-bold text-[#B45309] tabular-nums">{ep.portfolio_estimated_drawdown_pct.toFixed(1)}%</span>
                       </div>
                     </div>
@@ -312,7 +312,7 @@ export function StressScenariosView({
                     </div>
                     <p className="text-[11px] text-[#4A5568] leading-relaxed">{ep.play_book}</p>
                   </div>
-                  <div className="pt-2 border-t border-[#E5E3DA] text-[10px] text-[#66758A] flex items-center justify-between">
+                  <div className="pt-2 border-t border-[#E3E0D6] text-[10px] text-[#526277] flex items-center justify-between">
                     <span>Most resilient: <strong className="text-[#142A3B]">{ep.most_resilient_holdings.map((h) => h.symbol).join(", ")}</strong></span>
                     <span>Recovery: {ep.recovery_months}m</span>
                   </div>

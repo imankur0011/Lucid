@@ -274,16 +274,16 @@ export function VersionComparisonModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#142A3B]/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fadeIn">
-      <div className="bg-white border border-[#E5E3DA] rounded-3xl max-w-5xl w-full p-5 sm:p-7 shadow-2xl relative my-6 max-h-[92vh] flex flex-col animate-scaleUp">
+      <div className="bg-white border border-[#E3E0D6] rounded-3xl max-w-5xl w-full p-5 sm:p-7 shadow-2xl relative my-6 max-h-[92vh] flex flex-col animate-scaleUp">
         {/* Modal Header */}
-        <div className="flex justify-between items-start pb-4 border-b border-[#E5E3DA] shrink-0">
+        <div className="flex justify-between items-start pb-4 border-b border-[#E3E0D6] shrink-0">
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider">
                 Portfolio &amp; Version Comparison
               </span>
               <span className="text-[#94A3B8]">&bull;</span>
-              <span className="text-xs text-[#66758A]">Side-by-Side Allocation &amp; Risk Audit</span>
+              <span className="text-xs text-[#526277]">Side-by-Side Allocation &amp; Risk Audit</span>
             </div>
             <h2 className="text-xl font-bold text-[#142A3B] flex items-center gap-2">
               <IconCompare className="w-5 h-5 text-[#285C4D]" />
@@ -293,7 +293,7 @@ export function VersionComparisonModal({
           <button
             onClick={onClose}
             type="button"
-            className="p-2 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] hover:border-[#D6D3C8] text-[#66758A] hover:text-[#142A3B] transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] hover:border-[#D6D3C8] text-[#526277] hover:text-[#142A3B] transition-colors cursor-pointer"
             aria-label="Close comparison dialog"
           >
             <IconX className="w-5 h-5" />
@@ -301,7 +301,7 @@ export function VersionComparisonModal({
         </div>
 
         {/* Dropdown Selectors Toolbar (NO raw UUIDs!) */}
-        <div className="py-4 border-b border-[#E5E3DA] shrink-0 bg-[#FDFBF7] -mx-5 sm:-mx-7 px-5 sm:px-7">
+        <div className="py-4 border-b border-[#E3E0D6] shrink-0 bg-[#FDFBF7] -mx-5 sm:-mx-7 px-5 sm:px-7">
           <div className="grid grid-cols-1 md:grid-cols-11 gap-3 items-center">
             {/* Baseline Dropdown (Version A) */}
             <div className="md:col-span-5 space-y-1">
@@ -316,7 +316,7 @@ export function VersionComparisonModal({
                 id="compare-select-a"
                 value={versionAId}
                 onChange={(e) => setVersionAId(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-white border border-[#E5E3DA] text-xs font-medium text-[#142A3B] shadow-2xs focus:outline-none focus:border-[#285C4D] focus:ring-1 focus:ring-[#285C4D] cursor-pointer"
+                className="w-full px-3 py-2.5 rounded-xl bg-white border border-[#E3E0D6] text-xs font-medium text-[#142A3B] shadow-2xs focus:outline-none focus:border-[#285C4D] focus:ring-1 focus:ring-[#285C4D] cursor-pointer"
               >
                 {options.map((opt) => (
                   <option key={`a-${opt.version_id}`} value={opt.version_id}>
@@ -331,7 +331,7 @@ export function VersionComparisonModal({
               <button
                 onClick={handleSwapSides}
                 type="button"
-                className="p-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] hover:border-[#285C4D] text-[#142A3B] transition-all cursor-pointer shadow-2xs flex items-center justify-center"
+                className="p-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E3E0D6] hover:border-[#285C4D] text-[#142A3B] transition-all cursor-pointer shadow-2xs flex items-center justify-center"
                 title="Swap baseline and target comparison"
                 aria-label="Swap sides"
               >
@@ -352,7 +352,7 @@ export function VersionComparisonModal({
                 id="compare-select-b"
                 value={versionBId}
                 onChange={(e) => setVersionBId(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-white border border-[#E5E3DA] text-xs font-medium text-[#142A3B] shadow-2xs focus:outline-none focus:border-[#285C4D] focus:ring-1 focus:ring-[#285C4D] cursor-pointer"
+                className="w-full px-3 py-2.5 rounded-xl bg-white border border-[#E3E0D6] text-xs font-medium text-[#142A3B] shadow-2xs focus:outline-none focus:border-[#285C4D] focus:ring-1 focus:ring-[#285C4D] cursor-pointer"
               >
                 {options.map((opt) => (
                   <option key={`b-${opt.version_id}`} value={opt.version_id}>
@@ -372,7 +372,7 @@ export function VersionComparisonModal({
               </span>
             </div>
           ) : isIdentical ? (
-            <div className="mt-2 text-center text-xs text-[#66758A]">
+            <div className="mt-2 text-center text-xs text-[#526277]">
               Comparing the same portfolio version against itself. Pick a different target from the dropdown above to observe allocation and risk deltas.
             </div>
           ) : null}
@@ -388,7 +388,7 @@ export function VersionComparisonModal({
         {/* Modal Scrollable Body */}
         <div className="flex-1 overflow-y-auto py-4 space-y-5">
           {loading ? (
-            <div className="py-16 text-center text-xs text-[#66758A] space-y-2">
+            <div className="py-16 text-center text-xs text-[#526277] space-y-2">
               <div className="inline-block w-6 h-6 border-2 border-[#285C4D]/30 border-t-[#285C4D] rounded-full animate-spin"></div>
               <p className="font-semibold text-[#142A3B]">Computing cross-portfolio deltas and holdings...</p>
             </div>
@@ -397,9 +397,9 @@ export function VersionComparisonModal({
               {/* Visual Side-by-Side Summary Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Side A Card */}
-                <div className="p-4 rounded-2xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-2.5">
+                <div className="p-4 rounded-2xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-[#142A3B] uppercase tracking-wider bg-white px-2 py-0.5 rounded border border-[#E5E3DA]">
+                    <span className="text-[11px] font-bold text-[#142A3B] uppercase tracking-wider bg-white px-2 py-0.5 rounded border border-[#E3E0D6]">
                       BASELINE (SIDE A)
                     </span>
                     <div className="flex items-center gap-2">
@@ -413,7 +413,7 @@ export function VersionComparisonModal({
                           {openingVersionId === selectedA.version_id ? "Opening..." : "Open in Dashboard"}
                         </button>
                       )}
-                      <span className="text-xs text-[#66758A] font-semibold">
+                      <span className="text-xs text-[#526277] font-semibold">
                         v#{comparisonResult.version_a.version_number}
                       </span>
                     </div>
@@ -422,7 +422,7 @@ export function VersionComparisonModal({
                     <h3 className="text-base font-bold text-[#142A3B] truncate">
                       {comparisonResult.version_a.portfolio_name || selectedA?.portfolio_name || "Portfolio A"}
                     </h3>
-                    <div className="text-xs text-[#66758A] flex items-center gap-2 mt-0.5">
+                    <div className="text-xs text-[#526277] flex items-center gap-2 mt-0.5">
                       <span className="font-bold text-[#285C4D]">
                         ₹{Number(comparisonResult.version_a.investment_amount).toLocaleString("en-IN")}
                       </span>
@@ -434,17 +434,17 @@ export function VersionComparisonModal({
                       <span>{comparisonResult.version_a.holdings_count ?? selectedA?.holdings_count ?? 0} holdings</span>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 pt-1 border-t border-[#E5E3DA]/60 text-xs">
+                  <div className="grid grid-cols-3 gap-2 pt-1 border-t border-[#E3E0D6]/60 text-xs">
                     <div>
-                      <span className="text-[#66758A] text-[10px] uppercase font-bold block">Exp Return</span>
+                      <span className="text-[#526277] text-[10px] uppercase font-bold block">Exp Return</span>
                       <span className="font-bold text-[#142A3B]">{comparisonResult.version_a.expected_return_pct?.toFixed(2)}%</span>
                     </div>
                     <div>
-                      <span className="text-[#66758A] text-[10px] uppercase font-bold block">Volatility</span>
+                      <span className="text-[#526277] text-[10px] uppercase font-bold block">Volatility</span>
                       <span className="font-bold text-[#142A3B]">{comparisonResult.version_a.expected_volatility_pct?.toFixed(2)}%</span>
                     </div>
                     <div>
-                      <span className="text-[#66758A] text-[10px] uppercase font-bold block">Diversification</span>
+                      <span className="text-[#526277] text-[10px] uppercase font-bold block">Diversification</span>
                       <span className="font-bold text-[#285C4D]">{comparisonResult.version_a.diversification_score?.toFixed(1)}/100</span>
                     </div>
                   </div>
@@ -476,7 +476,7 @@ export function VersionComparisonModal({
                     <h3 className="text-base font-bold text-[#142A3B] truncate">
                       {comparisonResult.version_b.portfolio_name || selectedB?.portfolio_name || "Portfolio B"}
                     </h3>
-                    <div className="text-xs text-[#66758A] flex items-center gap-2 mt-0.5">
+                    <div className="text-xs text-[#526277] flex items-center gap-2 mt-0.5">
                       <span className="font-bold text-[#285C4D]">
                         ₹{Number(comparisonResult.version_b.investment_amount).toLocaleString("en-IN")}
                       </span>
@@ -507,8 +507,8 @@ export function VersionComparisonModal({
 
               {/* Metric Deltas Highlights */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-xl bg-white border border-[#E5E3DA] shadow-2xs">
-                  <div className="text-[11px] text-[#66758A] font-bold uppercase tracking-wider">
+                <div className="p-3.5 rounded-xl bg-white border border-[#E3E0D6] shadow-2xs">
+                  <div className="text-[11px] text-[#526277] font-bold uppercase tracking-wider">
                     Expected Return Delta
                   </div>
                   <div
@@ -517,7 +517,7 @@ export function VersionComparisonModal({
                         ? "text-[#166534]"
                         : comparisonResult.deltas.delta_return_pct < 0
                         ? "text-[#B91C1C]"
-                        : "text-[#66758A]"
+                        : "text-[#526277]"
                     }`}
                   >
                     {comparisonResult.deltas.delta_return_pct > 0 ? (
@@ -530,13 +530,13 @@ export function VersionComparisonModal({
                       {comparisonResult.deltas.delta_return_pct.toFixed(2)}%
                     </span>
                   </div>
-                  <div className="text-[11px] text-[#66758A] mt-0.5">
+                  <div className="text-[11px] text-[#526277] mt-0.5">
                     {comparisonResult.version_a.expected_return_pct?.toFixed(2)}% &rarr; {comparisonResult.version_b.expected_return_pct?.toFixed(2)}%
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-white border border-[#E5E3DA] shadow-2xs">
-                  <div className="text-[11px] text-[#66758A] font-bold uppercase tracking-wider">
+                <div className="p-3.5 rounded-xl bg-white border border-[#E3E0D6] shadow-2xs">
+                  <div className="text-[11px] text-[#526277] font-bold uppercase tracking-wider">
                     Expected Volatility Delta
                   </div>
                   <div
@@ -545,7 +545,7 @@ export function VersionComparisonModal({
                         ? "text-[#166534]"
                         : comparisonResult.deltas.delta_volatility_pct > 0
                         ? "text-[#B45309]"
-                        : "text-[#66758A]"
+                        : "text-[#526277]"
                     }`}
                   >
                     <span>
@@ -553,13 +553,13 @@ export function VersionComparisonModal({
                       {comparisonResult.deltas.delta_volatility_pct.toFixed(2)}%
                     </span>
                   </div>
-                  <div className="text-[11px] text-[#66758A] mt-0.5">
+                  <div className="text-[11px] text-[#526277] mt-0.5">
                     {comparisonResult.version_a.expected_volatility_pct?.toFixed(2)}% &rarr; {comparisonResult.version_b.expected_volatility_pct?.toFixed(2)}%
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-white border border-[#E5E3DA] shadow-2xs">
-                  <div className="text-[11px] text-[#66758A] font-bold uppercase tracking-wider">
+                <div className="p-3.5 rounded-xl bg-white border border-[#E3E0D6] shadow-2xs">
+                  <div className="text-[11px] text-[#526277] font-bold uppercase tracking-wider">
                     Diversification Delta
                   </div>
                   <div
@@ -568,7 +568,7 @@ export function VersionComparisonModal({
                         ? "text-[#285C4D]"
                         : comparisonResult.deltas.delta_diversification < 0
                         ? "text-[#B91C1C]"
-                        : "text-[#66758A]"
+                        : "text-[#526277]"
                     }`}
                   >
                     <span>
@@ -576,7 +576,7 @@ export function VersionComparisonModal({
                       {comparisonResult.deltas.delta_diversification.toFixed(1)} pts
                     </span>
                   </div>
-                  <div className="text-[11px] text-[#66758A] mt-0.5">
+                  <div className="text-[11px] text-[#526277] mt-0.5">
                     {comparisonResult.version_a.diversification_score?.toFixed(1)} &rarr; {comparisonResult.version_b.diversification_score?.toFixed(1)} / 100
                   </div>
                 </div>
@@ -596,7 +596,7 @@ export function VersionComparisonModal({
                       <span className="px-2 py-0.5 rounded bg-white text-[#991B1B] border border-[#FECACA]">
                         -{comparisonResult.change_log.counts.removed} Exited
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-white text-[#142A3B] border border-[#E5E3DA]">
+                      <span className="px-2 py-0.5 rounded bg-white text-[#142A3B] border border-[#E3E0D6]">
                         {comparisonResult.change_log.counts.increased + comparisonResult.change_log.counts.trimmed} Adjusted
                       </span>
                     </div>
@@ -610,7 +610,7 @@ export function VersionComparisonModal({
                   {comparisonResult.change_log.position_actions.length > 0 && (
                     <ul className="grid grid-cols-1 md:grid-cols-2 gap-1.5 pt-1 text-xs text-[#4A5568]">
                       {comparisonResult.change_log.position_actions.slice(0, 6).map((act, idx) => (
-                        <li key={idx} className="bg-white/90 px-2.5 py-1.5 rounded-lg border border-[#E5E3DA]">
+                        <li key={idx} className="bg-white/90 px-2.5 py-1.5 rounded-lg border border-[#E3E0D6]">
                           <strong className="text-[#142A3B]">{act.action}:</strong> {act.narrative}
                         </li>
                       ))}
@@ -620,8 +620,8 @@ export function VersionComparisonModal({
               )}
 
               {/* Comparison Tabs (Stocks vs Sectors) */}
-              <div className="rounded-2xl border border-[#E5E3DA] overflow-hidden bg-white shadow-xs">
-                <div className="px-4 py-3 bg-[#FDFBF7] border-b border-[#E5E3DA] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+              <div className="rounded-2xl border border-[#E3E0D6] overflow-hidden bg-white shadow-xs">
+                <div className="px-4 py-3 bg-[#FDFBF7] border-b border-[#E3E0D6] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setActiveViewMode("stocks")}
@@ -629,7 +629,7 @@ export function VersionComparisonModal({
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         activeViewMode === "stocks"
                           ? "bg-[#142A3B] text-white shadow-2xs"
-                          : "bg-white text-[#66758A] border border-[#E5E3DA] hover:bg-[#F7F6F1]"
+                          : "bg-white text-[#526277] border border-[#E3E0D6] hover:bg-[#F7F6F1]"
                       }`}
                     >
                       Individual Stocks ({comparisonResult.holdings_comparison.length})
@@ -640,7 +640,7 @@ export function VersionComparisonModal({
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         activeViewMode === "sectors"
                           ? "bg-[#142A3B] text-white shadow-2xs"
-                          : "bg-white text-[#66758A] border border-[#E5E3DA] hover:bg-[#F7F6F1]"
+                          : "bg-white text-[#526277] border border-[#E3E0D6] hover:bg-[#F7F6F1]"
                       }`}
                     >
                       Sector Distribution ({sectorDifferences.length})
@@ -653,7 +653,7 @@ export function VersionComparisonModal({
                       placeholder="Search stock or sector..."
                       value={searchFilter}
                       onChange={(e) => setSearchFilter(e.target.value)}
-                      className="w-full sm:w-56 px-3 py-1.5 rounded-lg bg-white border border-[#E5E3DA] text-xs focus:outline-none focus:border-[#285C4D]"
+                      className="w-full sm:w-56 px-3 py-1.5 rounded-lg bg-white border border-[#E3E0D6] text-xs focus:outline-none focus:border-[#285C4D]"
                     />
                   )}
                 </div>
@@ -662,7 +662,7 @@ export function VersionComparisonModal({
                 {activeViewMode === "stocks" && (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase border-b border-[#E5E3DA] text-[11px] font-bold">
+                      <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase border-b border-[#E3E0D6] text-[11px] font-bold">
                         <tr>
                           <th className="px-4 py-3">Instrument &amp; Company</th>
                           <th className="px-4 py-3">Sector</th>
@@ -672,7 +672,7 @@ export function VersionComparisonModal({
                           <th className="px-4 py-3 text-center">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E5E3DA]">
+                      <tbody className="divide-y divide-[#E3E0D6]">
                         {filteredHoldings.map((item) => {
                           const isUp = item.weight_delta > 0;
                           const isDown = item.weight_delta < 0;
@@ -683,7 +683,7 @@ export function VersionComparisonModal({
                             <tr key={item.symbol} className="hover:bg-[#FDFBF7] transition-colors">
                               <td className="px-4 py-3 font-bold text-[#142A3B]">
                                 <div>{item.symbol}</div>
-                                <div className="text-[11px] font-normal text-[#66758A] truncate max-w-[200px]">
+                                <div className="text-[11px] font-normal text-[#526277] truncate max-w-[200px]">
                                   {item.security_name}
                                 </div>
                               </td>
@@ -701,7 +701,7 @@ export function VersionComparisonModal({
                                       ? "bg-[#F0FDF4] text-[#166534] border border-[#BBF7D0]"
                                       : isDown
                                       ? "bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]"
-                                      : "text-[#66758A]"
+                                      : "text-[#526277]"
                                   }`}
                                 >
                                   {isUp ? "+" : ""}
@@ -735,7 +735,7 @@ export function VersionComparisonModal({
                 {activeViewMode === "sectors" && (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase border-b border-[#E5E3DA] text-[11px] font-bold">
+                      <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase border-b border-[#E3E0D6] text-[11px] font-bold">
                         <tr>
                           <th className="px-4 py-3">Economic Sector</th>
                           <th className="px-4 py-3 text-right">Baseline Wt (A)</th>
@@ -743,7 +743,7 @@ export function VersionComparisonModal({
                           <th className="px-4 py-3 text-right">Net Sector Shift</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E5E3DA]">
+                      <tbody className="divide-y divide-[#E3E0D6]">
                         {sectorDifferences.map((sec) => {
                           const isUp = sec.delta > 0;
                           const isDown = sec.delta < 0;
@@ -763,7 +763,7 @@ export function VersionComparisonModal({
                                       ? "bg-[#F0FDF4] text-[#166534] border border-[#BBF7D0]"
                                       : isDown
                                       ? "bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]"
-                                      : "text-[#66758A]"
+                                      : "text-[#526277]"
                                   }`}
                                 >
                                   {isUp ? "+" : ""}
@@ -780,15 +780,15 @@ export function VersionComparisonModal({
               </div>
             </div>
           ) : (
-            <div className="py-16 text-center text-xs text-[#66758A]">
+            <div className="py-16 text-center text-xs text-[#526277]">
               Choose two portfolios or versions from the dropdowns above to generate comparison metrics.
             </div>
           )}
         </div>
 
         {/* Modal Footer */}
-        <div className="pt-4 border-t border-[#E5E3DA] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="text-[11px] text-[#66758A]">
+        <div className="pt-4 border-t border-[#E3E0D6] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="text-[11px] text-[#526277]">
             Lucid Risk Advisory: Comparative models reflect mathematical weight deltas and historical factor sensitivities.
           </div>
           <div className="flex items-center gap-2">

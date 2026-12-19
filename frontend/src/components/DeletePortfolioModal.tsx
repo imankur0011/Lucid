@@ -124,13 +124,13 @@ export function DeletePortfolioModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs overscroll-contain animate-fadeIn">
       <div
-        className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl bg-white border border-[#E5E3DA] shadow-xl overflow-hidden animate-scaleUp"
+        className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl bg-white border border-[#E3E0D6] shadow-xl overflow-hidden animate-scaleUp"
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-portfolio-title"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-[#E5E3DA] bg-[#FDFBF7] shrink-0">
+        <div className="flex items-center justify-between p-5 border-b border-[#E3E0D6] bg-[#FDFBF7] shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center shrink-0">
               <IconTrash className="w-5 h-5" />
@@ -139,7 +139,7 @@ export function DeletePortfolioModal({
               <h3 id="delete-portfolio-title" className="text-base font-bold text-[#142A3B]">
                 {dialogTitle}
               </h3>
-              <p className="text-xs text-[#66758A]">
+              <p className="text-xs text-[#526277]">
                 {isDeleteAll
                   ? "Wiping all saved portfolios from account"
                   : count > 1
@@ -152,7 +152,7 @@ export function DeletePortfolioModal({
             onClick={onClose}
             disabled={isDeleting}
             type="button"
-            className="p-1.5 text-[#66758A] hover:text-[#142A3B] hover:bg-[#E5E3DA]/50 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-[#526277] hover:text-[#142A3B] hover:bg-[#E3E0D6]/50 rounded-lg transition-colors cursor-pointer"
             aria-label="Close dialog"
           >
             <IconX className="w-5 h-5" />
@@ -179,15 +179,15 @@ export function DeletePortfolioModal({
               )}
             </div>
 
-            <div className="max-h-48 overflow-y-auto space-y-2 border border-[#E5E3DA] rounded-xl p-2.5 bg-[#FDFBF7]">
+            <div className="max-h-48 overflow-y-auto space-y-2 border border-[#E3E0D6] rounded-xl p-2.5 bg-[#FDFBF7]">
               {itemsToDelete.map((item) => (
                 <div
                   key={item.portfolio_id}
-                  className="p-2.5 rounded-lg bg-white border border-[#E5E3DA] flex items-center justify-between gap-3 text-xs"
+                  className="p-2.5 rounded-lg bg-white border border-[#E3E0D6] flex items-center justify-between gap-3 text-xs"
                 >
                   <div className="min-w-0">
                     <div className="font-bold text-[#142A3B] truncate">{item.portfolio_name}</div>
-                    <div className="text-[11px] text-[#66758A] flex items-center gap-2 mt-0.5">
+                    <div className="text-[11px] text-[#526277] flex items-center gap-2 mt-0.5">
                       <span>v#{item.version_number}</span>
                       <span>•</span>
                       <span className="uppercase text-[#285C4D] font-medium">
@@ -217,7 +217,7 @@ export function DeletePortfolioModal({
                 : "this portfolio"}
               ? This action will immediately remove:
             </p>
-            <ul className="list-disc list-inside space-y-1 text-[#66758A] pl-1">
+            <ul className="list-disc list-inside space-y-1 text-[#526277] pl-1">
               <li>Stock allocations, integer whole-share decisions, and execution order slips</li>
               <li>Agent deliberation audit logs, reasoning evidence, and SEC/BSE filings links</li>
               <li>Scenario stress simulations and historical version snapshots</li>
@@ -229,12 +229,12 @@ export function DeletePortfolioModal({
         </div>
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-3 p-4 border-t border-[#E5E3DA] bg-[#FDFBF7] shrink-0">
+        <div className="flex items-center justify-end gap-3 p-4 border-t border-[#E3E0D6] bg-[#FDFBF7] shrink-0">
           <button
             onClick={onClose}
             disabled={isDeleting}
             type="button"
-            className="px-4 py-2 rounded-xl border border-[#E5E3DA] bg-white text-xs font-bold text-[#142A3B] hover:bg-[#F7F6F1] transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-xl border border-[#E3E0D6] bg-white text-xs font-bold text-[#142A3B] hover:bg-[#F7F6F1] transition-colors cursor-pointer"
           >
             Cancel
           </button>

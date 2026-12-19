@@ -487,7 +487,7 @@ export function OnboardingWizard({
   // If currently generating, show the honest multi-stage loader
   if (loading) {
     return (
-      <div className="max-w-2xl mx-auto my-12 bg-white rounded-2xl border border-[#E5E3DA] shadow-md p-8 sm:p-10 text-center space-y-6">
+      <div className="max-w-2xl mx-auto my-12 bg-white rounded-2xl border border-[#E3E0D6] shadow-md p-8 sm:p-10 text-center space-y-6">
         <div className="w-16 h-16 rounded-2xl bg-[#142A3B] text-white flex items-center justify-center font-bold text-2xl mx-auto animate-pulse">
           {BRAND.symbol}
         </div>
@@ -499,13 +499,13 @@ export function OnboardingWizard({
           <h2 className="text-2xl font-editorial text-[#142A3B]">
             Building Your Personalized Portfolio
           </h2>
-          <p className="text-xs text-[#66758A] max-w-md mx-auto">
+          <p className="text-xs text-[#526277] max-w-md mx-auto">
             Our fiduciary engine is solving for optimal risk-adjusted weights and calculating whole shares.
           </p>
         </div>
 
         {/* Dynamic Multi-Stage Message */}
-        <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] text-xs font-semibold text-[#142A3B] flex items-center justify-center gap-2.5">
+        <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] text-xs font-semibold text-[#142A3B] flex items-center justify-center gap-2.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[#285C4D] animate-ping"></span>
           <span>{generationStage || "Analyzing risk tolerance and historical covariance..."}</span>
         </div>
@@ -553,7 +553,7 @@ export function OnboardingWizard({
         <button
           onClick={onCancel}
           type="button"
-          className="text-xs font-semibold text-[#66758A] hover:text-[#142A3B] transition-colors cursor-pointer flex items-center gap-1.5"
+          className="text-xs font-semibold text-[#526277] hover:text-[#142A3B] transition-colors cursor-pointer flex items-center gap-1.5"
         >
           <IconX className="w-3.5 h-3.5" />
           <span>Save & Exit</span>
@@ -567,12 +567,12 @@ export function OnboardingWizard({
       </div>
 
       {/* Introductory Section & Mode Chooser */}
-      <div className="bg-[#FAF9F5] border border-[#E5E3DA] rounded-2xl p-5 sm:p-6 space-y-4">
+      <div className="bg-[#FAF9F5] border border-[#E3E0D6] rounded-2xl p-5 sm:p-6 space-y-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-editorial font-bold text-[#142A3B]">
             Let&apos;s understand your investment goals
           </h1>
-          <p className="text-xs sm:text-sm text-[#66758A] mt-1">
+          <p className="text-xs sm:text-sm text-[#526277] mt-1">
             Choose how you would like to share your investment requirements.
           </p>
         </div>
@@ -585,7 +585,7 @@ export function OnboardingWizard({
             className={`p-4 rounded-xl text-left border transition-all cursor-pointer relative ${
               wizardMode === "natural_language"
                 ? "bg-white border-[#142A3B] shadow-sm ring-1 ring-[#142A3B]"
-                : "bg-white border-[#E5E3DA] hover:border-[#CBD5E1]"
+                : "bg-white border-[#E3E0D6] hover:border-[#CBD5E1]"
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -597,7 +597,7 @@ export function OnboardingWizard({
                 Recommended
               </span>
             </div>
-            <p className="text-xs text-[#66758A] mt-1.5 leading-relaxed">
+            <p className="text-xs text-[#526277] mt-1.5 leading-relaxed">
               Express your targets, budget, and risk comfort in your own words. Lucid AI extracts everything automatically.
             </p>
           </button>
@@ -609,7 +609,7 @@ export function OnboardingWizard({
             className={`p-4 rounded-xl text-left border transition-all cursor-pointer relative ${
               wizardMode === "guided"
                 ? "bg-white border-[#142A3B] shadow-sm ring-1 ring-[#142A3B]"
-                : "bg-white border-[#E5E3DA] hover:border-[#CBD5E1]"
+                : "bg-white border-[#E3E0D6] hover:border-[#CBD5E1]"
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -621,7 +621,7 @@ export function OnboardingWizard({
                 Step-by-Step
               </span>
             </div>
-            <p className="text-xs text-[#66758A] mt-1.5 leading-relaxed">
+            <p className="text-xs text-[#526277] mt-1.5 leading-relaxed">
               Step-by-step structured questionnaire covering risk tolerance, time horizons, and sector guardrails.
             </p>
           </button>
@@ -638,7 +638,7 @@ export function OnboardingWizard({
       ) : (
         <>
           {/* Progress Bar */}
-          <div className="w-full bg-[#E5E3DA] h-1.5 rounded-full overflow-hidden">
+          <div className="w-full bg-[#E3E0D6] h-1.5 rounded-full overflow-hidden">
             <div
               className="bg-[#142A3B] h-full transition-all duration-300 rounded-full"
               style={{ width: `${(currentStep / totalSteps) * 100}%` }}
@@ -646,7 +646,7 @@ export function OnboardingWizard({
           </div>
 
           {/* Main Wizard Card */}
-          <div className="bg-white rounded-2xl border border-[#E5E3DA] shadow-md p-6 sm:p-8 space-y-8">
+          <div className="bg-white rounded-2xl border border-[#E3E0D6] shadow-md p-6 sm:p-8 space-y-8">
         {/* ======================================================= */}
         {/* STAGE 1: ABOUT YOU */}
         {/* ======================================================= */}
@@ -697,7 +697,7 @@ export function OnboardingWizard({
                     className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
                       experience === item.id
                         ? "border-[#142A3B] bg-[#F7F6F1] shadow-xs"
-                        : "border-[#E5E3DA] hover:border-[#D6D3C8]"
+                        : "border-[#E3E0D6] hover:border-[#D6D3C8]"
                     }`}
                   >
                     <div>
@@ -771,7 +771,7 @@ export function OnboardingWizard({
                     className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
                       knowledge === item.id
                         ? "border-[#142A3B] bg-[#F7F6F1] shadow-xs"
-                        : "border-[#E5E3DA] hover:border-[#D6D3C8]"
+                        : "border-[#E3E0D6] hover:border-[#D6D3C8]"
                     }`}
                   >
                     <div>
@@ -798,18 +798,21 @@ export function OnboardingWizard({
             </div>
 
             {/* Mobile Contact Number (Optional) */}
-            <div className="p-4 rounded-xl bg-white border border-[#E5E3DA] space-y-2">
-              <label className="block text-sm font-bold text-[#142A3B]">
+            <div className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-light)] space-y-2">
+              <label htmlFor="onboarding-mobile" className="block text-sm font-bold text-[var(--text-primary)]">
                 Mobile Phone Number (Optional)
               </label>
               <input
+                id="onboarding-mobile"
                 type="tel"
+                autoComplete="tel"
+                aria-describedby="onboarding-mobile-hint"
                 value={mobileNumber}
                 onChange={(e) => setMobileNumber(e.target.value)}
                 placeholder="+91 98765 43210"
-                className="w-full max-w-sm px-3.5 py-2.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] text-sm font-medium text-[#142A3B] focus:outline-none focus:border-[#142A3B]"
+                className="w-full max-w-sm h-10 px-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-sm font-medium text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand-navy)]"
               />
-              <p className="text-xs text-[#66758A]">
+              <p id="onboarding-mobile-hint" className="text-xs text-[var(--text-muted)]">
                 Used for SMS OTP verification, two-factor authorization, and portfolio drift alerts.
               </p>
             </div>
@@ -878,7 +881,7 @@ export function OnboardingWizard({
                   className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
                     goalType === g.id
                       ? "border-[#142A3B] bg-[#F7F6F1] shadow-xs"
-                      : "border-[#E5E3DA] hover:border-[#D6D3C8]"
+                      : "border-[#E3E0D6] hover:border-[#D6D3C8]"
                   }`}
                 >
                   <div className="w-9 h-9 rounded-xl bg-[#ECF3F0] border border-[#C6D8D1] flex items-center justify-center mb-2.5">
@@ -921,7 +924,7 @@ export function OnboardingWizard({
                     className={`px-3.5 py-2 rounded-lg text-sm font-semibold border transition-all cursor-pointer ${
                       targetCorpus === amt
                         ? "bg-[#142A3B] text-white border-[#142A3B]"
-                        : "bg-[#EFECE4] text-[#4A5568] border-[#E5E3DA] hover:border-[#D6D3C8]"
+                        : "bg-[#EFECE4] text-[#4A5568] border-[#E3E0D6] hover:border-[#D6D3C8]"
                     }`}
                   >
                     {amt >= 10000000
@@ -957,7 +960,7 @@ export function OnboardingWizard({
                 Initial Investment Capital (₹)
               </label>
               <div className="relative">
-                <span className="absolute left-3.5 top-2.5 text-base font-bold text-[#66758A]">
+                <span className="absolute left-3.5 top-2.5 text-base font-bold text-[#526277]">
                   ₹
                 </span>
                 <input
@@ -980,7 +983,7 @@ export function OnboardingWizard({
                     className={`px-3.5 py-2 rounded-lg text-sm font-semibold border transition-all cursor-pointer ${
                       capital === amt
                         ? "bg-[#142A3B] text-white border-[#142A3B]"
-                        : "bg-[#EFECE4] text-[#4A5568] border-[#E5E3DA] hover:border-[#D6D3C8]"
+                        : "bg-[#EFECE4] text-[#4A5568] border-[#E3E0D6] hover:border-[#D6D3C8]"
                     }`}
                   >
                     {formatINR(amt)}
@@ -1023,7 +1026,7 @@ export function OnboardingWizard({
                     className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
                       horizonMonths === h.months
                         ? "border-[#142A3B] bg-[#F7F6F1] shadow-xs"
-                        : "border-[#E5E3DA] hover:border-[#D6D3C8]"
+                        : "border-[#E3E0D6] hover:border-[#D6D3C8]"
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -1032,7 +1035,7 @@ export function OnboardingWizard({
                         className={`text-xs font-semibold px-2.5 py-0.5 rounded ${
                           h.sub === "Recommended"
                             ? "bg-[#ECF3F0] text-[#285C4D] font-bold"
-                            : "bg-[#EFECE4] text-[#66758A]"
+                            : "bg-[#EFECE4] text-[#526277]"
                         }`}
                       >
                         {h.sub}
@@ -1045,7 +1048,7 @@ export function OnboardingWizard({
             </div>
 
             {/* Horizon Guidance Note */}
-            <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] text-sm text-[#4A5568] leading-relaxed flex items-start gap-2.5">
+            <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] text-sm text-[#4A5568] leading-relaxed flex items-start gap-2.5">
               <IconLightbulb className="w-4 h-4 text-[#285C4D] shrink-0 mt-0.5" />
               <span><strong>Why horizon matters:</strong> Equities fluctuate in the short run. A 3-to-5 year window provides the time needed for quality companies to grow earnings and recover from short-term market dips.</span>
             </div>
@@ -1088,7 +1091,7 @@ export function OnboardingWizard({
             {/* Questions List */}
             <div className="space-y-5">
               {(questions.length > 0 ? questions : []).map((q, idx) => (
-                <div key={q.question_id} className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-3">
+                <div key={q.question_id} className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-3">
                   <div className="text-sm font-bold text-[#142A3B]">
                     {idx + 1}. {q.question_text}
                   </div>
@@ -1104,7 +1107,7 @@ export function OnboardingWizard({
                           className={`p-3.5 rounded-lg border text-left text-sm font-medium transition-all cursor-pointer flex items-center justify-between ${
                             isSelected
                               ? "border-[#142A3B] bg-white text-[#142A3B] font-bold shadow-xs"
-                              : "border-[#E5E3DA] bg-white text-[#4A5568] hover:border-[#D6D3C8]"
+                              : "border-[#E3E0D6] bg-white text-[#4A5568] hover:border-[#D6D3C8]"
                           }`}
                         >
                           <span>{opt.option_label}</span>
@@ -1155,7 +1158,7 @@ export function OnboardingWizard({
                         className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
                           calculatedRisk === item.cat
                             ? "border-[#142A3B] bg-[#F7F6F1] shadow-xs"
-                            : "border-[#E5E3DA] hover:border-[#D6D3C8]"
+                            : "border-[#E3E0D6] hover:border-[#D6D3C8]"
                         }`}
                       >
                         <div className="text-base font-bold text-[#142A3B]">{item.title}</div>
@@ -1168,11 +1171,11 @@ export function OnboardingWizard({
             </div>
 
             {/* Live Profile Calculated Pill */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E3DA] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E3E0D6] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-bold text-[#142A3B]">Assessed Risk Category:</span>
-                  <span className="text-xs text-[#66758A]">
+                  <span className="text-xs text-[#526277]">
                     (SEBI Suitability Guardrail Active)
                   </span>
                 </div>
@@ -1192,7 +1195,7 @@ export function OnboardingWizard({
                   ? "bg-[#C2410C] text-white"
                   : calculatedRisk === "moderate"
                   ? "bg-[#166534] text-white"
-                  : "bg-[#1D4ED8] text-white"
+                  : "bg-[#1E4B7A] text-white"
               }`}>
                 {calculatedRisk.replace("_", " ")}
               </span>
@@ -1240,7 +1243,7 @@ export function OnboardingWizard({
                       className={`p-3.5 rounded-xl border text-sm font-medium text-left transition-all cursor-pointer ${
                         isExcluded
                           ? "border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C] font-bold"
-                          : "border-[#E5E3DA] bg-white text-[#4A5568] hover:border-[#D6D3C8]"
+                          : "border-[#E3E0D6] bg-white text-[#4A5568] hover:border-[#D6D3C8]"
                       }`}
                     >
                       <div className="flex items-center justify-between">
@@ -1279,15 +1282,15 @@ export function OnboardingWizard({
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs text-[#142A3B]">
-                <div className="p-3 rounded-lg bg-white/90 border border-[#E5E3DA] flex items-center gap-2">
+                <div className="p-3 rounded-lg bg-white/90 border border-[#E3E0D6] flex items-center gap-2">
                   <IconCheck className="w-3.5 h-3.5 text-[#285C4D] shrink-0" />
                   <span><strong>Zero Cash Drag:</strong> Calibrated to whole-share lot sizes</span>
                 </div>
-                <div className="p-3 rounded-lg bg-white/90 border border-[#E5E3DA] flex items-center gap-2">
+                <div className="p-3 rounded-lg bg-white/90 border border-[#E3E0D6] flex items-center gap-2">
                   <IconCheck className="w-3.5 h-3.5 text-[#285C4D] shrink-0" />
                   <span><strong>Goal-Tuned Picks:</strong> Tailored to {goalName}</span>
                 </div>
-                <div className="p-3 rounded-lg bg-white/90 border border-[#E5E3DA] flex items-center gap-2">
+                <div className="p-3 rounded-lg bg-white/90 border border-[#E3E0D6] flex items-center gap-2">
                   <IconCheck className="w-3.5 h-3.5 text-[#285C4D] shrink-0" />
                   <span><strong>Risk Policies:</strong> &le;25% stock / &le;40% sector</span>
                 </div>
@@ -1295,7 +1298,7 @@ export function OnboardingWizard({
             </div>
 
             {/* Built-in Safety Rules */}
-            <div className="p-4.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-2">
+            <div className="p-4.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-2">
               <span className="text-xs font-bold text-[#142A3B] uppercase tracking-wider">
                 Fiduciary Concentration Rules (Active by Default)
               </span>
@@ -1335,10 +1338,10 @@ export function OnboardingWizard({
             </div>
 
             {/* Summary Review Cards */}
-            <div className="divide-y divide-[#E5E3DA] border border-[#E5E3DA] rounded-xl overflow-hidden bg-[#F7F6F1]">
+            <div className="divide-y divide-[#E3E0D6] border border-[#E3E0D6] rounded-xl overflow-hidden bg-[#F7F6F1]">
               <div className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-[#66758A] uppercase font-bold">Investment Capital</div>
+                  <div className="text-xs text-[#526277] uppercase font-bold">Investment Capital</div>
                   <div className="text-lg font-bold text-[#142A3B] tabular-nums">
                     {formatINR(capital)}
                   </div>
@@ -1346,7 +1349,7 @@ export function OnboardingWizard({
                 <button
                   type="button"
                   onClick={() => setCurrentStep(3)}
-                  className="text-sm font-bold text-[#4338CA] hover:underline cursor-pointer"
+                  className="text-sm font-bold text-[#1E4B7A] hover:underline cursor-pointer"
                 >
                   Edit
                 </button>
@@ -1354,7 +1357,7 @@ export function OnboardingWizard({
 
               <div className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-[#66758A] uppercase font-bold">Investment Horizon</div>
+                  <div className="text-xs text-[#526277] uppercase font-bold">Investment Horizon</div>
                   <div className="text-lg font-bold text-[#142A3B]">
                     {horizonMonths / 12} Years ({horizonMonths} Months)
                   </div>
@@ -1362,7 +1365,7 @@ export function OnboardingWizard({
                 <button
                   type="button"
                   onClick={() => setCurrentStep(3)}
-                  className="text-sm font-bold text-[#4338CA] hover:underline cursor-pointer"
+                  className="text-sm font-bold text-[#1E4B7A] hover:underline cursor-pointer"
                 >
                   Edit
                 </button>
@@ -1370,7 +1373,7 @@ export function OnboardingWizard({
 
               <div className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-[#66758A] uppercase font-bold">Assessed Risk Profile</div>
+                  <div className="text-xs text-[#526277] uppercase font-bold">Assessed Risk Profile</div>
                   <div className="text-lg font-bold text-[#285C4D] uppercase tracking-wide">
                     {calculatedRisk.replace("_", " ")}
                   </div>
@@ -1378,7 +1381,7 @@ export function OnboardingWizard({
                 <button
                   type="button"
                   onClick={() => setCurrentStep(4)}
-                  className="text-sm font-bold text-[#4338CA] hover:underline cursor-pointer"
+                  className="text-sm font-bold text-[#1E4B7A] hover:underline cursor-pointer"
                 >
                   Edit
                 </button>
@@ -1386,7 +1389,7 @@ export function OnboardingWizard({
 
               <div className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-[#66758A] uppercase font-bold">Goal Name</div>
+                  <div className="text-xs text-[#526277] uppercase font-bold">Goal Name</div>
                   <div className="text-lg font-bold text-[#142A3B]">
                     {goalName}
                   </div>
@@ -1394,7 +1397,7 @@ export function OnboardingWizard({
                 <button
                   type="button"
                   onClick={() => setCurrentStep(2)}
-                  className="text-sm font-bold text-[#4338CA] hover:underline cursor-pointer"
+                  className="text-sm font-bold text-[#1E4B7A] hover:underline cursor-pointer"
                 >
                   Edit
                 </button>
@@ -1402,7 +1405,7 @@ export function OnboardingWizard({
 
               <div className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-[#66758A] uppercase font-bold">Sector Exclusions</div>
+                  <div className="text-xs text-[#526277] uppercase font-bold">Sector Exclusions</div>
                   <div className="text-base font-semibold text-[#142A3B]">
                     {excludedSectors.length > 0
                       ? excludedSectors.join(", ")
@@ -1412,7 +1415,7 @@ export function OnboardingWizard({
                 <button
                   type="button"
                   onClick={() => setCurrentStep(5)}
-                  className="text-sm font-bold text-[#4338CA] hover:underline cursor-pointer"
+                  className="text-sm font-bold text-[#1E4B7A] hover:underline cursor-pointer"
                 >
                   Edit
                 </button>
@@ -1420,7 +1423,7 @@ export function OnboardingWizard({
 
               <div className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-[#66758A] uppercase font-bold">Stock Count &amp; Allocation Sizing</div>
+                  <div className="text-xs text-[#526277] uppercase font-bold">Stock Count &amp; Allocation Sizing</div>
                   <div className="text-base font-semibold text-[#142A3B]">
                     Dynamically Determined by Lucid AI (Calibrated to {formatINR(capital)})
                   </div>
@@ -1442,7 +1445,7 @@ export function OnboardingWizard({
         )}
 
         {/* Wizard Navigation Footer */}
-        <div className="flex items-center justify-between pt-4 border-t border-[#E5E3DA]">
+        <div className="flex items-center justify-between pt-4 border-t border-[#E3E0D6]">
           {currentStep > 1 ? (
             <button
               onClick={handleBack}

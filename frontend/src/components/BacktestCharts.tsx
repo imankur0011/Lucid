@@ -245,7 +245,7 @@ export function BacktestGrowthChart({
             <span className="w-3 h-3 rounded-full bg-[#16A34A] inline-block" /> Lucid Portfolio
           </span>
           {hasNifty50 && (
-            <span className="flex items-center gap-1.5 text-[#1D4ED8]">
+            <span className="flex items-center gap-1.5 text-[#1E4B7A]">
               <span className="w-3 h-3 rounded-full bg-[#2563EB] inline-block" /> Nifty 50 TRI
             </span>
           )}
@@ -261,7 +261,7 @@ export function BacktestGrowthChart({
           )}
         </div>
 
-        <div className="flex items-center gap-1 bg-[#F7F6F1] p-1 rounded-xl border border-[#E5E3DA]">
+        <div className="flex items-center gap-1 bg-[#F7F6F1] p-1 rounded-xl border border-[#E3E0D6]">
           {(["ALL", "3Y", "1Y", "6M", "3M"] as ZoomWindow[]).map((w) => (
             <button
               key={w}
@@ -284,13 +284,13 @@ export function BacktestGrowthChart({
 
       {/* Live Hover Inspection Strip */}
       {activePoint && basePoint && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-2.5 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-2.5 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6] text-xs">
           <div>
-            <span className="text-[10px] font-bold uppercase text-[#66758A] block">
+            <span className="text-[10px] font-bold uppercase text-[#526277] block">
               {hoverIdx !== null ? "Inspected Date" : "Latest Valuation"}
             </span>
             <span className="font-bold text-[#142A3B] tabular-nums block">{activePoint.trade_date}</span>
-            <span className="text-[10px] text-[#66758A] tabular-nums block mt-0.5">
+            <span className="text-[10px] text-[#526277] tabular-nums block mt-0.5">
               Base: {fmtInrExact(initialCapital)}
             </span>
           </div>
@@ -314,7 +314,7 @@ export function BacktestGrowthChart({
           </div>
           {hasNifty50 && (
             <div data-testid="growth-strip-n50">
-              <span className="text-[10px] font-bold uppercase text-[#1D4ED8] block">Nifty 50 TRI</span>
+              <span className="text-[10px] font-bold uppercase text-[#1E4B7A] block">Nifty 50 TRI</span>
               <span
                 data-testid="growth-n50-value"
                 className="font-bold text-[#142A3B] tabular-nums block"
@@ -327,7 +327,7 @@ export function BacktestGrowthChart({
                 <span
                   data-testid="growth-n50-return"
                   className={`text-[11px] font-semibold tabular-nums block mt-0.5 ${
-                    n50DisplayPct >= 0 ? "text-[#1D4ED8]" : "text-[#B91C1C]"
+                    n50DisplayPct >= 0 ? "text-[#1E4B7A]" : "text-[#B91C1C]"
                   }`}
                 >
                   {fmtSignedInrExact(n50DisplayPnl)} ({n50DisplayPct >= 0 ? "+" : ""}
@@ -382,7 +382,7 @@ export function BacktestGrowthChart({
           )}
           {activePoint.market_regime && (
             <div className="ml-auto text-right">
-              <span className="text-[10px] font-bold uppercase text-[#64748B] block">As-Of Regime</span>
+              <span className="text-[10px] font-bold uppercase text-[#526277] block">As-Of Regime</span>
               <span className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] font-bold text-[#142A3B] inline-block mt-0.5">
                 {activePoint.market_regime}
                 {activePoint.india_vix != null ? ` (VIX ${activePoint.india_vix.toFixed(1)})` : ""}
@@ -392,7 +392,7 @@ export function BacktestGrowthChart({
         </div>
       )}
 
-      <div className="rounded-2xl border border-[#E5E3DA] bg-[#FCFBF8] p-2 sm:p-3 overflow-hidden">
+      <div className="rounded-2xl border border-[#E3E0D6] bg-[#FCFBF8] p-2 sm:p-3 overflow-hidden">
         <svg
           viewBox="0 0 800 270"
           className="w-full h-64 sm:h-72 select-none cursor-crosshair"
@@ -404,8 +404,8 @@ export function BacktestGrowthChart({
           {/* Horizontal gridlines & INR Y-axis labels */}
           {yTicks.map((tk, i) => (
             <g key={i}>
-              <line x1="64" y1={tk.y} x2="780" y2={tk.y} stroke="#E5E3DA" strokeDasharray="3 4" />
-              <text x="58" y={tk.y + 3} textAnchor="end" fontSize="9.5" fill="#66758A" fontWeight="600">
+              <line x1="64" y1={tk.y} x2="780" y2={tk.y} stroke="#E3E0D6" strokeDasharray="3 4" />
+              <text x="58" y={tk.y + 3} textAnchor="end" fontSize="9.5" fill="#526277" fontWeight="600">
                 ₹{Math.round(tk.value).toLocaleString("en-IN")}
               </text>
             </g>
@@ -427,13 +427,13 @@ export function BacktestGrowthChart({
           {/* X-axis start and end labels */}
           {displayPoints.length >= 2 && (
             <>
-              <text x="64" y="260" textAnchor="start" fontSize="10" fill="#66758A" fontWeight="600">
+              <text x="64" y="260" textAnchor="start" fontSize="10" fill="#526277" fontWeight="600">
                 {displayPoints[0].trade_date}
               </text>
-              <text x="422" y="260" textAnchor="middle" fontSize="10" fill="#66758A" fontWeight="600">
+              <text x="422" y="260" textAnchor="middle" fontSize="10" fill="#526277" fontWeight="600">
                 {displayPoints[Math.floor(displayPoints.length / 2)].trade_date}
               </text>
-              <text x="780" y="260" textAnchor="end" fontSize="10" fill="#66758A" fontWeight="600">
+              <text x="780" y="260" textAnchor="end" fontSize="10" fill="#526277" fontWeight="600">
                 {displayPoints[displayPoints.length - 1].trade_date}
               </text>
             </>
@@ -492,7 +492,7 @@ export function BacktestGrowthChart({
             </g>
           )}
         </svg>
-        <div className="px-2 pt-1 text-[11px] text-[#66758A]">
+        <div className="px-2 pt-1 text-[11px] text-[#526277]">
           Values normalized to initial hypothetical capital ({fmtInrExact(initialCapital)}) at effective start ({displayPoints[0]?.trade_date}) — dashed line marks break-even capital.
         </div>
       </div>
@@ -553,7 +553,7 @@ export function BacktestDrawdownChart({
   return (
     <div className="space-y-2.5">
       {active && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-3 py-2 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-3 py-2 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6]">
           <span className="font-bold text-[#142A3B]">Drawdown on {active.trade_date}</span>
           <div className="flex flex-wrap gap-4 tabular-nums font-semibold">
             <span className="text-[#166534]">Lucid: {active.portfolio_drawdown_pct.toFixed(2)}%</span>
@@ -561,12 +561,12 @@ export function BacktestDrawdownChart({
               <span className="text-[#2563EB]">Nifty 50 TRI: {active.nifty50_drawdown_pct.toFixed(2)}%</span>
             )}
             {hasNifty500 && active.nifty500_drawdown_pct !== null && (
-              <span className="text-[#D97706]">Nifty 500 TRI: {active.nifty500_drawdown_pct.toFixed(2)}%</span>
+              <span className="text-[#8F570E]">Nifty 500 TRI: {active.nifty500_drawdown_pct.toFixed(2)}%</span>
             )}
           </div>
         </div>
       )}
-      <div className="rounded-2xl border border-[#E5E3DA] bg-[#FCFBF8] p-2 sm:p-3">
+      <div className="rounded-2xl border border-[#E3E0D6] bg-[#FCFBF8] p-2 sm:p-3">
         <svg
           viewBox="0 0 800 220"
           className="w-full h-52 cursor-crosshair select-none"
@@ -581,8 +581,8 @@ export function BacktestDrawdownChart({
         >
           {ticks.map((tk, i) => (
             <g key={i}>
-              <line x1="60" y1={tk.y} x2="780" y2={tk.y} stroke="#E5E3DA" strokeDasharray="3 3" />
-              <text x="54" y={tk.y + 3} textAnchor="end" fontSize="9.5" fill="#66758A" fontWeight="600">
+              <line x1="60" y1={tk.y} x2="780" y2={tk.y} stroke="#E3E0D6" strokeDasharray="3 3" />
+              <text x="54" y={tk.y + 3} textAnchor="end" fontSize="9.5" fill="#526277" fontWeight="600">
                 {tk.val.toFixed(1)}%
               </text>
             </g>
@@ -592,8 +592,8 @@ export function BacktestDrawdownChart({
           {pathLucid && <path d={pathLucid} fill="none" stroke="#B91C1C" strokeWidth="2.5" />}
           {minDd < 0 && points.length >= 2 && (
             <>
-              <text x="60" y="212" fontSize="9.5" fill="#66758A">{points[0].trade_date}</text>
-              <text x="780" y="212" textAnchor="end" fontSize="9.5" fill="#66758A">
+              <text x="60" y="212" fontSize="9.5" fill="#526277">{points[0].trade_date}</text>
+              <text x="780" y="212" textAnchor="end" fontSize="9.5" fill="#526277">
                 {points[points.length - 1].trade_date}
               </text>
             </>
@@ -624,13 +624,13 @@ export function StockContributionBarChart({
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-[#142A3B]">{c.symbol}</span>
-                <span className="text-[11px] text-[#66758A]">{c.sector_name}</span>
+                <span className="text-[11px] text-[#526277]">{c.sector_name}</span>
               </div>
               <div className="tabular-nums font-bold">
                 <span className={pos ? "text-[#166534]" : "text-[#B91C1C]"}>
                   {pos ? "+" : ""}₹{Math.round(c.realized_unrealized_pnl).toLocaleString("en-IN")}
                 </span>
-                <span className="ml-2 text-[11px] font-semibold text-[#66758A]">
+                <span className="ml-2 text-[11px] font-semibold text-[#526277]">
                   ({c.contribution_to_return_pct >= 0 ? "+" : ""}
                   {c.contribution_to_return_pct.toFixed(2)}% contrib)
                 </span>

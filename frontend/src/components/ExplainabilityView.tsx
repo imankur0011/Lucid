@@ -73,14 +73,14 @@ export function ExplainabilityView({
 
   if (!portfolio) {
     return (
-      <div className="p-12 text-center rounded-2xl bg-white border border-[#E5E3DA] shadow-xs max-w-xl mx-auto my-8">
-        <div className="w-12 h-12 rounded-2xl bg-[#F7F6F1] border border-[#E5E3DA] text-[#66758A] flex items-center justify-center mx-auto mb-3">
+      <div className="p-12 text-center rounded-2xl bg-white border border-[#E3E0D6] shadow-xs max-w-xl mx-auto my-8">
+        <div className="w-12 h-12 rounded-2xl bg-[#F7F6F1] border border-[#E3E0D6] text-[#526277] flex items-center justify-center mx-auto mb-3">
           <IconLightbulb className="w-6 h-6 text-[#285C4D]" />
         </div>
         <h3 className="text-lg font-bold text-[#142A3B] mb-2 font-editorial">
           No Portfolio Available Yet
         </h3>
-        <p className="text-xs text-[#66758A] mb-5 leading-relaxed">
+        <p className="text-xs text-[#526277] mb-5 leading-relaxed">
           Create an optimized portfolio first to inspect its plain-language multi-agent reasoning, SEBI safety checks, and verified exchange filings.
         </p>
         <button
@@ -119,50 +119,52 @@ export function ExplainabilityView({
 
   return (
     <div className="space-y-6">
-      {/* Editorial Header Panel */}
-      <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="text-xs font-bold text-[#285C4D] uppercase tracking-widest">
-                MULTI-AGENT AI EXPLAINABILITY &amp; AUDIT TRAIL
-              </span>
-              <span className="text-[#D6D3C8]">&bull;</span>
-              <span className="text-xs font-bold text-[#285C4D] bg-[#ECF3F0] px-2.5 py-0.5 rounded border border-[#C6D8D1]">
-                SEBI Fiduciary Standard
-              </span>
+      {/* Editorial Deep Navy Command Header */}
+      <div className="p-6 sm:p-8 rounded-[1.5rem] bg-white border border-[#E3E0D6] shadow-xs overflow-hidden">
+        <div className="lucid-navy-hero -mx-6 -mt-6 sm:-mx-8 sm:-mt-8 px-6 py-6 sm:px-8 sm:py-7 mb-6">
+          <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                <span className="text-[11px] font-bold text-[#7FD4B5] uppercase tracking-[0.12em]">
+                  Multi-Agent AI Explainability &amp; Audit Trail
+                </span>
+                <span className="text-white/30" aria-hidden="true">&bull;</span>
+                <span className="text-[11px] font-bold text-[#86E0BE] bg-[#5CC4A1]/15 px-2.5 py-0.5 rounded-md border border-[#5CC4A1]/30">
+                  SEBI Fiduciary Standard
+                </span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-editorial text-white tracking-tight">
+                Why Were These Stocks Chosen For You?
+              </h1>
+              <p className="text-sm text-white/75 mt-2 max-w-3xl leading-relaxed">
+                Every rupee in your portfolio was evaluated, debated, and approved by our 5 specialized AI investment agents. Here is the complete, transparent breakdown of why each company made the cut, what financial metrics were verified, and how SEBI safety rules protect your capital.
+              </p>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-editorial text-[#142A3B] tracking-tight">
-              Why Were These Stocks Chosen For You?
-            </h1>
-            <p className="text-sm text-[#4A5568] mt-2 max-w-3xl leading-relaxed">
-              Every rupee in your portfolio was evaluated, debated, and approved by our 5 specialized AI investment agents. Here is the complete, transparent breakdown of why each company made the cut, what financial metrics were verified, and how SEBI safety rules protect your capital.
-            </p>
-          </div>
 
-          <div className="flex items-center gap-2 bg-[#F7F6F1] p-3 rounded-xl border border-[#E5E3DA] shrink-0">
-            <div className="text-right">
-              <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
-                Target Allocation
+            <div className="flex items-center gap-3 bg-white/8 border border-white/15 px-4 py-3 rounded-xl shrink-0">
+              <div className="text-right">
+                <div className="text-[10px] font-bold text-white/65 uppercase tracking-wider">
+                  Target Allocation
+                </div>
+                <div className="text-xl font-medium text-white tabular-nums font-editorial">
+                  ₹{Number(portfolio.investment_amount).toLocaleString("en-IN")}
+                </div>
               </div>
-              <div className="text-lg font-bold text-[#142A3B] tabular-nums font-editorial">
-                ₹{Number(portfolio.investment_amount).toLocaleString("en-IN")}
-              </div>
-            </div>
-            <div className="h-8 w-px bg-[#D6D3C8] mx-1" />
-            <div className="text-left">
-              <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
-                Risk Tier
-              </div>
-              <div className="text-sm font-bold text-[#285C4D] uppercase">
-                {portfolio.risk_category}
+              <div className="h-8 w-px bg-white/15 mx-1" />
+              <div className="text-left">
+                <div className="text-[10px] font-bold text-white/65 uppercase tracking-wider">
+                  Risk Tier
+                </div>
+                <div className="text-xs font-bold text-[#7FD4B5] uppercase">
+                  {portfolio.risk_category}
+                </div>
               </div>
             </div>
           </div>
         </div>
 
         {/* 5-Agent Collaborative AI Committee Overview */}
-        <div className="mt-6 pt-6 border-t border-[#EFECE4]">
+        <div>
           <div className="text-xs font-bold text-[#142A3B] uppercase tracking-wider mb-3 flex items-center justify-between">
             <span>How Your 5-Agent AI Committee Evaluated Every Stock:</span>
             <span className="text-xs text-[#285C4D] font-medium hidden sm:inline">Unanimous Multi-Agent Consensus Required</span>
@@ -170,7 +172,7 @@ export function ExplainabilityView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             {/* Agent 1: Macro */}
-            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142A3B] flex items-center gap-1.5">
                   <IconGlobe className="w-3.5 h-3.5 text-[#285C4D]" />
@@ -184,7 +186,7 @@ export function ExplainabilityView({
             </div>
 
             {/* Agent 2: Fundamentals */}
-            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142A3B] flex items-center gap-1.5">
                   <IconChartBar className="w-3.5 h-3.5 text-[#285C4D]" />
@@ -198,7 +200,7 @@ export function ExplainabilityView({
             </div>
 
             {/* Agent 3: News */}
-            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142A3B] flex items-center gap-1.5">
                   <IconNewspaper className="w-3.5 h-3.5 text-[#285C4D]" />
@@ -212,7 +214,7 @@ export function ExplainabilityView({
             </div>
 
             {/* Agent 4: Strategist */}
-            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142A3B] flex items-center gap-1.5">
                   <IconTarget className="w-3.5 h-3.5 text-[#285C4D]" />
@@ -226,7 +228,7 @@ export function ExplainabilityView({
             </div>
 
             {/* Agent 5: Critic */}
-            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142A3B] flex items-center gap-1.5">
                   <IconShield className="w-3.5 h-3.5 text-[#285C4D]" />
@@ -249,7 +251,7 @@ export function ExplainabilityView({
             className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
               activeSection === "stocks"
                 ? "bg-[#ECF3F0] border-[#285C4D] shadow-xs ring-1 ring-[#285C4D]"
-                : "bg-white border-[#E5E3DA] hover:border-[#D6D3C8]"
+                : "bg-white border-[#E3E0D6] hover:border-[#D6D3C8]"
             }`}
           >
             <div className="text-xs font-bold uppercase tracking-wider text-[#285C4D] mb-1 flex items-center justify-between">
@@ -270,7 +272,7 @@ export function ExplainabilityView({
             className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
               activeSection === "safety"
                 ? "bg-[#ECF3F0] border-[#285C4D] shadow-xs ring-1 ring-[#285C4D]"
-                : "bg-white border-[#E5E3DA] hover:border-[#D6D3C8]"
+                : "bg-white border-[#E3E0D6] hover:border-[#D6D3C8]"
             }`}
           >
             <div className="text-xs font-bold uppercase tracking-wider text-[#285C4D] mb-1">
@@ -288,7 +290,7 @@ export function ExplainabilityView({
             className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
               activeSection === "rebalancing"
                 ? "bg-[#ECF3F0] border-[#285C4D] shadow-xs ring-1 ring-[#285C4D]"
-                : "bg-white border-[#E5E3DA] hover:border-[#D6D3C8]"
+                : "bg-white border-[#E3E0D6] hover:border-[#D6D3C8]"
             }`}
           >
             <div className="text-xs font-bold uppercase tracking-wider text-[#285C4D] mb-1">
@@ -306,7 +308,7 @@ export function ExplainabilityView({
       {/* SECTION 1: STOCK-BY-STOCK DECISIONS (HERO EXPLAINABILITY) */}
       {/* ======================================================== */}
       {activeSection === "stocks" && (
-        <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs space-y-6">
+        <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E3E0D6] shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-[#EFECE4]">
             <div>
               <div className="flex items-center gap-2">
@@ -323,14 +325,14 @@ export function ExplainabilityView({
             {/* Sector Quick Filter */}
             {uniqueSectors.length > 1 && (
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs text-[#66758A] font-semibold mr-1">Filter:</span>
+                <span className="text-xs text-[#526277] font-semibold mr-1">Filter:</span>
                 <button
                   type="button"
                   onClick={() => setFilterSector("ALL")}
                   className={`text-xs px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer ${
                     filterSector === "ALL"
                       ? "bg-[#142A3B] text-white border-[#142A3B]"
-                      : "bg-[#F7F6F1] text-[#4A5568] border-[#E5E3DA] hover:border-[#D6D3C8]"
+                      : "bg-[#F7F6F1] text-[#4A5568] border-[#E3E0D6] hover:border-[#D6D3C8]"
                   }`}
                 >
                   All ({holdings.length})
@@ -343,7 +345,7 @@ export function ExplainabilityView({
                     className={`text-xs px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer ${
                       filterSector === sec
                         ? "bg-[#142A3B] text-white border-[#142A3B]"
-                        : "bg-[#F7F6F1] text-[#4A5568] border-[#E5E3DA] hover:border-[#D6D3C8]"
+                        : "bg-[#F7F6F1] text-[#4A5568] border-[#E3E0D6] hover:border-[#D6D3C8]"
                     }`}
                   >
                     {sec}
@@ -362,10 +364,10 @@ export function ExplainabilityView({
               return (
                 <div
                   key={h.symbol}
-                  className="rounded-2xl bg-white border border-[#E5E3DA] shadow-xs hover:border-[#285C4D]/60 transition-all overflow-hidden"
+                  className="rounded-2xl bg-white border border-[#E3E0D6] shadow-xs hover:border-[#285C4D]/60 transition-all overflow-hidden"
                 >
                   {/* Card Header: Symbol, Name, Allocation */}
-                  <div className="p-5 sm:p-6 bg-gradient-to-r from-[#F7F6F1] to-white border-b border-[#E5E3DA] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                  <div className="p-5 sm:p-6 bg-gradient-to-r from-[#F7F6F1] to-white border-b border-[#E3E0D6] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div className="flex items-center gap-3.5">
                       <div className="px-3 py-2 rounded-xl bg-[#142A3B] text-white font-black text-base tracking-wider shadow-xs">
                         {h.symbol}
@@ -379,7 +381,7 @@ export function ExplainabilityView({
                             {h.sector_name}
                           </span>
                         </div>
-                        <div className="text-xs text-[#66758A] mt-0.5 flex items-center gap-2">
+                        <div className="text-xs text-[#526277] mt-0.5 flex items-center gap-2">
                           <span>NSE: <strong className="text-[#142A3B]">{h.symbol}</strong></span>
                           <span>&bull;</span>
                           <span>BSE Scrip: <strong className="font-mono text-[#142A3B]">{details.bseCode}</strong></span>
@@ -387,23 +389,23 @@ export function ExplainabilityView({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-4 bg-white px-4 py-2.5 rounded-xl border border-[#E5E3DA] shadow-xs">
+                    <div className="flex items-center gap-4 bg-white px-4 py-2.5 rounded-xl border border-[#E3E0D6] shadow-xs">
                       <div>
-                        <div className="text-[10px] text-[#66758A] font-bold uppercase tracking-wider">
+                        <div className="text-[10px] text-[#526277] font-bold uppercase tracking-wider">
                           Target Allocation
                         </div>
                         <div className="text-base font-extrabold text-[#166534] tabular-nums">
                           {h.target_weight_pct.toFixed(2)}%
                         </div>
                       </div>
-                      <div className="h-7 w-px bg-[#E5E3DA]" />
+                      <div className="h-7 w-px bg-[#E3E0D6]" />
                       <div>
-                        <div className="text-[10px] text-[#66758A] font-bold uppercase tracking-wider">
+                        <div className="text-[10px] text-[#526277] font-bold uppercase tracking-wider">
                           Value &amp; Units
                         </div>
                         <div className="text-xs font-bold text-[#142A3B] tabular-nums">
                           ₹{Number(h.target_amount).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
-                          <span className="text-[#66758A] font-normal ml-1">
+                          <span className="text-[#526277] font-normal ml-1">
                             ({h.shares_quantity} sh @ ₹{Number(h.latest_price).toLocaleString("en-IN", { maximumFractionDigits: 2 })})
                           </span>
                         </div>
@@ -414,7 +416,7 @@ export function ExplainabilityView({
                   {/* Body Content */}
                   <div className="p-5 sm:p-6 space-y-5">
                     {/* Plain English Core Reason & Moat */}
-                    <div className="space-y-1.5 bg-[#F7F6F1]/50 p-4 rounded-xl border border-[#E5E3DA]">
+                    <div className="space-y-1.5 bg-[#F7F6F1]/50 p-4 rounded-xl border border-[#E3E0D6]">
                       <div className="flex items-center gap-2">
                         <IconTarget className="w-4 h-4 text-[#285C4D]" />
                         <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider">
@@ -433,21 +435,21 @@ export function ExplainabilityView({
 
                     {/* Consolidated Agent Consensus Ribbon */}
                     <div className="space-y-3">
-                      <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] flex flex-col md:flex-row md:items-center justify-between gap-3">
+                      <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] flex flex-col md:flex-row md:items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider mr-1">
+                          <span className="text-[11px] font-bold text-[#526277] uppercase tracking-wider mr-1">
                             Agent Consensus:
                           </span>
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E5E3DA] text-[#142A3B]">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E3E0D6] text-[#142A3B]">
                             <IconTarget className="w-3.5 h-3.5 text-[#285C4D]" /> Strategist: <strong className="text-[#285C4D]">Goal Aligned</strong>
                           </span>
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E5E3DA] text-[#142A3B]">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E3E0D6] text-[#142A3B]">
                             <IconChartBar className="w-3.5 h-3.5 text-[#285C4D]" /> Fundamentals: <strong className="text-[#285C4D]">Passed Audit</strong>
                           </span>
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E5E3DA] text-[#142A3B]">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E3E0D6] text-[#142A3B]">
                             <IconShield className="w-3.5 h-3.5 text-[#B45309]" /> Critic: <strong className="text-[#B45309]">&le;{stockCapPct}% Safety Verified</strong>
                           </span>
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E5E3DA] text-[#142A3B]">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E3E0D6] text-[#142A3B]">
                             <IconGlobe className="w-3.5 h-3.5 text-[#285C4D]" /> Macro: <strong className="text-[#285C4D]">Favorable</strong>
                           </span>
                         </div>
@@ -468,14 +470,14 @@ export function ExplainabilityView({
 
                       {/* Expandable Agent Deliberation Details */}
                       {expandedNotes[h.symbol] && (
-                        <div className="p-4 rounded-xl bg-white border border-[#E5E3DA] shadow-xs space-y-3 animate-fadeIn">
+                        <div className="p-4 rounded-xl bg-white border border-[#E3E0D6] shadow-xs space-y-3 animate-fadeIn">
                           <div className="text-xs font-bold text-[#142A3B] uppercase tracking-wider flex items-center gap-1.5">
                             <IconLightbulb className="w-4 h-4 text-[#285C4D]" />
                             <span>Detailed Multi-Agent Deliberation Transcripts ({h.symbol}):</span>
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                            <div className="p-3 rounded-lg bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+                            <div className="p-3 rounded-lg bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                               <span className="font-bold text-[#285C4D] flex items-center gap-1.5">
                                 <IconTarget className="w-3.5 h-3.5 text-[#285C4D]" /> Strategist Agent
                               </span>
@@ -485,7 +487,7 @@ export function ExplainabilityView({
                               </p>
                             </div>
 
-                            <div className="p-3 rounded-lg bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+                            <div className="p-3 rounded-lg bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                               <span className="font-bold text-[#285C4D] flex items-center gap-1.5">
                                 <IconChartBar className="w-3.5 h-3.5 text-[#285C4D]" /> Fundamental Analyst
                               </span>
@@ -495,7 +497,7 @@ export function ExplainabilityView({
                               </p>
                             </div>
 
-                            <div className="p-3 rounded-lg bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+                            <div className="p-3 rounded-lg bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                               <span className="font-bold text-[#B45309] flex items-center gap-1.5">
                                 <IconShield className="w-3.5 h-3.5 text-[#B45309]" /> Risk Critic &amp; Policy Safeguards
                               </span>
@@ -505,7 +507,7 @@ export function ExplainabilityView({
                               </p>
                             </div>
 
-                            <div className="p-3 rounded-lg bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+                            <div className="p-3 rounded-lg bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                               <span className="font-bold text-[#285C4D] flex items-center gap-1.5">
                                 <IconGlobe className="w-3.5 h-3.5 text-[#285C4D]" /> Macro &amp; Regulatory Climate
                               </span>
@@ -521,14 +523,14 @@ export function ExplainabilityView({
 
                     {/* Audited Valuation & Risk Parameters with Exact Provenance */}
                     <div>
-                      <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider mb-2 flex items-center justify-between">
+                      <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider mb-2 flex items-center justify-between">
                         <span>Audited Valuation, Quality &amp; Fiduciary Risk Parameters:</span>
-                        <span className="text-[10px] text-[#94A3B8]">Verified Against SEBI RIA Safeguards</span>
+                        <span className="text-[10px] text-[#526277]">Verified Against SEBI RIA Safeguards</span>
                       </div>
 
-                      <div className="overflow-x-auto rounded-xl border border-[#E5E3DA]">
+                      <div className="overflow-x-auto rounded-xl border border-[#E3E0D6]">
                         <table className="w-full text-left text-xs bg-white">
-                          <thead className="bg-[#F7F6F1] text-[#66758A] uppercase text-[10px] font-bold border-b border-[#E5E3DA]">
+                          <thead className="bg-[#F7F6F1] text-[#526277] uppercase text-[10px] font-bold border-b border-[#E3E0D6]">
                             <tr>
                               <th className="py-2.5 px-3.5">Financial Metric</th>
                               <th className="py-2.5 px-3.5 text-right">Audited Value</th>
@@ -536,7 +538,7 @@ export function ExplainabilityView({
                               <th className="py-2.5 px-3.5">Regulatory Provenance Source</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-[#E5E3DA] text-[#142A3B]">
+                          <tbody className="divide-y divide-[#E3E0D6] text-[#142A3B]">
                             {/* Dynamic Valuation & Fiduciary Evaluation Table with Two-Level Deep Dive */}
                             {(() => {
                               const deNum = parseFloat(details.debtToEquity || "0.5");
@@ -656,12 +658,12 @@ export function ExplainabilityView({
                                           <td className="py-2.5 px-3.5 text-[#4A5568]">
                                             {m.corridor}
                                           </td>
-                                          <td className="py-2.5 px-3.5 text-[#66758A] truncate max-w-xs font-mono text-[11px]">
+                                          <td className="py-2.5 px-3.5 text-[#526277] truncate max-w-xs font-mono text-[11px]">
                                             {m.source}
                                           </td>
                                         </tr>
                                         {isRowExpanded && (
-                                          <tr className="bg-[#FAF9F5] border-t border-b border-[#E5E3DA]">
+                                          <tr className="bg-[#FAF9F5] border-t border-b border-[#E3E0D6]">
                                             <td colSpan={4} className="p-3.5">
                                               <div className="space-y-2 text-xs">
                                                 <div className="flex items-center justify-between pb-1.5 border-b border-[#EFECE4]">
@@ -706,7 +708,7 @@ export function ExplainabilityView({
                   </div>
 
                   {/* Card Footer: Filing Citation & Direct Action Hyperlinks */}
-                  <div className="p-4 sm:px-6 bg-[#F7F6F1] border-t border-[#E5E3DA] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <div className="p-4 sm:px-6 bg-[#F7F6F1] border-t border-[#E3E0D6] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="text-xs text-[#4A5568] flex items-center gap-2">
                       <span className="font-semibold text-[#142A3B]">Verified Citation:</span>
                       <span className="truncate max-w-xs sm:max-w-md">{details.filingSource}</span>
@@ -762,7 +764,7 @@ export function ExplainabilityView({
       {/* SECTION 2: SAFETY GUARDRAILS & LUCID RISK POLICIES */}
       {/* ======================================================== */}
       {activeSection === "safety" && (
-        <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs space-y-6">
+        <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E3E0D6] shadow-xs space-y-6">
           <div className="flex items-center gap-2 pb-2 border-b border-[#EFECE4]">
             <IconSliders className="w-5 h-5 text-[#285C4D]" />
             <h2 className="text-xl font-bold text-[#142A3B] font-editorial">
@@ -774,7 +776,7 @@ export function ExplainabilityView({
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1.5">
+            <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1.5">
               <div className="text-xs font-bold uppercase tracking-wider text-[#285C4D]">
                 Single Stock Concentration Cap
               </div>
@@ -784,7 +786,7 @@ export function ExplainabilityView({
               </p>
             </div>
 
-            <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1.5">
+            <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1.5">
               <div className="text-xs font-bold uppercase tracking-wider text-[#285C4D]">
                 Macro Sector Ceiling
               </div>
@@ -803,7 +805,7 @@ export function ExplainabilityView({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#142A3B]">Single-Stock Cap</span>
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">PASSED</span>
@@ -816,7 +818,7 @@ export function ExplainabilityView({
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#142A3B]">Sector Ceiling</span>
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">PASSED</span>
@@ -829,7 +831,7 @@ export function ExplainabilityView({
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#142A3B]">Integer Lot Sizing</span>
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">VERIFIED</span>
@@ -874,7 +876,7 @@ export function ExplainabilityView({
       {/* SECTION 3: WHEN TO REBALANCE OR SELL */}
       {/* ======================================================== */}
       {activeSection === "rebalancing" && (
-        <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs space-y-6">
+        <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E3E0D6] shadow-xs space-y-6">
           <div className="flex items-center gap-2 pb-2 border-b border-[#EFECE4]">
             <IconAlertTriangle className="w-5 h-5 text-[#B45309]" />
             <h2 className="text-xl font-bold text-[#142A3B] font-editorial">
@@ -886,7 +888,7 @@ export function ExplainabilityView({
           </p>
 
           <div className="space-y-4">
-            <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1.5">
+            <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1.5">
               <div className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
                 Trigger 1: Weight Drift Exceeds ±5% Concentration Threshold
               </div>
@@ -898,7 +900,7 @@ export function ExplainabilityView({
               </p>
             </div>
 
-            <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1.5">
+            <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1.5">
               <div className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
                 Trigger 2: Fundamental Degradation or Moat Erosion
               </div>
@@ -910,7 +912,7 @@ export function ExplainabilityView({
               </p>
             </div>
 
-            <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1.5">
+            <div className="p-5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1.5">
               <div className="text-xs font-bold uppercase tracking-wider text-[#285C4D]">
                 Trigger 3: Goal Timeline Transition (&lt;18 Months Remaining)
               </div>

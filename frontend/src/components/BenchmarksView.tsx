@@ -27,12 +27,12 @@ export function BenchmarksView({
 }: BenchmarksViewProps) {
   if (!benchmarkData) {
     return (
-      <div className="p-12 text-center rounded-2xl bg-white border border-[#E5E3DA] shadow-sm max-w-xl mx-auto my-8">
-        <div className="w-12 h-12 rounded-2xl bg-[#F7F6F1] border border-[#E5E3DA] text-[#66758A] flex items-center justify-center mx-auto mb-3">
+      <div className="p-12 text-center rounded-2xl bg-white border border-[#E3E0D6] shadow-sm max-w-xl mx-auto my-8">
+        <div className="w-12 h-12 rounded-2xl bg-[#F7F6F1] border border-[#E3E0D6] text-[#526277] flex items-center justify-center mx-auto mb-3">
           <IconTrendingUp className="w-6 h-6 text-[#142A3B]" />
         </div>
         <h3 className="text-lg font-bold text-[#142A3B] mb-2">Loading Benchmark Data...</h3>
-        <p className="text-xs text-[#66758A]">
+        <p className="text-xs text-[#526277]">
           Fetching empirical backtest results comparing SLSQP Mean-Variance Optimizer against 1/N and NIFTY 50 baselines.
         </p>
       </div>
@@ -63,11 +63,11 @@ export function BenchmarksView({
   return (
     <div className="space-y-6">
       {/* Header Panel with Interactive Risk Switcher */}
-      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <span className="text-xs font-bold text-[#4338CA] uppercase tracking-wider">
+              <span className="text-xs font-bold text-[#1E4B7A] uppercase tracking-wider">
                 Quantitative Performance Evaluation
               </span>
               <span className="text-[#94A3B8]">&bull;</span>
@@ -81,7 +81,7 @@ export function BenchmarksView({
               <IconTrendingUp className="w-5 h-5 text-[#142A3B]" />
               <span>Backtesting &amp; Benchmark Comparative Evaluation</span>
             </h2>
-            <p className="text-xs sm:text-sm text-[#66758A] mt-1 leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#526277] mt-1 leading-relaxed">
               Evaluating the AI Disciplined Quadratic Programming Engine (₹{Number(benchmarkData.investment_capital).toLocaleString("en-IN")})
               against Equal-Weight (1/N) and Market Proxy (NIFTY 50 Proxy) baselines.
             </p>
@@ -97,7 +97,7 @@ export function BenchmarksView({
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     activeRisk === opt.id
                       ? "bg-[#142A3B] text-white shadow-xs"
-                      : "bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA] hover:bg-white"
+                      : "bg-[#F7F6F1] text-[#4A5568] border border-[#E3E0D6] hover:bg-white"
                   }`}
                 >
                   {opt.label}
@@ -116,8 +116,8 @@ export function BenchmarksView({
                 <span className="flex items-center gap-1.5 text-[#166534]">
                   <span className="w-3 h-0.5 bg-[#166534] inline-block" /> AI Optimizer
                 </span>
-                <span className="flex items-center gap-1.5 text-[#4338CA]">
-                  <span className="w-3 h-0.5 bg-[#4338CA] inline-block" /> Equal Weight (1/N)
+                <span className="flex items-center gap-1.5 text-[#1E4B7A]">
+                  <span className="w-3 h-0.5 bg-[#1E4B7A] inline-block" /> Equal Weight (1/N)
                 </span>
                 <span className="flex items-center gap-1.5 text-[#B45309]">
                   <span className="w-3 h-0.5 bg-[#B45309] inline-block" /> NIFTY 50 Proxy
@@ -125,14 +125,14 @@ export function BenchmarksView({
               </div>
             </div>
             <svg viewBox="0 0 720 190" className="w-full h-44 bg-[#FAF9F5] rounded-xl border border-[#EFECE4]">
-              <line x1="20" y1="30" x2="700" y2="30" stroke="#E5E3DA" strokeDasharray="3 3" />
-              <line x1="20" y1="102" x2="700" y2="102" stroke="#E5E3DA" strokeDasharray="3 3" />
-              <line x1="20" y1="175" x2="700" y2="175" stroke="#E5E3DA" />
+              <line x1="20" y1="30" x2="700" y2="30" stroke="#E3E0D6" strokeDasharray="3 3" />
+              <line x1="20" y1="102" x2="700" y2="102" stroke="#E3E0D6" strokeDasharray="3 3" />
+              <line x1="20" y1="175" x2="700" y2="175" stroke="#E3E0D6" />
               {mktCurve.length >= 2 && (
                 <polyline fill="none" stroke="#B45309" strokeWidth="2" strokeDasharray="5 3" points={buildPolyline(mktCurve)} />
               )}
               {eqCurve.length >= 2 && (
-                <polyline fill="none" stroke="#4338CA" strokeWidth="2" points={buildPolyline(eqCurve)} />
+                <polyline fill="none" stroke="#1E4B7A" strokeWidth="2" points={buildPolyline(eqCurve)} />
               )}
               <polyline fill="none" stroke="#166534" strokeWidth="3" points={buildPolyline(optCurve)} />
             </svg>
@@ -151,14 +151,14 @@ export function BenchmarksView({
               className={`p-6 rounded-2xl border transition-all flex flex-col justify-between ${
                 isOptimized
                   ? "bg-white border-[#142A3B] shadow-md ring-1 ring-[#142A3B]"
-                  : "bg-white border-[#E5E3DA] shadow-sm hover:border-[#D6D3C8]"
+                  : "bg-white border-[#E3E0D6] shadow-sm hover:border-[#D6D3C8]"
               }`}
             >
               <div>
                 <div className="flex justify-between items-start mb-4 gap-2">
                   <div>
                     <h3 className="font-bold text-[#142A3B] text-base">{strat.strategy_name}</h3>
-                    <span className="text-xs text-[#66758A] block">
+                    <span className="text-xs text-[#526277] block">
                       {isOptimized ? "Disciplined Mean-Variance" : "Comparative Benchmark"}
                     </span>
                     {strat.weighting_summary && (
@@ -176,36 +176,36 @@ export function BenchmarksView({
 
                 <div className="space-y-3 pt-2">
                   <div className="flex justify-between items-center text-xs pb-2 border-b border-[#EFECE4]">
-                    <span className="text-[#66758A]">Annualized Return:</span>
+                    <span className="text-[#526277]">Annualized Return:</span>
                     <span className="font-extrabold text-[#166534] tabular-nums text-sm">
                       {strat.annualized_return_pct.toFixed(2)}%
                     </span>
                   </div>
 
                   <div className="flex justify-between items-center text-xs pb-2 border-b border-[#EFECE4]">
-                    <span className="text-[#66758A]">Annualized Volatility:</span>
+                    <span className="text-[#526277]">Annualized Volatility:</span>
                     <span className="font-bold text-[#B45309] tabular-nums text-sm">
                       {strat.annualized_volatility_pct.toFixed(2)}%
                     </span>
                   </div>
 
                   <div className="flex justify-between items-center text-xs pb-2 border-b border-[#EFECE4]">
-                    <span className="text-[#66758A]">Sharpe Ratio (7% Rf):</span>
+                    <span className="text-[#526277]">Sharpe Ratio (7% Rf):</span>
                     <span className="font-extrabold text-[#142A3B] tabular-nums text-sm">
                       {strat.sharpe_ratio.toFixed(2)}
                     </span>
                   </div>
 
                   <div className="flex justify-between items-center text-xs pb-2 border-b border-[#EFECE4]">
-                    <span className="text-[#66758A]">Max Drawdown:</span>
+                    <span className="text-[#526277]">Max Drawdown:</span>
                     <span className="font-bold text-[#B91C1C] tabular-nums text-sm">
                       -{strat.max_drawdown_pct.toFixed(2)}%
                     </span>
                   </div>
 
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-[#66758A]">Diversification Score:</span>
-                    <span className="font-bold text-[#4338CA] tabular-nums text-sm">
+                    <span className="text-[#526277]">Diversification Score:</span>
+                    <span className="font-bold text-[#1E4B7A] tabular-nums text-sm">
                       {strat.diversification_score}/100
                     </span>
                   </div>
@@ -224,14 +224,14 @@ export function BenchmarksView({
       </div>
 
       {/* Academic Evaluation Findings */}
-      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-3">
+      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-3">
         <h3 className="font-bold text-[#142A3B] text-base flex items-center gap-2">
           <IconShield className="w-4 h-4 text-[#166534]" />
           <span>Academic Evaluation Findings &amp; Insights:</span>
         </h3>
         <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-[#4A5568] pt-1">
           {benchmarkData.key_findings.map((f, i) => (
-            <li key={i} className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+            <li key={i} className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
               <span className="w-4 h-4 rounded-full bg-[#F0FDF4] text-[#166534] flex items-center justify-center flex-shrink-0 mt-0.5">
                 <IconCheck className="w-2.5 h-2.5 text-[#166534]" />
               </span>
@@ -241,11 +241,11 @@ export function BenchmarksView({
         </ul>
 
         {/* Methodology Notes */}
-        <div className="pt-3 border-t border-[#E5E3DA] text-xs text-[#4A5568] space-y-1">
+        <div className="pt-3 border-t border-[#E3E0D6] text-xs text-[#4A5568] space-y-1">
           <p>
             <strong className="text-[#142A3B]">Methodology &amp; Assumptions:</strong> {benchmarkData.methodology_notes}
           </p>
-          <p className="text-xs text-[#66758A]">
+          <p className="text-xs text-[#526277]">
             Historical performance is simulated using adjusted daily closing prices and does not guarantee future investment returns.
           </p>
         </div>

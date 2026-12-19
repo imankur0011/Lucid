@@ -29,7 +29,7 @@ export function RiskQuestionnaireView({
       {/* Header Panel */}
       <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E5DF] shadow-sm space-y-3">
         <div className="flex items-center gap-2 mb-1">
-          <span className="text-xs font-bold text-[#4338CA] uppercase tracking-wider">
+          <span className="text-xs font-bold text-[#1E4B7A] uppercase tracking-wider">
             Suitability &amp; Risk Profiling
           </span>
           <span className="text-[#94A3B8]">&bull;</span>
@@ -49,7 +49,7 @@ export function RiskQuestionnaireView({
             <span className="font-semibold text-[#0C192C]">
               Progress: {answeredCount} of {totalCount} Questions Answered
             </span>
-            <span className="font-bold text-[#4338CA] tabular-nums">
+            <span className="font-bold text-[#1E4B7A] tabular-nums">
               {progressPct.toFixed(0)}%
             </span>
           </div>
@@ -76,7 +76,7 @@ export function RiskQuestionnaireView({
               }`}
             >
               <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-[#4338CA] uppercase tracking-wider">
+                <span className="text-xs font-bold text-[#1E4B7A] uppercase tracking-wider">
                   Question {idx + 1} of {questions.length}
                 </span>
                 {isAnswered && (

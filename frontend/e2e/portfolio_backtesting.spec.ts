@@ -60,7 +60,7 @@ test.describe.serial('Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark
     // 2. Verify Backtesting Workspace & Preloaded Config Wizard open with Lucid stocks
     await expect(page.locator('[data-testid="backtesting-workspace"]')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('[data-testid="backtest-config-wizard"]')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('h2:has-text("Configure & Run Historical Backtest")')).toBeVisible();
+    await expect(page.locator('h1:has-text("Configure & Run Historical Backtest")')).toBeVisible();
 
     // Wait for import sources & metadata to populate stocks in table
     await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
@@ -216,7 +216,7 @@ test.describe.serial('Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark
     // Reopen saved run and confirm persisted results load cleanly
     await page.getByRole('button', { name: 'View', exact: true }).first().click();
     await expect(page.locator('[data-testid="backtest-results-dashboard"]')).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('h2:has-text("E2E Lucid 1Y Core Backtest")')).toBeVisible();
+    await expect(page.locator('h1:has-text("E2E Lucid 1Y Core Backtest")')).toBeVisible();
 
     // Cross-user isolation check: register unrelated user and verify 404 on primary user's backtestId
     const secondRes = await page.request.post(`${API_BASE}/auth/register`, {

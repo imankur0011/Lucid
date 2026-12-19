@@ -165,27 +165,27 @@ export function BacktestingWorkspace({
 
   return (
     <div className="space-y-6" data-testid="backtesting-workspace">
-      {/* Top Mode Switcher Strip (Overview vs Strategy Optimizer Baseline) */}
+      {/* Top Mode Switcher Strip (Executive Deep Navy Command Band) */}
       {subView !== "configure" && subView !== "results" && (
-        <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#285C4D]">
+        <div className="lucid-navy-hero p-6 sm:p-8 rounded-[1.5rem] flex flex-wrap items-center justify-between gap-5">
+          <div className="relative z-10 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#7FD4B5]">
                 Historical Portfolio Evaluation
               </span>
-              <span className="text-[#CBD5E1]">&bull;</span>
-              <span className="text-xs font-semibold text-[#66758A]">Rolling 5-Year NSE/BSE &amp; Official Nifty TRI</span>
+              <span className="text-white/30" aria-hidden="true">&bull;</span>
+              <span className="text-xs font-medium text-white/70">Rolling 5-Year NSE/BSE &amp; Official Nifty TRI</span>
             </div>
-            <h1 className="text-2xl font-bold text-[#142A3B] flex items-center gap-2">
-              <IconTrendingUp className="w-5 h-5 text-[#166534]" />
+            <h1 className="text-2xl sm:text-3xl font-editorial text-white flex items-center gap-2.5">
+              <IconTrendingUp className="w-6 h-6 text-[#7FD4B5]" />
               <span>Backtesting</span>
             </h1>
-            <p className="text-xs sm:text-sm text-[#4A5568] max-w-2xl">
+            <p className="text-xs sm:text-sm text-white/75 max-w-2xl leading-relaxed">
               Evaluate any portfolio created by Lucid (or upload custom NSE/BSE baskets) over historical periods up to 5 years and compare growth, drawdowns, and risk-adjusted returns simultaneously against Nifty 50 TRI and Nifty 500 TRI.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative z-10 flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => {
@@ -193,7 +193,7 @@ export function BacktestingWorkspace({
                 setActivePreload(preloadPortfolio || null);
                 setSubView("configure");
               }}
-              className="px-4 py-2.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="h-10 px-4 rounded-xl bg-[#347864] hover:bg-[#285C4D] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer border border-[#5CC4A1]/30 btn-fiduciary whitespace-nowrap"
             >
               <IconPlus className="w-4 h-4" />
               <span>Start New Backtest</span>
@@ -201,18 +201,19 @@ export function BacktestingWorkspace({
             <button
               type="button"
               onClick={() => openInExternalBroker(null)}
-              className="px-3.5 py-2.5 rounded-xl bg-[#0B1324] hover:bg-[#1E293B] text-white text-xs font-bold cursor-pointer shadow-xs"
+              className="h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap btn-fiduciary"
               title="Open standalone external Broker Backtest Terminal on separate host (127.0.0.1:4000)"
             >
-              External Broker Host (127.0.0.1:4000) &nearr;
+              <span>External Broker Host (127.0.0.1:4000)</span>
+              <span aria-hidden="true">↗</span>
             </button>
             <button
               type="button"
               onClick={() => setSubView(subView === "strategy_baseline" ? "overview" : "strategy_baseline")}
-              className={`px-3.5 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
+              className={`h-10 px-3.5 rounded-xl text-xs font-bold border cursor-pointer whitespace-nowrap btn-fiduciary ${
                 subView === "strategy_baseline"
-                  ? "bg-[#285C4D] text-white border-[#285C4D]"
-                  : "bg-[#F7F6F1] text-[#142A3B] border-[#E5E3DA] hover:bg-[#EFECE4]"
+                  ? "bg-white text-[#142A3B] border-white"
+                  : "bg-white/8 text-white border-white/20 hover:bg-white/15"
               }`}
             >
               {subView === "strategy_baseline" ? "Saved Backtests" : "SLSQP Optimizer Baseline"}
@@ -277,18 +278,18 @@ export function BacktestingWorkspace({
 
       {/* Page 1: Backtesting Overview & Saved Runs List */}
       {subView === "overview" && (
-        <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+        <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-[#142A3B]">Saved Backtests ({runs.length})</h2>
             {loadingResults && <span className="text-xs font-bold text-[#285C4D]">Loading backtest results...</span>}
           </div>
 
           {loadingList && runs.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#66758A]">Loading backtest history...</div>
+            <div className="py-10 text-center text-xs text-[#526277]">Loading backtest history...</div>
           ) : runs.length === 0 ? (
             <div className="py-12 text-center space-y-3 bg-[#FAF9F5] rounded-xl border border-dashed border-[#CBD5E1]">
               <p className="text-sm font-bold text-[#142A3B]">No historical backtests saved yet</p>
-              <p className="text-xs text-[#66758A] max-w-md mx-auto">
+              <p className="text-xs text-[#526277] max-w-md mx-auto">
                 Import your Lucid-generated portfolio with one click or enter custom NSE/BSE holdings to simulate returns and drawdowns against Nifty 50 TRI &amp; Nifty 500 TRI.
               </p>
               <button
@@ -302,7 +303,7 @@ export function BacktestingWorkspace({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[11px] font-bold border-b border-[#E5E3DA]">
+                <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[11px] font-bold border-b border-[#E3E0D6]">
                   <tr>
                     <th className="px-3 py-3">Portfolio / Title</th>
                     <th className="px-3 py-3">Period</th>
@@ -321,7 +322,7 @@ export function BacktestingWorkspace({
                       <tr key={r.backtest_id} className="hover:bg-[#FAF9F5]">
                         <td className="px-3 py-3">
                           <div className="font-bold text-[#142A3B]">{r.title}</div>
-                          <div className="text-[10px] text-[#66758A]">
+                          <div className="text-[10px] text-[#526277]">
                             {r.holdings_count} stocks &bull; {r.rebalance_frequency.replace(/_/g, " ")} &bull;{" "}
                             {new Date(r.created_at).toLocaleDateString("en-IN")}
                           </div>
@@ -342,7 +343,7 @@ export function BacktestingWorkspace({
                             ? `${r.portfolio_return_pct >= 0 ? "+" : ""}${r.portfolio_return_pct.toFixed(2)}%`
                             : "—"}
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums text-[#1D4ED8] font-semibold">
+                        <td className="px-3 py-3 text-right tabular-nums text-[#1E4B7A] font-semibold">
                           {r.nifty50_tri_return_pct !== null && r.nifty50_tri_return_pct !== undefined
                             ? `${r.nifty50_tri_return_pct >= 0 ? "+" : ""}${r.nifty50_tri_return_pct.toFixed(2)}%`
                             : "—"}
@@ -381,7 +382,7 @@ export function BacktestingWorkspace({
                                 <button
                                   type="button"
                                   onClick={() => exportBacktestFile(r.backtest_id, "pdf")}
-                                  className="p-1.5 rounded-lg bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] cursor-pointer"
+                                  className="p-1.5 rounded-lg bg-[#F7F6F1] border border-[#E3E0D6] text-[#142A3B] cursor-pointer"
                                   title="Export PDF Report"
                                 >
                                   <IconDownload className="w-3.5 h-3.5" />
@@ -391,7 +392,7 @@ export function BacktestingWorkspace({
                             <button
                               type="button"
                               onClick={() => handleDuplicateFromId(r.backtest_id)}
-                              className="px-2 py-1 rounded-lg bg-[#F7F6F1] border border-[#E5E3DA] text-[#4A5568] text-[11px] font-semibold cursor-pointer"
+                              className="px-2 py-1 rounded-lg bg-[#F7F6F1] border border-[#E3E0D6] text-[#4A5568] text-[11px] font-semibold cursor-pointer"
                             >
                               Duplicate
                             </button>

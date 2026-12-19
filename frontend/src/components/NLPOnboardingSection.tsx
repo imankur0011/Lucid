@@ -61,7 +61,7 @@ const STATUS_STYLE: Record<string, { label: string; cls: string }> = {
   },
   DERIVED: {
     label: "Derived",
-    cls: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]",
+    cls: "bg-[#EEF4FA] text-[#1E4B7A] border-[#C5D7EA]",
   },
 };
 
@@ -507,7 +507,7 @@ export function NLPOnboardingSection({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E5E3DA] shadow-md p-6 sm:p-8 space-y-6">
+    <div className="bg-white rounded-2xl border border-[#E3E0D6] shadow-md p-6 sm:p-8 space-y-6">
       {/* Header */}
       <div>
         <div className="flex items-center justify-between flex-wrap gap-2">
@@ -528,7 +528,7 @@ export function NLPOnboardingSection({
 
       {/* Quick-Fill Sample Prompts (Populates textarea ONLY — never bypasses analysis) */}
       <div className="space-y-2">
-        <span className="text-xs font-bold text-[#66758A] uppercase tracking-wider block">
+        <span className="text-xs font-bold text-[#526277] uppercase tracking-wider block">
           Quick Inspiration Prompts:
         </span>
         <div className="flex flex-wrap gap-2">
@@ -573,7 +573,7 @@ export function NLPOnboardingSection({
           </label>
           <span
             className={`text-xs font-medium tabular-nums ${
-              exceedsMaxLength ? "text-[#B91C1C] font-bold" : "text-[#66758A]"
+              exceedsMaxLength ? "text-[#B91C1C] font-bold" : "text-[#526277]"
             }`}
           >
             {nlpInput.length.toLocaleString()} / {MAX_NLP_INPUT_LENGTH.toLocaleString()} characters ({Math.max(0, remainingChars).toLocaleString()} remaining)
@@ -652,8 +652,8 @@ export function NLPOnboardingSection({
         </div>
       )}
 
-      <div className="flex items-center justify-between pt-2 border-t border-[#E5E3DA] flex-wrap gap-3">
-        <span className="text-xs text-[#66758A]">
+      <div className="flex items-center justify-between pt-2 border-t border-[#E3E0D6] flex-wrap gap-3">
+        <span className="text-xs text-[#526277]">
           Every click runs a fresh replacement analysis on the current text above.
         </span>
 
@@ -673,7 +673,7 @@ export function NLPOnboardingSection({
             onClick={() => handleAnalyzeReplacement(false)}
             className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer ${
               isExtracting || nlpInput.trim().length < 3 || exceedsMaxLength
-                ? "bg-[#D6D3C8] text-[#66758A] cursor-not-allowed"
+                ? "bg-[#D6D3C8] text-[#526277] cursor-not-allowed"
                 : "bg-[#142A3B] hover:bg-[#0E1E2B] text-white"
             }`}
           >
@@ -698,7 +698,7 @@ export function NLPOnboardingSection({
           data-testid="nlp-extraction-review"
           className="mt-6 p-5 sm:p-6 rounded-2xl bg-[#F7F6F1] border border-[#C6D8D1] space-y-5 animate-fadeIn"
         >
-          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-[#E5E3DA]">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-[#E3E0D6]">
             <div className="flex items-center gap-2">
               <span
                 className={`w-2.5 h-2.5 rounded-full ${
@@ -738,7 +738,7 @@ export function NLPOnboardingSection({
           {/* Information Understood Summary */}
           <div
             data-testid="information-understood-summary"
-            className="text-xs text-[#4A5568] bg-white rounded-xl border border-[#E5E3DA] px-3.5 py-2.5 flex items-center gap-2 flex-wrap"
+            className="text-xs text-[#4A5568] bg-white rounded-xl border border-[#E3E0D6] px-3.5 py-2.5 flex items-center gap-2 flex-wrap"
           >
             <strong className="text-[#142A3B] uppercase text-[11px] tracking-wider">
               Information Understood:
@@ -781,14 +781,14 @@ export function NLPOnboardingSection({
                 <button
                   type="button"
                   onClick={() => setShowManualEditor(false)}
-                  className="text-[#66758A] hover:text-[#142A3B] cursor-pointer"
+                  className="text-[#526277] hover:text-[#142A3B] cursor-pointer"
                 >
                   Cancel
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                 <label className="space-y-1">
-                  <span className="text-[11px] font-semibold text-[#66758A] block">Age (Years)</span>
+                  <span className="text-[11px] font-semibold text-[#526277] block">Age (Years)</span>
                   <input
                     type="number"
                     min={18}
@@ -801,7 +801,7 @@ export function NLPOnboardingSection({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-semibold text-[#66758A] block">Occupation</span>
+                  <span className="text-[11px] font-semibold text-[#526277] block">Occupation</span>
                   <input
                     type="text"
                     data-testid="edit-occupation-input"
@@ -812,7 +812,7 @@ export function NLPOnboardingSection({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-semibold text-[#66758A] block">Capital (₹)</span>
+                  <span className="text-[11px] font-semibold text-[#526277] block">Capital (₹)</span>
                   <input
                     type="number"
                     min={1000}
@@ -824,7 +824,7 @@ export function NLPOnboardingSection({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-semibold text-[#66758A] block">Horizon (Years)</span>
+                  <span className="text-[11px] font-semibold text-[#526277] block">Horizon (Years)</span>
                   <input
                     type="number"
                     min={0.5}
@@ -838,7 +838,7 @@ export function NLPOnboardingSection({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-semibold text-[#66758A] block">Primary Goal</span>
+                  <span className="text-[11px] font-semibold text-[#526277] block">Primary Goal</span>
                   <select
                     data-testid="edit-goal-select"
                     value={editGoalType}
@@ -854,7 +854,7 @@ export function NLPOnboardingSection({
                   </select>
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-semibold text-[#66758A] block">Risk Tolerance</span>
+                  <span className="text-[11px] font-semibold text-[#526277] block">Risk Tolerance</span>
                   <select
                     data-testid="edit-risk-select"
                     value={editRiskTol}
@@ -870,7 +870,7 @@ export function NLPOnboardingSection({
                   </select>
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-semibold text-[#66758A] block">Emergency Reserve</span>
+                  <span className="text-[11px] font-semibold text-[#526277] block">Emergency Reserve</span>
                   <select
                     data-testid="edit-emergency-select"
                     value={editEmergency}
@@ -884,7 +884,7 @@ export function NLPOnboardingSection({
                   </select>
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-semibold text-[#66758A] block">Experience</span>
+                  <span className="text-[11px] font-semibold text-[#526277] block">Experience</span>
                   <select
                     data-testid="edit-experience-select"
                     value={editExperience}
@@ -918,9 +918,9 @@ export function NLPOnboardingSection({
               Investment Details
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">
+                  <span className="text-[11px] font-bold text-[#526277] uppercase block">
                     Investment Capital
                   </span>
                   <span className="hidden" aria-hidden="true" />
@@ -930,25 +930,25 @@ export function NLPOnboardingSection({
                   {formatCapitalDisplay()}
                 </span>
                 {p.monthly_income != null && (
-                  <p className="text-[11px] text-[#66758A]">
+                  <p className="text-[11px] text-[#526277]">
                     Stated income (separate): {formatINR(p.monthly_income)}/mo
                   </p>
                 )}
                 {fieldEv.investment_amount?.source_span && (
-                  <p className="text-[11px] text-[#66758A] italic truncate">
+                  <p className="text-[11px] text-[#526277] italic truncate">
                     Source: &ldquo;{fieldEv.investment_amount.source_span}&rdquo;
                   </p>
                 )}
               </div>
 
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">
+                  <span className="text-[11px] font-bold text-[#526277] uppercase block">
                     Time Horizon
                   </span>
                   <div className="flex items-center gap-1">
                     {isFieldEdited("investment_horizon") && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EEF4FA] text-[#1E4B7A] border border-[#C5D7EA]">
                         Edited
                       </span>
                     )}
@@ -977,15 +977,15 @@ export function NLPOnboardingSection({
                   </button>
                 )}
                 {fieldEv.investment_horizon?.source_span && (
-                  <p className="text-[11px] text-[#66758A] italic truncate">
+                  <p className="text-[11px] text-[#526277] italic truncate">
                     Source: &ldquo;{fieldEv.investment_horizon.source_span}&rdquo;
                   </p>
                 )}
               </div>
 
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">
+                  <span className="text-[11px] font-bold text-[#526277] uppercase block">
                     Primary Goal
                   </span>
                   <FieldStatusBadge meta={fieldEv.financial_goals} />
@@ -996,7 +996,7 @@ export function NLPOnboardingSection({
                     : p.goal_name || "Not provided"}
                 </span>
                 {p.goals && p.goals.some((g) => g.target_amount != null) && (
-                  <p className="text-[11px] text-[#66758A]">
+                  <p className="text-[11px] text-[#526277]">
                     Target Corpus:{" "}
                     {p.goals
                       .filter((g) => g.target_amount != null)
@@ -1005,7 +1005,7 @@ export function NLPOnboardingSection({
                   </p>
                 )}
                 {fieldEv.financial_goals?.source_span && (
-                  <p className="text-[11px] text-[#66758A] italic truncate">
+                  <p className="text-[11px] text-[#526277] italic truncate">
                     Source: &ldquo;{fieldEv.financial_goals.source_span}&rdquo;
                   </p>
                 )}
@@ -1019,9 +1019,9 @@ export function NLPOnboardingSection({
               Risk Profile (Tolerance vs. Capacity Separation)
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">
+                  <span className="text-[11px] font-bold text-[#526277] uppercase block">
                     Assessed Risk Tier
                   </span>
                   <FieldStatusBadge meta={fieldEv.risk_preference} />
@@ -1031,13 +1031,13 @@ export function NLPOnboardingSection({
                     ? "Unassessed (Pending)"
                     : p.risk_category.replace(/_/g, " ")}
                 </span>
-                <p className="text-[11px] text-[#66758A]">
+                <p className="text-[11px] text-[#526277]">
                   Status: {(p.risk_assessment_status || "pending_insufficient_data").replace(/_/g, " ")}
                 </p>
               </div>
 
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1">
-                <span className="text-[11px] font-bold text-[#66758A] uppercase block">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1">
+                <span className="text-[11px] font-bold text-[#526277] uppercase block">
                   Risk Tolerance (Psychological)
                 </span>
                 <span className="text-sm font-bold text-[#142A3B] capitalize block">
@@ -1048,8 +1048,8 @@ export function NLPOnboardingSection({
                 </span>
               </div>
 
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1">
-                <span className="text-[11px] font-bold text-[#66758A] uppercase block">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1">
+                <span className="text-[11px] font-bold text-[#526277] uppercase block">
                   Risk Capacity (Financial Resilience)
                 </span>
                 <span className="text-sm font-bold text-[#142A3B] capitalize block">
@@ -1068,9 +1068,9 @@ export function NLPOnboardingSection({
               Investor Background
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">
+                  <span className="text-[11px] font-bold text-[#526277] uppercase block">
                     Emergency Reserve
                   </span>
                   <FieldStatusBadge meta={fieldEv.emergency_reserve} />
@@ -1110,9 +1110,9 @@ export function NLPOnboardingSection({
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">
+                  <span className="text-[11px] font-bold text-[#526277] uppercase block">
                     Experience &amp; Knowledge
                   </span>
                   <FieldStatusBadge meta={fieldEv.investment_experience} />
@@ -1122,20 +1122,20 @@ export function NLPOnboardingSection({
                   {p.experience_years != null ? ` • ${p.experience_years} yrs` : ""}
                 </span>
                 {fieldEv.investment_experience?.source_span && (
-                  <p className="text-[11px] text-[#66758A] italic truncate">
+                  <p className="text-[11px] text-[#526277] italic truncate">
                     Source: &ldquo;{fieldEv.investment_experience.source_span}&rdquo;
                   </p>
                 )}
               </div>
 
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">
+                  <span className="text-[11px] font-bold text-[#526277] uppercase block">
                     Age &amp; Personal Profile
                   </span>
                   <div className="flex items-center gap-1">
                     {isFieldEdited("age") && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EEF4FA] text-[#1E4B7A] border border-[#C5D7EA]">
                         Edited
                       </span>
                     )}
@@ -1156,7 +1156,7 @@ export function NLPOnboardingSection({
                   <FieldStatusBadge meta={fieldEv.occupation} />
                 </div>
                 {p.personal_details?.target_retirement_age != null && (
-                  <p className="text-[11px] text-[#66758A]">
+                  <p className="text-[11px] text-[#526277]">
                     Target retirement age: {p.personal_details.target_retirement_age}
                     {p.personal_details.potential_retirement_horizon_years != null
                       ? ` (~${p.personal_details.potential_retirement_horizon_years} yrs away)`
@@ -1164,7 +1164,7 @@ export function NLPOnboardingSection({
                   </p>
                 )}
                 {(fieldEv.age?.source_span || fieldEv.occupation?.source_span) && (
-                  <p className="text-[11px] text-[#66758A] italic truncate">
+                  <p className="text-[11px] text-[#526277] italic truncate">
                     Source:{" "}
                     {[fieldEv.age?.source_span, fieldEv.occupation?.source_span]
                       .filter(Boolean)
@@ -1182,13 +1182,13 @@ export function NLPOnboardingSection({
               <h3 className="text-xs font-bold text-[#142A3B] uppercase tracking-wider">
                 Investment Preferences
               </h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-[#E5E3DA] text-[#4A5568] uppercase">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-[#E3E0D6] text-[#4A5568] uppercase">
                 Mode: {(p.sector_preference_mode || "unspecified").replace(/_/g, " ")}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1.5">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1.5">
                 <span className="font-bold text-[#285C4D] uppercase text-[11px] block">
                   Preferred Sectors ({p.preferred_sectors.length}):
                 </span>
@@ -1205,7 +1205,7 @@ export function NLPOnboardingSection({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-[#66758A] italic">
+                  <span className="text-[#526277] italic">
                     {p.sector_preference_mode === "unrestricted" ||
                     p.sector_preference_mode === "no_preference"
                       ? "Explicitly unrestricted (All eligible sectors)"
@@ -1214,7 +1214,7 @@ export function NLPOnboardingSection({
                 )}
               </div>
 
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1.5">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1.5">
                 <span className="font-bold text-[#B91C1C] uppercase text-[11px] block">
                   Excluded Sectors ({p.excluded_sectors.length}):
                 </span>
@@ -1231,7 +1231,7 @@ export function NLPOnboardingSection({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-[#66758A] italic">
+                  <span className="text-[#526277] italic">
                     None (All sectors eligible)
                   </span>
                 )}
@@ -1242,7 +1242,7 @@ export function NLPOnboardingSection({
               (p.sector_constraints && p.sector_constraints.length > 0) ||
               (p.conditional_constraints && p.conditional_constraints.length > 0) ||
               (p.existing_holdings && p.existing_holdings.length > 0)) && (
-              <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] text-xs text-[#4A5568] space-y-1">
+              <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] text-xs text-[#4A5568] space-y-1">
                 {p.preferred_securities && p.preferred_securities.length > 0 && (
                   <div>
                     <strong>Preferred Securities:</strong>{" "}
@@ -1308,7 +1308,7 @@ export function NLPOnboardingSection({
                     Information needed before we can complete your investor profile
                   </span>
                 </span>
-                <span className="text-[11px] text-[#66758A]">
+                <span className="text-[11px] text-[#526277]">
                   Continue Updating Current Profile
                 </span>
               </div>
@@ -1317,9 +1317,9 @@ export function NLPOnboardingSection({
                 extractedResult.clarification_items.length > 0 && (
                   <ul className="space-y-1.5 text-xs text-[#142A3B]">
                     {extractedResult.clarification_items.slice(0, 4).map((ci, idx) => (
-                      <li key={idx} className="p-2 rounded-lg bg-[#FAF9F5] border border-[#E5E3DA]">
+                      <li key={idx} className="p-2 rounded-lg bg-[#FAF9F5] border border-[#E3E0D6]">
                         <span className="font-semibold block">{ci.question}</span>
-                        <span className="text-[11px] text-[#66758A]">{ci.reason}</span>
+                        <span className="text-[11px] text-[#526277]">{ci.reason}</span>
                       </li>
                     ))}
                   </ul>
@@ -1354,7 +1354,7 @@ export function NLPOnboardingSection({
 
                 {p.horizon_months == null && (
                   <div className="flex items-center gap-1">
-                    <span className="text-[#66758A] font-semibold">Horizon:</span>
+                    <span className="text-[#526277] font-semibold">Horizon:</span>
                     {[36, 60, 120].map((hm) => (
                       <button
                         key={hm}
@@ -1374,7 +1374,7 @@ export function NLPOnboardingSection({
 
                 {p.emergency_fund_status === "unspecified" && (
                   <div className="flex items-center gap-1">
-                    <span className="text-[#66758A] font-semibold">Emergency Reserve:</span>
+                    <span className="text-[#526277] font-semibold">Emergency Reserve:</span>
                     {[
                       { id: "full", label: "6+ Months" },
                       { id: "partial", label: "1–5 Months" },
@@ -1398,7 +1398,7 @@ export function NLPOnboardingSection({
 
                 {p.experience_level === "unspecified" && (
                   <div className="flex items-center gap-1">
-                    <span className="text-[#66758A] font-semibold">Experience:</span>
+                    <span className="text-[#526277] font-semibold">Experience:</span>
                     {["beginner", "intermediate", "experienced"].map((exp) => (
                       <button
                         key={exp}
@@ -1441,8 +1441,8 @@ export function NLPOnboardingSection({
           {/* Saved Profile Diff Preview */}
           {extractedResult.saved_profile_diff &&
             extractedResult.saved_profile_diff.length > 0 && (
-              <div className="p-3.5 rounded-xl bg-white border border-[#BFDBFE] space-y-1.5 text-xs">
-                <span className="font-bold text-[#1D4ED8] uppercase text-[11px] block">
+              <div className="p-3.5 rounded-xl bg-white border border-[#C5D7EA] space-y-1.5 text-xs">
+                <span className="font-bold text-[#1E4B7A] uppercase text-[11px] block">
                   Changes vs. Your Currently Saved Profile (Not Saved Yet Until Confirmed):
                 </span>
                 <div className="space-y-1">
@@ -1452,7 +1452,7 @@ export function NLPOnboardingSection({
                       className="flex items-center justify-between gap-2 text-[11px] border-b border-[#F1F5F9] pb-1 last:border-none"
                     >
                       <span className="font-semibold text-[#142A3B]">{d.label}</span>
-                      <span className="text-[#66758A]">
+                      <span className="text-[#526277]">
                         Saved: <strong>{String(d.saved_value ?? "None")}</strong> → New Draft:{" "}
                         <strong className="text-[#285C4D]">
                           {String(d.draft_value ?? "Unset")}
@@ -1466,7 +1466,7 @@ export function NLPOnboardingSection({
 
           {/* Fiduciary Notes */}
           {extractedResult.fiduciary_notes.length > 0 && (
-            <div className="p-3.5 rounded-xl bg-white border border-[#E5E3DA] space-y-1.5 text-xs text-[#4A5568]">
+            <div className="p-3.5 rounded-xl bg-white border border-[#E3E0D6] space-y-1.5 text-xs text-[#4A5568]">
               <span className="font-bold text-[#142A3B] uppercase text-[11px] block">
                 Suitability &amp; Extraction Notes:
               </span>
@@ -1486,7 +1486,7 @@ export function NLPOnboardingSection({
             <button
               type="button"
               onClick={onSwitchToGuided}
-              className="text-xs font-semibold text-[#66758A] hover:text-[#142A3B] cursor-pointer"
+              className="text-xs font-semibold text-[#526277] hover:text-[#142A3B] cursor-pointer"
             >
               Switch to Step-by-Step Mode
             </button>

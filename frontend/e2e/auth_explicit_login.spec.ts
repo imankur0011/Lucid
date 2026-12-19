@@ -23,13 +23,13 @@ test.describe('Explicit Authentication & No Auto-Login Flow', () => {
 
     // Clicking Navbar "Log In" opens AuthView on Login tab ("Welcome Back")
     await navLoginBtn.click();
-    await expect(page.locator('h2:has-text("Welcome Back")')).toBeVisible();
+    await expect(page.locator('h1:has-text("Welcome Back")')).toBeVisible();
     await expect(page.locator('button:has-text("Log In to Lucid")')).toBeVisible();
 
     // Return to Landing and click "Create Account" -> opens Registration tab
     await page.click('button:has-text("← Back to Overview")');
     await page.click('button:has-text("Create Account")');
-    await expect(page.locator('h2:has-text("Create Your Investor Profile")')).toBeVisible();
+    await expect(page.locator('h1:has-text("Create Your Investor Profile")')).toBeVisible();
     await expect(page.locator('button:has-text("Create Profile & Continue")')).toBeVisible();
 
     // Return to Landing and trigger manual "Try as Demo Investor"

@@ -1,39 +1,61 @@
 @import "tailwindcss";
 
 :root {
-  /* Direction: Refined, Understated Wealth Management */
+  color-scheme: light;
+
+  /* Direction: Refined, Understated Indian Private-Wealth Management */
   --bg-canvas: #F7F6F1;
   --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #FAF9F5;
   --bg-surface-elevated: #EFECE4;
-  --bg-subtle: #E8E5DD;
+  --bg-subtle: #E6E2D8;
 
+  /* WCAG 2.2 AA Verified Text Tokens (Muted >= 5.2:1 on #EFECE4, >= 6.1:1 on #FFFFFF) */
   --text-primary: #142A3B;
-  --text-secondary: #4A5568;
-  --text-muted: #66758A;
+  --text-secondary: #3F4E5F;
+  --text-muted: #526277;
   --text-inverse: #FFFFFF;
 
-  --border-light: #E5E3DA;
+  --border-light: #E3E0D6;
   --border-subtle: #EFECE4;
+  --border-strong: #C7C2B4;
   --border-focus: #142A3B;
 
-  /* Primary Brand: Deep Navy & Forest Green */
+  /* Primary Brand: Deep Navy & Forest Emerald */
   --brand-navy: #142A3B;
   --brand-navy-hover: #0E1E2B;
   --brand-primary: #285C4D;
   --brand-primary-hover: #1E463A;
 
-  /* Restrained Accents */
-  --accent-forest: #285C4D;
-  --accent-forest-bg: #ECF3F0;
-  --accent-forest-border: #C6D8D1;
+  /* Restrained Semantic Accents */
+  --accent-forest: #1E5645;
+  --accent-forest-bg: #EDF4F1;
+  --accent-forest-border: #C2D6CE;
 
-  --accent-amber: #9A6014;
-  --accent-amber-bg: #FDF8ED;
-  --accent-amber-border: #F6E3B8;
+  --accent-teal: #1B6B6E;
+  --accent-teal-bg: #EDF5F5;
+  --accent-teal-border: #C1D9DA;
 
-  --accent-rose: #B91C1C;
+  --accent-info: #1E4B7A;
+  --accent-info-bg: #EEF4FA;
+  --accent-info-border: #C5D7EA;
+
+  --accent-amber: #8F570E;
+  --accent-amber-bg: #FDF7EA;
+  --accent-amber-border: #F1DCAD;
+
+  --accent-rose: #A91D1D;
   --accent-rose-bg: #FDF2F2;
-  --accent-rose-border: #F8D0D0;
+  --accent-rose-border: #F3CACA;
+
+  /* Financial Performance Tokens (always paired with sign/icon/text) */
+  --metric-positive: #1E5645;
+  --metric-negative: #A91D1D;
+  --metric-neutral: #3F4E5F;
+
+  /* Shared Elevation */
+  --shadow-card: 0 1px 2px rgba(20, 42, 59, 0.04);
+  --shadow-card-hover: 0 8px 22px -6px rgba(20, 42, 59, 0.09);
 
   /* Shared Motion Tokens */
   --motion-fast: 160ms;
@@ -45,15 +67,26 @@
 @theme inline {
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
+  --color-surface-subtle: var(--bg-surface-subtle);
   --color-surface-elevated: var(--bg-surface-elevated);
   --color-navy: var(--brand-navy);
   --color-primary: var(--brand-primary);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-border-light: var(--border-light);
+  --color-border-strong: var(--border-strong);
+  --color-accent-forest: var(--accent-forest);
+  --color-accent-teal: var(--accent-teal);
+  --color-accent-info: var(--accent-info);
+  --color-accent-amber: var(--accent-amber);
+  --color-accent-rose: var(--accent-rose);
   --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-serif: "Charter", "Newsreader", "Iowan Old Style", "Cambria", Georgia, serif;
+  --font-serif: var(--font-newsreader), "Charter", "Iowan Old Style", "Cambria", Georgia, serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* Custom Base Styles */
+/* Base Styles */
 html {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
@@ -68,6 +101,42 @@ body {
   min-height: 100vh;
 }
 
+/* Skip Link & Visually Hidden Accessibility Utilities */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: 0.75rem;
+  background-color: var(--brand-navy);
+  color: var(--text-inverse);
+  font-size: 0.875rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(20, 42, 59, 0.24);
+  transform: translateY(-200%);
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
 /* Editorial Typography for Refined Private-Wealth Headers */
 .font-editorial {
   font-family: var(--font-serif);
@@ -75,7 +144,7 @@ body {
   letter-spacing: -0.02em;
 }
 
-/* Tabular figures for high-precision financial data */
+/* Tabular figures for high-precision INR & financial data */
 .tabular-nums,
 .font-tabular {
   font-variant-numeric: tabular-nums;
@@ -92,32 +161,119 @@ body {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-light);
   border-radius: 1rem;
+  box-shadow: var(--shadow-card);
 }
 
-/* Microinteractions & Buttons */
-.btn-fiduciary {
-  transition: all var(--motion-fast) var(--motion-ease);
+/* Signature Architectural Deep-Navy Command Band (layered so Tailwind utilities like absolute inset-0 override cleanly) */
+@layer components {
+  .lucid-navy-hero {
+    background:
+      radial-gradient(circle at 88% 12%, rgba(92, 196, 161, 0.14), transparent 46%),
+      radial-gradient(circle at 12% 95%, rgba(30, 75, 122, 0.28), transparent 48%),
+      linear-gradient(145deg, #102435 0%, #142A3B 55%, #0F2030 100%);
+    background-color: #142A3B;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #FFFFFF;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 18px 42px -18px rgba(13, 28, 40, 0.45);
+  }
+
+  .lucid-navy-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 36px 36px;
+    mask-image: linear-gradient(to bottom right, rgba(0, 0, 0, 0.85), transparent 80%);
+    pointer-events: none;
+  }
 }
-.btn-fiduciary:active {
-  transform: scale(0.985);
-  filter: brightness(0.96);
+
+/* Subtle Architectural Surface Card (Bento Grid) */
+.lucid-bento-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 3px rgba(20, 42, 59, 0.04);
+  container-type: inline-size;
+  transition: border-color var(--motion-normal) var(--motion-ease),
+    box-shadow var(--motion-normal) var(--motion-ease),
+    transform var(--motion-normal) var(--motion-ease);
+}
+
+.lucid-bento-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 12px 28px -10px rgba(20, 42, 59, 0.12);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lucid-bento-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* Unified Hairline KPI Strip */
+.lucid-kpi-strip {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+/* Keyboard-Accessible Responsive Table Wrapper */
+.table-scroll-region {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  border-radius: 0.75rem;
+}
+
+.table-scroll-region:focus-visible {
+  outline: 2px solid var(--brand-navy);
+  outline-offset: 2px;
+}
+
+/* Microinteractions & Buttons (compositor-friendly color + press scale) */
+.btn-fiduciary {
+  transition: background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn-fiduciary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
 }
 
 /* Interactive Card Elevation */
 .card-interactive {
-  transition: transform var(--motion-normal) var(--motion-ease), box-shadow var(--motion-normal) var(--motion-ease), border-color var(--motion-normal) var(--motion-ease);
-}
-.card-interactive:hover {
-  transform: translateY(-2px);
-  border-color: #D6D3C8;
-  box-shadow: 0 4px 14px -2px rgba(20, 42, 59, 0.06);
+  transition: border-color var(--motion-normal) var(--motion-ease),
+    box-shadow var(--motion-normal) var(--motion-ease),
+    transform var(--motion-normal) var(--motion-ease);
 }
 
-/* Tab & View Fade Transition */
+.card-interactive:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-interactive:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* View & Tab Fade Transition (static final state by default; opt-in motion) */
 @keyframes viewFadeIn {
   from {
     opacity: 0;
-    transform: translateY(3px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -126,10 +282,36 @@ body {
 }
 
 .view-transition {
-  animation: viewFadeIn var(--motion-page) var(--motion-ease) forwards;
+  opacity: 1;
 }
 
-/* Shimmer Skeleton Placeholder */
+@media (prefers-reduced-motion: no-preference) {
+  .view-transition {
+    animation: viewFadeIn var(--motion-page) var(--motion-ease) forwards;
+  }
+}
+
+/* Sector Bar Grow Transition */
+@keyframes barGrowX {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.chart-bar-grow {
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chart-bar-grow {
+    animation: barGrowX 420ms var(--motion-ease) both;
+  }
+}
+
+/* Warm Parchment Shimmer Skeleton Placeholder */
 @keyframes shimmer {
   0% {
     background-position: -200% 0;
@@ -140,9 +322,15 @@ body {
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #F5F4EE 25%, #ECEAE2 50%, #F5F4EE 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.8s infinite;
+  background-color: #EFECE4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-shimmer {
+    background: linear-gradient(90deg, #F3F1EA 25%, #E8E4D9 50%, #F3F1EA 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.8s ease-in-out infinite;
+  }
 }
 
 /* Clean Custom Scrollbar */
@@ -156,12 +344,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D1D5DB;
+  background: #C7C2B4;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9CA3AF;
+  background: #9A9585;
 }
 
 /* Focus styles for accessible keyboard navigation */
@@ -170,39 +358,43 @@ body {
   outline-offset: 2px;
 }
 
+/* Forced Colors / High Contrast Mode Support */
+@media (forced-colors: active) {
+  .quiet-surface,
+  .card-interactive,
+  .btn-fiduciary {
+    border: 1px solid CanvasText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
 /* Print styling */
 @media print {
   body {
     background: #FFFFFF;
     color: #000000;
   }
-}
-
-/* Reduced Motion Compatibility */
-@media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  .skip-link {
+    display: none;
   }
 }
 
-/* Responsive Viewport Optimizations (Task 13.9) */
+/* Responsive Viewport Optimizations */
 @media (max-width: 640px) {
-  /* Mobile padding & touch targets */
   .mobile-touch-target {
     min-height: 44px;
     min-width: 44px;
   }
-  /* Prevent horizontal scroll bleed on mobile */
-  html, body {
-    overflow-x: hidden;
+  html,
+  body {
+    overflow-x: clip;
   }
 }
 
 @media (min-width: 641px) and (max-width: 1024px) {
-  /* Tablet view enhancements */
   .tablet-col-span-full {
     grid-column: 1 / -1;
   }

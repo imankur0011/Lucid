@@ -77,43 +77,49 @@ export function Navbar({
   };
 
   return (
-    <header className="border-b border-[#E5E3DA] bg-[#FFFFFF]/95 backdrop-blur-md sticky top-0 z-50 transition-all">
+    <header className="border-b border-[var(--border-light)] bg-[var(--bg-surface)]/95 backdrop-blur-md sticky top-0 z-50 transition-colors">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
       {/* Top Main Brand Header */}
-      <div className="w-full max-w-[1440px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-8 lg:px-12 h-16 flex items-center justify-between">
-        {/* Brand Logo & Descriptor */}
-        <div
+      <div className="w-full max-w-[1440px] 2xl:max-w-[1536px] mx-auto px-3 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-2">
+        {/* Brand Logo & Descriptor (semantic button for keyboard accessibility) */}
+        <button
+          type="button"
           onClick={onGoToLanding}
-          className="flex items-center gap-3 cursor-pointer group select-none"
+          aria-label={`${BRAND.name} — Return to home`}
+          className="flex items-center gap-2.5 sm:gap-3 cursor-pointer group select-none text-left shrink-0 rounded-xl p-1 -ml-1"
         >
-          <div className="w-9 h-9 rounded-xl bg-[#142A3B] text-white flex items-center justify-center font-bold text-lg shadow-sm group-hover:bg-[#0E1E2B] transition-colors">
+          <div className="w-9 h-9 rounded-xl bg-[var(--brand-navy)] text-white flex items-center justify-center font-bold text-lg shadow-xs group-hover:bg-[var(--brand-navy-hover)] transition-colors shrink-0">
             {BRAND.symbol}
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-extrabold tracking-tight text-lg sm:text-xl text-[#142A3B]">
+              <span className="font-extrabold tracking-tight text-lg sm:text-xl text-[var(--text-primary)] leading-none">
                 {BRAND.name}
               </span>
-              <span className="hidden sm:inline-block text-xs px-2.5 py-0.5 rounded-full font-medium bg-[#EFECE4] text-[#4A5568] border border-[#E5E3DA]">
+              <span className="hidden lg:inline-block text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] border border-[var(--border-light)] whitespace-nowrap">
                 {BRAND.version}
               </span>
             </div>
-            <p className="text-xs text-[#66758A] font-medium hidden sm:block">
+            <p className="text-[11px] text-[var(--text-muted)] font-medium hidden lg:block mt-0.5 whitespace-nowrap">
               {BRAND.descriptor}
             </p>
           </div>
-        </div>
+        </button>
 
         {/* Right Action Controls depending on View */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {/* Landing / Auth View Header Controls */}
           {appView === "landing" && (
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-2.5">
               {hasPortfolio ? (
                 <>
                   <button
                     onClick={onGoToDashboard}
                     type="button"
-                    className="px-4 py-2 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-sm font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                    className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs sm:text-sm font-bold transition-colors btn-fiduciary cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <span>My Portfolio</span>
                     <IconArrowUpRight className="w-3.5 h-3.5" />
@@ -122,9 +128,9 @@ export function Navbar({
                     <button
                       onClick={onGoToBacktesting}
                       type="button"
-                      className="hidden sm:flex px-3.5 py-2 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-[#142A3B] text-sm font-bold transition-all cursor-pointer items-center gap-1.5"
+                      className="hidden md:inline-flex h-10 px-3.5 rounded-xl bg-[var(--bg-canvas)] hover:bg-[var(--bg-surface-elevated)] border border-[var(--border-light)] text-[var(--text-primary)] text-sm font-semibold transition-colors btn-fiduciary cursor-pointer items-center gap-1.5 whitespace-nowrap"
                     >
-                      <IconTrendingUp className="w-3.5 h-3.5 text-[#166534]" />
+                      <IconTrendingUp className="w-3.5 h-3.5 text-[var(--accent-forest)]" />
                       <span>Backtesting</span>
                     </button>
                   )}
@@ -135,7 +141,7 @@ export function Navbar({
                 <button
                   onClick={onStartOnboarding}
                   type="button"
-                  className="px-4.5 py-2.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-sm font-bold transition-all shadow-xs cursor-pointer"
+                  className="hidden sm:inline-flex h-10 px-4 rounded-xl bg-[var(--brand-navy)] hover:bg-[var(--brand-navy-hover)] text-white text-sm font-bold transition-colors btn-fiduciary cursor-pointer items-center whitespace-nowrap"
                 >
                   New Portfolio
                 </button>
@@ -146,7 +152,7 @@ export function Navbar({
                   onClick={onOpenAuthModal}
                   type="button"
                   aria-label="Profile Account"
-                  className="w-9 h-9 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] hover:border-[#D6D3C8] text-[#4A5568] flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-light)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] flex items-center justify-center transition-colors btn-fiduciary cursor-pointer"
                   title="Investor Profile"
                 >
                   <IconUser className="w-4 h-4" />
@@ -155,7 +161,7 @@ export function Navbar({
                 <button
                   onClick={onLogin || onOpenAuthModal}
                   type="button"
-                  className="px-4 py-2 rounded-xl border border-[#E5E3DA] text-sm font-semibold text-[#142A3B] hover:bg-[#F7F6F1] transition-colors cursor-pointer"
+                  className="h-9 sm:h-10 px-4 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-canvas)] transition-colors btn-fiduciary cursor-pointer whitespace-nowrap"
                 >
                   Log In
                 </button>
@@ -165,14 +171,14 @@ export function Navbar({
 
           {/* Onboarding View Header Controls */}
           {appView === "onboarding" && (
-            <div className="flex items-center gap-3">
-              <span className="hidden sm:inline-block text-sm text-[#4A5568] font-medium">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <span className="hidden sm:inline-block text-sm text-[var(--text-secondary)] font-medium whitespace-nowrap">
                 Investor Setup Wizard
               </span>
               <button
                 onClick={onGoToLanding}
                 type="button"
-                className="text-sm font-bold text-[#66758A] hover:text-[#142A3B] px-3 py-1.5 rounded-lg hover:bg-[#F7F6F1] transition-colors cursor-pointer flex items-center gap-1.5"
+                className="h-9 text-sm font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] px-3 rounded-lg hover:bg-[var(--bg-canvas)] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <IconX className="w-3.5 h-3.5" />
                 <span>Close</span>
@@ -182,61 +188,64 @@ export function Navbar({
 
           {/* Dashboard View Header Controls */}
           {appView === "dashboard" && (
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-2.5">
               {/* Live Market Regime & Data Freshness Chip */}
               {freshness && (
                 <div
-                  className="hidden xl:flex items-center gap-1.5 text-[11px] bg-[#F7F6F1] border border-[#E5E3DA] px-2.5 py-1.5 rounded-lg text-[#4A5568] font-semibold"
+                  className="hidden xl:flex items-center gap-1.5 text-[11px] bg-[var(--bg-canvas)] border border-[var(--border-light)] px-2.5 py-1.5 rounded-lg text-[var(--text-secondary)] font-semibold whitespace-nowrap"
                   title={`${freshness.market_session_label} • ${freshness.source_label}`}
                 >
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      freshness.market_open ? "bg-[#16A34A]" : "bg-[#285C4D]"
+                      freshness.market_open ? "bg-[#1E5645]" : "bg-[#526277]"
                     }`}
                   />
                   <span>{freshness.market_regime}</span>
-                  <span className="text-[#CBD5E1]">&bull;</span>
-                  <span>VIX {freshness.india_vix.toFixed(1)}</span>
+                  <span className="text-[var(--border-strong)]" aria-hidden="true">&bull;</span>
+                  <span className="tabular-nums">VIX {freshness.india_vix.toFixed(1)}</span>
                 </div>
               )}
 
               {/* Active Risk Profile Pill */}
               {(activeRiskCategory || assessment?.risk_category) && (
-                <div className="hidden md:flex items-center gap-1.5 text-xs bg-[#ECF3F0] border border-[#C6D8D1] px-3 py-1.5 rounded-lg text-[#285C4D] font-bold uppercase tracking-wide">
-                  <IconShield className="w-3.5 h-3.5 text-[#285C4D]" />
+                <div className="hidden md:flex items-center gap-1.5 text-xs bg-[var(--accent-forest-bg)] border border-[var(--accent-forest-border)] px-3 py-1.5 rounded-lg text-[var(--accent-forest)] font-bold uppercase tracking-wide whitespace-nowrap">
+                  <IconShield className="w-3.5 h-3.5 text-[var(--accent-forest)]" />
                   <span>{(activeRiskCategory || assessment?.risk_category || "moderate").replace(/_/g, " ")}</span>
                 </div>
               )}
 
-              {/* Create New Portfolio Button */}
+              {/* Create New Portfolio Button (compact on mobile so navbar never clips) */}
               <button
                 onClick={onStartOnboarding}
                 type="button"
-                className="px-4 py-2 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-sm font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                aria-label="Create New Portfolio"
+                className="h-9 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-[var(--brand-navy)] hover:bg-[var(--brand-navy-hover)] text-white text-xs sm:text-sm font-bold transition-colors btn-fiduciary cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
               >
-                <span>+ New Portfolio</span>
+                <span aria-hidden="true">+</span>
+                <span className="sm:hidden">New</span>
+                <span className="hidden sm:inline">New Portfolio</span>
               </button>
 
               {/* Notifications & Alert Bell */}
               <NotificationsPanel onNavigateTab={onTabChange} />
 
-              {/* Profile & Account Trigger */}
+              {/* Profile & Account Trigger (icon-only on mobile, labeled on sm+) */}
               <button
                 onClick={onOpenAuthModal}
                 type="button"
                 aria-label="User Account Profile"
-                className="flex items-center gap-2 text-sm bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] px-3.5 py-2 rounded-xl text-[#142A3B] transition-colors cursor-pointer"
+                className="h-9 sm:h-10 w-9 sm:w-auto sm:px-3.5 flex items-center justify-center gap-2 text-sm bg-[var(--bg-canvas)] hover:bg-[var(--bg-surface-elevated)] border border-[var(--border-light)] hover:border-[var(--border-strong)] rounded-xl text-[var(--text-primary)] transition-colors btn-fiduciary cursor-pointer whitespace-nowrap"
                 title="Investor Profile & Account"
               >
-                <IconUser className="w-4 h-4 text-[#285C4D]" />
-                <span className="font-semibold text-xs sm:text-sm">Profile</span>
+                <IconUser className="w-4 h-4 text-[var(--brand-primary)]" />
+                <span className="hidden sm:inline font-semibold text-xs sm:text-sm">Profile</span>
               </button>
 
-              {/* Logout Button */}
+              {/* Logout Button (hidden inside mobile menu below sm so 390px stays spotless) */}
               <button
                 onClick={onLogout}
                 type="button"
-                className="text-sm font-medium text-[#66758A] hover:text-[#B91C1C] px-2.5 py-1.5 rounded transition-colors cursor-pointer"
+                className="hidden sm:inline-flex h-9 items-center text-sm font-semibold text-[var(--text-muted)] hover:text-[var(--accent-rose)] px-2.5 rounded-lg hover:bg-[var(--accent-rose-bg)] transition-colors cursor-pointer whitespace-nowrap"
                 title="Log Out"
               >
                 Exit
@@ -247,7 +256,8 @@ export function Navbar({
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 type="button"
                 aria-label="Toggle navigation menu"
-                className="lg:hidden p-2 rounded-lg bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B]"
+                aria-expanded={mobileMenuOpen}
+                className="lg:hidden h-9 w-9 flex items-center justify-center rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-light)] text-[var(--text-primary)] cursor-pointer"
               >
                 {mobileMenuOpen ? <IconX className="w-5 h-5" /> : <IconMenu className="w-5 h-5" />}
               </button>
@@ -256,41 +266,51 @@ export function Navbar({
         </div>
       </div>
 
-      {/* Secondary Bar: 4 Clean Tabs (Visible when in Dashboard View) */}
+      {/* Secondary Bar: Dashboard Tabs (Desktop) */}
       {appView === "dashboard" && (
         <>
-          <div className="hidden lg:flex w-full max-w-[1440px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-8 lg:px-12 gap-8 text-sm font-medium border-t border-[#E5E3DA]">
-            {BRAND.navItems.map((item) => {
-              const tabKey = item.id as NavigationTab;
-              const isActive = activeTab === tabKey;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => onTabChange(tabKey)}
-                  type="button"
-                  className={`py-3.5 border-b-2 transition-all flex items-center gap-2 cursor-pointer text-xs sm:text-sm ${
-                    isActive
-                      ? "border-[#142A3B] text-[#142A3B] font-bold"
-                      : "border-transparent text-[#66758A] hover:text-[#142A3B]"
-                  }`}
-                >
-                  <span className={isActive ? "text-[#285C4D]" : "text-[#66758A]"}>
-                    {tabIcons[tabKey]}
-                  </span>
-                  <span>{item.label}</span>
-                  {item.id === "scenarios" && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#ECF3F0] text-[#285C4D] border border-[#C6D8D1] uppercase tracking-wider">
-                      Live AI
+          <nav
+            aria-label="Portfolio sections"
+            className="hidden lg:flex w-full max-w-[1440px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-10 gap-7 text-sm font-medium border-t border-[var(--border-light)]"
+          >
+            <div role="tablist" aria-label="Dashboard views" className="flex items-center gap-7">
+              {BRAND.navItems.map((item) => {
+                const tabKey = item.id as NavigationTab;
+                const isActive = activeTab === tabKey;
+                return (
+                  <button
+                    key={item.id}
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => onTabChange(tabKey)}
+                    type="button"
+                    className={`py-3.5 border-b-2 transition-colors flex items-center gap-2 cursor-pointer text-sm whitespace-nowrap ${
+                      isActive
+                        ? "border-[var(--brand-navy)] text-[var(--text-primary)] font-bold"
+                        : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <span className={isActive ? "text-[var(--brand-primary)]" : "text-[var(--text-muted)]"}>
+                      {tabIcons[tabKey]}
                     </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+                    <span>{item.label}</span>
+                    {item.id === "scenarios" && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[var(--accent-forest-bg)] text-[var(--accent-forest)] border border-[var(--accent-forest-border)] uppercase tracking-wider">
+                        Live AI
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
 
           {/* Mobile Drawer Navigation for Dashboard */}
           {mobileMenuOpen && (
-            <div className="lg:hidden border-t border-[#E5E3DA] bg-white px-4 py-3 space-y-1 shadow-lg animate-fadeIn">
+            <nav
+              aria-label="Mobile portfolio sections"
+              className="lg:hidden border-t border-[var(--border-light)] bg-[var(--bg-surface)] px-4 py-3 space-y-1.5 shadow-lg view-transition"
+            >
               {BRAND.navItems.map((item) => {
                 const tabKey = item.id as NavigationTab;
                 const isActive = activeTab === tabKey;
@@ -302,25 +322,43 @@ export function Navbar({
                       setMobileMenuOpen(false);
                     }}
                     type="button"
-                    className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2.5 transition-colors ${
+                    className={`w-full text-left px-3.5 py-3 rounded-xl text-sm font-medium flex items-center gap-2.5 transition-colors cursor-pointer min-h-[44px] ${
                       isActive
-                        ? "bg-[#F7F6F1] text-[#142A3B] font-bold border border-[#142A3B]"
-                        : "text-[#4A5568] hover:bg-[#F7F6F1]"
+                        ? "bg-[var(--bg-canvas)] text-[var(--text-primary)] font-bold border border-[var(--brand-navy)]"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-canvas)]"
                     }`}
                   >
-                    <span className={isActive ? "text-[#285C4D]" : "text-[#66758A]"}>
+                    <span className={isActive ? "text-[var(--brand-primary)]" : "text-[var(--text-muted)]"}>
                       {tabIcons[tabKey]}
                     </span>
                     <span>{item.label}</span>
-                  {item.id === "scenarios" && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#ECF3F0] text-[#285C4D] border border-[#C6D8D1] uppercase tracking-wider">
-                      Live AI
-                    </span>
-                  )}
+                    {item.id === "scenarios" && (
+                      <span className="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[var(--accent-forest-bg)] text-[var(--accent-forest)] border border-[var(--accent-forest-border)] uppercase tracking-wider">
+                        Live AI
+                      </span>
+                    )}
                   </button>
                 );
               })}
-            </div>
+              <div className="pt-2 mt-2 border-t border-[var(--border-light)] flex items-center justify-between px-1">
+                {(activeRiskCategory || assessment?.risk_category) && (
+                  <span className="inline-flex items-center gap-1.5 text-xs bg-[var(--accent-forest-bg)] border border-[var(--accent-forest-border)] px-2.5 py-1 rounded-lg text-[var(--accent-forest)] font-bold uppercase">
+                    <IconShield className="w-3.5 h-3.5" />
+                    {(activeRiskCategory || assessment?.risk_category || "moderate").replace(/_/g, " ")}
+                  </span>
+                )}
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onLogout();
+                  }}
+                  type="button"
+                  className="ml-auto text-sm font-semibold text-[var(--accent-rose)] px-3 py-2 rounded-lg hover:bg-[var(--accent-rose-bg)] cursor-pointer min-h-[40px]"
+                >
+                  Log Out
+                </button>
+              </div>
+            </nav>
           )}
         </>
       )}

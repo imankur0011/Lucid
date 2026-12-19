@@ -514,7 +514,7 @@ test.describe.serial('Intelligent Portfolio Creator - User Journey & Modules', (
     await expect(portSelect).toBeVisible();
     await portSelect.selectOption(p1.portfolio_id);
     await expect(portSelect).toHaveValue(p1.portfolio_id);
-    await expect(page.locator('div.font-black:has-text("₹2,00,000")')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('div.font-editorial:has-text("₹2,00,000")')).toBeVisible({ timeout: 10000 });
 
     // Switch version via Version dropdown from v2 -> v1 on Portfolio Alpha
     const verSelect = page.locator('[data-testid="version-selector"]');
@@ -532,7 +532,7 @@ test.describe.serial('Intelligent Portfolio Creator - User Journey & Modules', (
 
     await expect(page.locator('text=Investor Profile & Account')).not.toBeVisible();
     await expect(portSelect).toHaveValue(p2.portfolio_id);
-    await expect(page.locator('div.font-black:has-text("₹3,50,000")')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('div.font-editorial:has-text("₹3,50,000")')).toBeVisible({ timeout: 10000 });
   });
 
 });

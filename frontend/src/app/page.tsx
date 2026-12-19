@@ -475,7 +475,7 @@ export default function Home() {
       />
 
       {/* Main Content Container - Fluid wide layout */}
-      <main className="w-full max-w-[1440px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-8 lg:px-12 py-6 sm:py-8 flex-1 space-y-10">
+      <main id="main-content" tabIndex={-1} className="w-full max-w-[1440px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 flex-1 space-y-10 outline-none">
         {/* Global Error Banner */}
         {errorMessage && (
           <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-sm flex items-center justify-between shadow-xs">
@@ -705,16 +705,17 @@ export default function Home() {
         onSelectPortfolio={(v) => handleSelectPortfolioOrVersion(v, true)}
       />
 
-      {/* Floating Ask Lucid AI Copilot Launcher */}
+      {/* Floating Ask Lucid AI Copilot Launcher (icon-only pill on mobile so KPI cards stay unobstructed) */}
       {appView === "dashboard" && activeTab !== "scenarios" && (
         <button
           onClick={() => setActiveTab("scenarios")}
           type="button"
-          aria-label="Open AI Copilot"
-          className="fixed bottom-6 right-6 z-40 px-5 py-3 rounded-full bg-[#142A3B] hover:bg-[#0E1E2B] text-white font-bold text-sm shadow-xl hover:shadow-2xl flex items-center gap-2.5 transition-all cursor-pointer border border-[#285C4D]"
+          aria-label="Ask Lucid AI Copilot"
+          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 h-11 sm:h-auto px-3.5 sm:px-5 sm:py-3 rounded-full bg-[var(--brand-navy)] hover:bg-[var(--brand-navy-hover)] text-white font-bold text-sm shadow-lg hover:shadow-xl flex items-center gap-2 transition-all btn-fiduciary cursor-pointer border border-[var(--brand-primary)]/70"
         >
-          <span className="w-2.5 h-2.5 rounded-full bg-[#285C4D] animate-pulse"></span>
-          <span>Ask Lucid AI</span>
+          <span className="w-2.5 h-2.5 rounded-full bg-[#3E9B7F] shrink-0" aria-hidden="true" />
+          <span className="hidden sm:inline whitespace-nowrap">Ask Lucid AI</span>
+          <span className="sm:hidden text-xs font-bold whitespace-nowrap">AI</span>
         </button>
       )}
     </div>

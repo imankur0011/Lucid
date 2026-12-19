@@ -325,30 +325,30 @@ export function DiagnosisView({
 
   return (
     <div className="space-y-8">
-      {/* 1. Header Panel */}
-      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      {/* 1. Executive Deep Navy Header Panel */}
+      <div className="lucid-navy-hero p-6 sm:p-8 rounded-[1.5rem]">
+        <div className="relative z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider">
-                PORTFOLIO HEALTH &amp; INTEGER REBALANCING
+            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+              <span className="text-[11px] font-bold text-[#7FD4B5] uppercase tracking-[0.12em]">
+                Portfolio Health &amp; Integer Rebalancing
               </span>
-              <span className="text-[#94A3B8]">&bull;</span>
-              <span className="text-xs text-[#66758A]">NSE / BSE Fiduciary Engine</span>
+              <span className="text-white/30" aria-hidden="true">&bull;</span>
+              <span className="text-xs text-white/70">NSE / BSE Fiduciary Engine</span>
               {freshness && (
                 <>
-                  <span className="text-[#94A3B8]">&bull;</span>
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]">
+                  <span className="text-white/30" aria-hidden="true">&bull;</span>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#5CC4A1]/15 text-[#86E0BE] border border-[#5CC4A1]/30">
                     {freshness.badge_label}
                   </span>
                 </>
               )}
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#142A3B] flex items-center gap-2">
-              <IconRefresh className="w-6 h-6 text-[#285C4D]" />
+            <h1 className="text-2xl sm:text-3xl font-editorial text-white flex items-center gap-2.5">
+              <IconRefresh className="w-6 h-6 text-[#7FD4B5]" />
               <span>Portfolio Diagnosis &amp; Rebalancing Preview</span>
             </h1>
-            <p className="text-xs sm:text-sm text-[#66758A] mt-1.5 leading-relaxed max-w-3xl">
+            <p className="text-xs sm:text-sm text-white/75 mt-2 leading-relaxed max-w-3xl">
               Inspect your current equity portfolio against Lucid diversification policies (≤25% single-stock ceiling, ≤40% sector cap, aligned with SEBI suitability norms).
               Lucid generates whole-share Buy / Sell / Hold recommendations to protect and compound your capital without fractional share cash drag.
             </p>
@@ -357,9 +357,9 @@ export function DiagnosisView({
           <button
             type="button"
             onClick={handleDownloadTemplate}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] hover:border-[#285C4D] text-[#142A3B] text-xs font-semibold transition-all cursor-pointer shadow-xs shrink-0"
+            className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-white/10 border border-white/20 hover:bg-white/15 text-white text-xs font-bold transition-colors btn-fiduciary cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <IconDownload className="w-3.5 h-3.5 text-[#285C4D]" />
+            <IconDownload className="w-3.5 h-3.5 text-[#7FD4B5]" />
             <span>Download CSV Template</span>
           </button>
         </div>
@@ -368,10 +368,10 @@ export function DiagnosisView({
       {/* 2. Input Methods & Staging Step */}
       {!diagnosisResult && (
         <div className="space-y-6" ref={editorCardRef}>
-          <div className="bg-white rounded-2xl border border-[#E5E3DA] p-6 shadow-xs">
+          <div className="bg-white rounded-2xl border border-[#E3E0D6] p-6 shadow-xs">
             {/* Input Method Navigation Tabs */}
-            <div className="flex flex-wrap items-center gap-2 border-b border-[#E5E3DA] pb-4 mb-6">
-              <span className="text-xs font-bold text-[#66758A] uppercase tracking-wider mr-2">
+            <div className="flex flex-wrap items-center gap-2 border-b border-[#E3E0D6] pb-4 mb-6">
+              <span className="text-xs font-bold text-[#526277] uppercase tracking-wider mr-2">
                 Choose Import Method:
               </span>
               <button
@@ -383,7 +383,7 @@ export function DiagnosisView({
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "presets"
                     ? "bg-[#142A3B] text-white shadow-xs"
-                    : "bg-[#F7F6F1] text-[#4A5568] hover:text-[#142A3B] border border-[#E5E3DA]"
+                    : "bg-[#F7F6F1] text-[#4A5568] hover:text-[#142A3B] border border-[#E3E0D6]"
                 }`}
               >
                 <IconSparkles className="w-3.5 h-3.5" />
@@ -399,7 +399,7 @@ export function DiagnosisView({
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "table"
                     ? "bg-[#142A3B] text-white shadow-xs"
-                    : "bg-[#F7F6F1] text-[#4A5568] hover:text-[#142A3B] border border-[#E5E3DA]"
+                    : "bg-[#F7F6F1] text-[#4A5568] hover:text-[#142A3B] border border-[#E3E0D6]"
                 }`}
               >
                 <IconSliders className="w-3.5 h-3.5" />
@@ -415,7 +415,7 @@ export function DiagnosisView({
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "csv"
                     ? "bg-[#142A3B] text-white shadow-xs"
-                    : "bg-[#F7F6F1] text-[#4A5568] hover:text-[#142A3B] border border-[#E5E3DA]"
+                    : "bg-[#F7F6F1] text-[#4A5568] hover:text-[#142A3B] border border-[#E3E0D6]"
                 }`}
               >
                 <IconDownload className="w-3.5 h-3.5" />
@@ -431,7 +431,7 @@ export function DiagnosisView({
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "paste"
                     ? "bg-[#142A3B] text-white shadow-xs"
-                    : "bg-[#F7F6F1] text-[#4A5568] hover:text-[#142A3B] border border-[#E5E3DA]"
+                    : "bg-[#F7F6F1] text-[#4A5568] hover:text-[#142A3B] border border-[#E3E0D6]"
                 }`}
               >
                 <IconTarget className="w-3.5 h-3.5" />
@@ -442,7 +442,7 @@ export function DiagnosisView({
             {/* TAB 1: 1-Click Sample Presets */}
             {activeTab === "presets" && (
               <div className="space-y-4">
-                <div className="text-xs text-[#66758A]">
+                <div className="text-xs text-[#526277]">
                   Select a pre-built portfolio to immediately simulate diagnosis and integer rebalancing across Indian equities:
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -478,7 +478,7 @@ export function DiagnosisView({
                         className={`p-4 rounded-xl border text-left transition-all cursor-pointer group ${
                           isSelected
                             ? "border-[#285C4D] bg-white ring-1 ring-[#285C4D]"
-                            : "border-[#E5E3DA] bg-[#F7F6F1] hover:border-[#285C4D] hover:bg-white"
+                            : "border-[#E3E0D6] bg-[#F7F6F1] hover:border-[#285C4D] hover:bg-white"
                         }`}
                       >
                         <div className="flex items-center justify-between mb-1">
@@ -489,7 +489,7 @@ export function DiagnosisView({
                             {p.badge}
                           </span>
                         </div>
-                        <p className="text-xs text-[#66758A] mb-2">{p.summary}</p>
+                        <p className="text-xs text-[#526277] mb-2">{p.summary}</p>
                         <span className="text-[11px] font-semibold text-[#285C4D] flex items-center gap-1">
                           Load &amp; Stage Preset <IconArrowRight className="w-3 h-3" />
                         </span>
@@ -498,8 +498,8 @@ export function DiagnosisView({
                   })}
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-[#E5E3DA]">
-                  <span className="text-xs text-[#66758A]">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-[#E3E0D6]">
+                  <span className="text-xs text-[#526277]">
                     Ready to inspect concentration risks and integer whole-share rebalance?
                   </span>
                   <button
@@ -548,14 +548,14 @@ export function DiagnosisView({
                     </span>
                   </div>
                 )}
-                <div className="text-xs text-[#66758A]">
+                <div className="text-xs text-[#526277]">
                   Enter stock symbols, whole share quantities, and optional purchase prices to track unrealized gains:
                 </div>
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs sm:text-sm">
                     <thead>
-                      <tr className="border-b border-[#E5E3DA] text-[#66758A] font-semibold uppercase text-[11px]">
+                      <tr className="border-b border-[#E3E0D6] text-[#526277] font-semibold uppercase text-[11px]">
                         <th className="pb-2 pl-2">#</th>
                         <th className="pb-2">Stock Symbol</th>
                         <th className="pb-2">Exchange</th>
@@ -564,24 +564,24 @@ export function DiagnosisView({
                         <th className="pb-2 pr-2 text-right">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5E3DA]">
+                    <tbody className="divide-y divide-[#E3E0D6]">
                       {manualRows.map((row, idx) => (
                         <tr key={row.id}>
-                          <td className="py-2.5 pl-2 text-[#94A3B8] font-mono">{idx + 1}</td>
+                          <td className="py-2.5 pl-2 text-[#526277] font-mono">{idx + 1}</td>
                           <td className="py-2.5 pr-2">
                             <input
                               type="text"
                               value={row.symbol}
                               onChange={(e) => handleUpdateManualRow(row.id, "symbol", e.target.value.toUpperCase())}
                               placeholder="e.g. RELIANCE"
-                              className="w-full px-3 py-1.5 rounded-lg border border-[#E5E3DA] bg-[#F7F6F1] focus:bg-white text-[#142A3B] font-bold text-xs uppercase"
+                              className="w-full px-3 py-1.5 rounded-lg border border-[#E3E0D6] bg-[#F7F6F1] focus:bg-white text-[#142A3B] font-bold text-xs uppercase"
                             />
                           </td>
                           <td className="py-2.5 pr-2">
                             <select
                               value={row.exchange}
                               onChange={(e) => handleUpdateManualRow(row.id, "exchange", e.target.value)}
-                              className="px-2.5 py-1.5 rounded-lg border border-[#E5E3DA] bg-[#F7F6F1] text-xs font-semibold text-[#142A3B]"
+                              className="px-2.5 py-1.5 rounded-lg border border-[#E3E0D6] bg-[#F7F6F1] text-xs font-semibold text-[#142A3B]"
                             >
                               <option value="NSE">NSE</option>
                               <option value="BSE">BSE</option>
@@ -595,7 +595,7 @@ export function DiagnosisView({
                               value={row.quantity}
                               onChange={(e) => handleUpdateManualRow(row.id, "quantity", e.target.value)}
                               placeholder="e.g. 50"
-                              className="w-full px-3 py-1.5 rounded-lg border border-[#E5E3DA] bg-[#F7F6F1] focus:bg-white text-[#142A3B] font-semibold text-xs tabular-nums"
+                              className="w-full px-3 py-1.5 rounded-lg border border-[#E3E0D6] bg-[#F7F6F1] focus:bg-white text-[#142A3B] font-semibold text-xs tabular-nums"
                             />
                           </td>
                           <td className="py-2.5 pr-2">
@@ -606,7 +606,7 @@ export function DiagnosisView({
                               value={row.average_purchase_price}
                               onChange={(e) => handleUpdateManualRow(row.id, "average_purchase_price", e.target.value)}
                               placeholder="e.g. 2450.00"
-                              className="w-full px-3 py-1.5 rounded-lg border border-[#E5E3DA] bg-[#F7F6F1] focus:bg-white text-[#142A3B] text-xs tabular-nums"
+                              className="w-full px-3 py-1.5 rounded-lg border border-[#E3E0D6] bg-[#F7F6F1] focus:bg-white text-[#142A3B] text-xs tabular-nums"
                             />
                           </td>
                           <td className="py-2.5 pr-2 text-right">
@@ -691,22 +691,22 @@ export function DiagnosisView({
                       }
                     }}
                   />
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#E5E3DA] flex items-center justify-center mx-auto mb-3 shadow-xs">
+                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#E3E0D6] flex items-center justify-center mx-auto mb-3 shadow-xs">
                     <IconDownload className="w-6 h-6 text-[#285C4D]" />
                   </div>
                   <h3 className="text-sm font-bold text-[#142A3B] mb-1">
                     {uploadingCsv ? "Parsing and Validating Holdings..." : "Drag and drop your Demat CAS PDF or broker CSV here"}
                   </h3>
-                  <p className="text-xs text-[#66758A] max-w-sm mx-auto mb-3">
+                  <p className="text-xs text-[#526277] max-w-sm mx-auto mb-3">
                     Supports CDSL e-CAS, NSDL CAS (.pdf), Zerodha Console, Groww, Upstox exports (.csv), or our template.
                   </p>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E5E3DA] text-xs font-semibold text-[#142A3B] shadow-xs">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E3E0D6] text-xs font-semibold text-[#142A3B] shadow-xs">
                     Browse PDF or CSV File
                   </div>
                 </div>
 
                 {(needsCasPassword || (selectedFileObj && selectedFileObj.name.toLowerCase().endsWith(".pdf"))) && (
-                  <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                  <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
                     <input
                       type="password"
                       value={casPassword}
@@ -738,7 +738,7 @@ export function DiagnosisView({
                         setNeedsCasPassword(false);
                         setPreviewData(null);
                       }}
-                      className="text-xs text-[#66758A] hover:text-rose-600 font-semibold"
+                      className="text-xs text-[#526277] hover:text-rose-600 font-semibold"
                     >
                       Clear
                     </button>
@@ -757,17 +757,17 @@ export function DiagnosisView({
             {/* TAB 4: Copy & Paste Text */}
             {activeTab === "paste" && (
               <div className="space-y-4">
-                <div className="text-xs text-[#66758A]">
+                <div className="text-xs text-[#526277]">
                   Paste stock lines from your broker or spreadsheet. Supported formats:
-                  <span className="font-mono bg-[#F7F6F1] px-1.5 py-0.5 rounded ml-1 border border-[#E5E3DA]">SYMBOL: QTY</span>,
-                  <span className="font-mono bg-[#F7F6F1] px-1.5 py-0.5 rounded ml-1 border border-[#E5E3DA]">SYMBOL, QTY, BUY_PRICE</span>, or tab-delimited columns.
+                  <span className="font-mono bg-[#F7F6F1] px-1.5 py-0.5 rounded ml-1 border border-[#E3E0D6]">SYMBOL: QTY</span>,
+                  <span className="font-mono bg-[#F7F6F1] px-1.5 py-0.5 rounded ml-1 border border-[#E3E0D6]">SYMBOL, QTY, BUY_PRICE</span>, or tab-delimited columns.
                 </div>
 
                 <textarea
                   rows={6}
                   value={holdingsInput}
                   onChange={(e) => setHoldingsInput(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] font-mono text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#285C4D] focus:ring-1 focus:ring-[#285C4D] transition-all"
+                  className="w-full px-4 py-3 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] text-[#142A3B] font-mono text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#285C4D] focus:ring-1 focus:ring-[#285C4D] transition-all"
                   placeholder="RELIANCE: 40&#10;TCS: 25&#10;HDFCBANK: 60&#10;INFY: 30"
                 />
 
@@ -804,8 +804,8 @@ export function DiagnosisView({
 
           {/* Staging & Confirmation Table */}
           {previewData && (
-            <div className="bg-white rounded-2xl border border-[#E5E3DA] p-6 shadow-xs space-y-6">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[#E5E3DA] pb-4">
+            <div className="bg-white rounded-2xl border border-[#E3E0D6] p-6 shadow-xs space-y-6">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[#E3E0D6] pb-4">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider">
@@ -821,7 +821,7 @@ export function DiagnosisView({
                 </div>
 
                 <div className="text-right">
-                  <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
+                  <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider">
                     Total Estimated Portfolio Value
                   </div>
                   <div className="text-xl font-bold text-[#142A3B] tabular-nums">
@@ -850,7 +850,7 @@ export function DiagnosisView({
               {/* Valid Holdings Table */}
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
-                  <thead className="bg-[#F7F6F1] text-[#66758A] uppercase text-[11px] font-bold border-b border-[#E5E3DA]">
+                  <thead className="bg-[#F7F6F1] text-[#526277] uppercase text-[11px] font-bold border-b border-[#E3E0D6]">
                     <tr>
                       <th className="py-3 px-4">Symbol</th>
                       <th className="py-3 px-4">Company Name</th>
@@ -863,12 +863,12 @@ export function DiagnosisView({
                       <th className="py-3 px-4 text-center">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E5E3DA]">
+                  <tbody className="divide-y divide-[#E3E0D6]">
                     {previewData.valid_holdings.map((h: ParsedHoldingPreview) => (
                       <tr key={h.symbol} className="hover:bg-[#F7F6F1]/50">
                         <td className="py-3 px-4 font-bold text-[#142A3B]">{h.symbol}</td>
                         <td className="py-3 px-4 text-[#4A5568]">{h.security_name}</td>
-                        <td className="py-3 px-4 text-[#66758A]">{h.sector_name}</td>
+                        <td className="py-3 px-4 text-[#526277]">{h.sector_name}</td>
                         <td className="py-3 px-4 text-right font-mono font-bold text-[#142A3B]">{h.quantity}</td>
                         <td className="py-3 px-4 text-right font-mono text-[#4A5568]">
                           ₹{h.latest_market_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
@@ -876,7 +876,7 @@ export function DiagnosisView({
                         <td className="py-3 px-4 text-right font-mono font-bold text-[#142A3B]">
                           ₹{h.current_market_value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono text-[#66758A]">
+                        <td className="py-3 px-4 text-right font-mono text-[#526277]">
                           {h.average_purchase_price ? `₹${h.average_purchase_price.toLocaleString("en-IN")}` : "—"}
                         </td>
                         <td className="py-3 px-4 text-right font-mono">
@@ -886,7 +886,7 @@ export function DiagnosisView({
                               {h.unrealized_pnl_pct !== null && h.unrealized_pnl_pct !== undefined ? ` (${h.unrealized_pnl_pct > 0 ? "+" : ""}${h.unrealized_pnl_pct}%)` : ""}
                             </span>
                           ) : (
-                            <span className="text-[#94A3B8]">—</span>
+                            <span className="text-[#526277]">—</span>
                           )}
                         </td>
                         <td className="py-3 px-4 text-center">
@@ -902,8 +902,8 @@ export function DiagnosisView({
               </div>
 
               {/* Confirmation CTA */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-[#E5E3DA]">
-                <div className="text-xs text-[#66758A]">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-[#E3E0D6]">
+                <div className="text-xs text-[#526277]">
                   Target Optimization Framework: <strong>{riskCategory.toUpperCase()}</strong> risk profile with <strong>≤25% single-stock ceiling</strong>.
                 </div>
 
@@ -911,7 +911,7 @@ export function DiagnosisView({
                   <button
                     type="button"
                     onClick={handleEditStagedHoldings}
-                    className="px-4 py-2.5 rounded-xl border border-[#E5E3DA] hover:bg-[#F7F6F1] text-xs font-semibold text-[#4A5568] transition-all cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl border border-[#E3E0D6] hover:bg-[#F7F6F1] text-xs font-semibold text-[#4A5568] transition-all cursor-pointer"
                   >
                     Edit Holdings
                   </button>
@@ -993,7 +993,7 @@ export function DiagnosisView({
           </div>
 
           {/* Question 1: What does my portfolio look like today? */}
-          <div className="bg-white rounded-2xl border border-[#E5E3DA] p-6 shadow-xs space-y-4">
+          <div className="bg-white rounded-2xl border border-[#E3E0D6] p-6 shadow-xs space-y-4">
             <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-[#142A3B] text-white text-xs font-bold flex items-center justify-center">
                 1
@@ -1004,8 +1004,8 @@ export function DiagnosisView({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-1">
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider">
                   Total Market Valuation
                 </div>
                 <div className="text-xl font-bold text-[#142A3B] mt-1 tabular-nums font-mono">
@@ -1013,8 +1013,8 @@ export function DiagnosisView({
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider">
                   Holdings Count
                 </div>
                 <div className="text-xl font-bold text-[#142A3B] mt-1 tabular-nums font-mono">
@@ -1022,8 +1022,8 @@ export function DiagnosisView({
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider">
                   Baseline Sharpe Ratio
                 </div>
                 <div className="text-xl font-bold text-[#285C4D] mt-1 tabular-nums font-mono">
@@ -1031,8 +1031,8 @@ export function DiagnosisView({
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider">
                   Diversification Score
                 </div>
                 <div className="text-xl font-bold text-[#142A3B] mt-1 tabular-nums font-mono">
@@ -1045,7 +1045,7 @@ export function DiagnosisView({
             {diagnosisResult.current_holdings && diagnosisResult.current_holdings.length > 0 && (
               <div className="overflow-x-auto pt-2">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F7F6F1] text-[#66758A] uppercase font-bold border-b border-[#E5E3DA]">
+                  <thead className="bg-[#F7F6F1] text-[#526277] uppercase font-bold border-b border-[#E3E0D6]">
                     <tr>
                       <th className="py-2.5 px-3">Holding</th>
                       <th className="py-2.5 px-3">Sector</th>
@@ -1055,13 +1055,13 @@ export function DiagnosisView({
                       <th className="py-2.5 px-3 text-right">Current Weight</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E5E3DA]">
+                  <tbody className="divide-y divide-[#E3E0D6]">
                     {diagnosisResult.current_holdings.map((ch) => (
                       <tr key={ch.symbol}>
                         <td className="py-2.5 px-3 font-bold text-[#142A3B]">
-                          {ch.symbol} <span className="text-[#66758A] font-normal">({ch.security_name})</span>
+                          {ch.symbol} <span className="text-[#526277] font-normal">({ch.security_name})</span>
                         </td>
-                        <td className="py-2.5 px-3 text-[#66758A]">{ch.sector_name}</td>
+                        <td className="py-2.5 px-3 text-[#526277]">{ch.sector_name}</td>
                         <td className="py-2.5 px-3 text-right font-mono font-semibold">{ch.quantity} sh</td>
                         <td className="py-2.5 px-3 text-right font-mono text-[#4A5568]">
                           ₹{Number(ch.latest_price).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
@@ -1083,7 +1083,7 @@ export function DiagnosisView({
           </div>
 
           {/* Question 2: What problems, imbalances, or risks have been identified? */}
-          <div className="bg-white rounded-2xl border border-[#E5E3DA] p-6 shadow-xs space-y-4">
+          <div className="bg-white rounded-2xl border border-[#E3E0D6] p-6 shadow-xs space-y-4">
             <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-[#142A3B] text-white text-xs font-bold flex items-center justify-center">
                 2
@@ -1124,7 +1124,7 @@ export function DiagnosisView({
           </div>
 
           {/* Question 3 & 4: What changes does Lucid suggest, and how many shares to buy, sell, or retain? */}
-          <div className="bg-white rounded-2xl border border-[#E5E3DA] p-6 shadow-xs space-y-6">
+          <div className="bg-white rounded-2xl border border-[#E3E0D6] p-6 shadow-xs space-y-6">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div className="flex items-center gap-2">
                 <span className="w-6 h-6 rounded-full bg-[#142A3B] text-white text-xs font-bold flex items-center justify-center">
@@ -1134,7 +1134,7 @@ export function DiagnosisView({
                   <h3 className="text-base font-bold text-[#142A3B]">
                     Suggested Rebalancing Actions (Integer Shares)
                   </h3>
-                  <p className="text-xs text-[#66758A] mt-0.5">
+                  <p className="text-xs text-[#526277] mt-0.5">
                     What changes does Lucid suggest, and how much money / shares to trade? Proposed trades strictly execute in whole-share integer quantities.
                   </p>
                 </div>
@@ -1162,9 +1162,9 @@ export function DiagnosisView({
             </div>
 
             {/* Execution Metrics Ribbon */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#F7F6F1] p-4 rounded-xl border border-[#E5E3DA]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#F7F6F1] p-4 rounded-xl border border-[#E3E0D6]">
               <div>
-                <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
+                <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider">
                   Portfolio Turnover
                 </div>
                 <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
@@ -1173,19 +1173,19 @@ export function DiagnosisView({
               </div>
 
               <div>
-                <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
+                <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider">
                   Unallocated Cash:
                 </div>
                 <div className="text-base font-bold text-[#285C4D] mt-0.5 tabular-nums font-mono">
                   ₹{Number(diagnosisResult.unallocated_cash).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                 </div>
-                <div className="text-[10px] text-[#66758A] mt-0.5">
+                <div className="text-[10px] text-[#526277] mt-0.5">
                   Preserved in cash for whole-share safety
                 </div>
               </div>
 
               <div>
-                <div className="text-[11px] font-bold text-[#66758A] uppercase tracking-wider">
+                <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider">
                   Target Sharpe Contribution
                 </div>
                 <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
@@ -1205,7 +1205,7 @@ export function DiagnosisView({
             {/* Rebalance Comparison Table */}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-[#F7F6F1] text-[#66758A] uppercase text-[11px] font-bold border-b border-[#E5E3DA]">
+                <thead className="bg-[#F7F6F1] text-[#526277] uppercase text-[11px] font-bold border-b border-[#E3E0D6]">
                   <tr>
                     <th className="py-3 px-4">Stock</th>
                     <th className="py-3 px-4 text-center">Action</th>
@@ -1217,7 +1217,7 @@ export function DiagnosisView({
                     <th className="py-3 px-4">Optimization Rationale</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E5E3DA]">
+                <tbody className="divide-y divide-[#E3E0D6]">
                   {diagnosisResult.suggestions.map((s) => {
                     const isBuy = s.action === "buy";
                     const isSell = s.action === "sell";
@@ -1242,7 +1242,7 @@ export function DiagnosisView({
                             {s.action}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono text-[#66758A]">
+                        <td className="py-3 px-4 text-right font-mono text-[#526277]">
                           {s.current_quantity} sh
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold">
@@ -1252,7 +1252,7 @@ export function DiagnosisView({
                                 ? "text-emerald-700"
                                 : isSell
                                 ? "text-rose-700"
-                                : "text-[#66758A]"
+                                : "text-[#526277]"
                             }
                           >
                             {s.quantity_change > 0 ? `+${s.quantity_change}` : s.quantity_change} sh
@@ -1262,12 +1262,12 @@ export function DiagnosisView({
                           {s.target_quantity} sh
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold">
-                          <span className={isBuy ? "text-emerald-700" : isSell ? "text-rose-700" : "text-[#66758A]"}>
+                          <span className={isBuy ? "text-emerald-700" : isSell ? "text-rose-700" : "text-[#526277]"}>
                             {s.change_value > 0 ? "+" : ""}₹{Math.abs(Number(s.change_value)).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-xs">
-                          <span className="text-[#66758A]">{curW.toFixed(1)}%</span>
+                          <span className="text-[#526277]">{curW.toFixed(1)}%</span>
                           <span className="text-[#94A3B8] mx-1">&rarr;</span>
                           <strong className="text-[#142A3B]">{tgtW.toFixed(1)}%</strong>
                         </td>
@@ -1300,7 +1300,7 @@ export function DiagnosisView({
           </div>
 
           {/* Question 5: Why are these changes suggested and what are their limitations? */}
-          <div className="bg-white rounded-2xl border border-[#E5E3DA] p-6 shadow-xs space-y-4">
+          <div className="bg-white rounded-2xl border border-[#E3E0D6] p-6 shadow-xs space-y-4">
             <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-[#142A3B] text-white text-xs font-bold flex items-center justify-center">
                 5
@@ -1311,7 +1311,7 @@ export function DiagnosisView({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-2">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-[#285C4D] uppercase tracking-wider">
                   <IconShield className="w-4 h-4" />
                   <span>Mathematical Guardrails &amp; Fiduciary Purpose</span>
@@ -1321,12 +1321,12 @@ export function DiagnosisView({
                   Overweight holdings are trimmed to respect the <strong>25.0% single-stock ceiling</strong>, while proceeds are reallocated
                   into quality compounders to improve Sharpe ratio and balance sector diversification.
                 </p>
-                <div className="text-[11px] text-[#66758A] font-semibold">
+                <div className="text-[11px] text-[#526277] font-semibold">
                   • 100% whole-share integer quantities prevent fractional execution failure.
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-2">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-[#B45309] uppercase tracking-wider">
                   <IconAlertTriangle className="w-4 h-4" />
                   <span>Non-Custodial Fiduciary Disclosures</span>
@@ -1335,7 +1335,7 @@ export function DiagnosisView({
                   Lucid is a non-custodial portfolio intelligence and decision-support platform (academic &amp; pre-commercial release; formal SEBI RIA registration pending prior to commercial launch). <strong>We do not execute broker trades on your behalf.</strong>
                   You retain complete ownership and control to execute these orders in your Demat account (Zerodha, Groww, Upstox, etc.).
                 </p>
-                <div className="text-[11px] text-[#66758A] font-semibold">
+                <div className="text-[11px] text-[#526277] font-semibold">
                   • Estimated delivery statutory charges (STT, SEBI fees, Stamp Duty, GST) appear in Rebalance Impact Preview; individual income/capital gains taxes remain excluded.
                 </div>
               </div>

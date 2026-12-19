@@ -10,15 +10,15 @@ interface AllocationVisualizerProps {
 
 const PALETTE = [
   "#142A3B", // Deep Navy
-  "#166534", // Muted Sage / Emerald
-  "#4338CA", // Quantitative Indigo
-  "#D97706", // Amber
-  "#0D9488", // Teal
-  "#B91C1C", // Crimson
-  "#4F46E5", // Electric Indigo
-  "#0284C7", // Cerulean
-  "#7C3AED", // Violet
-  "#66758A", // Slate
+  "#1E5645", // Forest Emerald
+  "#1E4B7A", // Steel Blue
+  "#9A6014", // Burnished Amber
+  "#1B6B6E", // Slate Teal
+  "#A91D1D", // Muted Crimson
+  "#6B5B7B", // Muted Plum
+  "#3F4E5F", // Charcoal Slate
+  "#2F7A63", // Sage Green
+  "#526277", // Warm Slate
 ];
 
 export function AllocationVisualizer({ holdings, totalCapital }: AllocationVisualizerProps) {
@@ -72,11 +72,16 @@ export function AllocationVisualizer({ holdings, totalCapital }: AllocationVisua
   const activeItem = hoveredIdx !== null ? donutSegments[hoveredIdx] : null;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-white border border-[#E5E3DA] rounded-2xl p-6 shadow-sm">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[var(--bg-surface)] border border-[var(--border-light)] rounded-2xl p-5 sm:p-6 shadow-xs">
       {/* SVG Donut Chart Section */}
-      <div className="lg:col-span-5 flex flex-col items-center justify-center p-2">
+      <figure className="lg:col-span-5 flex flex-col items-center justify-center p-2">
         <div className="relative w-[180px] h-[180px]">
-          <svg className="w-full h-full -rotate-90" viewBox="0 0 180 180">
+          <svg
+            role="img"
+            aria-label={`Portfolio allocation donut chart across ${holdings.length} holdings totaling ₹${Number(totalCapital).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
+            className="w-full h-full -rotate-90"
+            viewBox="0 0 180 180"
+          >
             <circle
               cx={cx}
               cy={cy}
@@ -115,7 +120,7 @@ export function AllocationVisualizer({ holdings, totalCapital }: AllocationVisua
               </>
             ) : (
               <>
-                <span className="text-xs font-semibold text-[#66758A] uppercase tracking-wider">
+                <span className="text-xs font-semibold text-[#526277] uppercase tracking-wider">
                   Holdings
                 </span>
                 <span className="text-xl font-extrabold text-[#142A3B] tabular-nums">
@@ -128,19 +133,19 @@ export function AllocationVisualizer({ holdings, totalCapital }: AllocationVisua
             )}
           </div>
         </div>
-        <p className="text-xs sm:text-sm text-[#4A5568] mt-3 text-center">
+        <figcaption className="text-xs sm:text-sm text-[var(--text-muted)] mt-3 text-center">
           Hover over donut segments to inspect per-stock target weight
-        </p>
-      </div>
+        </figcaption>
+      </figure>
 
       {/* Sector Breakdown & Legend Section */}
       <div className="lg:col-span-7 flex flex-col justify-between space-y-5">
         <div>
-          <div className="flex justify-between items-center mb-2">
-            <h4 className="text-sm font-bold text-[#142A3B] uppercase tracking-wider">
+          <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+            <h2 className="text-xs sm:text-sm font-bold text-[var(--text-primary)] uppercase tracking-wider">
               Sector Exposure vs. 40% Risk Cap
-            </h4>
-            <span className="text-xs text-[#66758A]">Fiduciary Guardrail: Max 40%</span>
+            </h2>
+            <span className="text-xs font-medium text-[var(--text-muted)]">Fiduciary Guardrail: Max 40%</span>
           </div>
 
           <div className="space-y-2.5">
@@ -148,16 +153,16 @@ export function AllocationVisualizer({ holdings, totalCapital }: AllocationVisua
               const isHigh = weight > 35;
               return (
                 <div key={sector}>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="font-medium text-[#0E1E2B]">{sector}</span>
-                    <span className="font-semibold text-[#142A3B] tabular-nums">
-                      {weight.toFixed(1)}%
+                  <div className="flex justify-between text-sm mb-1 gap-2">
+                    <span className="font-medium text-[var(--text-primary)]">{sector}</span>
+                    <span className={`font-semibold tabular-nums whitespace-nowrap ${isHigh ? "text-[var(--accent-amber)]" : "text-[var(--text-primary)]"}`}>
+                      {weight.toFixed(1)}%{isHigh ? " (near cap)" : ""}
                     </span>
                   </div>
-                  <div className="w-full h-2.5 rounded-full bg-[#EFECE4] overflow-hidden flex">
+                  <div className="w-full h-2.5 rounded-full bg-[var(--bg-surface-elevated)] overflow-hidden flex">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        isHigh ? "bg-amber-600" : "bg-[#142A3B]"
+                      className={`h-full rounded-full chart-bar-grow ${
+                        isHigh ? "bg-[var(--accent-amber)]" : "bg-[var(--brand-navy)]"
                       }`}
                       style={{ width: `${Math.min(weight, 100)}%` }}
                     />
@@ -169,7 +174,7 @@ export function AllocationVisualizer({ holdings, totalCapital }: AllocationVisua
         </div>
 
         {/* Legend Badges */}
-        <div className="pt-3 border-t border-[#E5E3DA]">
+        <div className="pt-3 border-t border-[#E3E0D6]">
           <div className="flex flex-wrap gap-2">
             {donutSegments.map((seg, idx) => (
               <button
@@ -180,7 +185,7 @@ export function AllocationVisualizer({ holdings, totalCapital }: AllocationVisua
                 className={`text-xs px-3 py-1.5 rounded-lg border flex items-center gap-1.5 transition-all cursor-pointer ${
                   hoveredIdx === idx
                     ? "bg-[#142A3B] text-white border-[#142A3B]"
-                    : "bg-[#EFECE4] text-[#0E1E2B] border-[#E5E3DA] hover:border-[#D6D3C8]"
+                    : "bg-[#EFECE4] text-[#0E1E2B] border-[#E3E0D6] hover:border-[#D6D3C8]"
                 }`}
               >
                 <span

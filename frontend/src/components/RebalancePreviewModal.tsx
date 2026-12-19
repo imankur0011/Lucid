@@ -119,12 +119,12 @@ export function RebalancePreviewModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-      <div className="bg-white rounded-3xl max-w-4xl w-full p-6 sm:p-8 max-h-[92vh] overflow-y-auto border border-[#E5E3DA] shadow-2xl relative">
+      <div className="bg-white rounded-3xl max-w-4xl w-full p-6 sm:p-8 max-h-[92vh] overflow-y-auto border border-[#E3E0D6] shadow-2xl relative">
         {/* Close Button */}
         <button
           onClick={onClose}
           type="button"
-          className="absolute top-6 right-6 p-2 text-[#66758A] hover:text-[#142A3B] rounded-full hover:bg-[#F7F6F1] transition-colors cursor-pointer"
+          className="absolute top-6 right-6 p-2 text-[#526277] hover:text-[#142A3B] rounded-full hover:bg-[#F7F6F1] transition-colors cursor-pointer"
           aria-label="Close modal"
         >
           <IconX className="w-5 h-5" />
@@ -146,19 +146,19 @@ export function RebalancePreviewModal({
         </div>
 
         {/* Tab Navigation Switcher */}
-        <div className="flex border-b border-[#E5E3DA] mb-5 gap-2">
+        <div className="flex border-b border-[#E3E0D6] mb-5 gap-2">
           <button
             type="button"
             onClick={() => setActiveTab("trades")}
             className={`flex items-center gap-2 pb-3 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
               activeTab === "trades"
                 ? "border-[#285C4D] text-[#285C4D]"
-                : "border-transparent text-[#66758A] hover:text-[#142A3B]"
+                : "border-transparent text-[#526277] hover:text-[#142A3B]"
             }`}
           >
             <IconLayers className="w-4 h-4" />
             <span>Execution Trades &amp; Why</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-[#F7F6F1] text-[#142A3B] font-extrabold border border-[#E5E3DA]">
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-[#F7F6F1] text-[#142A3B] font-extrabold border border-[#E3E0D6]">
               {previewData?.trades_count || 0} Orders
             </span>
           </button>
@@ -169,7 +169,7 @@ export function RebalancePreviewModal({
             className={`flex items-center gap-2 pb-3 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
               activeTab === "preview"
                 ? "border-[#285C4D] text-[#285C4D]"
-                : "border-transparent text-[#66758A] hover:text-[#142A3B]"
+                : "border-transparent text-[#526277] hover:text-[#142A3B]"
             }`}
           >
             <IconScale className="w-4 h-4" />
@@ -184,10 +184,10 @@ export function RebalancePreviewModal({
           <div className="py-16 text-center">
             <div className="w-10 h-10 border-4 border-[#285C4D] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
             <p className="text-sm font-semibold text-[#142A3B]">Evaluating Latest Research Quote Drift &amp; Whole Shares...</p>
-            <p className="text-xs text-[#66758A] mt-1">Inspecting 5% single-stock drift and 10% sector thresholds</p>
+            <p className="text-xs text-[#526277] mt-1">Inspecting 5% single-stock drift and 10% sector thresholds</p>
           </div>
         ) : !previewData ? (
-          <div className="py-12 text-center text-[#66758A]">
+          <div className="py-12 text-center text-[#526277]">
             <p>No rebalance preview data available.</p>
           </div>
         ) : (
@@ -245,29 +245,29 @@ export function RebalancePreviewModal({
 
             {/* Key Metrics Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                <div className="text-[10px] uppercase font-bold text-[#66758A]">Total Valuation</div>
+              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                <div className="text-[10px] uppercase font-bold text-[#526277]">Total Valuation</div>
                 <div className="text-base font-extrabold text-[#142A3B] mt-0.5">
                   ₹{Math.round(previewData.total_portfolio_value).toLocaleString("en-IN")}
                 </div>
               </div>
-              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                <div className="text-[10px] uppercase font-bold text-[#66758A]">Turnover Amount</div>
+              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                <div className="text-[10px] uppercase font-bold text-[#526277]">Turnover Amount</div>
                 <div className="text-base font-extrabold text-[#142A3B] mt-0.5">
                   ₹{Math.round(previewData.turnover_amount).toLocaleString("en-IN")}
-                  <span className="text-xs font-normal text-[#66758A] ml-1">
+                  <span className="text-xs font-normal text-[#526277] ml-1">
                     ({previewData.turnover_pct.toFixed(1)}%)
                   </span>
                 </div>
               </div>
-              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                <div className="text-[10px] uppercase font-bold text-[#66758A]">Trades Proposed</div>
+              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                <div className="text-[10px] uppercase font-bold text-[#526277]">Trades Proposed</div>
                 <div className="text-base font-extrabold text-[#142A3B] mt-0.5">
                   {previewData.trades_count} Orders
                 </div>
               </div>
-              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                <div className="text-[10px] uppercase font-bold text-[#66758A]">Post-Rebalance Cash</div>
+              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                <div className="text-[10px] uppercase font-bold text-[#526277]">Post-Rebalance Cash</div>
                 <div className="text-base font-extrabold text-[#285C4D] mt-0.5">
                   ₹{Math.round(previewData.post_rebalance_cash).toLocaleString("en-IN")}
                 </div>
@@ -280,14 +280,14 @@ export function RebalancePreviewModal({
                 {/* Filter Pills */}
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-semibold text-[#66758A] mr-1">Filter:</span>
+                    <span className="text-xs font-semibold text-[#526277] mr-1">Filter:</span>
                     <button
                       type="button"
                       onClick={() => setTradeFilter("ALL")}
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                         tradeFilter === "ALL"
                           ? "bg-[#142A3B] text-white"
-                          : "bg-[#F7F6F1] text-[#66758A] hover:bg-[#E5E3DA]"
+                          : "bg-[#F7F6F1] text-[#526277] hover:bg-[#E3E0D6]"
                       }`}
                     >
                       All ({trades.length})
@@ -326,14 +326,14 @@ export function RebalancePreviewModal({
                       Holds ({holdTrades.length})
                     </button>
                   </div>
-                  <span className="text-[11px] text-[#66758A]">
+                  <span className="text-[11px] text-[#526277]">
                     Integer lots only (Zero fractional shares)
                   </span>
                 </div>
 
                 {/* Proposed Trade Plan Table */}
-                <div className="border border-[#E5E3DA] rounded-2xl overflow-hidden">
-                  <div className="px-5 py-3 bg-[#F7F6F1] border-b border-[#E5E3DA] flex items-center justify-between">
+                <div className="border border-[#E3E0D6] rounded-2xl overflow-hidden">
+                  <div className="px-5 py-3 bg-[#F7F6F1] border-b border-[#E3E0D6] flex items-center justify-between">
                     <span className="text-xs font-bold text-[#142A3B] uppercase tracking-wider">
                       Whole-Share Execution Orders &amp; Rationales
                     </span>
@@ -343,7 +343,7 @@ export function RebalancePreviewModal({
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-white text-[#66758A] uppercase border-b border-[#E5E3DA]">
+                      <thead className="bg-white text-[#526277] uppercase border-b border-[#E3E0D6]">
                         <tr>
                           <th className="px-4 py-3 font-bold">Action</th>
                           <th className="px-4 py-3 font-bold">Security</th>
@@ -354,7 +354,7 @@ export function RebalancePreviewModal({
                           <th className="px-4 py-3 font-bold">Why Rebalance (Rationale)</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E5E3DA]">
+                      <tbody className="divide-y divide-[#E3E0D6]">
                         {filteredTrades.map((t, idx) => {
                           const price = t.latest_price || t.reference_price;
                           return (
@@ -379,7 +379,7 @@ export function RebalancePreviewModal({
                               </td>
                               <td className="px-4 py-3 font-bold text-[#142A3B]">
                                 <div>{t.symbol}</div>
-                                <div className="text-[10px] font-normal text-[#66758A]">
+                                <div className="text-[10px] font-normal text-[#526277]">
                                   {t.company_name}
                                 </div>
                               </td>
@@ -391,7 +391,7 @@ export function RebalancePreviewModal({
                                       ? "text-[#166534]"
                                       : t.trade_quantity < 0
                                       ? "text-[#991B1B]"
-                                      : "text-[#66758A]"
+                                      : "text-[#526277]"
                                   }
                                 >
                                   {t.trade_quantity > 0
@@ -399,7 +399,7 @@ export function RebalancePreviewModal({
                                     : t.trade_quantity}{" "}
                                   sh
                                 </div>
-                                <div className="text-[10px] font-normal text-[#66758A]">
+                                <div className="text-[10px] font-normal text-[#526277]">
                                   {t.current_quantity} → {t.target_quantity} sh
                                 </div>
                               </td>
@@ -422,7 +422,7 @@ export function RebalancePreviewModal({
 
                 {/* Transaction Costs & Cash Impact Card */}
                 {txCosts && (
-                  <div className="p-4 rounded-2xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                  <div className="p-4 rounded-2xl bg-[#F7F6F1] border border-[#E3E0D6]">
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
                         <IconInfo className="w-4 h-4 text-[#285C4D]" />
@@ -435,38 +435,38 @@ export function RebalancePreviewModal({
                       </span>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-center text-xs">
-                      <div className="p-2 rounded-lg bg-white border border-[#E5E3DA]">
-                        <div className="text-[10px] text-[#66758A]">STT / CTT</div>
+                      <div className="p-2 rounded-lg bg-white border border-[#E3E0D6]">
+                        <div className="text-[10px] text-[#526277]">STT / CTT</div>
                         <div className="font-bold text-[#142A3B] mt-0.5">
                           ₹{(txCosts.stt ?? txCosts.stt_ctt ?? 0).toFixed(2)}
                         </div>
                       </div>
-                      <div className="p-2 rounded-lg bg-white border border-[#E5E3DA]">
-                        <div className="text-[10px] text-[#66758A]">Brokerage</div>
+                      <div className="p-2 rounded-lg bg-white border border-[#E3E0D6]">
+                        <div className="text-[10px] text-[#526277]">Brokerage</div>
                         <div className="font-bold text-[#142A3B] mt-0.5">
                           ₹{(txCosts.brokerage ?? 0).toFixed(2)}
                         </div>
                       </div>
-                      <div className="p-2 rounded-lg bg-white border border-[#E5E3DA]">
-                        <div className="text-[10px] text-[#66758A]">Exch Turnover</div>
+                      <div className="p-2 rounded-lg bg-white border border-[#E3E0D6]">
+                        <div className="text-[10px] text-[#526277]">Exch Turnover</div>
                         <div className="font-bold text-[#142A3B] mt-0.5">
                           ₹{(txCosts.exchange_charges ?? txCosts.exchange_turnover_charges ?? 0).toFixed(2)}
                         </div>
                       </div>
-                      <div className="p-2 rounded-lg bg-white border border-[#E5E3DA]">
-                        <div className="text-[10px] text-[#66758A]">SEBI Fees</div>
+                      <div className="p-2 rounded-lg bg-white border border-[#E3E0D6]">
+                        <div className="text-[10px] text-[#526277]">SEBI Fees</div>
                         <div className="font-bold text-[#142A3B] mt-0.5">
                           ₹{(txCosts.sebi_charges ?? txCosts.sebi_turnover_fees ?? 0).toFixed(2)}
                         </div>
                       </div>
-                      <div className="p-2 rounded-lg bg-white border border-[#E5E3DA]">
-                        <div className="text-[10px] text-[#66758A]">Stamp Duty</div>
+                      <div className="p-2 rounded-lg bg-white border border-[#E3E0D6]">
+                        <div className="text-[10px] text-[#526277]">Stamp Duty</div>
                         <div className="font-bold text-[#142A3B] mt-0.5">
                           ₹{(txCosts.stamp_duty ?? 0).toFixed(2)}
                         </div>
                       </div>
-                      <div className="p-2 rounded-lg bg-white border border-[#E5E3DA]">
-                        <div className="text-[10px] text-[#66758A]">GST (18%)</div>
+                      <div className="p-2 rounded-lg bg-white border border-[#E3E0D6]">
+                        <div className="text-[10px] text-[#526277]">GST (18%)</div>
                         <div className="font-bold text-[#142A3B] mt-0.5">
                           ₹{(txCosts.gst ?? 0).toFixed(2)}
                         </div>
@@ -490,22 +490,22 @@ export function RebalancePreviewModal({
                       ₹{Math.round(previewData.total_portfolio_value).toLocaleString("en-IN")}
                     </div>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                    <div className="text-[10px] uppercase font-bold text-[#66758A]">Equities Invested</div>
+                  <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                    <div className="text-[10px] uppercase font-bold text-[#526277]">Equities Invested</div>
                     <div className="text-base font-extrabold text-[#142A3B] mt-0.5">
                       ₹{Math.round(totalInvested).toLocaleString("en-IN")}
                     </div>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                    <div className="text-[10px] uppercase font-bold text-[#66758A]">
+                  <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                    <div className="text-[10px] uppercase font-bold text-[#526277]">
                       Liquid Cash Reserve
                     </div>
                     <div className="text-base font-extrabold text-[#285C4D] mt-0.5">
                       ₹{Math.round(previewData.post_rebalance_cash).toLocaleString("en-IN")}
                     </div>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-                    <div className="text-[10px] uppercase font-bold text-[#66758A]">Allocation Status</div>
+                  <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                    <div className="text-[10px] uppercase font-bold text-[#526277]">Allocation Status</div>
                     <div className="text-base font-extrabold text-[#16A34A] mt-0.5 flex items-center gap-1">
                       <IconCheck className="w-4 h-4" /> Aligned
                     </div>
@@ -513,8 +513,8 @@ export function RebalancePreviewModal({
                 </div>
 
                 {/* Updated Holdings Table */}
-                <div className="border border-[#E5E3DA] rounded-2xl overflow-hidden">
-                  <div className="px-5 py-3 bg-[#F7F6F1] border-b border-[#E5E3DA] flex items-center justify-between">
+                <div className="border border-[#E3E0D6] rounded-2xl overflow-hidden">
+                  <div className="px-5 py-3 bg-[#F7F6F1] border-b border-[#E3E0D6] flex items-center justify-between">
                     <span className="text-xs font-bold text-[#142A3B] uppercase tracking-wider">
                       Resulting Portfolio Holdings (After Rebalance)
                     </span>
@@ -524,7 +524,7 @@ export function RebalancePreviewModal({
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-white text-[#66758A] uppercase border-b border-[#E5E3DA]">
+                      <thead className="bg-white text-[#526277] uppercase border-b border-[#E3E0D6]">
                         <tr>
                           <th className="px-4 py-3 font-bold">Security</th>
                           <th className="px-4 py-3 font-bold">Sector</th>
@@ -536,7 +536,7 @@ export function RebalancePreviewModal({
                           <th className="px-4 py-3 font-bold text-center">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E5E3DA]">
+                      <tbody className="divide-y divide-[#E3E0D6]">
                         {trades.map((t, idx) => {
                           const price = t.latest_price || t.reference_price;
                           const postValue = t.target_quantity * price;
@@ -553,7 +553,7 @@ export function RebalancePreviewModal({
                             >
                               <td className="px-4 py-3 font-bold text-[#142A3B]">
                                 <div>{t.symbol}</div>
-                                <div className="text-[10px] font-normal text-[#66758A]">
+                                <div className="text-[10px] font-normal text-[#526277]">
                                   {t.company_name}
                                 </div>
                               </td>
@@ -570,7 +570,7 @@ export function RebalancePreviewModal({
                               <td className="px-4 py-3 text-right font-bold text-[#285C4D] tabular-nums">
                                 {postWeight.toFixed(1)}%
                               </td>
-                              <td className="px-4 py-3 text-right text-[#66758A] tabular-nums">
+                              <td className="px-4 py-3 text-right text-[#526277] tabular-nums">
                                 {t.target_weight_pct.toFixed(1)}%
                               </td>
                               <td className="px-4 py-3 text-center">
@@ -598,7 +598,7 @@ export function RebalancePreviewModal({
 
                 {/* Post-Rebalance Sector Breakdown vs House 40% Limit */}
                 {sectorSummary.length > 0 && (
-                  <div className="p-4 rounded-2xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                  <div className="p-4 rounded-2xl bg-[#F7F6F1] border border-[#E3E0D6]">
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
                         <IconScale className="w-4 h-4 text-[#285C4D]" />
@@ -618,12 +618,12 @@ export function RebalancePreviewModal({
                             <span className="font-semibold text-[#142A3B]">{sec.sector}</span>
                             <span className="tabular-nums font-bold text-[#285C4D]">
                               {sec.post_rebalance_weight_pct.toFixed(1)}%{" "}
-                              <span className="text-[10px] font-normal text-[#66758A]">
+                              <span className="text-[10px] font-normal text-[#526277]">
                                 / {sec.policy_cap_pct.toFixed(0)}% Cap
                               </span>
                             </span>
                           </div>
-                          <div className="w-full h-2 rounded-full bg-[#E5E3DA] overflow-hidden">
+                          <div className="w-full h-2 rounded-full bg-[#E3E0D6] overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all ${
                                 sec.within_limit ? "bg-[#285C4D]" : "bg-[#DC2626]"
@@ -645,7 +645,7 @@ export function RebalancePreviewModal({
             )}
 
             {/* SEBI Fiduciary Disclaimer */}
-            <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] text-[11px] text-[#66758A] leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] text-[11px] text-[#526277] leading-relaxed">
               <strong>SEBI Fiduciary &amp; Execution Disclosure:</strong> Lucid operates strictly as an intelligent investment research and mathematical advisory interface under SEBI (Investment Advisers) Regulations, 2013 standards. Lucid does not have direct broker connectivity or discretionary trading power. Clicking &ldquo;Apply Rebalance &amp; Update Portfolio&rdquo; records the rebalanced allocations, quantities, and cash balance in Lucid. Please execute the recommended trade orders through your registered broker.
             </div>
 
@@ -654,7 +654,7 @@ export function RebalancePreviewModal({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#E5E3DA] hover:bg-[#F7F6F1] text-[#142A3B] text-xs font-bold transition-all shadow-xs cursor-pointer"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#E3E0D6] hover:bg-[#F7F6F1] text-[#142A3B] text-xs font-bold transition-all shadow-xs cursor-pointer"
               >
                 <IconClipboard className="w-4 h-4 text-[#285C4D]" />
                 {copied ? "Copied Order Slip!" : "Copy Rebalancing Plan"}
@@ -664,7 +664,7 @@ export function RebalancePreviewModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2.5 rounded-xl border border-[#E5E3DA] hover:bg-[#F7F6F1] text-[#66758A] hover:text-[#142A3B] text-xs font-semibold transition-all cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl border border-[#E3E0D6] hover:bg-[#F7F6F1] text-[#526277] hover:text-[#142A3B] text-xs font-semibold transition-all cursor-pointer"
                 >
                   Close Audit
                 </button>

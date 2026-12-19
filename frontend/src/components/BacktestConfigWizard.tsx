@@ -468,13 +468,13 @@ export function BacktestConfigWizard({
   return (
     <div className="space-y-6" data-testid="backtest-config-wizard">
       {/* Header */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div>
-          <button type="button" onClick={onCancel} className="text-xs font-bold text-[#285C4D] hover:underline cursor-pointer">
-            &larr; Back to Backtesting Overview
+          <button type="button" onClick={onCancel} className="text-xs font-bold text-[var(--brand-primary)] hover:underline cursor-pointer">
+            ← Back to Backtesting Overview
           </button>
-          <h2 className="text-xl font-bold text-[#142A3B] mt-1">Configure &amp; Run Historical Backtest</h2>
-          <p className="text-xs text-[#66758A]">
+          <h1 className="text-xl sm:text-2xl font-editorial text-[var(--text-primary)] mt-1">Configure &amp; Run Historical Backtest</h1>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
             Import a Lucid portfolio or custom stocks, choose any date window across the last 5 years{" "}
             {metadata ? `(${metadata.min_date} to ${metadata.max_date} IST)` : "(rolling 5-year IST window)"}, and compare against Nifty 50 TRI &amp; Nifty 500 TRI.
           </p>
@@ -486,7 +486,7 @@ export function BacktestConfigWizard({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer border ${
               backtestMode === "MODE_A_HISTORICAL_BASKET"
                 ? "bg-[#142A3B] text-white border-[#142A3B]"
-                : "bg-[#F7F6F1] text-[#4A5568] border-[#E5E3DA]"
+                : "bg-[#F7F6F1] text-[#4A5568] border-[#E3E0D6]"
             }`}
           >
             Mode A: Historical Basket
@@ -497,7 +497,7 @@ export function BacktestConfigWizard({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer border ${
               backtestMode === "MODE_B_POINT_IN_TIME"
                 ? "bg-[#142A3B] text-white border-[#142A3B]"
-                : "bg-[#F7F6F1] text-[#4A5568] border-[#E5E3DA]"
+                : "bg-[#F7F6F1] text-[#4A5568] border-[#E3E0D6]"
             }`}
             title={metadata?.modes.MODE_B_POINT_IN_TIME.description}
           >
@@ -507,7 +507,7 @@ export function BacktestConfigWizard({
       </div>
 
       {backtestMode === "MODE_B_POINT_IN_TIME" && (
-        <div className="p-5 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+        <div className="p-5 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-4">
           {!metadata?.modes.MODE_B_POINT_IN_TIME.available ? (
             <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] space-y-1">
               <strong className="block">Mode B Currently Unavailable (Strict Non-Substitution Enforced) &mdash; {pitUniverseCode}</strong>
@@ -580,7 +580,7 @@ export function BacktestConfigWizard({
               />
             </label>
 
-            <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-[#E5E3DA] bg-[#FCFBF8] cursor-pointer">
+            <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-[#E3E0D6] bg-[#FCFBF8] cursor-pointer">
               <input
                 type="checkbox"
                 checked={regimeTiltEnabled}
@@ -589,7 +589,7 @@ export function BacktestConfigWizard({
               />
               <div>
                 <span className="font-bold text-[#142A3B] block">Historical Regime Replay</span>
-                <span className="text-[11px] text-[#66758A]">
+                <span className="text-[11px] text-[#526277]">
                   Dynamic VIX + 50/200-DMA defensive tilt strictly &le; t
                 </span>
               </div>
@@ -600,9 +600,9 @@ export function BacktestConfigWizard({
 
       {/* Step 1: Select / Import Portfolio */}
       {!isModeBUniverse && (
-      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+      <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-base font-bold text-[#142A3B]">1. Select or Import Stock Basket</h3>
+          <h2 className="text-base font-bold text-[#142A3B]">1. Select or Import Stock Basket</h2>
           <div className="flex flex-wrap gap-1.5">
             {[
               { id: "lucid" as const, label: "Import Lucid Portfolio" },
@@ -616,7 +616,7 @@ export function BacktestConfigWizard({
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
                   sourceTab === t.id
                     ? "bg-[#285C4D] text-white"
-                    : "bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA]"
+                    : "bg-[#F7F6F1] text-[#4A5568] border border-[#E3E0D6]"
                 }`}
               >
                 {t.label}
@@ -629,11 +629,12 @@ export function BacktestConfigWizard({
         {sourceTab === "lucid" && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-bold text-[#4A5568] block mb-1">Saved Lucid Portfolio</label>
+              <label htmlFor="bt-portfolio-select" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Saved Lucid Portfolio</label>
               <select
+                id="bt-portfolio-select"
                 value={selectedPortfolioId}
                 onChange={(e) => handleSelectPortfolio(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm text-[#142A3B]"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] text-sm text-[var(--text-primary)]"
               >
                 {initLoading && importSources.length === 0 && (
                   <option value="">Loading saved portfolios...</option>
@@ -646,11 +647,12 @@ export function BacktestConfigWizard({
               </select>
             </div>
             <div>
-              <label className="text-xs font-bold text-[#4A5568] block mb-1">Portfolio Version</label>
+              <label htmlFor="bt-version-select" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Portfolio Version</label>
               <select
+                id="bt-version-select"
                 value={selectedVersionId}
                 onChange={(e) => handleSelectVersion(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm text-[#142A3B]"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] text-sm text-[var(--text-primary)]"
               >
                 {(currentSelectedPortfolio?.versions || []).map((v) => (
                   <option key={v.portfolio_version_id} value={v.portfolio_version_id}>
@@ -673,7 +675,7 @@ export function BacktestConfigWizard({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleSearchStock()}
                 placeholder="Search NSE/BSE stock symbol, company name, or ISIN (e.g. RELIANCE, TCS, INE009A01021)..."
-                className="flex-1 px-3.5 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm"
+                className="flex-1 px-3.5 py-2 rounded-xl border border-[#E3E0D6] bg-[#FAF9F5] text-sm"
               />
               <button
                 type="button"
@@ -686,17 +688,17 @@ export function BacktestConfigWizard({
               </button>
             </div>
             {searchResults.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6]">
                 {searchResults.map((cand) => (
                   <button
                     key={`${cand.symbol}-${cand.exchange}`}
                     type="button"
                     onClick={() => handleAddManualStock(cand)}
-                    className="p-2.5 rounded-lg bg-white hover:bg-[#ECF3F0] border border-[#E5E3DA] text-left flex items-center justify-between text-xs cursor-pointer"
+                    className="p-2.5 rounded-lg bg-white hover:bg-[#ECF3F0] border border-[#E3E0D6] text-left flex items-center justify-between text-xs cursor-pointer"
                   >
                     <div>
                       <div className="font-bold text-[#142A3B]">{cand.symbol} ({cand.exchange})</div>
-                      <div className="text-[11px] text-[#66758A]">{cand.company_name}</div>
+                      <div className="text-[11px] text-[#526277]">{cand.company_name}</div>
                     </div>
                     <span className="text-[#285C4D] font-bold flex items-center gap-1">
                       <IconPlus className="w-3.5 h-3.5" /> Add
@@ -720,12 +722,12 @@ export function BacktestConfigWizard({
               <button
                 type="button"
                 onClick={() => downloadBacktestCsvTemplate()}
-                className="px-3.5 py-2 rounded-xl bg-white border border-[#E5E3DA] text-xs font-bold text-[#142A3B] flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#E3E0D6] text-xs font-bold text-[#142A3B] flex items-center gap-1.5 cursor-pointer"
               >
                 <IconDownload className="w-3.5 h-3.5" />
                 <span>Download CSV Template</span>
               </button>
-              <span className="text-xs text-[#66758A]">
+              <span className="text-xs text-[#526277]">
                 Columns: <code>symbol,exchange,weight_pct,isin</code> (validated dynamically against NSE/BSE universe)
               </span>
             </div>
@@ -798,7 +800,7 @@ export function BacktestConfigWizard({
                   className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
                     allocationMethod === m.id
                       ? "bg-[#142A3B] text-white"
-                      : "bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA]"
+                      : "bg-[#F7F6F1] text-[#4A5568] border border-[#E3E0D6]"
                   }`}
                 >
                   {m.label}
@@ -825,7 +827,7 @@ export function BacktestConfigWizard({
           </div>
 
           {normalizedDisplayHoldings.length > 0 && (
-            <div className="overflow-x-auto border border-[#E5E3DA] rounded-xl">
+            <div className="overflow-x-auto border border-[#E3E0D6] rounded-xl">
               <table className="w-full text-xs text-left">
                 <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[10px] font-bold">
                   <tr>
@@ -840,7 +842,7 @@ export function BacktestConfigWizard({
                   {normalizedDisplayHoldings.map((h, idx) => (
                     <tr key={`${h.symbol}-${idx}`}>
                       <td className="px-3 py-2 font-bold text-[#142A3B]">{h.symbol}</td>
-                      <td className="px-3 py-2 text-[#66758A]">
+                      <td className="px-3 py-2 text-[#526277]">
                         {h.exchange || "NSE"} {h.isin ? `• ${h.isin}` : ""}
                       </td>
                       <td className="px-3 py-2 text-[#4A5568]">{h.sector_name || "Indian Equities"}</td>
@@ -886,29 +888,31 @@ export function BacktestConfigWizard({
 
       {/* Step 2 & 3: Capital, Rolling 5-Year Period, Rebalancing, Costs */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
-          <h3 className="text-base font-bold text-[#142A3B]">2. Capital &amp; Historical Period (IST)</h3>
+        <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-4">
+          <h2 className="text-base font-bold text-[#142A3B]">2. Capital &amp; Historical Period (IST)</h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
             <div>
-              <label className="text-xs font-bold text-[#4A5568] block mb-1">Hypothetical Capital (INR)</label>
+              <label htmlFor="bt-initial-capital" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Hypothetical Capital (INR)</label>
               <input
+                id="bt-initial-capital"
                 type="number"
                 min="1000"
                 step="1000"
                 value={initialCapital}
                 onChange={(e) => setInitialCapital(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm font-bold tabular-nums"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] text-sm font-bold tabular-nums text-[var(--text-primary)]"
               />
             </div>
             <div>
-              <label className="text-xs font-bold text-[#4A5568] block mb-1">Backtest Title (Optional)</label>
+              <label htmlFor="bt-title" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Backtest Title (Optional)</label>
               <input
+                id="bt-title"
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Auto-named from portfolio & dates"
-                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] text-sm text-[var(--text-primary)]"
               />
             </div>
           </div>
@@ -929,7 +933,7 @@ export function BacktestConfigWizard({
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
                     datePreset === p
                       ? "bg-[#142A3B] text-white"
-                      : "bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA]"
+                      : "bg-[#F7F6F1] text-[#4A5568] border border-[#E3E0D6]"
                   }`}
                 >
                   {p}
@@ -948,7 +952,7 @@ export function BacktestConfigWizard({
                   max={customEndDate || metadata?.max_date}
                   value={customStartDate}
                   onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-[#E3E0D6] text-sm"
                 />
               </div>
               <div>
@@ -959,7 +963,7 @@ export function BacktestConfigWizard({
                   max={metadata?.max_date}
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-[#E3E0D6] text-sm"
                 />
               </div>
             </div>
@@ -975,22 +979,23 @@ export function BacktestConfigWizard({
                 step="0.5"
                 value={cashReservePct}
                 onChange={(e) => setCashReservePct(e.target.value)}
-                className="w-36 px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm font-bold"
+                className="w-36 px-3 py-2 rounded-xl border border-[#E3E0D6] bg-[#FAF9F5] text-sm font-bold"
               />
             </div>
           )}
         </div>
 
-        <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
-          <h3 className="text-base font-bold text-[#142A3B]">3. Rebalancing, Dividends &amp; Transaction Costs</h3>
+        <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-4">
+          <h2 className="text-base font-bold text-[#142A3B]">3. Rebalancing, Dividends &amp; Transaction Costs</h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
             <div>
-              <label className="text-xs font-bold text-[#4A5568] block mb-1">Rebalancing Strategy</label>
+              <label htmlFor="bt-rebalance-freq" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Rebalancing Strategy</label>
               <select
+                id="bt-rebalance-freq"
                 value={rebalanceFrequency}
                 onChange={(e) => setRebalanceFrequency(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] text-sm text-[var(--text-primary)]"
               >
                 {(metadata?.rebalance_options || [
                   { id: "monthly", label: "Monthly Rebalancing (Default)" },
@@ -1007,11 +1012,12 @@ export function BacktestConfigWizard({
               </select>
             </div>
             <div>
-              <label className="text-xs font-bold text-[#4A5568] block mb-1">Dividend Handling</label>
+              <label htmlFor="bt-dividend-handling" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Dividend Handling</label>
               <select
+                id="bt-dividend-handling"
                 value={dividendHandling}
                 onChange={(e) => setDividendHandling(e.target.value as "reinvest_pro_rata" | "accumulate_cash")}
-                className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] text-sm text-[var(--text-primary)]"
               >
                 <option value="reinvest_pro_rata">Reinvest Dividends (T+1 Whole Shares)</option>
                 <option value="accumulate_cash">Keep Dividends in Cash Balance</option>
@@ -1021,15 +1027,16 @@ export function BacktestConfigWizard({
 
           {rebalanceFrequency === "drift_threshold" && (
             <div>
-              <label className="text-xs font-bold text-[#4A5568] block mb-1">Deviation Drift Threshold (%)</label>
+              <label htmlFor="bt-drift-threshold" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Deviation Drift Threshold (%)</label>
               <input
+                id="bt-drift-threshold"
                 type="number"
                 min="1"
                 max="50"
                 step="0.5"
                 value={driftThresholdPct}
                 onChange={(e) => setDriftThresholdPct(e.target.value)}
-                className="w-36 px-3 py-2 rounded-xl border border-[#E5E3DA] text-sm font-bold"
+                className="w-36 h-10 px-3 rounded-xl border border-[var(--border-strong)] text-sm font-bold text-[var(--text-primary)]"
               />
             </div>
           )}
@@ -1047,13 +1054,14 @@ export function BacktestConfigWizard({
 
             {includeCosts && (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
                   <div>
-                    <label className="text-xs font-bold text-[#4A5568] block mb-1">Broker Tariff Profile</label>
+                    <label htmlFor="bt-broker-profile" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Broker Tariff Profile</label>
                     <select
+                      id="bt-broker-profile"
                       value={brokerProfileId}
                       onChange={(e) => setBrokerProfileId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-xs"
+                      className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] text-xs text-[var(--text-primary)]"
                     >
                       <option value="zerodha">Zerodha (₹0 Delivery; DP ₹15.34 / ₹15.93 hist.)</option>
                       <option value="groww">Groww (0.05% capped ₹20; DP ₹23.60 Oct 2024+)</option>
@@ -1064,19 +1072,21 @@ export function BacktestConfigWizard({
                     </select>
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-[#4A5568] block mb-1">Execution Slippage (bps)</label>
+                    <label htmlFor="bt-slippage-bps" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Slippage (bps)</label>
                     <input
+                      id="bt-slippage-bps"
                       type="number"
                       min="0"
                       max="200"
                       value={slippageBps}
                       onChange={(e) => setSlippageBps(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs font-bold"
+                      className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] text-xs font-bold tabular-nums text-[var(--text-primary)]"
                     />
                   </div>
-                  <div>
-                    <label className="text-xs font-bold text-[#4A5568] block mb-1">DP Account Profile</label>
+                  <div className="sm:col-span-2 lg:col-span-1">
+                    <label htmlFor="bt-dp-profile" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">DP Account Profile</label>
                     <select
+                      id="bt-dp-profile"
                       value={includeDpCharges ? dpAccountType : "none"}
                       onChange={(e) => {
                         const val = e.target.value as "standard" | "female_primary" | "custom_dp" | "none";
@@ -1088,7 +1098,7 @@ export function BacktestConfigWizard({
                           setDpAccountType(val);
                         }
                       }}
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-xs"
+                      className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] text-xs text-[var(--text-primary)]"
                     >
                       <option value="standard">Standard Holder (Default Tariff)</option>
                       <option value="female_primary">Female Primary Holder (₹0.25 CDSL Waiver)</option>
@@ -1098,49 +1108,52 @@ export function BacktestConfigWizard({
                   </div>
                   {includeDpCharges && dpAccountType === "custom_dp" && (
                     <div>
-                      <label className="text-xs font-bold text-[#4A5568] block mb-1">Custom DP Charge (₹ incl. GST)</label>
+                      <label htmlFor="bt-custom-dp" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Custom DP Charge (₹ incl. GST)</label>
                       <input
+                        id="bt-custom-dp"
                         type="number"
                         step="0.01"
                         min="0"
                         max="500"
                         value={customDpCharge}
                         onChange={(e) => setCustomDpCharge(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs font-bold"
+                        className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] text-xs font-bold tabular-nums text-[var(--text-primary)]"
                       />
                     </div>
                   )}
                   {brokerProfileId === "custom_pct" && (
                     <div>
-                      <label className="text-xs font-bold text-[#4A5568] block mb-1">Custom Brokerage %</label>
+                      <label htmlFor="bt-custom-pct" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Custom Brokerage %</label>
                       <input
+                        id="bt-custom-pct"
                         type="number"
                         step="0.01"
                         min="0"
                         max="2.5"
                         value={customBrokeragePct}
                         onChange={(e) => setCustomBrokeragePct(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs"
+                        className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] text-xs text-[var(--text-primary)]"
                       />
                     </div>
                   )}
                   {brokerProfileId === "custom_flat" && (
                     <div>
-                      <label className="text-xs font-bold text-[#4A5568] block mb-1">Custom Flat Brokerage (INR)</label>
+                      <label htmlFor="bt-custom-flat" className="text-xs font-bold text-[var(--text-secondary)] block mb-1">Custom Flat Brokerage (INR)</label>
                       <input
+                        id="bt-custom-flat"
                         type="number"
                         step="1"
                         min="0"
                         max="1000"
                         value={customBrokerageFlat}
                         onChange={(e) => setCustomBrokerageFlat(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] text-xs"
+                        className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] text-xs text-[var(--text-primary)]"
                       />
                     </div>
                   )}
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] text-[11px] text-[#4A5568] space-y-1">
+                <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6] text-[11px] text-[#4A5568] space-y-1">
                   <div className="font-bold text-[#142A3B]">
                     Effective-Dated Fee Schedule &amp; Estimation Disclosures ({metadata?.cost_model_version || "IN_COST_MODEL_2026_03_01"})
                   </div>
@@ -1166,11 +1179,11 @@ export function BacktestConfigWizard({
       </div>
 
       {/* Step 4: Benchmarks & Data Coverage Preflight + Run */}
-      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+      <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-[#142A3B]">4. Nifty 50 TRI &amp; Nifty 500 TRI Verification &amp; Launch</h3>
-            <p className="text-xs text-[#66758A]">
+            <h2 className="text-base font-bold text-[#142A3B]">4. Nifty 50 TRI &amp; Nifty 500 TRI Verification &amp; Launch</h2>
+            <p className="text-xs text-[#526277]">
               Both official Total Returns Indexes (TRI, including reinvested index dividends) will be simulated from identical ₹
               {Number(initialCapital || 100000).toLocaleString("en-IN")} starting capital.
             </p>
@@ -1202,7 +1215,7 @@ export function BacktestConfigWizard({
               type="button"
               disabled={preflightLoading || normalizedDisplayHoldings.length === 0}
               onClick={handleRunPreflight}
-              className="px-4 py-2 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-xs font-bold text-[#142A3B] cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E3E0D6] text-xs font-bold text-[#142A3B] cursor-pointer"
             >
               {preflightLoading ? "Checking Historical Coverage & TRI..." : "Check Data Coverage"}
             </button>
@@ -1210,7 +1223,7 @@ export function BacktestConfigWizard({
         </div>
 
         {preflight && (
-          <div className="space-y-3 p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] text-xs">
+          <div className="space-y-3 p-4 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6] text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold text-[#142A3B]">
                 Preflight Window: {preflight.requested_start_date} to {preflight.requested_end_date}

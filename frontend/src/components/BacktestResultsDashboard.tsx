@@ -266,103 +266,105 @@ export function BacktestResultsDashboard({
 
   return (
     <div className="space-y-6" data-testid="backtest-results-dashboard">
-      {/* Top Action & Context Header */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+      {/* Top Action & Context Header (Deep Navy Executive Band) */}
+      <div className="space-y-4">
+        <div className="lucid-navy-hero p-6 sm:p-7 rounded-[1.5rem] space-y-4">
+          <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={onBackToOverview}
+                  className="font-bold text-[#7FD4B5] hover:underline cursor-pointer"
+                >
+                  ← All Backtests
+                </button>
+                <span className="text-white/30" aria-hidden="true">&bull;</span>
+                <span className="px-2 py-0.5 rounded-md bg-white/10 border border-white/20 font-bold text-white">
+                  {results.backtest_mode === "MODE_A_HISTORICAL_BASKET"
+                    ? "Mode A: Historical Basket Simulation"
+                    : "Mode B: Point-in-Time Strategy"}
+                </span>
+                {warnings.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-md bg-[#F59E0B]/20 border border-[#F59E0B]/40 font-bold text-[#FDE68A]">
+                    {warnings.length} Data-Quality Notice(s)
+                  </span>
+                )}
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-editorial font-medium text-white">{results.title}</h1>
+              <p className="text-xs text-white/70">
+                Effective Trading Period:{" "}
+                <strong className="text-white">
+                  {results.effective_start_date} to {results.effective_end_date}
+                </strong>{" "}
+                ({sm.trading_days} trading days) &bull; Rebalancing:{" "}
+                <strong className="text-white">{results.config.rebalance_frequency.replace(/_/g, " ")}</strong>
+                {results.portfolio_generated_at && (
+                  <>
+                    {" "}
+                    &bull; Portfolio Created:{" "}
+                    <strong className="text-white">
+                      {new Date(results.portfolio_generated_at).toLocaleDateString("en-IN")}
+                    </strong>
+                  </>
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={onBackToOverview}
-                className="font-bold text-[#285C4D] hover:underline cursor-pointer"
+                onClick={onDuplicateConfig}
+                className="h-9 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-bold cursor-pointer btn-fiduciary"
               >
-                &larr; All Backtests
+                Duplicate &amp; Edit
               </button>
-              <span className="text-[#CBD5E1]">&bull;</span>
-              <span className="px-2 py-0.5 rounded-md bg-[#F7F6F1] border border-[#E5E3DA] font-bold text-[#142A3B]">
-                {results.backtest_mode === "MODE_A_HISTORICAL_BASKET"
-                  ? "Mode A: Historical Basket Simulation"
-                  : "Mode B: Point-in-Time Strategy"}
-              </span>
-              {warnings.length > 0 && (
-                <span className="px-2 py-0.5 rounded-md bg-[#FEF3C7] border border-[#F59E0B] font-bold text-[#92400E]">
-                  {warnings.length} Data-Quality Notice(s)
-                </span>
-              )}
+              <button
+                type="button"
+                disabled={exportingFmt !== null}
+                onClick={() => handleExport("pdf")}
+                className="h-9 px-3.5 rounded-xl bg-[#347864] hover:bg-[#285C4D] border border-[#5CC4A1]/30 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 btn-fiduciary"
+              >
+                <IconDownload className="w-3.5 h-3.5" />
+                <span>{exportingFmt === "pdf" ? "Generating PDF..." : "Export PDF Report"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={exportingFmt !== null}
+                onClick={() => handleExport("performance_csv")}
+                className="h-9 px-3 rounded-xl bg-white/8 hover:bg-white/15 border border-white/15 text-white text-xs font-bold cursor-pointer"
+              >
+                Performance CSV
+              </button>
+              <button
+                type="button"
+                disabled={exportingFmt !== null}
+                onClick={() => handleExport("trades_csv")}
+                className="h-9 px-3 rounded-xl bg-white/8 hover:bg-white/15 border border-white/15 text-white text-xs font-bold cursor-pointer"
+              >
+                Trades CSV
+              </button>
+              <button
+                type="button"
+                disabled={exportingFmt !== null}
+                onClick={() => handleExport("contributions_csv")}
+                className="h-9 px-3 rounded-xl bg-white/8 hover:bg-white/15 border border-white/15 text-white text-xs font-bold cursor-pointer"
+              >
+                Contributions CSV
+              </button>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#142A3B]">{results.title}</h2>
-            <p className="text-xs text-[#66758A]">
-              Effective Trading Period:{" "}
-              <strong className="text-[#142A3B]">
-                {results.effective_start_date} to {results.effective_end_date}
-              </strong>{" "}
-              ({sm.trading_days} trading days) &bull; Rebalancing:{" "}
-              <strong className="text-[#142A3B]">{results.config.rebalance_frequency.replace(/_/g, " ")}</strong>
-              {results.portfolio_generated_at && (
-                <>
-                  {" "}
-                  &bull; Portfolio Created:{" "}
-                  <strong className="text-[#142A3B]">
-                    {new Date(results.portfolio_generated_at).toLocaleDateString("en-IN")}
-                  </strong>
-                </>
-              )}
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onDuplicateConfig}
-              className="px-3.5 py-2 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-[#142A3B] text-xs font-bold cursor-pointer"
-            >
-              Duplicate &amp; Edit
-            </button>
-            <button
-              type="button"
-              disabled={exportingFmt !== null}
-              onClick={() => handleExport("pdf")}
-              className="px-3.5 py-2 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-            >
-              <IconDownload className="w-3.5 h-3.5" />
-              <span>{exportingFmt === "pdf" ? "Generating PDF..." : "Export PDF Report"}</span>
-            </button>
-            <button
-              type="button"
-              disabled={exportingFmt !== null}
-              onClick={() => handleExport("performance_csv")}
-              className="px-3 py-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] text-xs font-bold cursor-pointer"
-            >
-              Performance CSV
-            </button>
-            <button
-              type="button"
-              disabled={exportingFmt !== null}
-              onClick={() => handleExport("trades_csv")}
-              className="px-3 py-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] text-xs font-bold cursor-pointer"
-            >
-              Trades CSV
-            </button>
-            <button
-              type="button"
-              disabled={exportingFmt !== null}
-              onClick={() => handleExport("contributions_csv")}
-              className="px-3 py-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#142A3B] text-xs font-bold cursor-pointer"
-            >
-              Contributions CSV
-            </button>
-          </div>
+          {exportError && (
+            <div className="relative z-10 p-3 rounded-xl bg-[#EF4444]/20 border border-[#EF4444]/40 text-xs text-[#FECACA]">
+              {exportError}
+            </div>
+          )}
         </div>
 
-        {exportError && (
-          <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
-            {exportError}
-          </div>
-        )}
-
         {/* Retrospective Mode A Selection-Bias Banner */}
-        <div className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#78350F] flex items-start gap-2.5">
-          <IconAlertCircle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
+        <div className="p-3.5 rounded-xl bg-[#FDF7EA] border border-[#F1DCAD] text-xs text-[#78350F] flex items-start gap-2.5">
+          <IconAlertCircle className="w-4 h-4 text-[#8F570E] shrink-0 mt-0.5" />
           <div className="space-y-1">
             <strong className="block">Hypothetical Historical Basket Simulation (Not a Track Record)</strong>
             <p className="leading-relaxed">
@@ -374,12 +376,12 @@ export function BacktestResultsDashboard({
       </div>
 
       {/* Primary Hypothetical Investment Comparison Card (Lucid vs Nifty 50 TRI vs Nifty 500 TRI) */}
-      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-6">
+      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-6">
         <div>
-          <h3 className="text-lg font-bold text-[#142A3B]">
+          <h2 className="text-lg font-bold text-[#142A3B]">
             {fmtInr(results.initial_capital)} hypothetical investment
-          </h3>
-          <p className="text-xs text-[#66758A] mt-0.5">
+          </h2>
+          <p className="text-xs text-[#526277] mt-0.5">
             Simulated from identical initial capital across {results.effective_start_date} to {results.effective_end_date}
           </p>
         </div>
@@ -399,8 +401,8 @@ export function BacktestResultsDashboard({
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-[#EFF6FF]/60 border border-[#BFDBFE]">
-            <div className="text-xs font-bold text-[#1D4ED8]">Nifty 50 TRI</div>
+          <div className="p-4 rounded-xl bg-[#EEF4FA]/60 border border-[#C5D7EA]">
+            <div className="text-xs font-bold text-[#1E4B7A]">Nifty 50 TRI</div>
             <div className="text-2xl font-black text-[#142A3B] tabular-nums mt-1">
               {hasN50 ? fmtInr(n50?.final_value) : "Unavailable"}
             </div>
@@ -454,7 +456,7 @@ export function BacktestResultsDashboard({
 
         {/* Interactive Main Growth Comparison Chart */}
         <div>
-          <h4 className="text-sm font-bold text-[#142A3B] mb-2">Portfolio growth comparison</h4>
+          <h3 className="text-sm font-bold text-[#142A3B] mb-2">Portfolio growth comparison</h3>
           <BacktestGrowthChart
             points={equityPoints}
             initialCapital={results.initial_capital}
@@ -466,7 +468,7 @@ export function BacktestResultsDashboard({
         </div>
 
         {(hasStyle || sm.regime_summary) && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#E5E3DA]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#E3E0D6]">
             {hasStyle && styleBench && (
               <div className="p-4 rounded-xl bg-[#F5F3FF]/70 border border-[#DDD6FE] space-y-1">
                 <div className="flex items-center justify-between gap-2">
@@ -518,7 +520,7 @@ export function BacktestResultsDashboard({
       {/* Section A: Summary Cards */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#66758A]">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#526277]">
             Full Backtest Period Summary ({results.effective_start_date} to {results.effective_end_date})
           </h3>
         </div>
@@ -555,8 +557,8 @@ export function BacktestResultsDashboard({
               sub: sm.sharpe_ratio !== null ? `Sharpe: ${sm.sharpe_ratio.toFixed(2)}` : "< 60 trading days",
             },
           ].map((card, i) => (
-            <div key={i} className="p-4 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs">
-              <div className="text-[11px] font-bold text-[#66758A] uppercase">{card.label}</div>
+            <div key={i} className="p-4 rounded-2xl bg-white border border-[#E3E0D6] shadow-xs">
+              <div className="text-[11px] font-bold text-[#526277] uppercase">{card.label}</div>
               <div
                 className={`text-lg font-black tabular-nums mt-1 ${
                   card.tone === "green"
@@ -568,7 +570,7 @@ export function BacktestResultsDashboard({
               >
                 {card.value}
               </div>
-              <div className="text-[11px] text-[#66758A] mt-0.5 truncate">{card.sub}</div>
+              <div className="text-[11px] text-[#526277] mt-0.5 truncate">{card.sub}</div>
             </div>
           ))}
         </div>
@@ -581,14 +583,14 @@ export function BacktestResultsDashboard({
       )}
 
       {/* Section C: Return & Risk Comparison Matrix */}
-      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-3">
+      <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-bold text-[#142A3B] flex items-center gap-2">
             <IconTrendingUp className="w-4 h-4 text-[#285C4D]" />
             <span>Return &amp; Risk Benchmark Comparison</span>
           </h3>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-[#66758A]">Click any <strong>?</strong> button for meaning &amp; formula</span>
+            <span className="text-xs text-[#526277]">Click any <strong>?</strong> button for meaning &amp; formula</span>
             <button
               type="button"
               onClick={() => {
@@ -603,7 +605,7 @@ export function BacktestResultsDashboard({
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
-            <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[11px] font-bold border-b border-[#E5E3DA]">
+            <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[11px] font-bold border-b border-[#E3E0D6]">
               <tr>
                 <th className="px-4 py-3">Performance / Risk Metric</th>
                 <th className="px-4 py-3 text-right">Lucid Portfolio</th>
@@ -705,7 +707,7 @@ export function BacktestResultsDashboard({
                     {isOpen && def && (
                       <tr className="bg-[#FAF9F5]" data-testid={`metric-help-panel-${slug}`}>
                         <td colSpan={4} className="px-4 py-3 text-[11.5px] text-[#334155]">
-                          <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1.5">
+                          <div className="p-3 rounded-xl bg-white border border-[#E3E0D6] space-y-1.5">
                             <div className="flex items-start justify-between gap-2">
                               <div>
                                 <span className="font-bold text-[#142A3B]">What It Means: </span>
@@ -715,7 +717,7 @@ export function BacktestResultsDashboard({
                                 <button
                                   type="button"
                                   onClick={() => setActiveMetricHelp(null)}
-                                  className="text-[10.5px] font-bold text-[#66758A] hover:text-[#142A3B] shrink-0 cursor-pointer"
+                                  className="text-[10.5px] font-bold text-[#526277] hover:text-[#142A3B] shrink-0 cursor-pointer"
                                 >
                                   Close
                                 </button>
@@ -742,11 +744,11 @@ export function BacktestResultsDashboard({
       </div>
 
       {/* Section D: Drawdown Chart */}
-      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-3">
+      <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-[#142A3B]">Historical Drawdown Comparison</h3>
-            <p className="text-xs text-[#66758A]">
+            <p className="text-xs text-[#526277]">
               Maximum drawdown shows the worst percentage fall from any previous high before recovery — helping you gauge emotional downside risk.
             </p>
           </div>
@@ -758,7 +760,7 @@ export function BacktestResultsDashboard({
       </div>
 
       {/* Section E: Monthly Heatmap & Calendar-Year Returns */}
-      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+      <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-bold text-[#142A3B]">Monthly &amp; Annual Performance Breakdown</h3>
           <div className="flex flex-wrap gap-3 text-xs">
@@ -778,7 +780,7 @@ export function BacktestResultsDashboard({
         <div className="overflow-x-auto">
           <table className="w-full text-[11px] text-center border-collapse">
             <thead>
-              <tr className="bg-[#F7F6F1] text-[#4A5568] font-bold border-b border-[#E5E3DA]">
+              <tr className="bg-[#F7F6F1] text-[#4A5568] font-bold border-b border-[#E3E0D6]">
                 <th className="px-2 py-2 text-left">Year</th>
                 {monthNames.map((m) => (
                   <th key={m} className="px-1.5 py-2">{m}</th>
@@ -794,7 +796,7 @@ export function BacktestResultsDashboard({
                     const mVal = yrRow.months[idx + 1];
                     const hasV = mVal !== undefined && mVal !== null;
                     const bg = !hasV
-                      ? "bg-[#F8FAFC] text-[#94A3B8]"
+                      ? "bg-[#F8FAFC] text-[#526277]"
                       : mVal >= 3
                       ? "bg-[#DCFCE7] text-[#166534]"
                       : mVal > 0
@@ -823,11 +825,11 @@ export function BacktestResultsDashboard({
       </div>
 
       {/* Section F: Stock & Sector Attribution */}
-      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-5">
+      <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-[#142A3B]">Stock &amp; Sector Return Contribution</h3>
-            <p className="text-xs text-[#66758A]">
+            <p className="text-xs text-[#526277]">
               {positiveContribs.length} positive contributor(s) &bull; {negativeContribs.length} negative contributor(s) &bull; Reconciliation diff:{" "}
               <strong>{fmtInr(sm.reconciliation_diff_inr)}</strong>
             </p>
@@ -835,18 +837,18 @@ export function BacktestResultsDashboard({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA]">
-            <h4 className="text-xs font-bold uppercase text-[#66758A] mb-3">Stock P&amp;L Attribution</h4>
+          <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6]">
+            <h4 className="text-xs font-bold uppercase text-[#526277] mb-3">Stock P&amp;L Attribution</h4>
             <StockContributionBarChart contributions={contributions} />
           </div>
-          <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] space-y-3">
-            <h4 className="text-xs font-bold uppercase text-[#66758A]">Sector Attribution Rollup</h4>
+          <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6] space-y-3">
+            <h4 className="text-xs font-bold uppercase text-[#526277]">Sector Attribution Rollup</h4>
             <div className="space-y-2">
               {sectorContributions.map((sec) => (
-                <div key={sec.sector_name} className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white border border-[#E5E3DA]">
+                <div key={sec.sector_name} className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white border border-[#E3E0D6]">
                   <div>
                     <span className="font-bold text-[#142A3B]">{sec.sector_name}</span>
-                    <span className="ml-2 text-[11px] text-[#66758A]">({sec.stocks_count} stocks &bull; End Wt {sec.ending_weight_pct.toFixed(1)}%)</span>
+                    <span className="ml-2 text-[11px] text-[#526277]">({sec.stocks_count} stocks &bull; End Wt {sec.ending_weight_pct.toFixed(1)}%)</span>
                   </div>
                   <div className="tabular-nums font-bold">
                     <span className={sec.pnl_inr >= 0 ? "text-[#166534]" : "text-[#B91C1C]"}>
@@ -861,7 +863,7 @@ export function BacktestResultsDashboard({
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
-            <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[11px] font-bold border-b border-[#E5E3DA]">
+            <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[11px] font-bold border-b border-[#E3E0D6]">
               <tr>
                 <th className="px-3 py-2.5">Symbol</th>
                 <th className="px-3 py-2.5">Target / Init / End Wt</th>
@@ -879,7 +881,7 @@ export function BacktestResultsDashboard({
                 <tr key={c.symbol} className="hover:bg-[#FAF9F5]">
                   <td className="px-3 py-2.5">
                     <div className="font-bold text-[#142A3B]">{c.symbol}</div>
-                    <div className="text-[10px] text-[#66758A]">{c.exchange} &bull; {c.sector_name}</div>
+                    <div className="text-[10px] text-[#526277]">{c.exchange} &bull; {c.sector_name}</div>
                   </td>
                   <td className="px-3 py-2.5 tabular-nums text-[#4A5568]">
                     {c.target_weight_pct.toFixed(1)}% / {c.actual_initial_weight_pct.toFixed(1)}% / {c.ending_weight_pct.toFixed(1)}%
@@ -891,7 +893,7 @@ export function BacktestResultsDashboard({
                     {fmtPct(c.stock_return_pct)}
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{fmtInr(c.dividend_income)}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums text-[#66758A]">{fmtInr(c.transaction_costs)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-[#526277]">{fmtInr(c.transaction_costs)}</td>
                   <td className={`px-3 py-2.5 text-right font-bold tabular-nums ${c.realized_unrealized_pnl >= 0 ? "text-[#166534]" : "text-[#B91C1C]"}`}>
                     {fmtInr(c.realized_unrealized_pnl)}
                   </td>
@@ -915,13 +917,13 @@ export function BacktestResultsDashboard({
       </div>
 
       {/* Section F2: Periodic & Monthly Rebalancing Breakdown */}
-      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-5" data-testid="backtest-rebalancing-section">
+      <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-5" data-testid="backtest-rebalancing-section">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-[#142A3B]">
               Periodic Rebalancing Activity ({results.config.rebalance_frequency.replace(/_/g, " ").toUpperCase()})
             </h3>
-            <p className="text-xs text-[#66758A]">
+            <p className="text-xs text-[#526277]">
               Per-cycle stock turnover tracking newly added positions, share buys, sells/exits, and positions held unchanged.
             </p>
           </div>
@@ -932,7 +934,7 @@ export function BacktestResultsDashboard({
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                 showInitialAllocationRow
                   ? "bg-[#142A3B] text-white border-[#142A3B]"
-                  : "bg-[#F7F6F1] text-[#142A3B] border-[#E5E3DA] hover:bg-[#EFECE4]"
+                  : "bg-[#F7F6F1] text-[#142A3B] border-[#E3E0D6] hover:bg-[#EFECE4]"
               }`}
             >
               {showInitialAllocationRow ? "Hide Day 0 Initial Allocation" : "Include Day 0 Initial Allocation"}
@@ -941,21 +943,21 @@ export function BacktestResultsDashboard({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-          <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA]">
-            <div className="text-[10px] font-bold uppercase text-[#66758A]">Rebalance Cycles</div>
+          <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6]">
+            <div className="text-[10px] font-bold uppercase text-[#526277]">Rebalance Cycles</div>
             <div className="text-base font-black text-[#142A3B] tabular-nums mt-0.5" data-testid="rebalance-cycles-count">
               {rbSummary.total_rebalance_events}
             </div>
-            <div className="text-[10px] text-[#66758A] mt-0.5 capitalize">
+            <div className="text-[10px] text-[#526277] mt-0.5 capitalize">
               {results.config.rebalance_frequency.replace(/_/g, " ")}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA]">
-            <div className="text-[10px] font-bold uppercase text-[#66758A]">Initial Stocks Added</div>
+          <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6]">
+            <div className="text-[10px] font-bold uppercase text-[#526277]">Initial Stocks Added</div>
             <div className="text-base font-black text-[#142A3B] tabular-nums mt-0.5" data-testid="rebalance-initial-added">
               {rbSummary.initial_stocks_added} stocks
             </div>
-            <div className="text-[10px] text-[#66758A] mt-0.5 tabular-nums">
+            <div className="text-[10px] text-[#526277] mt-0.5 tabular-nums">
               +{rbSummary.initial_shares_bought} sh &bull; {fmtInr(rbSummary.initial_buy_value_inr)}
             </div>
           </div>
@@ -980,19 +982,19 @@ export function BacktestResultsDashboard({
             </div>
             <div className="text-[10px] text-[#991B1B]/80 mt-0.5 tabular-nums">{fmtInr(rbSummary.total_sell_value_inr)}</div>
           </div>
-          <div className="p-3 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE]">
-            <div className="text-[10px] font-bold uppercase text-[#1D4ED8]">Held Unchanged</div>
-            <div className="text-base font-black text-[#1D4ED8] tabular-nums mt-0.5" data-testid="rebalance-held-summary">
+          <div className="p-3 rounded-xl bg-[#EEF4FA] border border-[#C5D7EA]">
+            <div className="text-[10px] font-bold uppercase text-[#1E4B7A]">Held Unchanged</div>
+            <div className="text-base font-black text-[#1E4B7A] tabular-nums mt-0.5" data-testid="rebalance-held-summary">
               {rbSummary.total_stock_holds} holds
             </div>
-            <div className="text-[10px] text-[#1D4ED8]/80 mt-0.5 tabular-nums">
+            <div className="text-[10px] text-[#1E4B7A]/80 mt-0.5 tabular-nums">
               Fees: {fmtInr(rbSummary.total_rebalance_costs_inr)}
             </div>
           </div>
         </div>
 
         {displayedRebalanceRows.length === 0 ? (
-          <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] text-xs text-[#4A5568] flex flex-wrap items-center justify-between gap-3">
+          <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6] text-xs text-[#4A5568] flex flex-wrap items-center justify-between gap-3">
             <span>
               No periodic rebalancing cycles occurred because this run used{" "}
               <strong>{results.config.rebalance_frequency.replace(/_/g, " ")}</strong> (Day 0 purchases only).
@@ -1013,9 +1015,9 @@ export function BacktestResultsDashboard({
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto max-h-[28rem] border border-[#E5E3DA] rounded-xl">
+          <div className="overflow-x-auto max-h-[28rem] border border-[#E3E0D6] rounded-xl">
             <table className="w-full text-xs text-left">
-              <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[10px] font-bold sticky top-0 z-10 border-b border-[#E5E3DA]">
+              <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[10px] font-bold sticky top-0 z-10 border-b border-[#E3E0D6]">
                 <tr>
                   <th className="px-3 py-2.5">Cycle / Month</th>
                   <th className="px-3 py-2.5">Signal &rarr; Exec Date</th>
@@ -1038,7 +1040,7 @@ export function BacktestResultsDashboard({
                           <div className="font-bold text-[#142A3B]">
                             {ev.isInitial ? "Day 0 Init" : `#${ev.event_number ?? idx + 1} • ${ev.month_label || ev.execution_date.slice(0, 7)}`}
                           </div>
-                          <div className="text-[10px] text-[#66758A] truncate max-w-[180px]" title={ev.reason}>
+                          <div className="text-[10px] text-[#526277] truncate max-w-[180px]" title={ev.reason}>
                             {ev.reason}
                           </div>
                         </td>
@@ -1050,7 +1052,7 @@ export function BacktestResultsDashboard({
                             className={`px-2 py-0.5 rounded font-bold text-[10px] ${
                               (ev.new_stocks_added_count || 0) > 0
                                 ? "bg-[#DCFCE7] text-[#166534]"
-                                : "bg-[#F1F5F9] text-[#64748B]"
+                                : "bg-[#F1F5F9] text-[#475569]"
                             }`}
                           >
                             +{ev.new_stocks_added_count ?? 0} new
@@ -1058,31 +1060,31 @@ export function BacktestResultsDashboard({
                         </td>
                         <td className="px-3 py-2.5 tabular-nums text-[#166534] font-semibold">
                           {ev.stocks_bought_count ?? 0} stk &bull; +{ev.total_bought_shares ?? 0} sh
-                          <span className="block text-[10px] text-[#66758A] font-normal">
+                          <span className="block text-[10px] text-[#526277] font-normal">
                             {fmtInr(ev.total_buy_value_inr ?? 0)}
                           </span>
                         </td>
                         <td className="px-3 py-2.5 tabular-nums text-[#991B1B] font-semibold">
                           {ev.stocks_sold_count ?? 0} stk &bull; -{ev.total_sold_shares ?? 0} sh
-                          <span className="block text-[10px] text-[#66758A] font-normal">
+                          <span className="block text-[10px] text-[#526277] font-normal">
                             {fmtInr(ev.total_sell_value_inr ?? 0)}
                           </span>
                         </td>
-                        <td className="px-3 py-2.5 tabular-nums text-[#1D4ED8] font-semibold">
+                        <td className="px-3 py-2.5 tabular-nums text-[#1E4B7A] font-semibold">
                           {ev.stocks_held_count ?? 0} stk
-                          <span className="block text-[10px] text-[#66758A] font-normal">
+                          <span className="block text-[10px] text-[#526277] font-normal">
                             {ev.held_unchanged_shares ?? 0} sh retained
                           </span>
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums">
                           <div className="font-semibold text-[#142A3B]">{fmtInr(ev.total_cost_inr ?? 0)}</div>
-                          <div className="text-[10px] text-[#66758A]">Cash {Number(ev.cash_pct || 0).toFixed(1)}%</div>
+                          <div className="text-[10px] text-[#526277]">Cash {Number(ev.cash_pct || 0).toFixed(1)}%</div>
                         </td>
                         <td className="px-3 py-2.5 text-center">
                           <button
                             type="button"
                             onClick={() => setExpandedRebalanceKey(isExpanded ? null : ev.rowKey)}
-                            className="px-2.5 py-1 rounded-lg border border-[#E5E3DA] bg-white hover:bg-[#F7F6F1] text-[11px] font-bold text-[#142A3B] cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg border border-[#E3E0D6] bg-white hover:bg-[#F7F6F1] text-[11px] font-bold text-[#142A3B] cursor-pointer"
                           >
                             {isExpanded ? "Hide" : "Details"}
                           </button>
@@ -1092,16 +1094,16 @@ export function BacktestResultsDashboard({
                         <tr className="bg-[#FAF9F5]">
                           <td colSpan={8} className="px-4 py-3">
                             {actionsList.length === 0 ? (
-                              <div className="text-[11px] text-[#66758A]">
+                              <div className="text-[11px] text-[#526277]">
                                 Post-rebalance weights:{" "}
                                 {Object.entries(ev.weights || {})
                                   .map(([s, w]) => `${s}: ${Number(w).toFixed(1)}%`)
                                   .join(" • ")}
                               </div>
                             ) : (
-                              <div className="overflow-x-auto rounded-lg border border-[#E5E3DA] bg-white">
+                              <div className="overflow-x-auto rounded-lg border border-[#E3E0D6] bg-white">
                                 <table className="w-full text-[11px] text-left">
-                                  <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[9.5px] font-bold border-b border-[#E5E3DA]">
+                                  <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[9.5px] font-bold border-b border-[#E3E0D6]">
                                     <tr>
                                       <th className="px-2.5 py-2">Symbol</th>
                                       <th className="px-2.5 py-2">Action</th>
@@ -1123,8 +1125,8 @@ export function BacktestResultsDashboard({
                                           : act.status === "SOLD" || act.status === "EXITED"
                                           ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
                                           : act.status === "HOLD"
-                                          ? "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]"
-                                          : "bg-[#F1F5F9] text-[#64748B] border-[#CBD5E1]";
+                                          ? "bg-[#EEF4FA] text-[#1E4B7A] border-[#C5D7EA]"
+                                          : "bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]";
                                       const statusLabel =
                                         act.status === "NEW_ADD"
                                           ? "NEW ADDED"
@@ -1135,7 +1137,7 @@ export function BacktestResultsDashboard({
                                       return (
                                         <tr key={act.symbol}>
                                           <td className="px-2.5 py-1.5 font-bold text-[#142A3B]">
-                                            {act.symbol} <span className="text-[9.5px] font-normal text-[#66758A]">{act.exchange}</span>
+                                            {act.symbol} <span className="text-[9.5px] font-normal text-[#526277]">{act.exchange}</span>
                                           </td>
                                           <td className="px-2.5 py-1.5">
                                             <span className={`px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${badgeClass}`}>
@@ -1151,7 +1153,7 @@ export function BacktestResultsDashboard({
                                                 ? "text-[#166534]"
                                                 : act.delta_shares < 0
                                                 ? "text-[#991B1B]"
-                                                : "text-[#66758A]"
+                                                : "text-[#526277]"
                                             }`}
                                           >
                                             {act.delta_shares > 0 ? `+${act.delta_shares}` : act.delta_shares}
@@ -1160,7 +1162,7 @@ export function BacktestResultsDashboard({
                                           <td className="px-2.5 py-1.5 text-right tabular-nums">
                                             {tradeInr > 0 ? fmtInr(tradeInr) : "—"}
                                           </td>
-                                          <td className="px-2.5 py-1.5 text-right tabular-nums text-[#66758A]">
+                                          <td className="px-2.5 py-1.5 text-right tabular-nums text-[#526277]">
                                             {act.transaction_cost_inr > 0 ? fmtInr(act.transaction_cost_inr) : "—"}
                                           </td>
                                           <td className="px-2.5 py-1.5 text-right tabular-nums text-[#4A5568]">
@@ -1186,11 +1188,11 @@ export function BacktestResultsDashboard({
       </div>
 
       {/* Section G & H: Transaction Cost Analysis, Cash Drag & Simulated Trade Ledger */}
-      <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-5">
+      <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-[#142A3B]">Transaction Costs, Cash Drag &amp; Execution Ledger</h3>
-            <p className="text-xs text-[#66758A]">
+            <p className="text-xs text-[#526277]">
               Effective-dated SEBI/exchange/DP tariff schedules applied separately from gross return ({String(ts.broker_profile_name || results.config.broker_profile_id)} &bull;{" "}
               {String(ts.dp_account_type || results.config.dp_account_type || "standard").replace("_", " ")} DP).
             </p>
@@ -1208,7 +1210,7 @@ export function BacktestResultsDashboard({
             >
               Cost Schedule: {String(ts.cost_evidence_status || "verified")}
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-[#F7F6F1] border border-[#E5E3DA] font-semibold">
+            <span className="px-2.5 py-1 rounded-lg bg-[#F7F6F1] border border-[#E3E0D6] font-semibold">
               Final Cash: {fmtInr(sm.cash_balance_final)} ({(sm.cash_pct_final ?? 0).toFixed(2)}%)
             </span>
           </div>
@@ -1223,19 +1225,19 @@ export function BacktestResultsDashboard({
             { k: "Brokerage + DP + Slippage", v: fmtInr(Number(ts.brokerage || 0) + Number(ts.dp_charges || 0) + Number(ts.slippage_cost || 0)) },
             { k: "Statutory (STT/Exch/IPFT/GST)", v: fmtInr(Number(ts.statutory_total || 0)) },
           ].map((b) => (
-            <div key={b.k} className="p-3 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
-              <div className="text-[10px] font-bold uppercase text-[#66758A]">{b.k}</div>
+            <div key={b.k} className="p-3 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+              <div className="text-[10px] font-bold uppercase text-[#526277]">{b.k}</div>
               <div className="font-bold text-[#142A3B] mt-1 tabular-nums">{b.v}</div>
             </div>
           ))}
         </div>
 
-        <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] space-y-2.5">
+        <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#142A3B]">
               Itemized Indian Equity Transaction &amp; DP Fee Schedule Breakdown
             </span>
-            <span className="text-[11px] text-[#66758A]">
+            <span className="text-[11px] text-[#526277]">
               Simulated tariff estimate ({String(ts.fee_schedule_version || results.config.fee_schedule_version || "IN_COST_MODEL_2026_03_01")}); actual broker contract notes may vary slightly.
             </span>
           </div>
@@ -1265,15 +1267,15 @@ export function BacktestResultsDashboard({
               <div
                 key={item.label}
                 className={`p-2.5 rounded-lg border ${
-                  item.emphasis ? "bg-[#142A3B] text-white border-[#142A3B]" : "bg-white text-[#142A3B] border-[#E5E3DA]"
+                  item.emphasis ? "bg-[#142A3B] text-white border-[#142A3B]" : "bg-white text-[#142A3B] border-[#E3E0D6]"
                 }`}
               >
-                <div className={`text-[10px] font-bold uppercase ${item.emphasis ? "text-[#CBD5E1]" : "text-[#66758A]"}`}>
+                <div className={`text-[10px] font-bold uppercase ${item.emphasis ? "text-[#CBD5E1]" : "text-[#526277]"}`}>
                   {item.label}
                 </div>
                 <div className="font-bold mt-0.5 tabular-nums">{item.val}</div>
                 {item.sub && (
-                  <div className={`text-[10px] mt-0.5 ${item.emphasis ? "text-[#CBD5E1]" : "text-[#66758A]"}`}>
+                  <div className={`text-[10px] mt-0.5 ${item.emphasis ? "text-[#CBD5E1]" : "text-[#526277]"}`}>
                     {item.sub}
                   </div>
                 )}
@@ -1295,7 +1297,7 @@ export function BacktestResultsDashboard({
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                   activeLedgerFilter === act
                     ? "bg-[#142A3B] text-white"
-                    : "bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA]"
+                    : "bg-[#F7F6F1] text-[#4A5568] border border-[#E3E0D6]"
                 }`}
               >
                 {act}
@@ -1304,7 +1306,7 @@ export function BacktestResultsDashboard({
           </div>
         </div>
 
-        <div className="overflow-x-auto max-h-72 border border-[#E5E3DA] rounded-xl">
+        <div className="overflow-x-auto max-h-72 border border-[#E3E0D6] rounded-xl">
           <table className="w-full text-xs text-left">
             <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[10px] font-bold sticky top-0">
               <tr>
@@ -1324,7 +1326,7 @@ export function BacktestResultsDashboard({
               {filteredTrades.slice(0, 150).map((t) => (
                 <tr key={t.trade_id} className="hover:bg-[#FAF9F5]">
                   <td className="px-3 py-2 tabular-nums">{t.execution_date}</td>
-                  <td className="px-3 py-2 tabular-nums text-[#66758A]">{t.signal_date}</td>
+                  <td className="px-3 py-2 tabular-nums text-[#526277]">{t.signal_date}</td>
                   <td className="px-3 py-2">
                     <span
                       className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -1332,7 +1334,7 @@ export function BacktestResultsDashboard({
                           ? "bg-[#DCFCE7] text-[#166534]"
                           : t.action === "SELL"
                           ? "bg-[#FEE2E2] text-[#991B1B]"
-                          : "bg-[#EFF6FF] text-[#1D4ED8]"
+                          : "bg-[#EEF4FA] text-[#1E4B7A]"
                       }`}
                     >
                       {t.action}
@@ -1340,14 +1342,14 @@ export function BacktestResultsDashboard({
                   </td>
                   <td className="px-3 py-2 font-bold text-[#142A3B]">
                     {t.symbol}
-                    <span className="ml-1 text-[10px] font-normal text-[#66758A]">
+                    <span className="ml-1 text-[10px] font-normal text-[#526277]">
                       {t.exchange}{t.bse_group_used ? `/${t.bse_group_used}` : ""}
                     </span>
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{t.quantity}</td>
                   <td className="px-3 py-2 text-right tabular-nums">₹{t.execution_price.toFixed(2)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{fmtInr(t.gross_amount)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-[#66758A]">
+                  <td className="px-3 py-2 text-right tabular-nums text-[#526277]">
                     {fmtInr(t.exchange_charges + Number(t.nse_ipft_charges || 0))} / {fmtInr(t.dp_charges)}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums font-semibold text-[#142A3B]">{fmtInr(t.total_cost)}</td>
@@ -1367,7 +1369,7 @@ export function BacktestResultsDashboard({
       </div>
 
       {/* Section I: Expandable Data Quality, Methodology & Disclosures */}
-      <div className="rounded-2xl bg-white border border-[#E5E3DA] shadow-sm overflow-hidden">
+      <div className="rounded-2xl bg-white border border-[#E3E0D6] shadow-sm overflow-hidden">
         <button
           type="button"
           onClick={() => setShowMethodology(!showMethodology)}
@@ -1385,9 +1387,9 @@ export function BacktestResultsDashboard({
         </button>
 
         {showMethodology && (
-          <div className="p-6 border-t border-[#E5E3DA] space-y-4 text-xs text-[#334155]">
+          <div className="p-6 border-t border-[#E3E0D6] space-y-4 text-xs text-[#334155]">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1.5">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1.5">
                 <div className="font-bold text-[#142A3B] uppercase text-[11px]">Data Provenance &amp; Licensing</div>
                 <p>
                   <strong>Stock OHLCV Source:</strong> {String(dq.provenance?.provider || "yfinance / PostgreSQL cache")} (
@@ -1412,7 +1414,7 @@ export function BacktestResultsDashboard({
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1.5">
+              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1.5">
                 <div className="font-bold text-[#142A3B] uppercase text-[11px]">Execution &amp; Math Assumptions</div>
                 <p>
                   <strong>Corporate Actions:</strong> {String(dq.assumptions?.corporate_actions || "Split-adjusted Close + Explicit ex-date dividends")}
@@ -1455,7 +1457,7 @@ export function BacktestResultsDashboard({
                 </p>
               ))}
               {(dq.limitations || []).map((lim, idx) => (
-                <p key={`lim-${idx}`} className="text-[#64748B]">
+                <p key={`lim-${idx}`} className="text-[#526277]">
                   &bull; Limitation: {lim}
                 </p>
               ))}

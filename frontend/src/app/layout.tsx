@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import { BRAND } from "../lib/brand";
 
@@ -11,6 +11,13 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+});
+
+const newsreader = Newsreader({
+  variable: "--font-newsreader",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
 });
 
 export const metadata: Metadata = {
@@ -36,7 +43,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${newsreader.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       {/* suppressHydrationWarning on <body> suppresses spurious React hydration mismatches caused
@@ -45,7 +52,7 @@ export default function RootLayout({
           This is safe — it only silences the warning for this single node and does NOT disable
           hydration checking for the children inside it. */}
       <body
-        className="min-h-full flex flex-col bg-[#F7F6F1] text-[#142A3B]"
+        className="min-h-full flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]"
         suppressHydrationWarning
       >
         {children}

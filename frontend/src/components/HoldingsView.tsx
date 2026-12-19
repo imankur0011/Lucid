@@ -296,14 +296,14 @@ export function HoldingsView({
 
   if (!portfolio) {
     return (
-      <div className="p-12 text-center rounded-2xl bg-white border border-[#E5E3DA] shadow-sm max-w-xl mx-auto my-8">
-        <div className="w-12 h-12 rounded-2xl bg-[#F7F6F1] border border-[#E5E3DA] text-[#66758A] flex items-center justify-center mx-auto mb-3">
+      <div className="p-12 text-center rounded-2xl bg-white border border-[#E3E0D6] shadow-sm max-w-xl mx-auto my-8">
+        <div className="w-12 h-12 rounded-2xl bg-[#F7F6F1] border border-[#E3E0D6] text-[#526277] flex items-center justify-center mx-auto mb-3">
           <IconChartBar className="w-6 h-6 text-[#142A3B]" />
         </div>
         <h3 className="text-lg font-bold text-[#142A3B] mb-2">
           No Portfolio Generated Yet
         </h3>
-        <p className="text-xs text-[#66758A] mb-5 leading-relaxed">
+        <p className="text-xs text-[#526277] mb-5 leading-relaxed">
           Configure capital, investment horizon, and sector exclusions in the
           Generator to create your first mathematically optimized equity
           allocation.
@@ -412,166 +412,174 @@ export function HoldingsView({
 
   return (
     <div className="space-y-8">
-      {/* Portfolio Summary Banner */}
-      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1.5">
-            <span className="text-xs font-bold text-[#285C4D] uppercase tracking-widest">
-              PORTFOLIO / OVERVIEW
-            </span>
-            <span className="text-[#D6D3C8]">&bull;</span>
-            {allPortfolios.length > 1 ? (
-              <label className="inline-flex items-center gap-1.5 text-xs text-[#4A5568]">
-                <span className="font-semibold">Portfolio:</span>
-                <select
-                  aria-label="Select Active Portfolio"
-                  data-testid="portfolio-selector"
-                  value={portfolio.portfolio_id}
-                  onChange={(e) => {
-                    const chosen = allPortfolios.find(
-                      (p) => p.portfolio_id === e.target.value,
-                    );
-                    if (chosen?.latest_version) {
-                      onSelectVersion(chosen.latest_version);
-                    }
-                  }}
-                  className="text-xs border border-[#D6D3C8] rounded-md px-2 py-0.5 bg-[#FDFBF7] text-[#142A3B] font-bold cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#285C4D]"
-                >
-                  {allPortfolios.map((p) => {
-                    const lv = p.latest_version;
-                    const cap = lv?.investment_amount
-                      ? `₹${Math.round(Number(lv.investment_amount)).toLocaleString("en-IN")}`
-                      : "";
-                    const vc = p.versions_count || p.version_history?.length || 1;
-                    return lv ? (
-                      <option key={p.portfolio_id} value={p.portfolio_id}>
-                        {p.portfolio_name} ({vc}v{cap ? ` • ${cap}` : ""})
-                      </option>
-                    ) : null;
-                  })}
-                </select>
-                <span className="text-[11px] text-[#66758A] font-medium">
-                  ({allPortfolios.length} saved)
+      {/* Executive Deep Navy Portfolio Command Band (dropdown-safe outer container) */}
+      <div className="relative rounded-[1.5rem] bg-[#142A3B] p-6 sm:p-8 text-white shadow-lg">
+        <div className="lucid-navy-hero absolute inset-0 rounded-[1.5rem] pointer-events-none" aria-hidden="true" />
+
+        <div className="relative z-10 space-y-6">
+          {/* Top Row: Eyebrow/Switcher + Target Capital */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold text-[#7FD4B5] uppercase tracking-[0.14em]">
+                  Portfolio Command Center
                 </span>
-              </label>
-            ) : (
-              <span className="text-sm text-[#4A5568]">
-                {activePortfolioSummary?.portfolio_name || "Balanced by design"}
-              </span>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-2xl sm:text-3xl font-editorial text-[#142A3B]">
-              Your Money, in Perspective
-            </h2>
-            <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-[#ECF3F0] text-[#285C4D] border border-[#C6D8D1]">
-              {portfolio.validation_status.toUpperCase()}
-            </span>
-            <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-[#F7F6F1] text-[#142A3B] border border-[#E5E3DA] uppercase">
-              {portfolio.risk_category.replace("_", " ")}
-            </span>
-            {versionHistory.length > 1 ? (
-              <select
-                aria-label="Select Portfolio Version"
-                data-testid="version-selector"
-                disabled={switchingVersion}
-                value={portfolio.portfolio_version_id}
-                onChange={(e) => handleVersionChange(e.target.value)}
-                className="text-xs border border-[#D6D3C8] rounded-md px-2 py-0.5 bg-[#EFECE4] text-[#142A3B] font-bold cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#285C4D] disabled:opacity-60"
-                title="Switch between saved historical versions of this portfolio"
-              >
-                {versionHistory.map((vh) => (
-                  <option key={vh.portfolio_version_id} value={vh.portfolio_version_id}>
-                    Version #{vh.version_number}
-                    {vh.risk_category ? ` • ${vh.risk_category.replace(/_/g, " ").toUpperCase()}` : ""}
-                    {` • ₹${Math.round(Number(vh.investment_amount || 0)).toLocaleString("en-IN")}`}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#EFECE4] text-[#4A5568] border border-[#E5E3DA]">
-                Version #{portfolio.version_number}
-              </span>
-            )}
-            {switchingVersion && (
-              <span className="text-xs text-[#285C4D] font-semibold animate-pulse">
-                Loading version...
-              </span>
-            )}
-            {monitoringData && (
-              <span
-                className={`px-2.5 py-0.5 rounded-md text-xs font-bold border ${
-                  monitoringData.health_status === "HEALTHY" ||
-                  monitoringData.health_status === "OPTIMAL"
-                    ? "bg-[#DCFCE7] text-[#166534] border-[#86EFAC]"
-                    : monitoringData.health_status === "MILD_DRIFT"
-                      ? "bg-[#FEF9C3] text-[#854D0E] border-[#FDE047]"
-                      : "bg-[#FEE2E2] text-[#991B1B] border-[#FCA5A5]"
-                }`}
-              >
-                {monitoringData.health_status === "HEALTHY" ||
-                monitoringData.health_status === "OPTIMAL"
-                  ? "Optimal Alignment (Drift < 5%)"
-                  : monitoringData.health_status === "MILD_DRIFT"
-                    ? "Mild Drift Detected"
-                    : "Rebalancing Recommended"}
-              </span>
-            )}
-            {monitoringData?.data_freshness && (
-              <span
-                className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#F7F6F1] text-[#4A5568] border border-[#E5E3DA]"
-                title={`${monitoringData.data_freshness.market_session_label} • ${monitoringData.data_freshness.source_label}`}
-              >
-                {monitoringData.data_freshness.badge_label}
-              </span>
-            )}
-          </div>
-          <p className="text-sm text-[#4A5568] mt-1.5">
-            A clearer view of risk, diversification, and trade-offs &bull;
-            Generated on{" "}
-            {new Date(portfolio.generated_at).toLocaleString("en-IN", {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4 self-stretch md:self-auto justify-between md:justify-end border-t md:border-t-0 pt-3 md:pt-0 border-[#E5E3DA]">
-          <div className="text-left md:text-right">
-            <div className="text-sm text-[#4A5568] font-medium">
-              Target Capital
-            </div>
-            <div className="text-xl sm:text-2xl font-black text-[#142A3B] tabular-nums">
-              ₹{Number(portfolio.investment_amount).toLocaleString("en-IN")}
-            </div>
-            {unallocatedCash > 0 && (
-              <div className="text-xs sm:text-sm text-[#166534] font-semibold tabular-nums">
-                Cash Reserve: ₹
-                {Math.round(unallocatedCash).toLocaleString("en-IN")}
+                <span className="text-white/30" aria-hidden="true">&bull;</span>
+                {allPortfolios.length > 1 ? (
+                  <label className="inline-flex items-center gap-1.5 text-xs text-white/80">
+                    <span className="font-semibold">Portfolio:</span>
+                    <select
+                      aria-label="Select Active Portfolio"
+                      data-testid="portfolio-selector"
+                      value={portfolio.portfolio_id}
+                      onChange={(e) => {
+                        const chosen = allPortfolios.find(
+                          (p) => p.portfolio_id === e.target.value,
+                        );
+                        if (chosen?.latest_version) {
+                          onSelectVersion(chosen.latest_version);
+                        }
+                      }}
+                      className="text-xs border border-white/25 rounded-md px-2 py-0.5 bg-[#0F2030] text-white font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5CC4A1]"
+                    >
+                      {allPortfolios.map((p) => {
+                        const lv = p.latest_version;
+                        const cap = lv?.investment_amount
+                          ? `₹${Math.round(Number(lv.investment_amount)).toLocaleString("en-IN")}`
+                          : "";
+                        const vc = p.versions_count || p.version_history?.length || 1;
+                        return lv ? (
+                          <option key={p.portfolio_id} value={p.portfolio_id} className="bg-[#0F2030] text-white">
+                            {p.portfolio_name} ({vc}v{cap ? ` • ${cap}` : ""})
+                          </option>
+                        ) : null;
+                      })}
+                    </select>
+                    <span className="text-[11px] text-white/60 font-medium">
+                      ({allPortfolios.length} saved)
+                    </span>
+                  </label>
+                ) : (
+                  <span className="text-xs sm:text-sm text-white/75 font-medium">
+                    {activePortfolioSummary?.portfolio_name || "Balanced by design"}
+                  </span>
+                )}
               </div>
-            )}
+
+              <h1 className="text-3xl sm:text-4xl font-editorial text-white tracking-[-0.02em]">
+                Your Money, in Perspective
+              </h1>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-[#5CC4A1]/20 text-[#86E0BE] border border-[#5CC4A1]/30">
+                  {portfolio.validation_status.toUpperCase()}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-white/10 text-white border border-white/20 uppercase">
+                  {portfolio.risk_category.replace("_", " ")}
+                </span>
+                {versionHistory.length > 1 ? (
+                  <select
+                    aria-label="Select Portfolio Version"
+                    data-testid="version-selector"
+                    disabled={switchingVersion}
+                    value={portfolio.portfolio_version_id}
+                    onChange={(e) => handleVersionChange(e.target.value)}
+                    className="text-[11px] border border-white/25 rounded-md px-2 py-0.5 bg-[#0F2030] text-white font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5CC4A1] disabled:opacity-60"
+                    title="Switch between saved historical versions of this portfolio"
+                  >
+                    {versionHistory.map((vh) => (
+                      <option key={vh.portfolio_version_id} value={vh.portfolio_version_id} className="bg-[#0F2030] text-white">
+                        Version #{vh.version_number}
+                        {vh.risk_category ? ` • ${vh.risk_category.replace(/_/g, " ").toUpperCase()}` : ""}
+                        {` • ₹${Math.round(Number(vh.investment_amount || 0)).toLocaleString("en-IN")}`}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-white/10 text-white/85 border border-white/15">
+                    Version #{portfolio.version_number}
+                  </span>
+                )}
+                {switchingVersion && (
+                  <span className="text-xs text-[#7FD4B5] font-semibold">
+                    Loading version...
+                  </span>
+                )}
+                {monitoringData && (
+                  <span
+                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${
+                      monitoringData.health_status === "HEALTHY" ||
+                      monitoringData.health_status === "OPTIMAL"
+                        ? "bg-[#5CC4A1]/20 text-[#A7E6CE] border-[#5CC4A1]/35"
+                        : monitoringData.health_status === "MILD_DRIFT"
+                          ? "bg-[#F59E0B]/20 text-[#FDE68A] border-[#F59E0B]/35"
+                          : "bg-[#EF4444]/20 text-[#FECACA] border-[#EF4444]/35"
+                    }`}
+                  >
+                    {monitoringData.health_status === "HEALTHY" ||
+                    monitoringData.health_status === "OPTIMAL"
+                      ? "Optimal Alignment (Drift < 5%)"
+                      : monitoringData.health_status === "MILD_DRIFT"
+                        ? "Mild Drift Detected"
+                        : "Rebalancing Recommended"}
+                  </span>
+                )}
+                {monitoringData?.data_freshness && (
+                  <span
+                    className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-white/8 text-white/80 border border-white/15"
+                    title={`${monitoringData.data_freshness.market_session_label} • ${monitoringData.data_freshness.source_label}`}
+                  >
+                    {monitoringData.data_freshness.badge_label}
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs sm:text-sm text-white/65">
+                A clearer view of risk, diversification, and trade-offs &bull; Generated{" "}
+                {new Date(portfolio.generated_at).toLocaleString("en-IN", {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+              </p>
+            </div>
+
+            <div className="text-left lg:text-right shrink-0 bg-white/[0.06] border border-white/12 rounded-2xl px-5 py-4">
+              <div className="text-[11px] uppercase tracking-[0.12em] text-white/65 font-bold">
+                Target Capital
+              </div>
+              <div className="text-3xl sm:text-4xl font-editorial font-medium text-white tabular-nums leading-tight mt-0.5">
+                ₹{Number(portfolio.investment_amount).toLocaleString("en-IN")}
+              </div>
+              {unallocatedCash > 0 && (
+                <div className="text-xs text-[#7FD4B5] font-semibold tabular-nums mt-1">
+                  Cash Reserve: ₹
+                  {Math.round(unallocatedCash).toLocaleString("en-IN")}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* Bottom Hairline Toolbar inside Navy Command Band */}
+          <div className="pt-4 border-t border-white/12 flex flex-wrap items-center gap-2">
             {/* Export Order Basket Dropdown */}
             <div className="relative" ref={exportMenuRef}>
               <button
                 onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
                 type="button"
-                className="px-4 py-2.5 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-sm font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+                className="h-9 sm:h-10 px-3.5 rounded-xl bg-[#347864] hover:bg-[#285C4D] border border-[#5CC4A1]/30 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors btn-fiduciary cursor-pointer whitespace-nowrap"
                 title="Export order basket for broker trade placement"
                 aria-expanded={isExportMenuOpen}
               >
-                <IconDownload className="w-4 h-4 text-white" />
+                <IconDownload className="w-4 h-4 text-white shrink-0" />
                 <span>Export Basket</span>
                 <IconChevronDown
-                  className={`w-3.5 h-3.5 transition-transform ${isExportMenuOpen ? "rotate-180" : ""}`}
+                  className={`w-3.5 h-3.5 transition-transform shrink-0 ${isExportMenuOpen ? "rotate-180" : ""}`}
                 />
               </button>
 
               {isExportMenuOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-xl bg-white border border-[#E5E3DA] shadow-lg p-2 z-30 animate-fadeIn space-y-1">
-                  <div className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[#66758A] border-b border-[#E5E3DA]">
+                <div className="absolute left-0 mt-2 w-72 max-w-[calc(100vw-3rem)] rounded-xl bg-white border border-[#E3E0D6] shadow-lg p-2 z-30 animate-fadeIn space-y-1">
+                  <div className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[#526277] border-b border-[#E3E0D6]">
                     Execution Order Options
                   </div>
 
@@ -584,7 +592,7 @@ export function HoldingsView({
                     <IconDownload className="w-4 h-4 text-[#285C4D]" />
                     <div>
                       <div>Download Standard CSV</div>
-                      <div className="text-xs text-[#66758A] font-normal">
+                      <div className="text-xs text-[#526277] font-normal">
                         Full order slip with sectors &amp; cash
                       </div>
                     </div>
@@ -596,10 +604,10 @@ export function HoldingsView({
                     type="button"
                     className="w-full text-left px-3 py-2 text-sm font-semibold text-[#142A3B] hover:bg-[#F7F6F1] rounded-lg flex items-center gap-2.5 transition-colors cursor-pointer"
                   >
-                    <IconDownload className="w-4 h-4 text-[#4338CA]" />
+                    <IconDownload className="w-4 h-4 text-[#1E4B7A]" />
                     <div>
                       <div>Zerodha Kite Basket CSV</div>
-                      <div className="text-xs text-[#66758A] font-normal">
+                      <div className="text-xs text-[#526277] font-normal">
                         Direct import for Zerodha baskets
                       </div>
                     </div>
@@ -619,7 +627,7 @@ export function HoldingsView({
                       <div>
                         {copiedState ? "Order Slip Copied!" : "Copy Order Slip"}
                       </div>
-                      <div className="text-xs text-[#66758A] font-normal">
+                      <div className="text-xs text-[#526277] font-normal">
                         Formatted text for quick paste
                       </div>
                     </div>
@@ -636,7 +644,7 @@ export function HoldingsView({
                     <IconDownload className="w-4 h-4 text-[#059669]" />
                     <div>
                       <div>Download Broker JSON</div>
-                      <div className="text-xs text-[#66758A] font-normal">
+                      <div className="text-xs text-[#526277] font-normal">
                         Import into External Broker UI
                       </div>
                     </div>
@@ -667,11 +675,11 @@ export function HoldingsView({
               onClick={handleCheckDriftAndRebalance}
               disabled={rebalanceChecking}
               type="button"
-              className="px-4 py-2.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] disabled:opacity-60 text-white text-sm font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+              className="h-9 sm:h-10 px-3.5 rounded-xl bg-white text-[#142A3B] hover:bg-[#F7F6F1] disabled:opacity-60 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors btn-fiduciary cursor-pointer whitespace-nowrap"
               title="Audit latest holding drift and preview whole-share rebalance trades"
             >
               <IconRefresh
-                className={`w-4 h-4 ${rebalanceChecking ? "animate-spin text-emerald-400" : ""}`}
+                className={`w-4 h-4 shrink-0 ${rebalanceChecking ? "animate-spin text-[#285C4D]" : "text-[#285C4D]"}`}
               />
               <span>
                 {rebalanceChecking ? "Auditing..." : "Drift & Rebalance"}
@@ -683,10 +691,10 @@ export function HoldingsView({
               <button
                 onClick={onOpenCompareModal}
                 type="button"
-                className="px-4 py-2.5 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-[#142A3B] text-sm font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+                className="h-9 sm:h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors btn-fiduciary cursor-pointer whitespace-nowrap"
                 title="Compare saved portfolio versions"
               >
-                <IconCompare className="w-4 h-4 text-[#4338CA]" />
+                <IconCompare className="w-4 h-4 text-[#7FD4B5] shrink-0" />
                 <span>Compare</span>
               </button>
             )}
@@ -696,10 +704,11 @@ export function HoldingsView({
               <button
                 onClick={onViewBenchmarks}
                 type="button"
-                className="px-4 py-2.5 rounded-xl bg-[#ECF3F0] hover:bg-[#DDF0E8] border border-[#C6D8D1] text-[#285C4D] text-sm font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+                aria-label="Backtest this portfolio"
+                className="h-9 sm:h-10 px-3.5 rounded-xl bg-[#5CC4A1]/18 hover:bg-[#5CC4A1]/28 border border-[#5CC4A1]/35 text-[#B4F0DA] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors btn-fiduciary cursor-pointer whitespace-nowrap"
                 title="Import this portfolio into historical backtesting vs Nifty 50 TRI & Nifty 500 TRI"
               >
-                <IconTrendingUp className="w-4 h-4 text-[#166534]" />
+                <IconTrendingUp className="w-4 h-4 text-[#7FD4B5] shrink-0" />
                 <span>Backtest This Portfolio</span>
               </button>
             )}
@@ -709,78 +718,83 @@ export function HoldingsView({
               onClick={() => openInExternalBroker(portfolio)}
               type="button"
               data-testid="open-external-broker-btn"
-              className="px-3.5 py-2.5 rounded-xl bg-[#0B1324] hover:bg-[#1E293B] text-white text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+              className="h-9 sm:h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors btn-fiduciary cursor-pointer whitespace-nowrap"
               title="Send these Lucid stocks to the external Broker Backtest host (127.0.0.1:4000)"
             >
               <span>Broker Host</span>
-              <IconArrowUpRight className="w-4 h-4 text-[#34D399]" />
+              <IconArrowUpRight className="w-4 h-4 text-[#7FD4B5] shrink-0" />
             </button>
 
             {/* Delete Portfolio Trigger */}
             <button
               onClick={() => setIsDeleteModalOpen(true)}
               type="button"
-              className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-red-50 border border-[#E5E3DA] hover:border-red-200 text-[#66758A] hover:text-red-700 text-sm font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+              aria-label="Delete this portfolio"
+              className="sm:ml-auto h-9 sm:h-10 px-3 rounded-xl bg-white/6 hover:bg-[#A91D1D]/25 border border-white/15 hover:border-[#F87171]/40 text-white/80 hover:text-[#FECACA] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               title="Permanently delete this portfolio"
             >
-              <IconTrash className="w-4 h-4 text-red-500" />
-              <span>Delete</span>
+              <IconTrash className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Delete</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Quantitative Analytics Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs card-interactive">
-          <div className="text-sm text-[#4A5568] font-medium">
-            Expected Annual Return
+      {/* Unified Architectural KPI Hairline Strip */}
+      <div className="lucid-kpi-strip">
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-[var(--border-light)]">
+          <div className="p-5 sm:p-6 bg-white border-t-[3px] border-t-[#1E5645]">
+            <div className="text-[11px] uppercase tracking-[0.08em] text-[#526277] font-bold">
+              Expected Annual Return
+            </div>
+            <div className="text-2xl sm:text-3xl font-medium text-[#1E5645] mt-1.5 tabular-nums font-editorial">
+              {portfolio.expected_return_pct
+                ? `${portfolio.expected_return_pct.toFixed(2)}%`
+                : "12.50%"}
+            </div>
+            <div className="text-xs text-[#526277] mt-1">
+              Weighted historical projection
+            </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#285C4D] mt-1 tabular-nums font-editorial">
-            {portfolio.expected_return_pct
-              ? `${portfolio.expected_return_pct.toFixed(2)}%`
-              : "12.50%"}
-          </div>
-          <div className="text-xs text-[#66758A] mt-1">
-            Weighted historical projection
-          </div>
-        </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs card-interactive">
-          <div className="text-sm text-[#4A5568] font-medium">
-            Expected Volatility
+          <div className="p-5 sm:p-6 bg-white border-t-[3px] border-t-[#8F570E]">
+            <div className="text-[11px] uppercase tracking-[0.08em] text-[#526277] font-bold">
+              Expected Volatility
+            </div>
+            <div className="text-2xl sm:text-3xl font-medium text-[#8F570E] mt-1.5 tabular-nums font-editorial">
+              {portfolio.expected_volatility_pct
+                ? `${portfolio.expected_volatility_pct.toFixed(2)}%`
+                : "9.80%"}
+            </div>
+            <div className="text-xs text-[#526277] mt-1">
+              Annualized standard deviation
+            </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#B45309] mt-1 tabular-nums font-editorial">
-            {portfolio.expected_volatility_pct
-              ? `${portfolio.expected_volatility_pct.toFixed(2)}%`
-              : "9.80%"}
-          </div>
-          <div className="text-xs text-[#66758A] mt-1">
-            Annualized standard deviation
-          </div>
-        </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs card-interactive">
-          <div className="text-sm text-[#4A5568] font-medium">Sharpe Ratio</div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#142A3B] mt-1 tabular-nums font-editorial">
-            {sharpeRatio}
+          <div className="p-5 sm:p-6 bg-white border-t-[3px] border-t-[#142A3B]">
+            <div className="text-[11px] uppercase tracking-[0.08em] text-[#526277] font-bold">
+              Sharpe Ratio
+            </div>
+            <div className="text-2xl sm:text-3xl font-medium text-[#142A3B] mt-1.5 tabular-nums font-editorial">
+              {sharpeRatio}
+            </div>
+            <div className="text-xs text-[#526277] mt-1">
+              Excess return over 7.0% Rf
+            </div>
           </div>
-          <div className="text-xs text-[#66758A] mt-1">
-            Excess return over 7.0% Rf
-          </div>
-        </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-[#E5E3DA] shadow-xs card-interactive">
-          <div className="text-sm text-[#4A5568] font-medium">
-            Diversification Score
-          </div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#285C4D] mt-1 tabular-nums font-editorial">
-            {portfolio.diversification_score
-              ? `${portfolio.diversification_score.toFixed(1)}/100`
-              : "88/100"}
-          </div>
-          <div className="text-xs text-[#66758A] mt-1">
-            Herfindahl normalized index
+          <div className="p-5 sm:p-6 bg-white border-t-[3px] border-t-[#1B6B6E]">
+            <div className="text-[11px] uppercase tracking-[0.08em] text-[#526277] font-bold">
+              Diversification Score
+            </div>
+            <div className="text-2xl sm:text-3xl font-medium text-[#1B6B6E] mt-1.5 tabular-nums font-editorial">
+              {portfolio.diversification_score
+                ? `${portfolio.diversification_score.toFixed(1)}/100`
+                : "88/100"}
+            </div>
+            <div className="text-xs text-[#526277] mt-1">
+              Herfindahl normalized index
+            </div>
           </div>
         </div>
       </div>
@@ -793,7 +807,7 @@ export function HoldingsView({
 
       {/* Interactive AI Copilot Gateway */}
       {onAskAboutStock && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-white via-[#F7F6F1] to-[#ECF3F0] border border-[#E5E3DA] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-white via-[#F7F6F1] to-[#ECF3F0] border border-[#E3E0D6] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-[#285C4D] text-white flex items-center justify-center font-bold shadow-2xs flex-shrink-0">
               <IconLightbulb className="w-5 h-5" />
@@ -824,7 +838,7 @@ export function HoldingsView({
                     `Why did you recommend ${h.symbol} for my portfolio?`,
                   )
                 }
-                className="text-xs px-3 py-1.5 rounded-lg bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#285C4D] font-semibold transition-colors cursor-pointer shadow-2xs"
+                className="text-xs px-3 py-1.5 rounded-lg bg-white hover:bg-[#F7F6F1] border border-[#E3E0D6] text-[#285C4D] font-semibold transition-colors cursor-pointer shadow-2xs"
               >
                 Why {h.symbol}? &rarr;
               </button>
@@ -846,13 +860,13 @@ export function HoldingsView({
       )}
 
       {/* Tabular Holdings List with Expandable Deep AI Theses */}
-      <div className="rounded-2xl bg-white border border-[#E5E3DA] overflow-hidden shadow-sm">
-        <div className="px-6 py-4 border-b border-[#E5E3DA] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 bg-[#F7F6F1]">
+      <div className="rounded-2xl bg-white border border-[#E3E0D6] overflow-hidden shadow-sm">
+        <div className="px-6 py-4 border-b border-[#E3E0D6] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 bg-[#F7F6F1]">
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="font-bold text-[#142A3B] text-base">
+              <h2 className="font-bold text-[#142A3B] text-base">
                 Allocated Equities &amp; Investment Theses
-              </h3>
+              </h2>
               <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D] border border-[#C6D8D1]">
                 AI Fiduciary Reasoning (FR-D01)
               </span>
@@ -862,14 +876,14 @@ export function HoldingsView({
               multi-sentence AI reasoning, audited ratios, and risk roles.
             </p>
           </div>
-          <span className="text-sm text-[#4A5568] font-medium bg-white px-3 py-1 rounded-md border border-[#E5E3DA]">
+          <span className="text-sm text-[#4A5568] font-medium bg-white px-3 py-1 rounded-md border border-[#E3E0D6]">
             {portfolio.holdings.length} Securities Selected
           </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-[#F7F6F1] text-[#4A5568] text-xs uppercase tracking-wider border-b border-[#E5E3DA]">
+            <thead className="bg-[#F7F6F1] text-[#4A5568] text-xs uppercase tracking-wider border-b border-[#E3E0D6]">
               <tr>
                 <th className="px-5 py-3.5 font-bold">Instrument</th>
                 <th className="px-4 py-3.5 font-bold">Sector</th>
@@ -888,7 +902,7 @@ export function HoldingsView({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5E3DA] text-[#142A3B]">
+            <tbody className="divide-y divide-[#E3E0D6] text-[#142A3B]">
               {portfolio.holdings.map((h) => {
                 const isExpanded = expandedSymbol === h.symbol;
                 const details = getStockDetails(h.symbol, h.sector_name);
@@ -908,12 +922,12 @@ export function HoldingsView({
                             aria-label={
                               isExpanded ? "Collapse thesis" : "Expand thesis"
                             }
-                            className="p-1 rounded-md hover:bg-[#E5E3DA] text-[#66758A] transition-colors"
+                            className="p-1 rounded-md hover:bg-[#E3E0D6] text-[#526277] transition-colors"
                           >
                             {isExpanded ? (
                               <IconChevronUp className="w-4 h-4 text-[#285C4D]" />
                             ) : (
-                              <IconChevronDown className="w-4 h-4 text-[#66758A]" />
+                              <IconChevronDown className="w-4 h-4 text-[#526277]" />
                             )}
                           </button>
                           <div className="flex flex-col">
@@ -927,7 +941,7 @@ export function HoldingsView({
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        <span className="text-xs px-2.5 py-1 rounded-md bg-[#EFECE4] text-[#4A5568] border border-[#E5E3DA] font-medium whitespace-nowrap">
+                        <span className="text-xs px-2.5 py-1 rounded-md bg-[#EFECE4] text-[#4A5568] border border-[#E3E0D6] font-medium whitespace-nowrap">
                           {h.sector_name}
                         </span>
                       </td>
@@ -948,7 +962,7 @@ export function HoldingsView({
                               className="flex items-center justify-end gap-1 mt-0.5"
                               title={`Current weight: ${mon.current_weight_pct.toFixed(2)}%`}
                             >
-                              <span className="text-[10px] text-[#66758A]">
+                              <span className="text-[10px] text-[#526277]">
                                 Cur: {mon.current_weight_pct.toFixed(1)}%
                               </span>
                               <span
@@ -1007,11 +1021,11 @@ export function HoldingsView({
 
                     {/* Expandable Deep AI Reasoning Drawer Row */}
                     {isExpanded && (
-                      <tr className="bg-[#F7F6F1]/90 border-b border-[#E5E3DA]">
+                      <tr className="bg-[#F7F6F1]/90 border-b border-[#E3E0D6]">
                         <td colSpan={7} className="px-6 py-5">
-                          <div className="bg-white rounded-xl p-6 border border-[#E5E3DA] shadow-xs space-y-5">
+                          <div className="bg-white rounded-xl p-6 border border-[#E3E0D6] shadow-xs space-y-5">
                             {/* Header: Strategic Role & Cap Adherence */}
-                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3.5 border-b border-[#E5E3DA]">
+                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3.5 border-b border-[#E3E0D6]">
                               <div className="flex items-center gap-2.5">
                                 <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider bg-[#ECF3F0] px-3 py-1 rounded-md border border-[#C6D8D1]">
                                   {details.role}
@@ -1026,7 +1040,7 @@ export function HoldingsView({
                                 </span>
                               </div>
                               <div className="flex items-center gap-2 text-xs font-semibold">
-                                <span className="text-[#66758A]">
+                                <span className="text-[#526277]">
                                   Concentration Rule:
                                 </span>
                                 <span className="text-[#285C4D] bg-[#ECF3F0] px-2.5 py-0.5 rounded border border-[#C6D8D1] font-bold">
@@ -1061,7 +1075,7 @@ export function HoldingsView({
 
                             {/* Section 2: Catalysts & Headwinds */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+                              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                                 <div className="text-xs font-bold uppercase tracking-wider text-[#285C4D]">
                                   Growth Catalysts &amp; Value Drivers
                                 </div>
@@ -1069,7 +1083,7 @@ export function HoldingsView({
                                   {details.catalysts}
                                 </p>
                               </div>
-                              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-1">
+                              <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                                 <div className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
                                   Key Headwinds &amp; Downside Risks
                                 </div>
@@ -1081,11 +1095,11 @@ export function HoldingsView({
 
                             {/* Section 3: Audited Fundamental Financial Metrics */}
                             <div className="space-y-2">
-                              <div className="text-xs font-bold text-[#66758A] uppercase tracking-wider">
+                              <div className="text-xs font-bold text-[#526277] uppercase tracking-wider">
                                 Audited Fundamental Financial Metrics
                               </div>
                               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
                                   <div className="text-xs text-[#4A5568] font-medium">
                                     Trailing P/E
                                   </div>
@@ -1093,7 +1107,7 @@ export function HoldingsView({
                                     {details.pe}
                                   </div>
                                 </div>
-                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
                                   <div className="text-xs text-[#4A5568] font-medium">
                                     Return on Equity
                                   </div>
@@ -1101,7 +1115,7 @@ export function HoldingsView({
                                     {details.roe}
                                   </div>
                                 </div>
-                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
                                   <div className="text-xs text-[#4A5568] font-medium">
                                     Systematic Beta
                                   </div>
@@ -1109,7 +1123,7 @@ export function HoldingsView({
                                     {details.beta.toFixed(2)}
                                   </div>
                                 </div>
-                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
                                   <div className="text-xs text-[#4A5568] font-medium">
                                     Dividend Yield
                                   </div>
@@ -1117,7 +1131,7 @@ export function HoldingsView({
                                     {details.dividendYield}
                                   </div>
                                 </div>
-                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA]">
+                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
                                   <div className="text-xs text-[#4A5568] font-medium">
                                     Debt / Equity
                                   </div>
@@ -1238,16 +1252,16 @@ export function HoldingsView({
       </div>
 
       {/* Institutional Strategy Alternatives, Narrated Change Log & News Risk Radar */}
-      <div className="rounded-2xl bg-white border border-[#E5E3DA] shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#E5E3DA] bg-[#FAF9F5] flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl bg-white border border-[#E3E0D6] shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#E3E0D6] bg-[#FAF9F5] flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="text-[11px] font-bold text-[#285C4D] uppercase tracking-wider">
               Portfolio Intelligence Suite
             </span>
-            <h3 className="text-base font-bold text-[#142A3B]">
+            <h2 className="text-base font-bold text-[#142A3B]">
               Alternative Scenarios, Version Evolution &amp; Corporate Risk
               Radar
-            </h3>
+            </h2>
           </div>
           <div className="flex flex-wrap gap-2">
             {[
@@ -1280,7 +1294,7 @@ export function HoldingsView({
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   activeInsightTab === tab.id
                     ? "bg-[#142A3B] text-white shadow-xs"
-                    : "bg-white text-[#4A5568] border border-[#E5E3DA] hover:bg-[#F7F6F1]"
+                    : "bg-white text-[#4A5568] border border-[#E3E0D6] hover:bg-[#F7F6F1]"
                 }`}
               >
                 {tab.label}
@@ -1305,8 +1319,8 @@ export function HoldingsView({
                     strategies and fresh equity cohorts.
                   </p>
                   {alternativesData?.portfolio_context && (
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#66758A]">
-                      <span className="px-2 py-0.5 rounded bg-[#F7F6F1] border border-[#E5E3DA] font-semibold text-[#142A3B]">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#526277]">
+                      <span className="px-2 py-0.5 rounded bg-[#F7F6F1] border border-[#E3E0D6] font-semibold text-[#142A3B]">
                         Current Basket:{" "}
                         {alternativesData.portfolio_context.weighted_beta.toFixed(
                           2,
@@ -1376,7 +1390,7 @@ export function HoldingsView({
                           type="button"
                           onClick={() => handleLoadAlternatives("initial")}
                           disabled={alternativesLoading}
-                          className="px-3 py-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E5E3DA] text-[#4A5568] text-xs font-semibold transition-all cursor-pointer disabled:opacity-60"
+                          className="px-3 py-2 rounded-xl bg-white hover:bg-[#F7F6F1] border border-[#E3E0D6] text-[#4A5568] text-xs font-semibold transition-all cursor-pointer disabled:opacity-60"
                         >
                           Reset Core 3
                         </button>
@@ -1400,7 +1414,7 @@ export function HoldingsView({
                         className={`p-4 rounded-2xl border flex flex-col justify-between space-y-3 ${
                           alt.is_current_risk
                             ? "bg-[#ECF3F0]/60 border-[#285C4D] ring-1 ring-[#285C4D]"
-                            : "bg-[#F7F6F1] border-[#E5E3DA]"
+                            : "bg-[#F7F6F1] border-[#E3E0D6]"
                         }`}
                       >
                         <div className="space-y-2.5">
@@ -1419,7 +1433,7 @@ export function HoldingsView({
                               )}
                             </div>
                             <div className="flex items-center gap-1">
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-[#E5E3DA] text-[#4A5568] uppercase">
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-[#E3E0D6] text-[#4A5568] uppercase">
                                 {alt.risk_category.replace(/_/g, " ")}
                               </span>
                               {alt.is_current_risk && (
@@ -1430,8 +1444,8 @@ export function HoldingsView({
                             </div>
                           </div>
 
-                          <div className="p-2.5 rounded-xl bg-white/80 border border-[#E5E3DA] space-y-1">
-                            <span className="text-[10px] font-bold uppercase text-[#66758A] block">
+                          <div className="p-2.5 rounded-xl bg-white/80 border border-[#E3E0D6] space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-[#526277] block">
                               What This Recommendation Means
                             </span>
                             <p className="text-[11.5px] text-[#334155] leading-relaxed">
@@ -1441,7 +1455,7 @@ export function HoldingsView({
 
                           <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
                             <div>
-                              <span className="text-[10px] text-[#66758A] uppercase font-bold block">
+                              <span className="text-[10px] text-[#526277] uppercase font-bold block">
                                 Exp. Return
                               </span>
                               <span
@@ -1455,7 +1469,7 @@ export function HoldingsView({
                               </span>
                             </div>
                             <div>
-                              <span className="text-[10px] text-[#66758A] uppercase font-bold block">
+                              <span className="text-[10px] text-[#526277] uppercase font-bold block">
                                 Volatility
                               </span>
                               <span className="font-bold text-[#B45309] tabular-nums">
@@ -1463,7 +1477,7 @@ export function HoldingsView({
                               </span>
                             </div>
                             <div>
-                              <span className="text-[10px] text-[#66758A] uppercase font-bold block">
+                              <span className="text-[10px] text-[#526277] uppercase font-bold block">
                                 Sharpe
                               </span>
                               <span className="font-bold text-[#142A3B] tabular-nums">
@@ -1471,19 +1485,19 @@ export function HoldingsView({
                               </span>
                             </div>
                             <div>
-                              <span className="text-[10px] text-[#66758A] uppercase font-bold block">
+                              <span className="text-[10px] text-[#526277] uppercase font-bold block">
                                 Diversification
                               </span>
-                              <span className="font-bold text-[#4338CA] tabular-nums">
+                              <span className="font-bold text-[#1E4B7A] tabular-nums">
                                 {alt.diversification_score.toFixed(1)}/100
                               </span>
                             </div>
                           </div>
 
                           {realized && (
-                            <div className="grid grid-cols-4 gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-[#E5E3DA] text-[10px]">
+                            <div className="grid grid-cols-4 gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-[#E3E0D6] text-[10px]">
                               <div>
-                                <span className="text-[#66758A] block">
+                                <span className="text-[#526277] block">
                                   Beta
                                 </span>
                                 <strong className="text-[#142A3B] tabular-nums">
@@ -1491,13 +1505,13 @@ export function HoldingsView({
                                 </strong>
                               </div>
                               <div>
-                                <span className="text-[#66758A] block">ROE</span>
+                                <span className="text-[#526277] block">ROE</span>
                                 <strong className="text-[#142A3B] tabular-nums">
                                   {realized.weighted_roe_pct.toFixed(1)}%
                                 </strong>
                               </div>
                               <div>
-                                <span className="text-[#66758A] block">
+                                <span className="text-[#526277] block">
                                   Div Yld
                                 </span>
                                 <strong className="text-[#166534] tabular-nums">
@@ -1508,7 +1522,7 @@ export function HoldingsView({
                                 </strong>
                               </div>
                               <div>
-                                <span className="text-[#66758A] block">
+                                <span className="text-[#526277] block">
                                   P/E
                                 </span>
                                 <strong className="text-[#142A3B] tabular-nums">
@@ -1519,12 +1533,12 @@ export function HoldingsView({
                           )}
 
                           {params && (
-                            <div className="p-2.5 rounded-xl bg-white/90 border border-[#E5E3DA] space-y-1.5 text-[10.5px]">
+                            <div className="p-2.5 rounded-xl bg-white/90 border border-[#E3E0D6] space-y-1.5 text-[10.5px]">
                               <div className="flex items-center justify-between">
                                 <span className="font-bold uppercase text-[#142A3B]">
                                   Parameters &amp; Weights Used
                                 </span>
-                                <span className="text-[#66758A] tabular-nums">
+                                <span className="text-[#526277] tabular-nums">
                                   &lambda;={params.risk_aversion_lambda} &bull;{" "}
                                   {params.max_single_stock_pct}%/
                                   {params.max_sector_pct}% caps
@@ -1535,14 +1549,14 @@ export function HoldingsView({
                                   ([metricName, wtLabel]) => (
                                     <span
                                       key={metricName}
-                                      className="px-1.5 py-0.5 rounded bg-[#F7F6F1] border border-[#E5E3DA] text-[#334155]"
+                                      className="px-1.5 py-0.5 rounded bg-[#F7F6F1] border border-[#E3E0D6] text-[#334155]"
                                     >
                                       {metricName}: <strong>{wtLabel}</strong>
                                     </span>
                                   ),
                                 )}
                               </div>
-                              <div className="text-[#66758A]">
+                              <div className="text-[#526277]">
                                 {alt.holdings_count} stocks &bull; Invested ₹
                                 {alt.total_invested.toLocaleString("en-IN")}{" "}
                                 &bull; Cash ₹
@@ -1559,7 +1573,7 @@ export function HoldingsView({
                             </div>
                           )}
 
-                          <div className="text-[11px] text-[#66758A] flex items-center justify-between gap-2">
+                          <div className="text-[11px] text-[#526277] flex items-center justify-between gap-2">
                             <span className="truncate">
                               Top picks:{" "}
                               <strong className="text-[#142A3B]">
@@ -1603,7 +1617,7 @@ export function HoldingsView({
                           </div>
 
                           {isExpanded && (
-                            <div className="p-2.5 rounded-xl bg-white border border-[#E5E3DA] space-y-2 text-[10.5px]">
+                            <div className="p-2.5 rounded-xl bg-white border border-[#E3E0D6] space-y-2 text-[10.5px]">
                               {params?.selection_rules && (
                                 <div className="space-y-0.5 text-[#4A5568]">
                                   <span className="font-bold text-[#142A3B] uppercase text-[9.5px] block">
@@ -1612,14 +1626,14 @@ export function HoldingsView({
                                   {params.selection_rules.map((rule, rIdx) => (
                                     <div key={rIdx}>&bull; {rule}</div>
                                   ))}
-                                  <div className="text-[#66758A] pt-0.5">
+                                  <div className="text-[#526277] pt-0.5">
                                     Eval basis: {params.metrics_methodology}
                                   </div>
                                 </div>
                               )}
-                              <div className="overflow-x-auto border-t border-[#E5E3DA] pt-1.5">
+                              <div className="overflow-x-auto border-t border-[#E3E0D6] pt-1.5">
                                 <table className="w-full text-left text-[10px]">
-                                  <thead className="text-[#66758A] uppercase border-b border-[#E5E3DA]">
+                                  <thead className="text-[#526277] uppercase border-b border-[#E3E0D6]">
                                     <tr>
                                       <th className="py-1 pr-2">Stock</th>
                                       <th className="py-1 pr-2 text-right">
@@ -1640,20 +1654,20 @@ export function HoldingsView({
                                           <strong className="text-[#142A3B]">
                                             {h.symbol}
                                           </strong>
-                                          <span className="block text-[9px] text-[#66758A] truncate max-w-[105px]">
+                                          <span className="block text-[9px] text-[#526277] truncate max-w-[105px]">
                                             {h.sector_name}
                                           </span>
                                         </td>
                                         <td className="py-1 pr-2 text-right tabular-nums">
                                           <strong>{h.shares_quantity}</strong>{" "}
                                           sh
-                                          <span className="block text-[9px] text-[#66758A]">
+                                          <span className="block text-[9px] text-[#526277]">
                                             {h.target_weight_pct.toFixed(1)}%
                                           </span>
                                         </td>
                                         <td className="py-1 pr-2 text-right tabular-nums">
                                           {(h.beta ?? 1.0).toFixed(2)}x
-                                          <span className="block text-[9px] text-[#66758A]">
+                                          <span className="block text-[9px] text-[#526277]">
                                             {(h.roe_pct ?? 14.0).toFixed(1)}%
                                           </span>
                                         </td>
@@ -1662,7 +1676,7 @@ export function HoldingsView({
                                             2,
                                           )}
                                           %
-                                          <span className="block text-[9px] text-[#66758A]">
+                                          <span className="block text-[9px] text-[#526277]">
                                             {(h.pe_ratio ?? 22.0).toFixed(1)}x
                                           </span>
                                         </td>
@@ -1697,21 +1711,21 @@ export function HoldingsView({
           {activeInsightTab === "changelog" && (
             <div className="space-y-3">
               {changeLogEntries.length === 0 ? (
-                <p className="text-xs text-[#66758A]">
+                <p className="text-xs text-[#526277]">
                   Version history logs are being assembled.
                 </p>
               ) : (
                 changeLogEntries.map((entry, idx) => (
                   <div
                     key={idx}
-                    className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E5E3DA] space-y-2"
+                    className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#142A3B]">
                         {entry.headline}
                       </span>
                       {entry.generated_at && (
-                        <span className="text-[11px] text-[#66758A]">
+                        <span className="text-[11px] text-[#526277]">
                           {new Date(entry.generated_at).toLocaleString("en-IN")}
                         </span>
                       )}
@@ -1724,7 +1738,7 @@ export function HoldingsView({
                         {entry.metric_impacts.map((imp, i) => (
                           <span
                             key={i}
-                            className="text-[11px] bg-white px-2.5 py-1 rounded-lg border border-[#E5E3DA] text-[#142A3B]"
+                            className="text-[11px] bg-white px-2.5 py-1 rounded-lg border border-[#E3E0D6] text-[#142A3B]"
                           >
                             {imp}
                           </span>
@@ -1760,7 +1774,7 @@ export function HoldingsView({
               </div>
 
               {riskScan && (
-                <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E3DA] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="p-3 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6] flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <div className="flex flex-wrap items-center gap-2 text-[#4A5568]">
                     {riskScan.live_rss_scanned ? (
                       <span
@@ -1775,7 +1789,7 @@ export function HoldingsView({
                           : "RSS OFFLINE / RATE-LIMITED (DB-ONLY)"}
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded font-bold bg-[#EFF6FF] text-[#1D4ED8]">
+                      <span className="px-2 py-0.5 rounded font-bold bg-[#EEF4FA] text-[#1E4B7A]">
                         DB DISCLOSURE CACHE
                       </span>
                     )}
@@ -1815,7 +1829,7 @@ export function HoldingsView({
               )}
 
               {riskScan && riskScan.live_rss_scanned && showLiveFeedDetails && (
-                <div className="p-3.5 rounded-xl bg-white border border-[#E5E3DA] space-y-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-white border border-[#E3E0D6] space-y-3 text-xs">
                   {riskScan.feed_statuses && riskScan.feed_statuses.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                       {riskScan.feed_statuses.map((fs) => (
@@ -1838,7 +1852,7 @@ export function HoldingsView({
                   {riskScan.live_headlines_sample &&
                     riskScan.live_headlines_sample.length > 0 && (
                       <div className="space-y-1.5 border-t border-[#EFECE4] pt-2">
-                        <div className="text-[10px] font-bold uppercase text-[#66758A]">
+                        <div className="text-[10px] font-bold uppercase text-[#526277]">
                           Latest Live Market Headlines Audited Just Now
                         </div>
                         {riskScan.live_headlines_sample.map((hl, idx) => (
@@ -1847,7 +1861,7 @@ export function HoldingsView({
                             className="flex flex-wrap items-center justify-between gap-2 py-1 border-b border-[#F7F6F1] last:border-b-0 text-[11px]"
                           >
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <span className="px-1.5 py-0.5 rounded bg-[#F7F6F1] border border-[#E5E3DA] text-[9.5px] font-bold text-[#4A5568] shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-[#F7F6F1] border border-[#E3E0D6] text-[9.5px] font-bold text-[#4A5568] shrink-0">
                                 {hl.feed_name}
                               </span>
                               {hl.article_url ? (
@@ -1936,7 +1950,7 @@ export function HoldingsView({
                 riskScan.market_wide_alerts.length > 0 && (
                   <div className="pt-2 border-t border-[#EFECE4] space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold uppercase text-[#66758A]">
+                      <span className="text-[11px] font-bold uppercase text-[#526277]">
                         Broader Market Disclosures Outside Your Portfolio (
                         {riskScan.market_wide_alerts.length})
                       </span>
@@ -1965,7 +1979,7 @@ export function HoldingsView({
                                 {al.symbols.join(", ")}
                               </span>
                               {al.published_at && (
-                                <span className="text-[10px] text-[#66758A]">
+                                <span className="text-[10px] text-[#526277]">
                                   {new Date(al.published_at).toLocaleDateString(
                                     "en-IN",
                                   )}
