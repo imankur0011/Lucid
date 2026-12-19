@@ -10,7 +10,7 @@ This document is the authoritative setup manual for **Lucid — Intelligent Inve
 - [Section 2: Prerequisites](#section-2-prerequisites)
 - [Section 3: Option A — One-Command Automated Setup](#section-3-option-a--one-command-automated-setup)
 - [Section 4: Python Environment & Backend Dependencies](#section-4-python-environment--backend-dependencies)
-  - [4.1 Install Python 3.11+](#41-install-python-311)
+  - [4.1 Install Python 3.12+](#41-install-python-312)
   - [4.2 Clone Repository](#42-clone-repository)
   - [4.3 Create Virtual Environment](#43-create-virtual-environment)
   - [4.4 Activate Virtual Environment](#44-activate-virtual-environment)
@@ -81,12 +81,12 @@ flowchart TD
 
 ### Option A: One-Command Automated Setup (Recommended for Everyone)
 - **Who it is for**: First-time users, evaluators, students, and developers wanting an instant, working local environment.
-- **What it does**: A single script detects your operating system, validates tools, creates virtual environments, installs Python and Node dependencies, configures `.env`, provisions PostgreSQL, applies Alembic migrations, seeds 2,639 NSE/BSE equities, starts both servers, and opens the application in your browser.
+- **What it does**: A single script detects your operating system, validates tools, creates virtual environments, installs Python and Node dependencies, configures `.env`, provisions PostgreSQL, applies Alembic migrations, seeds ~2,637 NSE/BSE equities, starts the Backend (`:8000`), Frontend (`:3000`), and External Broker Terminal (`:4000`), and opens the application in your browser.
 - **When to use**: Whenever you want the system up and running with zero configuration friction.
 
 ### Option B: Manual Setup from Scratch (For Developers)
 - **Who it is for**: Core contributors, systems engineers, and developers troubleshooting specific components or deploying to custom environments.
-- **What it does**: Walks through each command line by line: installing Python 3.11+, initializing `.venv`, managing PostgreSQL databases and extensions, executing Alembic migrations, running `init_database.py`, installing npm packages, and starting servers in isolated terminals.
+- **What it does**: Walks through each command line by line: installing Python 3.12+, initializing `.venv`, managing PostgreSQL databases and extensions, executing Alembic migrations, running `init_database.py`, installing npm packages, and starting servers in isolated terminals.
 - **When to use**: When you need granular control over environment variables, custom PostgreSQL installations, debugging database connection issues, or executing isolated component tests.
 
 ---
@@ -97,10 +97,10 @@ Before setting up Lucid, verify that your machine satisfies the minimum software
 
 | Tool | Minimum Version | Dev Machine Tested | Why Needed | How to Verify |
 |---|---|---|---|---|
-| **Python** | `3.11+` | `3.14.7` | Backend REST API, LangGraph agents, SciPy SLSQP optimizer | `python3 --version` |
+| **Python** | `3.12+` | `3.14.7` | Backend REST API, LangGraph agents, SciPy SLSQP optimizer (`numpy`/`scipy` locked wheels require `>=3.12`) | `python3 --version` |
 | **Node.js** | `18+` | `v25.2.1` | Next.js 16 web application and server-side rendering | `node --version` |
 | **npm** | `9+` | `11.6.2` | Frontend package installation and build scripts | `npm --version` |
-| **PostgreSQL** | `16+` | `18.1` | Authoritative operational store (60 relational tables: 59 domain application tables + 1 alembic migration table) | `psql --version` |
+| **PostgreSQL** | `16+` | `18.1` | Authoritative operational store (72 relational tables: 71 domain application tables + 1 `alembic_version` table) | `psql --version` |
 | **Git** | `2.30+` | `2.39+` | Source code version control and repository cloning | `git --version` |
 
 > [!NOTE]
@@ -125,7 +125,7 @@ irm https://raw.githubusercontent.com/imankur0011/Lucid/main/bootstrap_lucid.ps1
 **How the Windows Bootstrap works under the hood:**
 1. Tests internet connectivity to GitHub.
 2. Checks for Git. If Git is missing, installs it via `winget`, OR natively downloads the repository ZIP archive from `https://github.com/imankur0011/Lucid/archive/refs/heads/main.zip` using PowerShell's built-in `Invoke-WebRequest` and extracts it via `Expand-Archive`.
-3. Checks Python 3.11+. If missing, installs Python quietly via `winget` or downloads the official `python-3.11.9-amd64.exe` installer.
+3. Checks Python 3.12+. If missing, installs Python quietly via `winget` or downloads the official `python-3.12.9-amd64.exe` installer.
 4. Checks Node.js 18+. If missing, installs Node.js LTS quietly via `winget` or MSI installer.
 5. Dynamically refreshes the session `$env:Path` so newly installed binaries are immediately usable without restarting PowerShell.
 6. Transfers control to `start_lucid.ps1` inside the installed directory (`$HOME\Lucid`).
@@ -139,7 +139,7 @@ curl -fsSL https://raw.githubusercontent.com/imankur0011/Lucid/main/bootstrap_lu
 **How the Unix Bootstrap works under the hood:**
 1. Detects OS and CPU architecture (Apple Silicon `arm64`, Intel `x86_64`, or Linux distribution).
 2. Verifies or installs Homebrew (macOS) or updates `apt`/`dnf` package indices (Linux).
-3. Installs missing prerequisites: Git, Python 3.11+, Node.js 18+, and PostgreSQL 16.
+3. Installs missing prerequisites: Git, Python 3.12+, Node.js 18+, and PostgreSQL 16.
 4. Clones the repository to `$HOME/Lucid` (or extracts archive if Git is absent).
 5. Transfers control to `./start_lucid.sh` for full environment setup.
 
@@ -167,10 +167,10 @@ chmod +x start_lucid.sh
 4. **Frontend Dependency Preparation**: Enters `frontend/` and runs `npm ci` (preferred for reproducible installs from `package-lock.json`) or falls back to `npm install` for Next.js 16 and React 19 packages.
 5. **Environment Configuration (`.env`)**: If `.env` is absent, copies `.env.example` and generates 32-character cryptographically secure keys for `APP_SECRET_KEY` and `JWT_SECRET_KEY` using Python's `secrets` module.
 6. **PostgreSQL Verification**: Tests connection on configured host and port (`5432` default); automatically starts the service via Homebrew on macOS if stopped.
-7. **Database Provisioning, Migrations & Seeding**: Executes `PYTHONPATH=. python scripts/init_database.py`. Creates `portfolio_dev`, installs `pgcrypto` and `uuid-ossp`, applies Alembic migration `429fa263363c`, and seeds ~2,639 NSE/BSE equities.
-8. **Port Conflict Resolution**: Checks ports `8000` (FastAPI) and `3000` (Next.js) and terminates stale Lucid PID processes from prior sessions.
+7. **Database Provisioning, Migrations & Seeding**: Executes `PYTHONPATH=. python scripts/init_database.py`. Creates `portfolio_dev`, installs `pgcrypto`, `uuid-ossp`, and `btree_gist`, applies Alembic migrations through `d3f7a1b9e2c4` (72 tables, 45 historical fee schedules), and seeds ~2,637 NSE/BSE equities.
+8. **Port Conflict Resolution**: Checks ports `8000` (FastAPI), `3000` (Next.js), and `4000` (External Broker Host) and terminates stale Lucid PID processes from prior sessions.
 9. **FastAPI Backend Launch**: Starts Uvicorn in the background on port 8000, logs to `logs/backend.log`, and polls `http://localhost:8000/api/health` until healthy.
-10. **Next.js Frontend Launch & Browser Open**: Starts Next.js on port 3000, logs to `logs/frontend.log`, polls for HTTP 200, opens `http://localhost:3000` in your default browser, and launches VS Code.
+10. **Next.js Frontend, External Broker Host & Verification**: Starts Next.js on port 3000, starts the standalone External Broker Backtest Terminal on `http://127.0.0.1:4000`, executes `scripts/verify_e2e.py` (12 checks), opens `http://localhost:3000` in your default browser, and launches VS Code.
 
 ### External API Limitations
 The launcher script automatically configures all local dependencies, but it cannot register for external third-party API accounts on your behalf.
@@ -181,6 +181,7 @@ The launcher script automatically configures all local dependencies, but it cann
 ### After Setup: URLs & Verification
 Once the script displays `🎉 LUCID IS RUNNING & READY!`:
 - **Web Application**: [http://localhost:3000](http://localhost:3000)
+- **External Broker Terminal**: [http://127.0.0.1:4000](http://127.0.0.1:4000)
 - **FastAPI Documentation**: [http://localhost:8000/docs](http://localhost:8000/docs)
 - **Health Endpoint**: [http://localhost:8000/api/health](http://localhost:8000/api/health)
 - **Pre-seeded Developer Login**:
@@ -197,27 +198,27 @@ powershell .\status_lucid.ps1 # Windows
 
 ## Section 4: Python Environment & Backend Dependencies
 
-Follow this section to set up the Python 3.11+ runtime, initialize the virtual environment, install backend packages, and create the `.env` configuration file.
+Follow this section to set up the Python 3.12+ runtime, initialize the virtual environment, install backend packages, and create the `.env` configuration file.
 
-### 4.1 Install Python 3.11+
-Lucid requires Python 3.11 or higher.
+### 4.1 Install Python 3.12+
+Lucid requires Python 3.12 or higher (locked `numpy==2.5.4` and `scipy==1.18.1` require `>=3.12`).
 
 - **macOS (via Homebrew)**:
   ```bash
-  brew install python@3.11
+  brew install python@3.12
   ```
 - **Windows**:
-  Download Python 3.11+ installer from [https://www.python.org/downloads/](https://www.python.org/downloads/). During installation, **ensure you check the box "Add python.exe to PATH"**.
+  Download Python 3.12+ installer from [https://www.python.org/downloads/](https://www.python.org/downloads/). During installation, **ensure you check the box "Add python.exe to PATH"**.
 - **Linux (Ubuntu / Debian)**:
   ```bash
   sudo apt update
-  sudo apt install -y python3.11 python3.11-venv python3.11-pip
+  sudo apt install -y python3.12 python3.12-venv python3-pip
   ```
 - **Verify Installation**:
   ```bash
   python3 --version
   ```
-  *(Expected: `Python 3.11.x` or higher).*
+  *(Expected: `Python 3.12.x` or higher).*
 
 ### 4.2 Clone Repository
 Clone the repository and enter the project directory:
@@ -286,13 +287,13 @@ Run from the root of the `Lucid` folder **with your virtual environment active (
 - **macOS, Linux & Windows (Universal)**:
   ```bash
   pip install --upgrade pip
-  pip install -r backend/requirements.txt
+  pip install -r backend/requirements-lock.txt
   ```
 
 **Expected Output:**  
-`pip` downloads and installs the required packages. At the end, you will see:
+`pip` downloads and installs the pinned packages from `backend/requirements-lock.txt`. At the end, you will see:
 ```text
-Successfully installed fastapi-0.115.8 scipy-1.15.2 sqlalchemy-2.0.38 yfinance-0.2.54 ...
+Successfully installed fastapi-0.143.3 scipy-1.18.1 sqlalchemy-2.1.5 yfinance-1.7.0 ...
 ```
 
 **Verify Installation:**
@@ -346,8 +347,8 @@ Edit `.env` using your preferred editor (VS Code, nano, or vim) and update the f
 | `APP_SECRET_KEY` | **Yes** | *Placeholder* | Cryptographic app key | Generated via `secrets.token_urlsafe(32)` |
 | `JWT_SECRET_KEY` | **Yes** | *Placeholder* | JWT signing key | Generated via `secrets.token_urlsafe(32)` |
 | `CORS_ORIGINS` | **Yes** | `http://localhost:3000` | Frontend CORS whitelist | `http://localhost:3000` |
-| `LLM_PROVIDER` | Optional | `gemini` | LLM provider | `gemini` or `ollama` |
-| `LLM_MODEL` | Optional | `gemini-3.8-flash` | Model identifier | `gemini-3.8-flash` |
+| `LLM_PROVIDER` | Optional | `gemini` | LLM provider | `gemini` (omit key for fallback) |
+| `LLM_MODEL` | Optional | `gemini-4-hydrogen` | Model identifier (`LLM_THINKING_LEVEL=XHIGH`) | `gemini-4-hydrogen` |
 | `GEMINI_API_KEY` | Optional | *Empty* | AI Studio key | [https://aistudio.google.com/](https://aistudio.google.com/) |
 | `RISK_FREE_RATE_PCT`| Optional | `7.0` | Risk-free rate benchmark | RBI 10-Yr G-Sec baseline (`7.0`) |
 | `FRED_API_KEY` | Optional | *Empty* | FRED API key | [https://fred.stlouisfed.org/](https://fred.stlouisfed.org/) |
@@ -361,7 +362,7 @@ Edit `.env` using your preferred editor (VS Code, nano, or vim) and update the f
 ## Section 5: PostgreSQL Database Setup & Data Seeding
 
 ### 5.1 What is PostgreSQL & Why Lucid Uses It
-PostgreSQL is an enterprise-grade open-source relational database known for ACID compliance, strong data integrity, and support for advanced indexing and cryptographic primitives. Lucid uses PostgreSQL 16+ as its **single operational source of truth**, persisting all 59 domain application tables without relying on separate NoSQL or vector stores (60 total tables including the Alembic migration history table).
+PostgreSQL is an enterprise-grade open-source relational database known for ACID compliance, strong data integrity, and support for advanced indexing and cryptographic primitives. Lucid uses PostgreSQL 16+ as its **single operational source of truth**, persisting all 71 domain application tables without relying on separate NoSQL or vector stores (72 total tables including the Alembic migration history table).
 
 ### 5.2 Install PostgreSQL 16+
 
@@ -413,6 +414,7 @@ CREATE DATABASE portfolio_dev;
 -- Install required extensions
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "btree_gist";
 
 -- Verify that extensions are installed
 \dx
@@ -443,7 +445,7 @@ POSTGRES_PASSWORD=your_postgres_password_here
 
 ### 5.6 Run Alembic Database Migrations
 **What is this step?**  
-A database migration is a version-controlled Python script that builds your database tables automatically according to the application schema. Lucid uses **Alembic**. Running migrations applies the schema revision `429fa263363c` to create all 59 domain application tables.
+A database migration is a version-controlled Python script that builds your database tables automatically according to the application schema. Lucid uses **Alembic**. Running migrations applies the complete migration chain through head revision `d3f7a1b9e2c4` to create all 71 domain application tables and seed 45 historical fee schedules.
 
 **Where should I run it?**  
 Run from the root of the `Lucid` folder **with your virtual environment active (`(.venv)`)**.
@@ -464,16 +466,18 @@ Run from the root of the `Lucid` folder **with your virtual environment active (
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 429fa263363c, initial_portfolio_schema
+...
+INFO  [alembic.runtime.migration] Running upgrade c2e5f9a3d1b7 -> d3f7a1b9e2c4, add investor profile drafts table
 ```
 
 **Verify the Migration Revision:**
 - **macOS & Linux**: `PYTHONPATH=. alembic current`
 - **Windows**: `python -m alembic current`  
-*(Expected: `429fa263363c (head)`).*
+*(Expected: `d3f7a1b9e2c4 (head)`).*
 
 ### 5.7 Seed Reference Data and NSE/BSE Stock Universe
 **What is this step?**  
-Database tables start out empty. "Seeding" fills the tables with essential initial records: the 5 SEBI psychometric risk questionnaire questions, RBI macroeconomic benchmarks, developer login accounts, and the master universe of ~2,639 actively traded Indian stocks on the NSE and BSE.
+Database tables start out empty. "Seeding" fills the tables with essential initial records: the 5 SEBI psychometric risk questionnaire questions, RBI macroeconomic benchmarks, developer login accounts, and the master universe of ~2,637 actively traded Indian stocks on the NSE and BSE.
 
 The script `scripts/init_database.py` is **idempotent**, meaning it checks what already exists and safely inserts only what is missing. It will never create duplicate records if run more than once.
 
@@ -496,26 +500,27 @@ Run from the root of the `Lucid` folder **with your virtual environment active (
 ======================================================================
    Checking database 'portfolio_dev'...
    ✅ Database 'portfolio_dev' exists and is accessible.
-   ✅ PostgreSQL extensions (pgcrypto, uuid-ossp) verified.
+   [OK] PostgreSQL extensions (pgcrypto, uuid-ossp, btree_gist) verified.
    Applying database migrations via Alembic...
-   ✅ Alembic migrations applied successfully.
-   ✅ Risk questionnaire seeded (5 questions).
-   ✅ Macro indicators baseline verified.
-   ✅ Security universe synchronized: 2639 equities active.
-   ✅ Created development user: developer@lucid.local
+   [OK] Alembic migrations applied successfully.
+   [OK] Risk questionnaire seeded (5 questions).
+   [OK] Macro indicators baseline verified.
+   [OK] Security universe synchronized: 2637 equities active.
+   [OK] Created development user: developer@lucid.local
 
-[SUCCESS] Database is ready! Total public tables: 60 (Expected: 60: 59 application tables + 1 alembic_version)
+[SUCCESS] Database is ready! Total public tables: 72 (Expected: 72: 71 application tables + 1 alembic_version)
+          Alembic revision: d3f7a1b9e2c4 | Historical fee schedules: 45
 ======================================================================
 ```
 
 **What this script does:**
 1. Confirms connection and verifies `portfolio_dev` exists.
-2. Ensures `pgcrypto` and `uuid-ossp` extensions are active.
-3. Applies Alembic migrations up to `head`.
+2. Ensures `pgcrypto`, `uuid-ossp`, and `btree_gist` extensions are active.
+3. Applies Alembic migrations up to `head` (`d3f7a1b9e2c4`, seeding 45 historical fee schedules).
 4. Seeds the SEBI psychometric risk questionnaire (5 structured questions).
 5. Populates macroeconomic baseline indicators (G-Sec 10Y yield, Repo rate, Inflation).
 6. Seeds the default developer credentials (`developer@lucid.local`).
-7. Synchronizes the active exchange universe (~2,639 equities across NSE and BSE). *Requires internet access and may take 2–5 minutes on first run.*
+7. Synchronizes the active exchange universe (~2,637 equities across NSE and BSE). *Requires internet access and may take 2–5 minutes on first run.*
 
 Verify database contents via SQL:
 ```bash
@@ -537,8 +542,9 @@ PYTHONPATH=. python scripts/validate_env.py
 | `SELECT count(*) FROM securities;` | $\ge 2,600$ | Active NSE/BSE equity universe synchronized |
 | `SELECT count(*) FROM risk_questions;` | `5` | SEBI psychometric questionnaire seeded |
 | `SELECT count(*) FROM economic_indicators;` | $> 0$ | Macroeconomic regime indicators present |
-| `SELECT version_num FROM alembic_version;` | `429fa263363c` | Migration schema at latest head |
-| `SELECT count(*) FROM information_schema.tables WHERE table_schema='public';` | `60` | 59 app domain tables + 1 alembic version table |
+| `SELECT version_num FROM alembic_version;` | `d3f7a1b9e2c4` | Migration schema at latest head |
+| `SELECT count(*) FROM information_schema.tables WHERE table_schema='public';` | `72` | 71 app domain tables + 1 `alembic_version` table |
+| `SELECT count(*) FROM historical_fee_schedules;` | `45` | Effective-dated statutory/broker fee schedules |
 
 ---
 
@@ -583,7 +589,7 @@ npm ci
 - `npm run dev`: Starts local development server on port 3000 with hot reloading.
 - `npm run build`: Compiles TypeScript and builds the optimized production bundle.
 - `npm run start`: Serves the production build.
-- `npm run lint`: Runs ESLint checks across frontend code. *(Note: 76 pre-existing style warnings are non-blocking; `npm run build` succeeds cleanly).*
+- `npm run lint`: Runs ESLint checks across frontend code (0 errors, 0 warnings).
 - `npm run test:e2e`: Runs Playwright end-to-end integration tests.
 
 ---
@@ -641,10 +647,10 @@ Open a separate terminal window and test the health route:
   ```powershell
   Invoke-RestMethod http://127.0.0.1:8000/api/health
   ```
-*(Expected response: `{"api":"up","environment":"development","database":{"status":"healthy","total_tables":60}}`)*
+*(Expected response: `{"api":"up","environment":"development","database":{"status":"healthy","total_tables":72}}`)*
 
 **Interactive API Documentation:**  
-Open **[http://localhost:8000/docs](http://localhost:8000/docs)** in your browser to view the interactive Swagger UI and test any of the 82 endpoints.
+Open **[http://localhost:8000/docs](http://localhost:8000/docs)** in your browser to view the interactive Swagger UI and test any of the 112 unique API paths (120 HTTP ops).
 
 ### 7.4 Terminal 3: Start Next.js Frontend Server
 Open another terminal and run from the `frontend/` directory:
@@ -669,7 +675,7 @@ Open **[http://localhost:3000](http://localhost:3000)** in your web browser to i
   - **Password**: `LucidDevPass123!`
 
 ### 7.6 Run End-to-End System Verification Suite
-In a terminal with `.venv` active, run the full 14-dimension verification audit:
+In a terminal with `.venv` active, run the full 12-point verification audit:
 - **macOS & Linux**:
   ```bash
   python3 scripts/verify_e2e.py
@@ -679,6 +685,8 @@ In a terminal with `.venv` active, run the full 14-dimension verification audit:
   python scripts\verify_e2e.py
   ```
 *(Expected output: `[SUCCESS] 100% END-TO-END VERIFICATION PASSED: Lucid is fully operational.`)*
+
+*(Optional Terminal 4 — External Broker Backtest Terminal: run `./start_broker_app.sh` on macOS/Linux or `PYTHONPATH=. uvicorn broker_app.main:app --host 127.0.0.1 --port 4000` with `.venv` active, then open [http://127.0.0.1:4000](http://127.0.0.1:4000).)*
 
 ### 7.7 Stopping the Servers
 To stop the services, press `Ctrl+C` in each terminal window, or run `powershell .\stop_lucid.ps1` (Windows) / `./stop_lucid.sh` (macOS/Linux) from the repository root.
@@ -694,11 +702,12 @@ To stop the services, press `Ctrl+C` in each terminal window, or run `powershell
   2. Sign in with your Google Account.
   3. Click **Get API key** in the left sidebar, then click **Create API key**.
   4. Copy your API key (starts with `AIza...`).
-- **Cost**: The Gemini Free Tier provides generous rate limits for `gemini-3.8-flash` with no credit card required.
+- **Cost**: The Gemini Free Tier (or your configured Google AI Studio quota) supports the active configured model (`gemini-4-hydrogen` with `LLM_THINKING_LEVEL=XHIGH`).
 - **Configuration in `.env`**:
   ```ini
   LLM_PROVIDER=gemini
-  LLM_MODEL=gemini-3.8-flash
+  LLM_MODEL=gemini-4-hydrogen
+  LLM_THINKING_LEVEL=XHIGH
   GEMINI_API_KEY=AIzaSyYourActualKeyHere
   ```
 - **How to Verify**: Start the backend and generate a portfolio via the UI or API. If Gemini is connected, backend logs will display `Gemini response received`.
@@ -816,7 +825,7 @@ Pre-configured debug targets are defined in `.vscode/launch.json`:
 
 ## Section 10: Running Tests
 
-Lucid includes 241 unit and integration tests across 31 suites (running on an isolated disposable PostgreSQL DB `portfolio_test_isolated` via `backend/tests/conftest.py`) covering authentication, mathematical SLSQP optimization invariants, multi-agent workflows, database transaction rollbacks, security (IDOR/ownership checks), and release-gate validation.
+Lucid includes 335 backend unit and integration tests (running on an isolated disposable PostgreSQL DB `portfolio_test_isolated` via `backend/tests/conftest.py`) and 44 Playwright E2E browser tests covering authentication, NLP semantic extraction, mathematical SLSQP optimization invariants, multi-agent workflows, Mode B point-in-time validation, backtesting, database transaction rollbacks, security (IDOR/ownership checks), and release-gate validation.
 
 Run from the project root **with your virtual environment active (`(.venv)`)**:
 
@@ -1006,7 +1015,7 @@ When you want to stop services and remove virtual environments/build caches — 
 |---|---|---|---|---|
 | Bootstrap without Git | ✅ Windows (`.ps1`) & Unix (`.sh`) | ✅ ZIP download & Git | ✅ | Section 3.1 |
 | Git installation | ✅ Windows (winget) & Unix (brew/apt) | ✅ All OSes | ✅ | Section 3.1, 4.2 |
-| Python 3.11+ installation | ✅ Windows (winget/EXE) & Unix (brew/apt) | ✅ All OSes | ✅ | Section 3.1, 4.1 |
+| Python 3.12+ installation | ✅ Windows (winget/EXE) & Unix (brew/apt) | ✅ All OSes | ✅ | Section 3.1, 4.1 |
 | Repository acquisition | ✅ Git clone or direct ZIP extraction | ✅ Git clone | ✅ | Section 3.1, 4.2 |
 | Virtual environment creation | ✅ Auto-created at `.venv` | ✅ All OSes | ✅ | Section 4.3 |
 | Virtual environment activation | ✅ Used internally by launcher | ✅ All OSes | ✅ | Section 4.4 |
@@ -1018,7 +1027,7 @@ When you want to stop services and remove virtual environments/build caches — 
 | PostgreSQL extensions | ✅ `pgcrypto` & `uuid-ossp` auto-added | ✅ SQL `CREATE EXTENSION` | ✅ | Section 5.4 |
 | Alembic migrations | ✅ Auto-applied to head revision | ✅ `alembic upgrade head` | ✅ | Section 5.6 |
 | Reference data seeding | ✅ Risk questionnaire & macro indicators | ✅ `init_database.py` | ✅ | Section 5.7 |
-| NSE/BSE universe sync | ✅ ~2,639 active equities synced | ✅ `init_database.py` | ✅ | Section 5.7 |
+| NSE/BSE universe sync | ✅ ~2,637 active equities synced | ✅ `init_database.py` | ✅ | Section 5.7 |
 | Gemini API key setup | ⚠️ Prompts with 30s timeout (fallback active) | ✅ Step-by-step guide | ✅ | Section 8.1 |
 | Yahoo Finance | ✅ Built-in keyless ingestion | ✅ No key needed | ✅ | Section 8.2 |
 | FRED API key | ⚠️ Optional | ✅ Step-by-step guide | ✅ | Section 8.3 |

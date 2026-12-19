@@ -12,9 +12,9 @@ Supports:
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import math
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 import uuid
 
 import numpy as np
@@ -27,15 +27,24 @@ try:
         compute_rolling_five_year_bounds,
         fetch_and_cache_benchmark_tri,
         fetch_and_cache_security_history,
+        fetch_and_cache_style_benchmark,
+        normalize_style_benchmark_code,
         resolve_backtest_securities,
         validate_backtest_date_range,
     )
+    from backend.market_data.historical_regime_service import get_regime_series_as_of
+    from backend.market_data.index_history_service import get_index_constituents_as_of
     from backend.models import (
         BacktestEquityPoint,
         BacktestRun,
         BacktestStockContribution,
         BacktestTrade,
         FundamentalMetric,
+        IndexConstituentHistory,
+    )
+    from backend.portfolio_engine.mode_b_strategy import (
+        check_mode_b_availability as _check_mode_b_availability_impl,
+        compute_mode_b_weights_as_of,
     )
     from backend.portfolio_engine.transaction_costs import (
         COST_MODEL_VERSION,
@@ -49,15 +58,24 @@ except ImportError:
         compute_rolling_five_year_bounds,
         fetch_and_cache_benchmark_tri,
         fetch_and_cache_security_history,
+        fetch_and_cache_style_benchmark,
+        normalize_style_benchmark_code,
         resolve_backtest_securities,
         validate_backtest_date_range,
     )
+    from market_data.historical_regime_service import get_regime_series_as_of
+    from market_data.index_history_service import get_index_constituents_as_of
     from models import (
         BacktestEquityPoint,
         BacktestRun,
         BacktestStockContribution,
         BacktestTrade,
         FundamentalMetric,
+        IndexConstituentHistory,
+    )
+    from portfolio_engine.mode_b_strategy import (
+        check_mode_b_availability as _check_mode_b_availability_impl,
+        compute_mode_b_weights_as_of,
     )
     from portfolio_engine.transaction_costs import (
         COST_MODEL_VERSION,
@@ -83,37 +101,24 @@ def check_mode_b_availability(
     db: Optional[Session],
     start_date: date,
     end_date: date,
+    universe_index_code: str = "NIFTY_50",
 ) -> Dict[str, Any]:
     """
-    Verifies whether genuine Point-in-Time historical fundamentals and historical regime states exist
-    for Mode B across the entire requested window. Fails closed without falling back to Mode A.
+    Verifies whether genuine Point-in-Time historical fundamentals (`reported_at`),
+    historical index constituent membership, and historical VIX/Nifty regime states exist
+    for Mode B across the requested window. Fails closed without falling back to Mode A.
     """
     if db is None:
         return {
             "available": False,
             "reason": "Database session required to verify point-in-time historical fundamental and macro snapshots.",
         }
-
-    oldest_fund = (
-        db.query(FundamentalMetric.period_end_date)
-        .order_by(FundamentalMetric.period_end_date.asc())
-        .first()
+    return _check_mode_b_availability_impl(
+        db=db,
+        start_date=start_date,
+        end_date=end_date,
+        universe_index_code=universe_index_code,
     )
-    distinct_periods = db.query(FundamentalMetric.period_end_date).distinct().count()
-
-    if not oldest_fund or distinct_periods < 8 or oldest_fund[0] > start_date:
-        return {
-            "available": False,
-            "reason": (
-                "Mode B (Point-in-Time Strategy Backtest) is unavailable: Lucid's database currently lacks multi-year "
-                "point-in-time historical fundamental snapshots, historical index constituent membership, and historical "
-                f"regime snapshots covering {start_date.isoformat()} to {end_date.isoformat()}. "
-                "Mode A (Historical Basket Simulation) will NOT be substituted under a Mode B label."
-            ),
-            "oldest_fundamental_date": oldest_fund[0].isoformat() if oldest_fund else None,
-            "distinct_fundamental_periods": distinct_periods,
-        }
-    return {"available": True, "reason": "Full point-in-time historical snapshots verified."}
 
 
 def _prepare_target_weights(
@@ -447,6 +452,46 @@ def _should_trigger_rebalance(
     return None
 
 
+def _compute_style_benchmark_rel(
+    dates_list: List[date],
+    port_arr: np.ndarray,
+    style_arr: Optional[np.ndarray],
+    rf_pct: float,
+) -> Dict[str, Optional[float]]:
+    """Computes relative beta, Jensen alpha, tracking error, and IR vs a style benchmark."""
+    empty = {
+        "beta_style": None,
+        "alpha_style_pct": None,
+        "tracking_error_style_pct": None,
+        "information_ratio_style": None,
+    }
+    if style_arr is None or len(port_arr) < 10 or len(style_arr) != len(port_arr):
+        return empty
+    p_ret = np.diff(port_arr) / port_arr[:-1]
+    b_ret = np.diff(style_arr) / style_arr[:-1]
+    mask = np.isfinite(p_ret) & np.isfinite(b_ret)
+    p_ret = p_ret[mask]
+    b_ret = b_ret[mask]
+    if len(p_ret) < 10:
+        return empty
+    var_b = float(np.var(b_ret, ddof=1))
+    if var_b <= 1e-12:
+        return empty
+    cov_pb = float(np.cov(p_ret, b_ret, ddof=1)[0, 1])
+    beta_v = cov_pb / var_b
+    rf_daily = (float(rf_pct) / 100.0) / 252.0
+    alpha_ann = (float(np.mean(p_ret)) - rf_daily - beta_v * (float(np.mean(b_ret)) - rf_daily)) * 252.0 * 100.0
+    diff_ret = p_ret - b_ret
+    te_ann = float(np.std(diff_ret, ddof=1)) * math.sqrt(252.0) * 100.0
+    ir_v = ((float(np.mean(diff_ret)) * 252.0 * 100.0) / te_ann) if te_ann > 1e-8 else None
+    return {
+        "beta_style": _finite_round(beta_v, 4),
+        "alpha_style_pct": _finite_round(alpha_ann, 2),
+        "tracking_error_style_pct": _finite_round(te_ann, 2),
+        "information_ratio_style": _finite_round(ir_v, 4),
+    }
+
+
 def simulate_backtest(
     holdings: List[Dict[str, Any]],
     price_frames: Dict[str, pd.DataFrame],
@@ -473,19 +518,34 @@ def simulate_backtest(
     portfolio_generated_at: Optional[datetime] = None,
     coverage_report: Optional[List[Dict[str, Any]]] = None,
     data_provenance: Optional[Dict[str, Any]] = None,
+    backtest_mode: str = "MODE_A_HISTORICAL_BASKET",
+    style_benchmark_series: Optional[Dict[date, float]] = None,
+    style_benchmark_meta: Optional[Dict[str, Any]] = None,
+    regime_series: Optional[Dict[date, Dict[str, Any]]] = None,
+    target_weight_resolver: Optional[
+        Callable[[date, Dict[str, float]], Tuple[Dict[str, float], float, Dict[str, Any]]]
+    ] = None,
+    universe_index_code: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Pure, deterministic Mode A backtesting simulation engine.
-    Returns normalized equity curves, trade ledger, return/risk metrics, periodic returns,
-    stock/sector contributions, data quality, and regulatory/methodology disclosures.
+    Deterministic historical equity backtesting engine supporting both:
+    - Mode A: Historical Basket Simulation
+    - Mode B: Point-in-Time Reconstituted Strategy Backtest (strictly zero look-ahead)
     """
     if initial_capital < 1000:
         raise ValueError("Initial investment capital must be at least ₹1,000.")
     if requested_start_date > requested_end_date:
         raise ValueError("Start date cannot be after end date.")
 
+    is_mode_b = (backtest_mode == "MODE_B_POINT_IN_TIME") or (target_weight_resolver is not None)
     rf = float(settings.risk_free_rate_pct if risk_free_rate_pct is None else risk_free_rate_pct)
-    norm_holdings, effective_cash_pct = _prepare_target_weights(holdings, allocation_method, cash_reserve_pct)
+    if target_weight_resolver is not None:
+        if not holdings:
+            raise ValueError("At least one eligible universe security is required for Mode B backtesting.")
+        norm_holdings = [{**h, "target_weight_pct": float(h.get("weight_pct") or 0.0)} for h in holdings]
+        effective_cash_pct = float(cash_reserve_pct)
+    else:
+        norm_holdings, effective_cash_pct = _prepare_target_weights(holdings, allocation_method, cash_reserve_pct)
     broker_profile = build_custom_broker_profile(
         broker_profile_id=broker_profile_id,
         custom_brokerage_pct=custom_brokerage_pct,
@@ -496,16 +556,26 @@ def simulate_backtest(
     # Check each holding has data in requested window
     per_stock_dates: Dict[str, List[date]] = {}
     all_stock_dates: set[date] = set()
+    active_pool_holdings: List[Dict[str, Any]] = []
     for h in norm_holdings:
         sym = h["symbol"].upper()
         df = price_frames.get(sym)
         if df is None or df.empty:
+            if is_mode_b:
+                continue
             raise ValueError(f"Security '{sym}' has zero historical observations in {requested_start_date}..{requested_end_date}.")
         dts = sorted([d for d in df.index if requested_start_date <= d <= requested_end_date and float(df.loc[d, "close"]) > 0])
         if not dts:
+            if is_mode_b:
+                continue
             raise ValueError(f"Security '{sym}' has no valid trading closes inside {requested_start_date}..{requested_end_date}.")
         per_stock_dates[sym] = dts
         all_stock_dates.update(dts)
+        active_pool_holdings.append(h)
+
+    if not active_pool_holdings:
+        raise ValueError(f"No securities with valid historical observations in {requested_start_date}..{requested_end_date}.")
+    norm_holdings = active_pool_holdings
 
     b_series = benchmark_series or {}
     n50_map = b_series.get("NIFTY_50_TRI", {})
@@ -524,15 +594,26 @@ def simulate_backtest(
     if len(master_dates) < 2:
         raise ValueError("Insufficient overlapping trading sessions inside the selected date range.")
 
-    # Align start date cleanly against all selected stocks and available benchmark starts
-    earliest_stock_start = max(min(dts) for dts in per_stock_dates.values())
-    if n50_map:
-        earliest_stock_start = max(earliest_stock_start, min(n50_map.keys()))
-    if n500_map:
-        earliest_stock_start = max(earliest_stock_start, min(n500_map.keys()))
+    # Align start date cleanly (Mode A shifts to latest stock start; Mode B preserves start so future IPOs enter dynamically)
+    if is_mode_b:
+        earliest_stock_start = master_dates[0]
+        if n50_map:
+            n50_in_win = [d for d in n50_map.keys() if requested_start_date <= d <= requested_end_date]
+            if n50_in_win:
+                earliest_stock_start = max(earliest_stock_start, min(n50_in_win))
+        if n500_map:
+            n500_in_win = [d for d in n500_map.keys() if requested_start_date <= d <= requested_end_date]
+            if n500_in_win:
+                earliest_stock_start = max(earliest_stock_start, min(n500_in_win))
+    else:
+        earliest_stock_start = max(min(dts) for dts in per_stock_dates.values())
+        if n50_map:
+            earliest_stock_start = max(earliest_stock_start, min(n50_map.keys()))
+        if n500_map:
+            earliest_stock_start = max(earliest_stock_start, min(n500_map.keys()))
 
     if earliest_stock_start > master_dates[0]:
-        if missing_data_policy == "strict_fail":
+        if missing_data_policy == "strict_fail" and not is_mode_b:
             culprits = [s for s, dts in per_stock_dates.items() if min(dts) > master_dates[0]]
             raise ValueError(
                 f"Incomplete history under strict policy: securities {culprits} lack observations back to "
@@ -589,6 +670,18 @@ def simulate_backtest(
     bse_hist_by_sym: Dict[str, Optional[List[Dict[str, Any]]]] = {
         h["symbol"].upper(): h.get("bse_group_history") for h in norm_holdings
     }
+    last_valid_bar_by_sym: Dict[str, date] = {}
+    trading_status_by_sym: Dict[str, str] = {}
+    for h in norm_holdings:
+        s_u = h["symbol"].upper()
+        last_bar = per_stock_dates[s_u][-1]
+        delist_raw = h.get("delisted_on")
+        if delist_raw:
+            delist_dt = delist_raw if isinstance(delist_raw, date) else date.fromisoformat(str(delist_raw)[:10])
+            last_bar = min(last_bar, delist_dt)
+        last_valid_bar_by_sym[s_u] = last_bar
+        trading_status_by_sym[s_u] = str(h.get("trading_status") or "active").lower()
+
     dp_charged_keys: set[Tuple[str, date, str]] = set()
     cost_evidence_statuses: set[str] = set()
     dp_schedule_ids_used: set[str] = set()
@@ -829,7 +922,7 @@ def simulate_backtest(
         reason_label: str,
     ) -> Optional[Dict[str, Any]]:
         # Total valuation strictly prior to trades at exec_dt prices
-        before_shares = {s: int(shares.get(s, 0)) for s in target_weights}
+        before_shares = {s: int(shares.get(s, 0)) for s in shares}
         cash_before = float(cash_balance)
         equity_val = sum(shares[s] * prices_today.get(s, last_known_price.get(s, 0.0)) for s in shares)
         total_val = equity_val + cash_before
@@ -843,13 +936,15 @@ def simulate_backtest(
         buy_candidates: Dict[str, List[Dict[str, Any]]] = {"NSE": [], "BSE": []}
         margin_buffer = 0.015 if include_transaction_costs else 0.0
 
-        for sym, tw in desired_weights.items():
+        eval_syms = sorted(set(desired_weights.keys()) | {s for s, sh in before_shares.items() if sh > 0})
+        for sym in eval_syms:
+            tw = float(desired_weights.get(sym, 0.0))
             px = prices_today.get(sym)
             if not px or px <= 0:
                 continue  # Never execute on halted/missing price day
             target_val = total_val * (tw / 100.0)
-            target_qty = int(math.floor(target_val / (px * (1.0 + margin_buffer))))
-            cur_qty = shares[sym]
+            target_qty = int(math.floor(target_val / (px * (1.0 + margin_buffer)))) if tw > 0 else 0
+            cur_qty = shares.get(sym, 0)
             delta = target_qty - cur_qty
             exch = exchange_by_sym.get(sym, "NSE")
             if delta < 0:
@@ -942,14 +1037,19 @@ def simulate_backtest(
         tot_sell_inr = 0.0
         tot_cost_inr = 0.0
 
-        for sym, tw in desired_weights.items():
+        snapshot_syms = sorted(set(desired_weights.keys()) | {s for s, sh in before_shares.items() if sh > 0})
+        for sym in snapshot_syms:
+            tw = float(desired_weights.get(sym, 0.0))
             b_sh = before_shares.get(sym, 0)
             a_sh = int(shares.get(sym, 0))
+            if is_mode_b and tw <= 0.0 and b_sh == 0 and a_sh == 0:
+                continue
             d_sh = a_sh - b_sh
             px = float(prices_today.get(sym, last_known_price.get(sym, 0.0)))
             b_wt = _round2(((b_sh * px) / total_val) * 100.0) if total_val > 0 else 0.0
             a_wt = _round2(((a_sh * px) / total_after) * 100.0) if total_after > 0 else 0.0
-            post_weights[sym] = a_wt
+            if a_wt > 0:
+                post_weights[sym] = a_wt
 
             if b_sh == 0 and a_sh > 0:
                 status_code = "NEW_ADD"
@@ -1035,21 +1135,43 @@ def simulate_backtest(
     last_n50 = n50_base
     last_n500 = n500_base
 
+    style_map = style_benchmark_series or {}
+    style_meta = style_benchmark_meta or {}
+    style_code = style_meta.get("index_code")
+    style_base = 0.0
+    if style_map:
+        if effective_start in style_map and float(style_map[effective_start]) > 0:
+            style_base = float(style_map[effective_start])
+        else:
+            prior_style_dts = [d for d in sorted(style_map.keys()) if d <= effective_start and float(style_map[d]) > 0]
+            if prior_style_dts:
+                style_base = float(style_map[prior_style_dts[-1]])
+            else:
+                after_style_dts = [d for d in sorted(style_map.keys()) if d >= effective_start and float(style_map[d]) > 0]
+                if after_style_dts:
+                    style_base = float(style_map[after_style_dts[0]])
+    last_style = style_base
+
     equity_curve_rows: List[Dict[str, Any]] = []
     pending_rebalance_reason: Optional[str] = None
     pending_rebalance_signal_date: Optional[date] = None
+    pending_desired_weights: Optional[Dict[str, float]] = None
+    pending_pit_meta: Optional[Dict[str, Any]] = None
     last_rebalance_date = effective_start
     initial_alloc_snapshot: Dict[str, Any] = {}
     rebalance_history_snapshots: List[Dict[str, Any]] = []
     cumulative_divs_val = 0.0
+    forced_delisting_exits: List[Dict[str, Any]] = []
+    regime_counts: Dict[str, int] = {"BULL": 0, "MODERATE": 0, "VOLATILE": 0, "EXTREME": 0}
 
     for step_idx, cur_dt in enumerate(master_dates):
         prev_dt = master_dates[step_idx - 1] if step_idx > 0 else None
 
         # Gather actual trading prices on cur_dt (no forward-fill trading!)
         prices_today: Dict[str, float] = {}
-        for sym in target_weights:
+        for sym in shares:
             df = price_frames[sym]
+            in_life = (per_stock_dates[sym][0] <= cur_dt <= last_valid_bar_by_sym.get(sym, effective_end))
             if cur_dt in df.index:
                 cpx = float(df.loc[cur_dt, "close"])
                 if cpx > 0:
@@ -1057,13 +1179,17 @@ def simulate_backtest(
                     last_known_price[sym] = cpx
                     if sym not in start_price_map:
                         start_price_map[sym] = cpx
-                else:
+                elif in_life or not is_mode_b:
                     stock_missing_days[sym] += 1
-            else:
+            elif in_life or not is_mode_b:
                 stock_missing_days[sym] += 1
 
         # 1. Execute initial portfolio purchase on Day 0 (effective_start)
         if step_idx == 0:
+            init_pit_meta: Optional[Dict[str, Any]] = None
+            if target_weight_resolver is not None:
+                dyn_w, _dyn_cash, init_pit_meta = target_weight_resolver(cur_dt, prices_today)
+                target_weights = {str(s).upper(): float(w) for s, w in dyn_w.items() if float(w) > 0}
             init_snap = _execute_rebalance_orders(
                 exec_dt=cur_dt,
                 sig_dt=cur_dt,
@@ -1073,18 +1199,20 @@ def simulate_backtest(
             )
             eq_v0 = sum(shares[s] * prices_today.get(s, 0.0) for s in shares)
             tot_v0 = eq_v0 + cash_balance
-            for sym in target_weights:
-                actual_initial_weight[sym] = _round2(((shares[sym] * prices_today.get(sym, 0.0)) / tot_v0) * 100.0) if tot_v0 > 0 else 0.0
+            for sym in shares:
+                if shares[sym] > 0 or sym in target_weights:
+                    actual_initial_weight[sym] = _round2(((shares[sym] * prices_today.get(sym, 0.0)) / tot_v0) * 100.0) if tot_v0 > 0 else 0.0
             initial_alloc_snapshot = {
                 **(init_snap or {}),
                 "date": cur_dt.isoformat(),
                 "cash_pct": _round2((cash_balance / tot_v0) * 100.0) if tot_v0 > 0 else 100.0,
-                "weights": dict(actual_initial_weight),
+                "weights": {k: v for k, v in actual_initial_weight.items() if (not is_mode_b or v > 0)},
+                **({"pit_metadata": init_pit_meta} if init_pit_meta is not None else {}),
             }
         else:
             # 2. Process ex-date cash dividends BEFORE Day-t trades using t-1 settled shareholdings
             newly_queued_reinvest: Dict[str, float] = {}
-            for sym in target_weights:
+            for sym in shares:
                 df = price_frames[sym]
                 if cur_dt in df.index and shares[sym] > 0:
                     div_ps = float(df.loc[cur_dt, "dividend"]) if "dividend" in df.columns else 0.0
@@ -1126,21 +1254,65 @@ def simulate_backtest(
                             "reason": f"Cash Dividend ₹{div_ps:.2f}/share",
                         })
 
+            # 2b. Forced liquidation on final active trading session prior to suspension / delisting
+            for sym in list(shares.keys()):
+                if shares[sym] > 0 and cur_dt >= last_valid_bar_by_sym.get(sym, effective_end) and cur_dt < effective_end:
+                    px_exit = prices_today.get(sym)
+                    if px_exit and px_exit > 0:
+                        sh_qty = shares[sym]
+                        exit_order = {
+                            "symbol": sym,
+                            "action": "SELL",
+                            "trade_quantity": sh_qty,
+                            "latest_price": px_exit,
+                        }
+                        _settle_order(
+                            exit_order,
+                            exchange_by_sym.get(sym, "NSE"),
+                            cur_dt,
+                            prev_dt or cur_dt,
+                            f"Forced Delisting / Suspension Exit ({sym})",
+                        )
+                        target_weights[sym] = 0.0
+                        if pending_desired_weights is not None:
+                            pending_desired_weights.pop(sym, None)
+                        forced_delisting_exits.append({
+                            "symbol": sym,
+                            "exit_date": cur_dt.isoformat(),
+                            "exit_price": _round2(px_exit),
+                            "shares_liquidated": sh_qty,
+                            "trading_status": trading_status_by_sym.get(sym, "delisted"),
+                        })
+                        warnings.append(
+                            f"Forced exit of {sym} ({trading_status_by_sym.get(sym, 'delisted')}) on "
+                            f"{cur_dt.isoformat()} at ₹{px_exit:,.2f} (final active trading bar prior to delisting/suspension)."
+                        )
+
             # 3. Execute scheduled rebalancing queued from previous closing signal (Zero Look-Ahead!)
             if pending_rebalance_reason is not None and pending_rebalance_signal_date is not None:
+                if pending_desired_weights is not None:
+                    exec_desired = {**{s: 0.0 for s, q in shares.items() if q > 0}, **pending_desired_weights}
+                else:
+                    exec_desired = target_weights
+
                 rb_snap = _execute_rebalance_orders(
                     exec_dt=cur_dt,
                     sig_dt=pending_rebalance_signal_date,
-                    desired_weights=target_weights,
+                    desired_weights=exec_desired,
                     prices_today=prices_today,
                     reason_label=pending_rebalance_reason,
                 )
+                if pending_desired_weights is not None:
+                    target_weights = {str(s).upper(): float(w) for s, w in pending_desired_weights.items() if float(w) > 0}
+
                 agg_costs["rebalance_events"] += 1
                 last_rebalance_date = cur_dt
                 eq_rb = sum(shares[s] * prices_today.get(s, last_known_price.get(s, 0.0)) for s in shares)
                 tot_rb = eq_rb + cash_balance
                 if rb_snap is not None:
                     rb_snap["event_number"] = len(rebalance_history_snapshots) + 1
+                    if pending_pit_meta is not None:
+                        rb_snap["pit_metadata"] = pending_pit_meta
                     rebalance_history_snapshots.append(rb_snap)
                 else:
                     rebalance_history_snapshots.append({
@@ -1155,16 +1327,19 @@ def simulate_backtest(
                             for s in target_weights
                         },
                         "actions": [],
+                        **({"pit_metadata": pending_pit_meta} if pending_pit_meta is not None else {}),
                     })
                 pending_rebalance_reason = None
                 pending_rebalance_signal_date = None
+                pending_desired_weights = None
+                pending_pit_meta = None
 
             # 4. Execute whole-share T+1 dividend reinvestment queued from earlier ex-dates
             if dividend_handling == "reinvest_pro_rata":
                 for sym in list(pending_reinvest.keys()):
                     amt = pending_reinvest.get(sym, 0.0)
                     px = prices_today.get(sym)
-                    if amt > 0 and px and px > 0 and cash_balance >= amt:
+                    if amt > 0 and px and px > 0 and cash_balance >= amt and cur_dt < last_valid_bar_by_sym.get(sym, effective_end + timedelta(days=1)):
                         qty = int(math.floor(amt / (px * (1.02 if include_transaction_costs else 1.0))))
                         if qty >= 1:
                             exch = exchange_by_sym.get(sym, "NSE")
@@ -1216,6 +1391,19 @@ def simulate_backtest(
                 warnings.append(f"NIFTY 500 TRI missing direct observation on {cur_dt.isoformat()}; carried previous benchmark close.")
             n500_val = _round2(initial_capital * (last_n500 / n500_base)) if step_idx > 0 else _round2(initial_capital)
 
+        style_val = None
+        if style_base > 0:
+            raw_style = style_map.get(cur_dt)
+            if raw_style and raw_style > 0:
+                last_style = float(raw_style)
+            style_val = _round2(initial_capital * (last_style / style_base)) if step_idx > 0 else _round2(initial_capital)
+
+        reg_info = (regime_series or {}).get(cur_dt) or {}
+        mkt_regime = reg_info.get("regime")
+        vix_val = reg_info.get("vix")
+        if mkt_regime in regime_counts:
+            regime_counts[mkt_regime] += 1
+
         equity_curve_rows.append({
             "trade_date": cur_dt,
             "portfolio_value": _round2(total_val),
@@ -1225,6 +1413,10 @@ def simulate_backtest(
             "cumulative_costs": _round2(agg_costs["total_transaction_costs"]),
             "nifty50_tri_value": n50_val,
             "nifty500_tri_value": n500_val,
+            "style_benchmark_code": style_code if style_base > 0 else None,
+            "style_benchmark_value": style_val,
+            "market_regime": mkt_regime,
+            "india_vix": round(float(vix_val), 4) if vix_val is not None else None,
         })
 
         # 6. Queue rebalance signal at close of cur_dt for T+1 execution (never same-close hindsight!)
@@ -1236,7 +1428,7 @@ def simulate_backtest(
                 last_rebalance_date=last_rebalance_date,
                 drift_threshold_pct=drift_threshold_pct,
                 holdings_shares=shares,
-                latest_prices={s: prices_today.get(s, last_known_price.get(s, 0.0)) for s in target_weights},
+                latest_prices={s: prices_today.get(s, last_known_price.get(s, 0.0)) for s in shares},
                 target_weights=target_weights,
                 invested_equity_val=invested_val,
                 total_portfolio_val=total_val,
@@ -1244,8 +1436,12 @@ def simulate_backtest(
             if sig_reason:
                 pending_rebalance_reason = sig_reason
                 pending_rebalance_signal_date = cur_dt
+                if target_weight_resolver is not None:
+                    dyn_w, _dyn_cash, dyn_meta = target_weight_resolver(cur_dt, prices_today)
+                    pending_desired_weights = {str(s).upper(): float(w) for s, w in dyn_w.items() if float(w) > 0}
+                    pending_pit_meta = dyn_meta
 
-    # Compute drawdown curves across all 3 series simultaneously
+    # Compute drawdown curves across all benchmark series simultaneously
     port_arr = np.array([r["portfolio_value"] for r in equity_curve_rows], dtype=float)
     port_dd, _, _, _, _ = _compute_drawdown_series(port_arr)
 
@@ -1255,10 +1451,14 @@ def simulate_backtest(
     n500_arr = np.array([r["nifty500_tri_value"] for r in equity_curve_rows], dtype=float) if n500_base > 0 else None
     n500_dd = _compute_drawdown_series(n500_arr)[0] if n500_arr is not None else None
 
+    style_arr = np.array([r["style_benchmark_value"] for r in equity_curve_rows], dtype=float) if style_base > 0 else None
+    style_dd = _compute_drawdown_series(style_arr)[0] if style_arr is not None else None
+
     for idx, row in enumerate(equity_curve_rows):
         row["portfolio_drawdown_pct"] = round(float(port_dd[idx]), 4)
         row["nifty50_drawdown_pct"] = round(float(n50_dd[idx]), 4) if n50_dd is not None else None
         row["nifty500_drawdown_pct"] = round(float(n500_dd[idx]), 4) if n500_dd is not None else None
+        row["style_benchmark_drawdown_pct"] = round(float(style_dd[idx]), 4) if style_dd is not None else None
 
     # Performance metrics
     port_metrics = _compute_series_metrics(
@@ -1271,6 +1471,29 @@ def simulate_backtest(
     )
     n50_metrics = _compute_series_metrics(master_dates, n50_arr, rf, capital_basis=initial_capital) if n50_arr is not None else None
     n500_metrics = _compute_series_metrics(master_dates, n500_arr, rf, capital_basis=initial_capital) if n500_arr is not None else None
+    style_metrics = None
+    if style_arr is not None:
+        base_sm = _compute_series_metrics(master_dates, style_arr, rf, capital_basis=initial_capital)
+        rel_sm = _compute_style_benchmark_rel(master_dates, port_arr, style_arr, rf)
+        excess_style = _round2(port_metrics["total_return_pct"] - base_sm["total_return_pct"])
+        cagr_excess_style = (
+            _round2(port_metrics["cagr_pct"] - base_sm["cagr_pct"])
+            if (port_metrics.get("cagr_pct") is not None and base_sm.get("cagr_pct") is not None)
+            else None
+        )
+        style_metrics = {
+            **base_sm,
+            **rel_sm,
+            "index_code": style_code,
+            "index_type": style_meta.get("index_type"),
+            "label": style_meta.get("label") or style_code,
+            "is_price_only": bool(style_meta.get("is_price_only")),
+            "disclosure": style_meta.get("disclosure"),
+            "excess_return_pct": excess_style,
+            "excess_cagr_pct": cagr_excess_style,
+        }
+        if style_meta.get("disclosure"):
+            warnings.append(str(style_meta["disclosure"]))
 
     # Excess return comparison
     excess_vs_n50 = _round2(port_metrics["total_return_pct"] - n50_metrics["total_return_pct"]) if n50_metrics else None
@@ -1295,7 +1518,15 @@ def simulate_backtest(
     sector_rollups: Dict[str, Dict[str, float]] = {}
     unrounded_stock_pnl_sum = 0.0
 
-    for sym, tw in target_weights.items():
+    contrib_syms = sorted(
+        s for s in shares
+        if target_weights.get(s, 0.0) > 0
+        or stock_gross_buys.get(s, 0.0) > 0
+        or stock_gross_sells.get(s, 0.0) > 0
+        or shares.get(s, 0) > 0
+    )
+    for sym in contrib_syms:
+        tw = float(target_weights.get(sym, 0.0))
         end_px = last_known_price.get(sym, 0.0)
         start_px = start_price_map.get(sym, end_px)
         end_mkt_val = shares[sym] * end_px
@@ -1463,12 +1694,16 @@ def simulate_backtest(
 
     summary_metrics = {
         **port_metrics,
+        "backtest_mode": "MODE_B_POINT_IN_TIME" if is_mode_b else "MODE_A_HISTORICAL_BASKET",
+        "universe_index_code": universe_index_code,
         "excess_return_vs_nifty50_tri_pct": excess_vs_n50,
         "excess_return_vs_nifty500_tri_pct": excess_vs_n500,
         "excess_cagr_vs_nifty50_tri_pct": cagr_excess_n50,
         "excess_cagr_vs_nifty500_tri_pct": cagr_excess_n500,
         "outperformed_nifty50_tri": (excess_vs_n50 > 0) if excess_vs_n50 is not None else None,
         "outperformed_nifty500_tri": (excess_vs_n500 > 0) if excess_vs_n500 is not None else None,
+        "excess_return_vs_style_pct": style_metrics.get("excess_return_pct") if style_metrics else None,
+        "style_benchmark_label": style_metrics.get("label") if style_metrics else None,
         "gross_return_pct": gross_return_pct,
         "transaction_cost_drag_pct": cost_drag_pct,
         "dividend_contribution_pct": div_contrib_pct,
@@ -1476,22 +1711,42 @@ def simulate_backtest(
         "cash_pct_final": allocation_snapshots["final"]["cash_pct"],
         "reconciliation_diff_inr": reconciliation_diff,
         "unrounded_reconciliation_diff_inr": unrounded_reconciliation_diff,
+        "regime_summary": regime_counts if regime_series else None,
+        "forced_delisting_exits": forced_delisting_exits,
     }
 
     benchmark_metrics = {
         "nifty50_tri": n50_metrics,
         "nifty500_tri": n500_metrics,
+        **({"style_benchmark": style_metrics} if style_metrics is not None else {}),
         "metadata": benchmark_metadata or {},
     }
 
     gen_date_str = portfolio_generated_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if portfolio_generated_at else "user-selected / current date"
-    disclosures = [
-        (
+    if is_mode_b:
+        primary_disclosure = (
+            f"MODE B — POINT-IN-TIME ZERO-LOOK-AHEAD STRATEGY SIMULATION: Rebalances across "
+            f"{effective_start.isoformat()}..{effective_end.isoformat()} evaluated constituents active on each signal date "
+            f"({universe_index_code or 'NIFTY_50'}), quarterly NSE XBRL fundamentals with filing timestamps strictly "
+            "<= signal_date 15:30 IST, trailing price volatility strictly <= signal_date, and point-in-time India VIX / Nifty 50 regime states."
+        )
+    else:
+        primary_disclosure = (
             f"MODE A — RETROSPECTIVE HISTORICAL BASKET SIMULATION DISCLOSURE: This simulation evaluates a fixed basket of "
             f"stocks (portfolio composition generated/selected around {gen_date_str}) against historical prices from "
             f"{effective_start.isoformat()} to {effective_end.isoformat()}. Applying today's stock selection backwards introduces "
             "look-ahead and selection bias. This simulation MUST NOT be interpreted as a historical investment track record "
             "or proof that Lucid would have recommended these stocks on the start date."
+        )
+
+    disclosures = [
+        primary_disclosure,
+        *(
+            [
+                f"STYLE BENCHMARK PRICE-INDEX DISCLOSURE: {style_metrics['disclosure']}"
+            ]
+            if (style_metrics and style_metrics.get("disclosure"))
+            else []
         ),
         (
             "HYPOTHETICAL SIMULATION & PAST PERFORMANCE: All portfolio and benchmark figures represent hypothetical simulated "
@@ -1549,11 +1804,19 @@ def simulate_backtest(
             "dp_frequency": "Once per ISIN/scrip per chargeable delivery sell settlement day",
             "gst_rule": "18% GST on Brokerage + Exchange Tx + NSE IPFT + SEBI Turnover Fee (DP fee includes its own 18% GST)",
         },
-        "limitations": [
-            "Mode A evaluates today's chosen stock basket retrospectively and contains inherent survivorship and selection bias.",
-            "Historical OHLCV from public research feeds is delayed/EOD and non-commercial unless upgraded to a licensed vendor feed.",
-            "Indian capital gains income tax (STCG/LTCG) is excluded from transaction costs.",
-        ],
+        "limitations": (
+            [
+                "Mode B enforces point-in-time NSE XBRL filings (`reported_at <= signal_date 15:30 IST`), historical Nifty 50 reconstitution dates, and strict historical regime states; non-Nifty50 indices remain snapshot-constrained where multi-year reconstitution CSVs are not publicly published.",
+                "Historical OHLCV from public research feeds is delayed/EOD and non-commercial unless upgraded to a licensed vendor feed.",
+                "Indian capital gains income tax (STCG/LTCG) is excluded from transaction costs.",
+            ]
+            if is_mode_b
+            else [
+                "Mode A evaluates today's chosen stock basket retrospectively and contains inherent survivorship and selection bias.",
+                "Historical OHLCV from public research feeds is delayed/EOD and non-commercial unless upgraded to a licensed vendor feed.",
+                "Indian capital gains income tax (STCG/LTCG) is excluded from transaction costs.",
+            ]
+        ),
     }
 
     return {
@@ -1600,17 +1863,97 @@ def run_persisted_backtest_job(
         req_end: date = payload["requested_end_date"]
         validate_backtest_date_range(req_start, req_end)
 
-        if payload.get("backtest_mode") == "MODE_B_POINT_IN_TIME":
-            mode_b_chk = check_mode_b_availability(db, req_start, req_end)
+        backtest_mode = str(
+            payload.get("backtest_mode") or getattr(run, "backtest_mode", "MODE_A_HISTORICAL_BASKET") or "MODE_A_HISTORICAL_BASKET"
+        )
+        pit_universe_code = str(
+            payload.get("pit_universe_code") or getattr(run, "pit_universe_code", None) or "NIFTY_50"
+        ).strip().upper()
+        style_benchmark_req = normalize_style_benchmark_code(
+            payload.get("style_benchmark_code") or getattr(run, "style_benchmark_code", None)
+        )
+        regime_tilt_enabled = bool(
+            payload.get("regime_tilt_enabled", getattr(run, "regime_tilt_enabled", True))
+        )
+
+        mode_b_warnings: List[str] = []
+        raw_holdings_input = list(payload.get("holdings") or [])
+
+        if backtest_mode == "MODE_B_POINT_IN_TIME":
+            mode_b_chk = check_mode_b_availability(
+                db, req_start, req_end, universe_index_code=pit_universe_code
+            )
             if not mode_b_chk["available"]:
                 run.status = "failed"
                 run.status_message = "Point-in-Time Strategy Backtest (Mode B) unavailable."
                 run.error_message = mode_b_chk["reason"]
                 db.commit()
                 return
+            mode_b_warnings.extend(mode_b_chk.get("warnings", []))
 
-        res_sec = resolve_backtest_securities(db, payload["holdings"])
-        if not res_sec["can_proceed"]:
+            if pit_universe_code != "CUSTOM_BASKET" or not raw_holdings_input:
+                if pit_universe_code == "SURVIVORSHIP_NSE_ALL":
+                    pool_rows = get_index_constituents_as_of(
+                        db, "SURVIVORSHIP_NSE_ALL", req_start, include_inactive=True
+                    )
+                    end_rows = get_index_constituents_as_of(
+                        db, "SURVIVORSHIP_NSE_ALL", req_end, include_inactive=True
+                    )
+                    # Restrict full-market survivorship pool to stocks with PIT filings or inactive/delisted history
+                    pit_sec_set = {
+                        r[0]
+                        for r in db.query(FundamentalMetric.security_id)
+                        .filter(FundamentalMetric.reported_at.isnot(None))
+                        .distinct()
+                        .all()
+                    }
+                    merged_pool: Dict[str, Dict[str, Any]] = {}
+                    for r in pool_rows + end_rows:
+                        if r["security_id"] in pit_sec_set or r["trading_status"] != "active":
+                            merged_pool[r["symbol"]] = {
+                                "symbol": r["symbol"],
+                                "isin": r["isin"],
+                                "exchange": "NSE",
+                                "weight_pct": 0.0,
+                            }
+                    raw_holdings_input = list(merged_pool.values())
+                else:
+                    hist_members = (
+                        db.query(IndexConstituentHistory)
+                        .filter(
+                            IndexConstituentHistory.index_code == pit_universe_code,
+                            IndexConstituentHistory.effective_from <= req_end,
+                            (
+                                IndexConstituentHistory.effective_until.is_(None)
+                                | (IndexConstituentHistory.effective_until >= req_start)
+                            ),
+                        )
+                        .all()
+                    )
+                    dedup_map: Dict[str, Dict[str, Any]] = {}
+                    for hm in hist_members:
+                        sym_u = hm.symbol.upper()
+                        if sym_u not in dedup_map:
+                            dedup_map[sym_u] = {
+                                "symbol": sym_u,
+                                "isin": hm.isin,
+                                "exchange": "NSE",
+                                "weight_pct": 0.0,
+                            }
+                    if dedup_map:
+                        raw_holdings_input = list(dedup_map.values())
+
+        res_sec = resolve_backtest_securities(
+            db,
+            raw_holdings_input,
+            allow_historical_inactive=(backtest_mode == "MODE_B_POINT_IN_TIME"),
+        )
+        if backtest_mode == "MODE_B_POINT_IN_TIME" and res_sec["valid_items"]:
+            # In Mode B multi-year archive pools, skip failed unmapped symbols gracefully while logging notice
+            for k in ("invalid_items", "inactive_items", "unsupported_items"):
+                for err in res_sec[k]:
+                    mode_b_warnings.append(err["reason"])
+        elif not res_sec["can_proceed"]:
             problems = []
             for k in ("invalid_items", "inactive_items", "unsupported_items"):
                 for err in res_sec[k]:
@@ -1648,14 +1991,92 @@ def run_persisted_backtest_job(
             db.commit()
             return
 
+        hist_fetch_start = (
+            req_start - timedelta(days=200)
+            if backtest_mode == "MODE_B_POINT_IN_TIME"
+            else req_start
+        )
         hist_data = fetch_and_cache_security_history(
             db,
             resolved_items=valid_items,
-            start_date=req_start,
+            start_date=hist_fetch_start,
             end_date=req_end,
             expected_trading_dates=expected_dates,
             allow_live_fetch=bool(payload.get("allow_live_fetch", True)),
         )
+
+        # Resolve cap/style-matched benchmark (Nifty Midcap 150 / Smallcap 250) when requested
+        style_data: Optional[Dict[str, Any]] = None
+        eff_style_code: Optional[str] = None
+        if style_benchmark_req == "AUTO":
+            if pit_universe_code == "NIFTY_SMALLCAP_250":
+                eff_style_code = "NIFTY_SMALLCAP_250"
+            elif pit_universe_code in ("NIFTY_MIDCAP_150", "NIFTY_500"):
+                eff_style_code = "NIFTY_MIDCAP_150"
+            else:
+                # For Mode A baskets, auto-attach Midcap 150 when non-Nifty-50 stocks dominate
+                n50_syms = {
+                    r["symbol"].upper()
+                    for r in get_index_constituents_as_of(db, "NIFTY_50", req_end, include_inactive=True)
+                }
+                if n50_syms:
+                    non_n50 = sum(1 for it in valid_items if it["symbol"].upper() not in n50_syms)
+                    if non_n50 > len(valid_items) * 0.4:
+                        eff_style_code = "NIFTY_MIDCAP_150"
+        elif style_benchmark_req in ("NIFTY_MIDCAP_150", "NIFTY_SMALLCAP_250"):
+            eff_style_code = style_benchmark_req
+
+        if eff_style_code:
+            try:
+                style_res = fetch_and_cache_style_benchmark(
+                    db,
+                    style_code=eff_style_code,
+                    start_date=req_start,
+                    end_date=req_end,
+                    allow_pri_fallback=True,
+                    allow_live_fetch=bool(payload.get("allow_live_fetch", True)),
+                )
+                if style_res.get("series"):
+                    style_data = style_res
+            except Exception as style_exc:
+                logger.debug("Optional style benchmark fetch skipped (%s): %s", eff_style_code, style_exc)
+
+        # Load historical regime replay strictly as-of each calendar date (when synced)
+        regime_series_map: Optional[Dict[date, Dict[str, Any]]] = None
+        try:
+            cal_for_regime = expected_dates or sorted(
+                {d for df in hist_data["price_frames"].values() for d in df.index}
+            )
+            if cal_for_regime:
+                reg_tmp = get_regime_series_as_of(db, cal_for_regime)
+                if any(r.get("has_vix_observation") or r.get("has_nsei_observation") for r in reg_tmp.values()):
+                    regime_series_map = reg_tmp
+        except Exception:
+            regime_series_map = None
+
+        weight_resolver_fn = None
+        if backtest_mode == "MODE_B_POINT_IN_TIME":
+            listing_meta_map = {it["symbol"].upper(): it for it in valid_items}
+            mode_b_max_h = int(payload.get("mode_b_max_holdings", 12))
+            mode_b_risk_cat = str(payload.get("risk_category", "moderate"))
+            base_cash = float(run.cash_reserve_pct)
+
+            def _resolve_mode_b(sig_dt: date, _px: Dict[str, float]) -> Tuple[Dict[str, float], float, Dict[str, Any]]:
+                reg_state = regime_series_map.get(sig_dt) if regime_series_map else None
+                return compute_mode_b_weights_as_of(
+                    db=db,
+                    signal_date=sig_dt,
+                    universe_index_code=pit_universe_code,
+                    price_frames=hist_data["price_frames"],
+                    listing_meta_by_sym=listing_meta_map,
+                    regime_state=reg_state,
+                    regime_tilt_enabled=regime_tilt_enabled,
+                    base_cash_reserve_pct=base_cash,
+                    max_holdings=mode_b_max_h,
+                    risk_category=mode_b_risk_cat,
+                )
+
+            weight_resolver_fn = _resolve_mode_b
 
         # Check cancellation before heavy calculation
         db.refresh(run)
@@ -1691,10 +2112,23 @@ def run_persisted_backtest_job(
             portfolio_generated_at=run.portfolio_generated_at,
             coverage_report=hist_data["coverage"],
             data_provenance=hist_data["data_provenance"],
+            backtest_mode=backtest_mode,
+            style_benchmark_series=style_data.get("series") if style_data else None,
+            style_benchmark_meta=style_data if style_data else None,
+            regime_series=regime_series_map,
+            target_weight_resolver=weight_resolver_fn,
+            universe_index_code=pit_universe_code if backtest_mode == "MODE_B_POINT_IN_TIME" else None,
         )
 
-        # Merge benchmark + history warnings cleanly
-        merged_warnings = list(dict.fromkeys(bench_data["warnings"] + hist_data["warnings"] + sim["data_quality"]["warnings"]))
+        # Merge benchmark + history + Mode B warnings cleanly
+        merged_warnings = list(
+            dict.fromkeys(
+                mode_b_warnings
+                + bench_data["warnings"]
+                + hist_data["warnings"]
+                + sim["data_quality"]["warnings"]
+            )
+        )
         if res_sec["duplicate_items"]:
             merged_warnings.append(
                 f"Removed {len(res_sec['duplicate_items'])} duplicate NSE/BSE listing(s) via ISIN deduplication: "

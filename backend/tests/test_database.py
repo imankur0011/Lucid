@@ -19,6 +19,7 @@ from backend.models import (
     UserProfile,
     UserPreference,
     UserConsent,
+    InvestorProfileDraft,
     FinancialGoal,
     RiskQuestion,
     RiskQuestionOption,
@@ -104,7 +105,7 @@ def test_database_connection():
 def test_all_models_queryable(db_session):
     """Test that all 59 SQLAlchemy ORM models can be queried without error."""
     models_to_test = [
-        AppUser, UserProfile, UserPreference, UserConsent,
+        AppUser, UserProfile, UserPreference, UserConsent, InvestorProfileDraft,
         FinancialGoal, RiskQuestion, RiskQuestionOption, RiskAssessment, RiskAssessmentAnswer,
         Company, Exchange, Sector, Industry, CompanyIndustry, Security, InstrumentListing,
         UserSectorPreference, UserSecurityPreference,

@@ -1,680 +1,542 @@
 """
 Lucid Comprehensive NLP Investor Information Extraction & Evidence Engine.
-Extracts structured financial parameters, risk suitability, goals, horizons,
-multi-goal portfolios, SIP vs lump-sum, existing holdings, and sector preferences from natural language.
-Features evidence traceability, conflict detection, and deterministic fallback.
+Strictly separates natural-language extraction (explicitly stated facts + provenance)
+from deterministic suitability assessment, risk capacity calculation, and completeness gating.
 
-Version: 2026.11-v2.0
-Authoritative Date: 2026-11-04
+Version: 2026.12-v3.0
+Authoritative Date: 2026-12-13
 """
 
-import re
+from __future__ import annotations
+
+import hashlib
 import json
 import logging
-from typing import Dict, Any, List, Optional, Tuple, Set
+import re
+import time as _time
+from typing import Dict, Any, List, Optional, Tuple
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
 try:
     from backend.config import settings
     from backend.agent.nodes import get_llm
-    from backend.models import RiskQuestion, RiskQuestionOption
     from backend.schemas.nlp_profile import (
+        MAX_NLP_INPUT_LENGTH,
+        MAX_SUPPORTED_CAPITAL_INR,
         ExtractionStatus,
         ValidationStatus,
+        FieldCompletenessStatus,
         ContributionType,
+        ContributionFrequency,
+        CapitalAvailabilityStatus,
         HorizonCategory,
         RiskCategoryEnum,
+        SectorPreferenceMode,
+        ProfileCompletionStatus,
+        RiskAssessmentStatus,
         ExtractedFieldMeta,
         ExtractedGoalItem,
-        ExtractedExistingHolding,
-        ExtractedSecurityPreference,
-        ExtractedSectorConstraint,
         ExtractedCapitalDetails,
         ExtractedRiskDetails,
         ExtractedInvestmentPreferences,
         ExtractedInvestorExperience,
-        MappedQuestionnaireAnswerItem,
-        ContradictionItem,
+        ExtractedPersonalDetails,
         StructuredInvestorProfile,
     )
-    from backend.services.financial_number_parser import financial_number_parser, words_to_number
-    from backend.services.company_resolution_service import company_resolution_service
+    from backend.portfolio_engine.nlp_normalizers import (
+        CANONICAL_SECTORS,
+        EXCLUSION_KEYWORDS,
+        HYPOTHETICAL_KEYWORDS,
+        is_hypothetical_query,
+        detect_prompt_injection,
+        parse_indian_currency_amount,
+        parse_contribution_type,
+        parse_investment_horizon,
+        extract_investment_horizon_detailed,
+        extract_experience_years,
+        _mask_non_horizon_numeric_spans,
+        _strip_non_monetary_context,
+        is_horizon_explicitly_undecided,
+        extract_financial_money_breakdown,
+        extract_sectors_detailed,
+        extract_sectors_and_restrictions,
+        extract_sectors_from_text,
+        extract_personal_details,
+        extract_multiple_goals,
+        extract_existing_holdings,
+        extract_preferred_securities,
+        extract_excluded_securities,
+        extract_sector_constraints,
+        extract_portfolio_constraints_and_style,
+    )
+    from backend.portfolio_engine.nlp_suitability_engine import (
+        extract_experience_from_text,
+        extract_emergency_and_liquidity,
+        detect_contradictions,
+        evaluate_separated_risk_assessment,
+        evaluate_completeness_and_clarifications,
+        map_profile_to_questionnaire_options,
+        merge_profile_with_extracted_data,
+        apply_continuation_update,
+        compute_saved_profile_diff,
+        TARGET_VOL_BY_CATEGORY,
+    )
 except ImportError:
     from config import settings
     from agent.nodes import get_llm
-    from models import RiskQuestion, RiskQuestionOption
     from schemas.nlp_profile import (
+        MAX_NLP_INPUT_LENGTH,
+        MAX_SUPPORTED_CAPITAL_INR,
         ExtractionStatus,
         ValidationStatus,
+        FieldCompletenessStatus,
         ContributionType,
+        ContributionFrequency,
+        CapitalAvailabilityStatus,
         HorizonCategory,
         RiskCategoryEnum,
+        SectorPreferenceMode,
+        ProfileCompletionStatus,
+        RiskAssessmentStatus,
         ExtractedFieldMeta,
         ExtractedGoalItem,
-        ExtractedExistingHolding,
-        ExtractedSecurityPreference,
-        ExtractedSectorConstraint,
         ExtractedCapitalDetails,
         ExtractedRiskDetails,
         ExtractedInvestmentPreferences,
         ExtractedInvestorExperience,
-        MappedQuestionnaireAnswerItem,
-        ContradictionItem,
+        ExtractedPersonalDetails,
         StructuredInvestorProfile,
     )
-    from services.financial_number_parser import financial_number_parser, words_to_number
-    from services.company_resolution_service import company_resolution_service
+    from portfolio_engine.nlp_normalizers import (
+        CANONICAL_SECTORS,
+        EXCLUSION_KEYWORDS,
+        HYPOTHETICAL_KEYWORDS,
+        is_hypothetical_query,
+        detect_prompt_injection,
+        parse_indian_currency_amount,
+        parse_contribution_type,
+        parse_investment_horizon,
+        extract_investment_horizon_detailed,
+        extract_experience_years,
+        _mask_non_horizon_numeric_spans,
+        _strip_non_monetary_context,
+        is_horizon_explicitly_undecided,
+        extract_financial_money_breakdown,
+        extract_sectors_detailed,
+        extract_sectors_and_restrictions,
+        extract_sectors_from_text,
+        extract_personal_details,
+        extract_multiple_goals,
+        extract_existing_holdings,
+        extract_preferred_securities,
+        extract_excluded_securities,
+        extract_sector_constraints,
+        extract_portfolio_constraints_and_style,
+    )
+    from portfolio_engine.nlp_suitability_engine import (
+        extract_experience_from_text,
+        extract_emergency_and_liquidity,
+        detect_contradictions,
+        evaluate_separated_risk_assessment,
+        evaluate_completeness_and_clarifications,
+        map_profile_to_questionnaire_options,
+        merge_profile_with_extracted_data,
+        apply_continuation_update,
+        compute_saved_profile_diff,
+        TARGET_VOL_BY_CATEGORY,
+    )
 
 logger = logging.getLogger(__name__)
 
-# Sector normalization dictionary (canonical user-facing sector taxonomy)
-CANONICAL_SECTORS = {
-    "information technology": "Information Technology",
-    "technology": "Information Technology",
-    "tech": "Information Technology",
-    "software": "Information Technology",
-    "it": "Information Technology",
-    "financial services": "Financial Services",
-    "finance": "Financial Services",
-    "banking": "Financial Services",
-    "banks": "Financial Services",
-    "bank": "Financial Services",
-    "healthcare": "Healthcare & Pharmaceuticals",
-    "pharma": "Healthcare & Pharmaceuticals",
-    "pharmaceuticals": "Healthcare & Pharmaceuticals",
-    "health": "Healthcare & Pharmaceuticals",
-    "fmcg": "Fast Moving Consumer Goods",
-    "consumer": "Fast Moving Consumer Goods",
-    "consumer goods": "Fast Moving Consumer Goods",
-    "energy": "Energy & Power",
-    "oil": "Energy & Power",
-    "petrochemicals": "Energy & Power",
-    "power": "Energy & Power",
-    "utilities": "Energy & Power",
-    "renewable": "Energy & Power",
-    "renewables": "Energy & Power",
-    "green energy": "Energy & Power",
-    "clean energy": "Energy & Power",
-    "automobile": "Automobile & Ancillaries",
-    "automotive": "Automobile & Ancillaries",
-    "auto": "Automobile & Ancillaries",
-    "vehicles": "Automobile & Ancillaries",
-    "ev": "Automobile & Ancillaries",
-    "metals": "Metals & Mining",
-    "mining": "Metals & Mining",
-    "steel": "Metals & Mining",
-    "telecom": "Telecommunication",
-    "telecommunications": "Telecommunication",
-    "construction": "Construction & Infrastructure",
-    "infra": "Construction & Infrastructure",
-    "infrastructure": "Construction & Infrastructure",
-    "capital goods": "Construction & Infrastructure",
-    "chemicals": "Specialty Chemicals",
-    "realty": "Real Estate & Infrastructure",
-    "real estate": "Real Estate & Infrastructure",
-    "logistics": "Services & Logistics",
-    "services": "Services & Logistics",
-    "tobacco": "Tobacco",
-    "cigarettes": "Tobacco",
-    "liquor": "Alcohol & Distilleries",
-    "alcohol": "Alcohol & Distilleries",
-    "breweries": "Alcohol & Distilleries",
-    "defense": "Defense & Aerospace",
-    "aerospace": "Defense & Aerospace",
-    "betting": "Betting & Gambling",
-    "gambling": "Betting & Gambling",
-    "casinos": "Betting & Gambling",
-}
-
-EXCLUSION_KEYWORDS = [
-    "avoid", "exclude", "do not want", "don't want", "no", "stay away from",
-    "skip", "exclude tobacco", "exclude defense", "without", "hate", "strictly avoid"
-]
-
-HYPOTHETICAL_KEYWORDS = [
-    "what if", "suppose i", "hypothetically", "if i had", "assume i", "just curious if", "what would happen if"
+_CHUNK_MAX_CHARS = 2400
+_UNSUPPORTED_FINANCIAL_CLAIM_PATTERNS = [
+    r"guaranteed\s+returns?",
+    r"assured\s+\d+%",
+    r"zero[- ]risk\s+equit",
+    r"sebi\s+(?:ria\s+)?approved",
+    r"risk[- ]free\s+high\s+returns?",
 ]
 
 
-def is_hypothetical_query(text: str) -> bool:
-    """Checks whether the user input is a hypothetical what-if question."""
-    lower = text.lower()
-    return any(hk in lower for hk in HYPOTHETICAL_KEYWORDS)
+class LLMExtractionUnavailableError(RuntimeError):
+    """Raised when strict LLM extraction is required and the provider fails or returns invalid output."""
+
+    def __init__(self, reason: str, detail: str) -> None:
+        self.reason = reason
+        super().__init__(detail)
 
 
-def parse_indian_currency_amount(text: str) -> Optional[float]:
-    """
-    Extracts monetary amounts from natural language text using the comprehensive
-    financial number parser. Handles Indian & international scales:
-    e.g. '2.5 lakh', '2.5L', '250000', '₹3,50,000', '50k', '1 crore', '10L',
-    'one lakh twenty-five thousand', 'two crore fifty lakh', '1.5Cr'.
-    """
+class _LLMGoalPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    goal_name: str
+    goal_type: Optional[str] = "wealth_creation"
+    horizon_months: Optional[int] = None
+    target_amount: Optional[float] = None
+
+
+class _LLMExtractionPayload(BaseModel):
+    """Strictly typed validation contract for raw Gemini JSON responses (rejects wrong types cleanly)."""
+    model_config = ConfigDict(extra="ignore")
+    age: Optional[int] = None
+    age_range_label: Optional[str] = None
+    birth_year: Optional[int] = None
+    date_of_birth: Optional[str] = None
+    target_retirement_age: Optional[int] = None
+    occupation: Optional[str] = None
+    initial_lump_sum: Optional[float] = None
+    monthly_contribution: Optional[float] = None
+    quarterly_contribution: Optional[float] = None
+    annual_contribution: Optional[float] = None
+    contribution_type: Optional[str] = None
+    capital_status: Optional[str] = None
+    monthly_income: Optional[float] = None
+    annual_income: Optional[float] = None
+    horizon_months: Optional[int] = None
+    horizon_is_approximate: bool = False
+    horizon_source_span: Optional[str] = None
+    stated_risk_tolerance: Optional[str] = None
+    risk_category: Optional[str] = None
+    emergency_fund_status: Optional[str] = None
+    experience_level: Optional[str] = None
+    knowledge_level: Optional[str] = None
+    experience_years: Optional[float] = None
+    goals: List[_LLMGoalPayload] = Field(default_factory=list)
+    preferred_sectors: List[str] = Field(default_factory=list)
+    excluded_sectors: List[str] = Field(default_factory=list)
+    explicit_sector_clearance: bool = False
+    company_characteristics: List[str] = Field(default_factory=list)
+    existing_holdings: List[Dict[str, Any]] = Field(default_factory=list)
+    source_spans: Dict[str, str] = Field(default_factory=dict)
+    has_contradiction: bool = False
+    contradiction_notes: Optional[str] = None
+
+
+def compute_input_fingerprint(
+    text: str,
+    analysis_mode: str = "replace",
+    base_draft_id: Optional[str] = None,
+    structured_overrides: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Produces a deterministic SHA-256 fingerprint for exact input + mode deduplication."""
+    payload = {
+        "text": (text or "").strip(),
+        "analysis_mode": analysis_mode,
+        "base_draft_id": base_draft_id or "",
+        "structured_overrides": structured_overrides or {},
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _split_text_for_chunked_extraction(text: str, max_chars: int = _CHUNK_MAX_CHARS) -> List[str]:
+    """Splits long investor inputs at sentence/paragraph boundaries without cutting numbers/constraints."""
     clean = text.strip()
-    if not clean:
+    if len(clean) <= max_chars:
+        return [clean]
+
+    sentences = re.split(r"(?<=[.\n;])\s+", clean)
+    chunks: List[str] = []
+    current = ""
+    for sent in sentences:
+        sent = sent.strip()
+        if not sent:
+            continue
+        if len(current) + len(sent) + 1 <= max_chars:
+            current = f"{current} {sent}".strip() if current else sent
+        else:
+            if current:
+                chunks.append(current)
+            if len(sent) > max_chars:
+                # Reset current before splitting single long sentence so prior chunk is NEVER duplicated
+                current = ""
+                for sub in re.split(r"\s+(?=\band\b|\bbut\b|\bexcept\b)", sent):
+                    if len(current) + len(sub) + 1 <= max_chars:
+                        current = f"{current} {sub}".strip() if current else sub
+                    else:
+                        if current:
+                            chunks.append(current)
+                        current = sub
+            else:
+                current = sent
+    if current:
+        chunks.append(current)
+    return chunks or [clean]
+
+
+def _normalize_canonical_sector(raw_sector: str, unknown_sink: Optional[List[str]] = None) -> Optional[str]:
+    s_low = (raw_sector or "").lower().strip()
+    if not s_low:
         return None
-
-    # Priority 1: Currency-prefixed expressions (e.g. ₹2.5 lakh, Rs. 50,000, INR 1.5 crore)
-    curr_matches = re.finditer(
-        r'(?:₹|rs\.?|inr|rupees?)\s*([0-9\.,\s]+(?:\s*(?:cr|crore|crores|lakh|lakhs|lac|lacs|l|k|thousand|million))?|[a-z\s]+?(?:crore|lakh|thousand|hundred)?)',
-        clean,
-        re.IGNORECASE,
-    )
-    for cm in curr_matches:
-        span = cm.group(0).strip()
-        parsed = financial_number_parser.parse_expression(span)
-        if parsed and parsed.normalized_value and 100.0 <= parsed.normalized_value <= 10_000_000_000.0:
-            return float(parsed.normalized_value)
-
-    # Priority 2: Indian Scale Phrases (e.g. '2.5 lakh', 'one lakh twenty-five thousand', '1.5 crore', '50k')
-    scale_matches = re.finditer(
-        r'\b([0-9\.,]+|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|twenty-five|thirty|forty|fifty|hundred|thousand|lakh|crore|point)\b[\w\s\.-]*?)\s*(?:cr|crore|crores|lakh|lakhs|lac|lacs|l|k|thousand|million|billion)\b',
-        clean,
-        re.IGNORECASE,
-    )
-    for sm in scale_matches:
-        span = sm.group(0).strip()
-        parsed = financial_number_parser.parse_expression(span)
-        if parsed and parsed.normalized_value and 100.0 <= parsed.normalized_value <= 10_000_000_000.0:
-            return float(parsed.normalized_value)
-
-    # Priority 3: Standalone numbers / comma-formatted digits (e.g. '50,000' or '250000')
-    standalone_matches = re.finditer(r'\b(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})*|\d{4,9})\b', clean, re.IGNORECASE)
-    for dm in standalone_matches:
-        raw_val = dm.group(1).replace(",", "")
-        try:
-            val = float(raw_val)
-            if 1_000.0 <= val <= 10_000_000_000.0:
-                return val
-        except ValueError:
-            pass
-
-    # Priority 4: Full-phrase financial number parser fallback
-    parsed_full = financial_number_parser.parse_expression(clean)
-    if parsed_full and parsed_full.semantic_type == "MONETARY_AMOUNT" and parsed_full.normalized_value:
-        return float(parsed_full.normalized_value)
-
+    if s_low in CANONICAL_SECTORS:
+        return CANONICAL_SECTORS[s_low]
+    # Exact canonical value check
+    for canon_val in set(CANONICAL_SECTORS.values()):
+        if canon_val.lower() == s_low:
+            return canon_val
+    if unknown_sink is not None:
+        unknown_sink.append(raw_sector.strip())
     return None
 
 
-def parse_contribution_type(text: str) -> Tuple[ContributionType, Optional[float], Optional[float]]:
+def deterministic_extract_investor_profile(
+    text: str,
+    *,
+    request_id: Optional[str] = None,
+    input_revision: int = 1,
+    analysis_mode: str = "replace",
+) -> StructuredInvestorProfile:
     """
-    Distinguishes Monthly SIP vs Lump-Sum vs Both.
-    Returns: (contribution_type, initial_lump_sum, monthly_contribution)
+    High-fidelity deterministic extraction engine with strict non-fabrication rules.
+    Unmentioned fields remain None / NOT_PROVIDED / UNASSESSED rather than guessing defaults.
     """
-    clean = text.lower()
-
-    # Check for explicit monthly contribution phrases
-    # Avoid matching 'experience in mutual fund sips' as an active monthly contribution!
-    monthly_patterns = [
-        r'(?:every month|per month|each month|monthly|p\.m\.)',
-        r'(?:monthly sip|invest every month|invest monthly|sip of)\b',
-    ]
-    is_monthly = any(re.search(pat, clean) for pat in monthly_patterns)
-    if is_monthly and ("experience" in clean or "familiar" in clean):
-        if not any(w in clean for w in ["every month", "per month", "each month", "monthly contribution", "investing every month"]):
-            is_monthly = False
-
-    is_lump_sum = any(w in clean for w in ["lump sum", "one time", "upfront", "available for investment", "initial", "one-off", "lakhs inr to invest", "lakh to invest", "to invest as a lump sum"])
-
-    amount = parse_indian_currency_amount(text)
-
-    if is_monthly and is_lump_sum:
-        return ContributionType.BOTH, amount, amount
-    elif is_monthly:
-        return ContributionType.MONTHLY_SIP, None, amount
-    elif is_lump_sum or amount is not None:
-        return ContributionType.LUMP_SUM, amount, None
-    else:
-        return ContributionType.NOT_SPECIFIED, None, None
-
-
-def parse_investment_horizon(text: str) -> Optional[int]:
-    """
-    Extracts horizon in months from text using the comprehensive number parser:
-    e.g. 'invest for 5 years' -> 60, '18 months' -> 18, '3 yrs' -> 36, 'five years' -> 60,
-    'two point five years' -> 30, 'twenty-four months' -> 24.
-    Carefully distinguishes investment timeframe from age (e.g. '28 years old').
-    """
-    clean = text.lower()
-
-    # Priority 1: Explicit investment horizon / timeframe phrases
-    horizon_phrases = [
-        r'(?:for|over|horizon|timeframe|invest for|period of|span of|duration of|next|approximately|around|about)\s*(?:approximately\s*|around\s*|about\s*)?([a-zA-Z0-9\.\-]+)\s*(?:years?|yrs?|yr)\b(?!\s*old)',
-        r'(?:for|over|horizon|timeframe|invest for|period of|span of|duration of|next|approximately|around|about)\s*(?:approximately\s*|around\s*|about\s*)?([a-zA-Z0-9\.\-]+)\s*(?:months?|mos?|mo)\b',
-    ]
-    for pat in horizon_phrases:
-        m = re.search(pat, clean)
-        if m:
-            raw_val = m.group(1).strip()
-            num_val = words_to_number(raw_val)
-            if num_val is None:
-                try:
-                    num_val = float(raw_val)
-                except ValueError:
-                    pass
-            if num_val is not None and 0.1 <= num_val <= 60.0:
-                if "month" in pat or "mo" in pat:
-                    return int(round(num_val))
-                return int(round(num_val * 12))
-
-    # Priority 2: General Years regex (excluding 'years old')
-    for m in re.finditer(r'([a-zA-Z0-9\.\-]+)\s*(?:years?|yrs?|yr)\b(?!\s*old)', clean):
-        raw_val = m.group(1).strip()
-        num_val = words_to_number(raw_val)
-        if num_val is None:
-            try:
-                num_val = float(raw_val)
-            except ValueError:
-                pass
-        if num_val is not None and 0.5 <= num_val <= 40:
-            return int(round(num_val * 12))
-
-    # Priority 3: General Months regex
-    for m in re.finditer(r'([a-zA-Z0-9\.\-]+)\s*(?:months?|mos?|mo)\b', clean):
-        raw_val = m.group(1).strip()
-        num_val = words_to_number(raw_val)
-        if num_val is None:
-            try:
-                num_val = float(raw_val)
-            except ValueError:
-                pass
-        if num_val is not None and 1 <= num_val <= 360:
-            return int(round(num_val))
-
-    # Priority 4: Qualitative phrases
-    if "very long term" in clean or "10 year" in clean:
-        return 120
-    if "long term" in clean or "5 year" in clean:
-        return 60
-    if "medium term" in clean or "3 year" in clean:
-        return 36
-    if "short term" in clean or "1 year" in clean:
-        return 12
-
-    return None
-
-
-def extract_sectors_and_restrictions(text: str) -> Tuple[List[str], List[str], List[str]]:
-    """
-    Extracts:
-    1. preferred_sectors (positive affinity / allocation requests)
-    2. excluded_sectors (strict prohibitions e.g. 'avoid tobacco, betting')
-    3. soft_exposure_limits (e.g. 'avoid too much exposure to IT')
-    """
-    preferred = set()
-    excluded = set()
-    soft_limits = set()
-
-    delimiters = r"(?:\.|\;|\n|\bbut\b|\bhowever\b|\balthough\b|\bexcept\b|\band\s+please\s+avoid\b|\band\s+avoid\b|\band\s+exclude\b|\band\s+want\b|\band\s+prefer\b|\band\s+love\b|\band\s+like\b)"
-    clauses = re.split(delimiters, text, flags=re.IGNORECASE)
-
-    excl_trigger_pattern = r"\b(?:avoid|exclude|stay\s+away\s+from|strictly\s+avoid|please\s+avoid|do\s+not\s+want|don\'t\s+want|without|skip|no\s+exposure\s+to|zero\s+exposure\s+to|hate|never\s+invest\s+in|ban)\b"
-    soft_trigger_pattern = r"\b(?:avoid\s+too\s+much|don\'t\s+want\s+too\s+much|not\s+too\s+much|not\s+too\s+concentrated\s+in|don\'t\s+want.*concentrated\s+in|limit\s+exposure\s+to|minimize\s+exposure\s+to|less\s+exposure\s+to|do\s+not\s+allocate\s+more\s+than|don\'t\s+allocate\s+more\s+than|not\s+more\s+than|no\s+more\s+than|max(?:imum)?\s+(?:of\s+)?\d+|capped\s+at|up\s+to\s+\d+|ceiling\s+of)\b"
-    pref_trigger_pattern = r"\b(?:want\s+strong\s+exposure\s+to|strong\s+exposure\s+to|high\s+exposure\s+to|exposure\s+to|prefer|preference\s+for|like|love|focus\s+on|interested\s+in|bullish\s+on|tilt\s+towards|lean\s+towards|overweight|heavy\s+on|more\s+of|want|looking\s+for|include|favour|favor|invest\s+in)\b"
-
-    sorted_aliases = sorted(CANONICAL_SECTORS.keys(), key=lambda x: len(x), reverse=True)
-
-    for clause in clauses:
-        clause_low = clause.lower().strip()
-        if not clause_low:
-            continue
-
-        found_in_clause = set()
-        for alias in sorted_aliases:
-            canon = CANONICAL_SECTORS[alias]
-            if re.search(r"\b" + re.escape(alias) + r"\b", clause_low):
-                if alias == "it":
-                    # Disambiguate English pronoun "it" vs Information Technology
-                    is_tech_context = bool(
-                        re.search(r"\bIT\b", clause)
-                        or re.search(r"\b(?:i\.t\.|software|tech|information\s+technology)\b", clause_low)
-                        or re.search(r"\b(?:exposure\s+to|overweight|invest\s+in|preference\s+for)\s+it\b", clause_low)
-                    )
-                    if not is_tech_context:
-                        continue
-                found_in_clause.add((alias, canon))
-
-        if not found_in_clause:
-            continue
-
-        has_soft = bool(re.search(soft_trigger_pattern, clause_low))
-        has_excl = bool(re.search(excl_trigger_pattern, clause_low))
-        has_pref = bool(re.search(pref_trigger_pattern, clause_low))
-
-        for alias, canon in found_in_clause:
-            no_sector = bool(re.search(r"\bno\s+(?:more\s+)?(?:\w+\s+)?" + re.escape(alias) + r"\b", clause_low))
-
-            if has_soft:
-                soft_limits.add(canon)
-            elif has_excl or no_sector:
-                excluded.add(canon)
-            elif has_pref or (not has_excl and not no_sector):
-                if canon not in excluded and canon not in soft_limits:
-                    preferred.add(canon)
-
-    preferred = preferred - excluded - soft_limits
-
-    return sorted(list(preferred)), sorted(list(excluded)), sorted(list(soft_limits))
-
-
-def extract_sectors_from_text(text: str) -> Tuple[List[str], List[str]]:
-    """Helper returning (preferred_sectors, excluded_sectors)."""
-    pref, excl, _ = extract_sectors_and_restrictions(text)
-    return pref, excl
-
-
-def extract_multiple_goals(text: str) -> List[ExtractedGoalItem]:
-    """
-    Detects and extracts multiple distinct financial goals and their separate horizons.
-    e.g. 'child education in 10 years and save for a house in 5 years'.
-    """
-    clean = text.lower()
-    goals = []
-
-    goal_triggers = [
-        (r'child(?:ren)?(?:\'s)?\s*education', "child_education", "Child Education Corpus"),
-        (r'house|home|apartment|flat|property', "home_purchase", "Home Purchase / Down-Payment"),
-        (r'car|vehicle|automobile|bike', "vehicle_purchase", "Vehicle / Car Purchase"),
-        (r'marriage|wedding', "wedding", "Marriage / Wedding Expenses"),
-        (r'vacation|travel|holiday', "travel", "Travel / Vacation Fund"),
-        (r'retire(?:ment)?', "retirement", "Retirement Security"),
-        (r'wealth|capital compounding|long term growth', "wealth_creation", "Long-Term Wealth Creation"),
-        (r'income|dividend|regular cash', "income_generation", "Dividend Income Flow"),
-        (r'\b(?:save\s+for|building|build|create|aim\s+for|investing\s+for|setting\s+aside)\s+(?:an?\s+)?(?:emergency|safety\s+buffer)\b|\b(?:goal\s+is|target\s+is)\s+(?:an?\s+)?(?:emergency|safety\s+buffer)\b', "emergency_fund", "Emergency Safety Reserve"),
-    ]
-
-    for pattern, g_type, default_name in goal_triggers:
-        m = re.search(pattern, clean)
-        if m:
-            # Look for horizon and amount near this goal match
-            start_pos = max(0, m.start() - 30)
-            end_pos = min(len(clean), m.end() + 70)
-            window = clean[start_pos:end_pos]
-
-            horizon_m = parse_investment_horizon(window)
-            target_amt = parse_indian_currency_amount(window)
-
-            h_cat = HorizonCategory.NOT_SPECIFIED
-            if horizon_m:
-                if horizon_m <= 36:
-                    h_cat = HorizonCategory.SHORT_TERM
-                elif horizon_m <= 84:
-                    h_cat = HorizonCategory.MEDIUM_TERM
-                else:
-                    h_cat = HorizonCategory.LONG_TERM
-
-            goals.append(ExtractedGoalItem(
-                goal_name=default_name,
-                goal_type=g_type,
-                target_amount=target_amt,
-                horizon_months=horizon_m,
-                horizon_years=round(horizon_m / 12, 1) if horizon_m else None,
-                time_horizon_category=h_cat,
-                source_span=m.group(0),
-                extraction_status=ExtractionStatus.EXPLICIT,
-            ))
-
-    if not goals:
-        horizon_m = parse_investment_horizon(text) or 60
-        default_goal_name = "Long-Term Wealth Creation" if horizon_m > 36 else "Medium-Term Wealth Creation" if horizon_m >= 12 else "Short-Term Wealth Compounding"
-        goals.append(ExtractedGoalItem(
-            goal_name=default_goal_name,
-            goal_type="wealth_creation",
-            horizon_months=horizon_m,
-            horizon_years=round(horizon_m / 12, 1) if horizon_m else 5.0,
-            time_horizon_category=HorizonCategory.LONG_TERM if (horizon_m and horizon_m > 36) else HorizonCategory.MEDIUM_TERM,
-            extraction_status=ExtractionStatus.NORMALIZED_FROM_TEXT,
-        ))
-
-    return goals
-
-
-def extract_existing_holdings(text: str) -> List[ExtractedExistingHolding]:
-    """
-    Dynamically extracts mentioned existing stock holdings with quantities and values
-    from freeform natural language text using database-backed SecurityMasterRepository.
-    No hardcoded ticker whitelists.
-    e.g. 'I already own 50 shares of TCS and 100 shares of Infosys'
-    """
-    clean = text.strip()
-    if not clean:
-        return []
-
-    # Check for holding trigger phrases
-    own_triggers = r'\b(?:already own|already have|currently hold|currently own|existing portfolio of|existing holdings|holding|hold|shares of|units of|my portfolio has)\b'
-    m_trig = re.search(own_triggers, clean, re.IGNORECASE)
-    if not m_trig and not re.search(r'\b\d+\s*(?:shares?|stocks?|units?)\s*(?:of|in)\b', clean, re.IGNORECASE):
-        return []
-
-    holdings: List[ExtractedExistingHolding] = []
-    seen_symbols = set()
-
-    # Split into clauses, protecting comma-formatted numbers like 25,000
-    clauses = re.split(r'(?<!\d)[,;\n](?!\d)|\band\b', clean, flags=re.IGNORECASE)
-    for c in clauses:
-        c_str = c.strip()
-        if not c_str:
-            continue
-        # Extract entities resolved against security master
-        entities = company_resolution_service.extract_and_resolve_companies_from_text(c_str)
-        if not entities:
-            continue
-
-        # Extract quantity if present
-        qty = None
-        qm = re.search(r'([a-zA-Z0-9\.\-]+)\s*(?:shares?|units?|stocks?|equities)\b', c_str, re.IGNORECASE)
-        if qm:
-            raw_q = qm.group(1).strip()
-            v = words_to_number(raw_q)
-            if v is None:
-                try:
-                    v = float(raw_q)
-                except ValueError:
-                    pass
-            if v and v > 0:
-                qty = int(round(v))
-
-        # Extract monetary value if present (e.g. ₹25,000 in ITC)
-        val = None
-        vm = re.search(r'(?:₹|rs\.?|inr)\s*([0-9\.,]+|\b(?:one|two|three|four|five|ten|twenty|fifty|hundred|thousand|lakh)\b[\w\s\.-]*)', c_str, re.IGNORECASE)
-        if vm:
-            parsed = financial_number_parser.parse_expression(vm.group(0))
-            if parsed and parsed.normalized_value:
-                val = float(parsed.normalized_value)
-
-        for entity in entities:
-            if entity.resolved_symbol and entity.resolved_symbol not in seen_symbols:
-                seen_symbols.add(entity.resolved_symbol)
-                holdings.append(ExtractedExistingHolding(
-                    symbol=entity.resolved_symbol,
-                    company_name=entity.company_name,
-                    exchange=entity.exchange,
-                    quantity=qty,
-                    current_value=val,
-                    source_span=c_str,
-                ))
-
-    return holdings
-
-
-def extract_preferred_securities(text: str, excluded_symbols: Optional[Set[str]] = None) -> List[ExtractedSecurityPreference]:
-    """
-    Extracts positive stock/equity preferences dynamically from text.
-    Uses CompanyResolutionService against the active universe.
-    Filters out existing holdings and explicit exclusions.
-    """
-    clean = text.strip()
-    if not clean:
-        return []
-
-    excluded = excluded_symbols or set()
-    pref_triggers = r'\b(?:include|invest in|exposure to|buy|prefer|interested in|tilt towards|favour|favor|like|love|want|looking for|add)\s+([^.]+)'
-    matches = re.finditer(pref_triggers, clean, re.IGNORECASE)
-
-    pref_list: List[ExtractedSecurityPreference] = []
-    seen = set()
-
-    for m in matches:
-        span = m.group(1)
-        entities = company_resolution_service.extract_and_resolve_companies_from_text(span)
-        for e in entities:
-            if e.resolved_symbol and e.resolved_symbol not in seen and e.resolved_symbol not in excluded:
-                seen.add(e.resolved_symbol)
-                pref_list.append(ExtractedSecurityPreference(
-                    company_name=e.company_name,
-                    resolved_symbol=e.resolved_symbol,
-                    exchange=e.exchange,
-                    bse_code=e.bse_code,
-                    isin=e.isin,
-                    confidence=e.confidence,
-                    source_span=span.strip(),
-                ))
-
-    return pref_list
-
-
-def extract_sector_constraints(text: str) -> List[ExtractedSectorConstraint]:
-    """
-    Extracts quantitative sector constraints, e.g.:
-    - 'Do not allocate more than 20% to the banking sector.' -> sector='Financial Services', operator='LTE', value=20.0
-    - 'At least 15% in IT.' -> sector='Information Technology', operator='GTE', value=15.0
-    - 'Cap energy sector at 10%.' -> sector='Energy & Power', operator='LTE', value=10.0
-    """
-    clean = text.strip()
-    if not clean:
-        return []
-
-    constraints: List[ExtractedSectorConstraint] = []
-    clauses = re.split(r'[.;\n]', clean)
-    sorted_aliases = sorted(CANONICAL_SECTORS.keys(), key=lambda x: len(x), reverse=True)
-
-    seen_sectors = set()
-
-    for c in clauses:
-        c_low = c.lower().strip()
-        if not c_low:
-            continue
-
-        matched_sectors = set()
-        for alias in sorted_aliases:
-            if re.search(r'\b' + re.escape(alias) + r'\b', c_low):
-                if alias == 'it' and not (re.search(r'\bIT\b', c) or 'tech' in c_low or 'software' in c_low or 'information technology' in c_low):
-                    continue
-                matched_sectors.add(CANONICAL_SECTORS[alias])
-
-        if not matched_sectors:
-            continue
-
-        # Check if the clause contains a percentage or comparison
-        if '%' in c or 'percent' in c_low or 'pct' in c_low or any(op_w in c_low for op_w in ['more than', 'less than', 'at most', 'at least', 'cap', 'limit', 'exceed', 'up to']):
-            parsed = financial_number_parser.parse_expression(c)
-            if parsed and (parsed.semantic_type == "PERCENTAGE" or parsed.unit == "PERCENT" or '%' in c or 'percent' in c_low):
-                val = parsed.normalized_value if parsed.normalized_value is not None else (parsed.max_value or 20.0)
-                op = parsed.comparison_operator.value
-                for sec in matched_sectors:
-                    if sec not in seen_sectors:
-                        seen_sectors.add(sec)
-                        constraints.append(ExtractedSectorConstraint(
-                            sector=sec,
-                            operator=op,
-                            value=val,
-                            unit="PERCENT",
-                            source_span=c.strip(),
-                        ))
-
-    return constraints
-
-
-def detect_contradictions(text: str) -> List[ContradictionItem]:
-    """
-    Detects financial contradictions (e.g., high returns without taking any risk).
-    """
-    clean = text.lower()
-    contradictions = []
-
-    # Conflict 1: High Returns vs Zero Risk
-    has_high_returns = any(w in clean for w in ["high return", "highest return", "maximum return", "aggressive return", "beat the market"])
-    has_zero_risk = any(w in clean for w in ["no risk", "zero risk", "without losing money", "cannot afford to lose", "don't want to lose money", "protect all capital"])
-
-    if has_high_returns and has_zero_risk:
-        contradictions.append(ContradictionItem(
-            conflict_code="CONFLICT_HIGH_RETURNS_ZERO_RISK",
-            title="Conflicting Risk-Return Expectations",
-            description="You indicated a desire for high returns while stating an unwillingness to take any investment risk.",
-            conflicting_elements=["High returns", "Zero investment risk"],
-            suggested_tradeoff_resolution="In financial markets, higher potential returns require absorbing market price fluctuations. Would you prefer a Moderate/Growth posture aiming for higher returns, or a Conservative posture prioritizing capital protection with lower returns?",
-        ))
-
-    return contradictions
-
-
-def deterministic_extract_investor_profile(text: str) -> StructuredInvestorProfile:
-    """
-    High-fidelity deterministic rule-based extractor with full evidence traceability.
-    """
-    lower = text.lower()
-
-    # 1. Capital & Contribution
-    contrib_type, lump_sum, monthly = parse_contribution_type(text)
+    clean_text = (text or "").strip()
+    if len(clean_text) > MAX_NLP_INPUT_LENGTH:
+        raise ValueError(f"Natural language input exceeds maximum allowed length of {MAX_NLP_INPUT_LENGTH} characters.")
+
+    fingerprint = compute_input_fingerprint(clean_text, analysis_mode=analysis_mode)
+
+    if not clean_text:
+        empty_prof = StructuredInvestorProfile(
+            request_id=request_id,
+            input_revision=input_revision,
+            input_fingerprint=fingerprint,
+            analysis_mode=analysis_mode if analysis_mode in ("replace", "continue") else "replace",
+            cleaned_user_prompt="",
+            validation_warnings=["No investment description provided yet. Please enter your requirements."],
+            field_evidence={
+                "investment_amount": ExtractedFieldMeta(
+                    field_name="investment_amount",
+                    status=FieldCompletenessStatus.NOT_PROVIDED,
+                    extraction_status=ExtractionStatus.NOT_PROVIDED,
+                    validation_status=ValidationStatus.MISSING,
+                    data_type="number",
+                ),
+                "investment_horizon": ExtractedFieldMeta(
+                    field_name="investment_horizon",
+                    status=FieldCompletenessStatus.NOT_PROVIDED,
+                    extraction_status=ExtractionStatus.NOT_PROVIDED,
+                    validation_status=ValidationStatus.MISSING,
+                    data_type="integer",
+                ),
+                "risk_preference": ExtractedFieldMeta(
+                    field_name="risk_preference",
+                    status=FieldCompletenessStatus.NOT_PROVIDED,
+                    extraction_status=ExtractionStatus.NOT_PROVIDED,
+                    validation_status=ValidationStatus.MISSING,
+                    data_type="string",
+                ),
+            },
+            extraction_method="deterministic_structured_extractor",
+        )
+        return evaluate_completeness_and_clarifications(empty_prof)
+
+    warnings: List[str] = []
+    warnings.extend(detect_prompt_injection(clean_text))
+
+    personal_details: ExtractedPersonalDetails = extract_personal_details(clean_text)
     field_evidence: Dict[str, ExtractedFieldMeta] = {}
 
-    if lump_sum is not None:
-        capital_details = ExtractedCapitalDetails(
-            initial_lump_sum=lump_sum,
-            monthly_contribution=monthly,
-            contribution_type=contrib_type,
-            currency_code="INR",
-            source_span=f"₹{lump_sum:,.0f}",
-        )
-        field_evidence["investment_amount"] = ExtractedFieldMeta(
-            field_name="investment_amount",
-            value=lump_sum,
-            data_type="number",
+    if personal_details.full_name:
+        field_evidence["full_name"] = ExtractedFieldMeta(
+            field_name="full_name",
+            value=personal_details.full_name,
+            normalized_value=personal_details.full_name,
+            data_type="string",
+            status=FieldCompletenessStatus.PROVIDED,
             extraction_status=ExtractionStatus.EXPLICIT,
             validation_status=ValidationStatus.VALID,
-            source_span=f"₹{lump_sum:,.0f}",
+            source_span=personal_details.source_spans.get("full_name"),
+            source_type="explicit",
+            extraction_source="deterministic",
+            is_explicit=True,
         )
-    elif monthly is not None:
-        capital_details = ExtractedCapitalDetails(
-            initial_lump_sum=None,
-            monthly_contribution=monthly,
-            contribution_type=ContributionType.MONTHLY_SIP,
-            currency_code="INR",
-            source_span=f"₹{monthly:,.0f}/month",
-        )
-        field_evidence["monthly_contribution"] = ExtractedFieldMeta(
-            field_name="monthly_contribution",
-            value=monthly,
-            data_type="number",
-            extraction_status=ExtractionStatus.EXPLICIT,
+    if personal_details.age is not None:
+        is_der_age = bool(personal_details.birth_year or "next year" in (personal_details.source_spans.get("age") or "").lower())
+        field_evidence["age"] = ExtractedFieldMeta(
+            field_name="age",
+            value=personal_details.age,
+            normalized_value=personal_details.age,
+            data_type="integer",
+            status=FieldCompletenessStatus.DERIVED if is_der_age else FieldCompletenessStatus.PROVIDED,
+            extraction_status=ExtractionStatus.DERIVED if is_der_age else ExtractionStatus.EXPLICIT,
             validation_status=ValidationStatus.VALID,
-            source_span=f"₹{monthly:,.0f} per month",
+            source_span=personal_details.source_spans.get("age"),
+            source_type="derived" if is_der_age else "explicit",
+            extraction_source="derived" if is_der_age else "deterministic",
+            is_explicit=not is_der_age,
+            is_derived=is_der_age,
         )
-        field_evidence["investment_amount"] = ExtractedFieldMeta(
-            field_name="investment_amount",
-            value=monthly,
-            data_type="number",
-            extraction_status=ExtractionStatus.EXPLICIT,
+    elif personal_details.age_range_label:
+        field_evidence["age"] = ExtractedFieldMeta(
+            field_name="age",
+            value=personal_details.age_range_label,
+            normalized_value=None,
+            data_type="string",
+            status=FieldCompletenessStatus.PROVIDED,
+            extraction_status=ExtractionStatus.NORMALIZED_FROM_TEXT,
             validation_status=ValidationStatus.VALID,
-            source_span=f"₹{monthly:,.0f} per month",
+            source_span=personal_details.source_spans.get("age_range_label"),
+            source_type="explicit",
+            extraction_source="deterministic",
+            is_explicit=True,
+            is_approximate=True,
         )
     else:
-        capital_details = ExtractedCapitalDetails(
-            initial_lump_sum=None,
-            contribution_type=ContributionType.NOT_SPECIFIED,
+        field_evidence["age"] = ExtractedFieldMeta(
+            field_name="age",
+            value=None,
+            data_type="integer",
+            status=FieldCompletenessStatus.NOT_PROVIDED,
+            extraction_status=ExtractionStatus.NOT_PROVIDED,
+            validation_status=ValidationStatus.NOT_APPLICABLE,
         )
+
+    if personal_details.target_retirement_age is not None:
+        field_evidence["target_retirement_age"] = ExtractedFieldMeta(
+            field_name="target_retirement_age",
+            value=personal_details.target_retirement_age,
+            normalized_value=personal_details.potential_retirement_horizon_years,
+            data_type="integer",
+            status=FieldCompletenessStatus.PROVIDED,
+            extraction_status=ExtractionStatus.EXPLICIT,
+            validation_status=ValidationStatus.VALID,
+            source_span=personal_details.source_spans.get("target_retirement_age"),
+            source_type="explicit",
+            extraction_source="deterministic",
+            is_explicit=True,
+        )
+
+    if personal_details.occupation:
+        field_evidence["occupation"] = ExtractedFieldMeta(
+            field_name="occupation",
+            value=personal_details.occupation,
+            normalized_value=personal_details.occupation,
+            data_type="string",
+            status=FieldCompletenessStatus.PROVIDED,
+            extraction_status=ExtractionStatus.EXPLICIT,
+            validation_status=ValidationStatus.VALID,
+            source_span=personal_details.source_spans.get("occupation"),
+            source_type="explicit",
+            extraction_source="deterministic",
+            is_explicit=True,
+        )
+    else:
+        field_evidence["occupation"] = ExtractedFieldMeta(
+            field_name="occupation",
+            value=None,
+            data_type="string",
+            status=FieldCompletenessStatus.NOT_PROVIDED,
+            extraction_status=ExtractionStatus.NOT_PROVIDED,
+            validation_status=ValidationStatus.NOT_APPLICABLE,
+        )
+
+    # 1. Capital, Recurring Frequency, Income vs Savings Separation
+    capital_details, cap_field_status, cap_warning = extract_financial_money_breakdown(clean_text)
+    if cap_warning:
+        warnings.append(cap_warning)
+
+    emg_status, loss_months, liq_months, liq_notes, emg_span = extract_emergency_and_liquidity(clean_text)
+    capital_details.liquidity_needed_months = liq_months
+    capital_details.liquidity_notes = liq_notes
+
+    if capital_details.monthly_contribution is not None and capital_details.initial_lump_sum is None:
+        cap_val: Any = capital_details.monthly_contribution
+    elif capital_details.quarterly_contribution is not None and capital_details.initial_lump_sum is None:
+        cap_val = capital_details.quarterly_contribution
+    elif capital_details.annual_contribution is not None and capital_details.initial_lump_sum is None:
+        cap_val = capital_details.annual_contribution
+    else:
+        cap_val = capital_details.initial_lump_sum
+
+    if cap_field_status == FieldCompletenessStatus.PROVIDED:
+        field_evidence["investment_amount"] = ExtractedFieldMeta(
+            field_name="investment_amount",
+            value=cap_val,
+            normalized_value=cap_val,
+            data_type="number",
+            status=FieldCompletenessStatus.PROVIDED,
+            extraction_status=ExtractionStatus.EXPLICIT,
+            validation_status=ValidationStatus.VALID,
+            source_span=capital_details.source_span,
+            extraction_source="deterministic",
+            is_explicit=True,
+        )
+    elif cap_field_status in (FieldCompletenessStatus.EXPLICITLY_UNDECIDED, FieldCompletenessStatus.EXPLICITLY_DECLINED):
+        ex_st = ExtractionStatus.UNDECIDED if cap_field_status == FieldCompletenessStatus.EXPLICITLY_UNDECIDED else ExtractionStatus.DECLINED
         field_evidence["investment_amount"] = ExtractedFieldMeta(
             field_name="investment_amount",
             value=None,
             data_type="number",
+            status=cap_field_status,
+            extraction_status=ex_st,
+            validation_status=ValidationStatus.REQUIRES_CONFIRMATION,
+            source_span=capital_details.source_span,
+            extraction_source="deterministic",
+            is_explicit=True,
+        )
+    elif cap_field_status in (FieldCompletenessStatus.INVALID, FieldCompletenessStatus.AMBIGUOUS):
+        field_evidence["investment_amount"] = ExtractedFieldMeta(
+            field_name="investment_amount",
+            value=None,
+            data_type="number",
+            status=cap_field_status,
+            extraction_status=ExtractionStatus.NORMALIZED_FROM_TEXT,
+            validation_status=ValidationStatus.INVALID if cap_field_status == FieldCompletenessStatus.INVALID else ValidationStatus.AMBIGUOUS,
+            source_span=capital_details.source_span,
+            extraction_source="deterministic",
+            requires_confirmation=True,
+            validation_warning=cap_warning,
+        )
+    else:
+        field_evidence["investment_amount"] = ExtractedFieldMeta(
+            field_name="investment_amount",
+            value=None,
+            data_type="number",
+            status=FieldCompletenessStatus.NOT_PROVIDED,
             extraction_status=ExtractionStatus.NOT_PROVIDED,
             validation_status=ValidationStatus.REQUIRES_CONFIRMATION,
-            clarification_prompt="How much capital do you plan to invest (e.g. ₹1,00,000 lump sum or ₹10,000/month)?",
+            clarification_prompt="How much capital would you like to invest (one-time or recurring)?",
         )
 
-    # 2. Horizon
-    horizon_months = parse_investment_horizon(text)
-    if horizon_months:
+    if capital_details.monthly_contribution is not None:
+        field_evidence["monthly_contribution"] = ExtractedFieldMeta(
+            field_name="monthly_contribution",
+            value=capital_details.monthly_contribution,
+            normalized_value=capital_details.monthly_contribution,
+            data_type="number",
+            status=FieldCompletenessStatus.PROVIDED,
+            extraction_status=ExtractionStatus.EXPLICIT,
+            validation_status=ValidationStatus.VALID,
+            source_span=capital_details.source_span,
+            extraction_source="deterministic",
+            is_explicit=True,
+        )
+
+    if capital_details.monthly_income is not None:
+        field_evidence["monthly_income"] = ExtractedFieldMeta(
+            field_name="monthly_income",
+            value=capital_details.monthly_income,
+            normalized_value=capital_details.monthly_income,
+            data_type="number",
+            status=FieldCompletenessStatus.PROVIDED,
+            extraction_status=ExtractionStatus.EXPLICIT,
+            validation_status=ValidationStatus.VALID,
+            extraction_source="deterministic",
+            is_explicit=True,
+        )
+
+    # 2. Investment Horizon (Strictly context-anchored; NEVER confused with age/experience/retirement-age!)
+    h_det = extract_investment_horizon_detailed(clean_text)
+    horizon_undecided = h_det["status"] == FieldCompletenessStatus.EXPLICITLY_UNDECIDED
+    horizon_months: Optional[int] = h_det["horizon_months"]
+    horizon_is_approx = bool(h_det["is_approximate"])
+    horizon_span = h_det["source_span"]
+    horizon_source_type = h_det["source_type"]
+    derived_horizon_months: Optional[int] = personal_details.derived_goal_horizon_months
+    ambiguous_initial: List[str] = []
+
+    if horizon_months is not None:
         horizon_years = round(horizon_months / 12.0, 1)
         if horizon_months < 12:
             h_cat = HorizonCategory.SHORT_TERM
@@ -682,654 +544,853 @@ def deterministic_extract_investor_profile(text: str) -> StructuredInvestorProfi
             h_cat = HorizonCategory.MEDIUM_TERM
         else:
             h_cat = HorizonCategory.LONG_TERM
-
+        h_status = FieldCompletenessStatus.PROVIDED
         field_evidence["investment_horizon"] = ExtractedFieldMeta(
             field_name="investment_horizon",
             value=horizon_months,
+            normalized_value=horizon_months,
             data_type="integer",
-            extraction_status=ExtractionStatus.EXPLICIT if any(w in lower for w in ["year", "years", "month", "months"]) else ExtractionStatus.NORMALIZED_FROM_TEXT,
+            status=FieldCompletenessStatus.PROVIDED,
+            extraction_status=(
+                ExtractionStatus.NORMALIZED_FROM_TEXT
+                if horizon_source_type == "normalized"
+                else ExtractionStatus.EXPLICIT
+            ),
             validation_status=ValidationStatus.VALID,
-            source_span=f"{horizon_years} years" if horizon_years >= 1 else f"{horizon_months} months",
+            source_span=horizon_span,
+            source_type=horizon_source_type or "explicit",
+            extraction_source="deterministic",
+            is_explicit=(horizon_source_type == "explicit"),
+            is_approximate=horizon_is_approx,
         )
-    else:
+    elif derived_horizon_months is not None:
         horizon_years = None
         h_cat = HorizonCategory.NOT_SPECIFIED
+        h_status = FieldCompletenessStatus.DERIVED
+        ambiguous_initial.append("investment_horizon")
+        field_evidence["investment_horizon"] = ExtractedFieldMeta(
+            field_name="investment_horizon",
+            value=derived_horizon_months,
+            normalized_value=derived_horizon_months,
+            data_type="integer",
+            status=FieldCompletenessStatus.DERIVED,
+            extraction_status=ExtractionStatus.DERIVED,
+            validation_status=ValidationStatus.REQUIRES_CONFIRMATION,
+            source_span=f"{personal_details.source_spans.get('goal_target_age', '')} (vs age {personal_details.age})".strip(),
+            source_type="derived",
+            extraction_source="derived",
+            is_explicit=False,
+            is_derived=True,
+            is_approximate=True,
+            requires_confirmation=True,
+            clarification_prompt=(
+                f"You noted needing this investment at age {personal_details.goal_target_age} (~{round(derived_horizon_months / 12, 1)} yrs). Please confirm."
+            ),
+        )
+    elif h_det["status"] == FieldCompletenessStatus.AMBIGUOUS:
+        horizon_years = None
+        h_cat = HorizonCategory.NOT_SPECIFIED
+        h_status = FieldCompletenessStatus.AMBIGUOUS
+        ambiguous_initial.append("investment_horizon")
         field_evidence["investment_horizon"] = ExtractedFieldMeta(
             field_name="investment_horizon",
             value=None,
             data_type="integer",
+            status=FieldCompletenessStatus.AMBIGUOUS,
             extraction_status=ExtractionStatus.NOT_PROVIDED,
+            validation_status=ValidationStatus.AMBIGUOUS,
+            requires_confirmation=True,
+            validation_warning=h_det.get("ambiguity_reason"),
+            clarification_prompt="How many specific years or months do you plan to keep this investment?",
+        )
+    else:
+        horizon_years = None
+        h_cat = HorizonCategory.NOT_SPECIFIED
+        h_status = FieldCompletenessStatus.EXPLICITLY_UNDECIDED if horizon_undecided else FieldCompletenessStatus.NOT_PROVIDED
+        field_evidence["investment_horizon"] = ExtractedFieldMeta(
+            field_name="investment_horizon",
+            value=None,
+            data_type="integer",
+            status=h_status,
+            extraction_status=ExtractionStatus.UNDECIDED if horizon_undecided else ExtractionStatus.NOT_PROVIDED,
             validation_status=ValidationStatus.REQUIRES_CONFIRMATION,
-            clarification_prompt="What is your planned investment timeframe or horizon (e.g., 3 years, 5 years)?",
+            clarification_prompt="What is your planned investment timeframe (e.g., 3 years, 5 years)?",
         )
 
-    # 3. Financial Goals
-    goals = extract_multiple_goals(text)
+    # Detect ambiguous unitless numerical tokens ('target of 50', 'I am 29, five, and want to invest')
+    if re.search(r"\btarget\s+of\s+\d+\b", clean_text, re.IGNORECASE):
+        if "investment_horizon" not in ambiguous_initial:
+            ambiguous_initial.append("investment_horizon")
+        warnings.append("'target of ...' did not specify age, amount, or years; clarify what target refers to.")
+        if horizon_months is None and "investment_horizon" in field_evidence:
+            field_evidence["investment_horizon"].status = FieldCompletenessStatus.AMBIGUOUS
+            field_evidence["investment_horizon"].validation_status = ValidationStatus.AMBIGUOUS
+            field_evidence["investment_horizon"].validation_warning = "Unclear whether 'target of ...' is an age, horizon, or INR amount."
+    if re.search(r",\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*,", clean_text, re.IGNORECASE):
+        if cap_field_status == FieldCompletenessStatus.NOT_PROVIDED and horizon_months is None:
+            ambiguous_initial.append("investment_amount")
+            warnings.append("Found a bare number without units (INR, lakhs, or years); clarify amount and horizon.")
+            if "investment_amount" in field_evidence:
+                field_evidence["investment_amount"].status = FieldCompletenessStatus.AMBIGUOUS
+                field_evidence["investment_amount"].validation_status = ValidationStatus.AMBIGUOUS
+                field_evidence["investment_amount"].validation_warning = "Bare number lacks currency or duration unit."
+
+    # 3. Goals (Strict non-fabrication: empty when none stated!)
+    goals = extract_multiple_goals(clean_text)
     field_evidence["financial_goals"] = ExtractedFieldMeta(
         field_name="financial_goals",
-        value=[g.goal_name for g in goals],
+        value=[g.goal_name for g in goals] if goals else None,
+        normalized_value=[g.goal_type for g in goals] if goals else None,
         data_type="list",
-        extraction_status=ExtractionStatus.EXPLICIT if len(goals) > 1 else ExtractionStatus.NORMALIZED_FROM_TEXT,
-        validation_status=ValidationStatus.VALID,
+        status=FieldCompletenessStatus.PROVIDED if goals else FieldCompletenessStatus.NOT_PROVIDED,
+        extraction_status=ExtractionStatus.EXPLICIT if goals else ExtractionStatus.NOT_PROVIDED,
+        validation_status=ValidationStatus.VALID if goals else ValidationStatus.REQUIRES_CONFIRMATION,
+        source_span=", ".join(g.source_span or g.goal_name for g in goals) if goals else None,
+        extraction_source="deterministic" if goals else "none",
+        is_explicit=bool(goals),
     )
 
-    # 4. Risk Details & SEBI Guardrails
-    has_no_emergency = any(w in lower for w in [
-        "no emergency", "zero emergency", "without emergency", "haven't saved", "no backup", "no reserve",
-        "do not have any emergency", "don't have any emergency", "not have an emergency", "not have any emergency",
-    ])
-    m_match = re.search(r'\b(\d+(?:\.\d+)?)[-\s]*months?\s*(?:emergency|reserve|living|savings|fund)', lower)
-    months_mentioned = float(m_match.group(1)) if m_match else None
+    # 4. Experience & Constraints
+    experience, exp_field_status = extract_experience_from_text(clean_text)
+    field_evidence["investment_experience"] = ExtractedFieldMeta(
+        field_name="investment_experience",
+        value=experience.experience_level if exp_field_status == FieldCompletenessStatus.PROVIDED else None,
+        normalized_value=experience.experience_level if exp_field_status == FieldCompletenessStatus.PROVIDED else None,
+        data_type="string",
+        status=exp_field_status,
+        extraction_status=ExtractionStatus.EXPLICIT if exp_field_status == FieldCompletenessStatus.PROVIDED else ExtractionStatus.NOT_PROVIDED,
+        validation_status=ValidationStatus.VALID if exp_field_status == FieldCompletenessStatus.PROVIDED else ValidationStatus.REQUIRES_CONFIRMATION,
+        source_span=experience.source_span,
+        source_type="explicit" if exp_field_status == FieldCompletenessStatus.PROVIDED else None,
+        extraction_source="deterministic" if exp_field_status == FieldCompletenessStatus.PROVIDED else "none",
+        is_explicit=(exp_field_status == FieldCompletenessStatus.PROVIDED),
+        clarification_prompt=(
+            None
+            if exp_field_status == FieldCompletenessStatus.PROVIDED
+            else "What is your investment knowledge and market experience level (beginner, intermediate, or experienced)?"
+        ),
+    )
+    if experience.experience_years is not None:
+        field_evidence["experience_years"] = ExtractedFieldMeta(
+            field_name="experience_years",
+            value=experience.experience_years,
+            normalized_value=experience.experience_years,
+            data_type="number",
+            status=FieldCompletenessStatus.PROVIDED,
+            extraction_status=ExtractionStatus.EXPLICIT,
+            validation_status=ValidationStatus.VALID,
+            source_span=experience.source_span,
+            source_type="explicit",
+            extraction_source="deterministic",
+            is_explicit=True,
+        )
 
-    has_partial_emergency = any(w in lower for w in [
-        "1 month", "2 months", "3 months", "4 months", "partial emergency", "some reserve", "small emergency"
-    ]) or bool(re.search(r'\b[1-4][-\s]*months?\s*(?:emergency|reserve|living|savings|fund)', lower)) or (months_mentioned is not None and 0 < months_mentioned < 6)
+    adv_constraints = extract_portfolio_constraints_and_style(clean_text)
 
-    has_full_emergency = any(w in lower for w in [
-        "6 months", "6-month", "6+ months", "8 months", "8-month", "9 months", "9-month",
-        "full emergency", "emergency reserve", "have emergency fund",
-        "emergency fund covering", "emergency savings", "1 year emergency", "12 months", "dedicated emergency"
-    ]) or bool(re.search(r'\b(?:full\s*)?([6-9]|\d{2})[-\s]*months?\s*(?:emergency|reserve|living|savings|fund)', lower)) or (months_mentioned is not None and months_mentioned >= 6)
-
-    if has_no_emergency:
-        emergency_status = "none"
-        loss_months = 0.0
-    elif has_partial_emergency:
-        emergency_status = "partial"
-        loss_months = months_mentioned if months_mentioned is not None else 3.0
-    elif has_full_emergency:
-        emergency_status = "full"
-        loss_months = months_mentioned if months_mentioned is not None else 6.0
-    else:
-        emergency_status = "unspecified"
-        loss_months = None
-
-    # Stated Risk Tolerance
-    stated_tolerance = None
-    if any(w in lower for w in ["very conservative", "cannot lose", "no loss", "zero risk", "capital preservation", "retiree"]):
-        risk_tier = RiskCategoryEnum.VERY_CONSERVATIVE
-        target_vol = 8.0
-        stated_tolerance = "Very Conservative (Capital Preservation)"
-    elif any(w in lower for w in ["conservative", "low risk", "safety first", "defensive", "stable returns"]):
-        risk_tier = RiskCategoryEnum.CONSERVATIVE
-        target_vol = 10.0
-        stated_tolerance = "Conservative (Low Volatility)"
-    elif any(w in lower for w in ["aggressive", "maximum return", "high risk", "alpha", "risk seeker"]):
-        risk_tier = RiskCategoryEnum.AGGRESSIVE
-        target_vol = 18.0
-        stated_tolerance = "Aggressive (High Return Seeking)"
-    elif any(w in lower for w in ["growth", "high growth", "wealth compounding", "long term wealth"]):
-        risk_tier = RiskCategoryEnum.GROWTH
-        target_vol = 15.0
-        stated_tolerance = "Growth (Capital Compounding)"
-    elif any(w in lower for w in ["moderate", "balanced", "medium risk", "moderate risk"]):
-        risk_tier = RiskCategoryEnum.MODERATE
-        target_vol = 12.5
-        stated_tolerance = "Moderate (Balanced Growth)"
-    else:
-        risk_tier = RiskCategoryEnum.MODERATE
-        target_vol = 12.5
-        stated_tolerance = None
-
-    fiduciary_safeguards = []
-    # SEBI Fiduciary Constraint Override:
-    # Zero emergency fund strictly caps loss capacity to Conservative
-    if emergency_status == "none":
-        if risk_tier in [RiskCategoryEnum.GROWTH, RiskCategoryEnum.AGGRESSIVE, RiskCategoryEnum.MODERATE]:
-            fiduciary_safeguards.append(
-                "SEBI RIA Loss Capacity Rule: Zero emergency reserve detected: Risk capacity capped to CONSERVATIVE under SEBI RIA loss-protection rules (10.0% Target Volatility)."
-            )
-            risk_tier = RiskCategoryEnum.CONSERVATIVE
-            target_vol = 10.0
-
-    # Short Horizon Capping
-    if horizon_months and horizon_months < 24:
-        if risk_tier in [RiskCategoryEnum.GROWTH, RiskCategoryEnum.AGGRESSIVE]:
-            fiduciary_safeguards.append(
-                "Short investment horizon (<24 months) limits direct equity volatility corridor to CONSERVATIVE."
-            )
-            risk_tier = RiskCategoryEnum.CONSERVATIVE
-            target_vol = 10.0
-
-    contradictions = detect_contradictions(text)
-
-    risk_details = ExtractedRiskDetails(
-        stated_tolerance=stated_tolerance,
+    # 5. Separated Risk Assessment (Tolerance vs Capacity vs Requirement)
+    risk_details, contradictions, _ = evaluate_separated_risk_assessment(
+        text=clean_text,
+        horizon_months=horizon_months,
+        goals=goals,
+        emergency_fund_status=emg_status,
         loss_capacity_emergency_months=loss_months,
-        emergency_fund_status=emergency_status,
-        assessed_risk_category=risk_tier,
-        target_volatility_pct=target_vol,
-        is_conflict_detected=len(contradictions) > 0,
-        conflict_description=contradictions[0].description if contradictions else None,
-        fiduciary_safeguards_applied=fiduciary_safeguards,
+        liquidity_needed_months=liq_months,
+        liquidity_notes=liq_notes,
+        experience_level=experience.experience_level,
+        max_single_stock_pct=adv_constraints.get("max_single_stock_pct"),
     )
 
+    field_evidence["emergency_reserve"] = ExtractedFieldMeta(
+        field_name="emergency_reserve",
+        value=emg_status if emg_status != "unspecified" else None,
+        normalized_value=loss_months,
+        data_type="string",
+        status=FieldCompletenessStatus.PROVIDED if emg_status != "unspecified" else FieldCompletenessStatus.NOT_PROVIDED,
+        extraction_status=ExtractionStatus.EXPLICIT if emg_status != "unspecified" else ExtractionStatus.NOT_PROVIDED,
+        validation_status=ValidationStatus.VALID if emg_status != "unspecified" else ValidationStatus.REQUIRES_CONFIRMATION,
+        source_span=emg_span,
+        extraction_source="deterministic" if emg_status != "unspecified" else "none",
+        is_explicit=(emg_status != "unspecified"),
+    )
+
+    risk_status = (
+        FieldCompletenessStatus.CONFLICTING
+        if contradictions
+        else (
+            FieldCompletenessStatus.PROVIDED
+            if risk_details.assessed_risk_category != RiskCategoryEnum.UNASSESSED
+            else (
+                FieldCompletenessStatus.AMBIGUOUS
+                if risk_details.tolerance_category != RiskCategoryEnum.UNASSESSED
+                else FieldCompletenessStatus.NOT_PROVIDED
+            )
+        )
+    )
     field_evidence["risk_preference"] = ExtractedFieldMeta(
         field_name="risk_preference",
-        value=risk_tier.value,
+        value=risk_details.assessed_risk_category.value,
+        normalized_value=risk_details.assessed_risk_category.value,
         data_type="string",
-        extraction_status=ExtractionStatus.EXPLICIT if stated_tolerance else ExtractionStatus.INFERRED,
-        validation_status=ValidationStatus.CONFLICT if contradictions else (ValidationStatus.VALID if stated_tolerance else ValidationStatus.REQUIRES_CONFIRMATION),
-        source_span=stated_tolerance,
-        clarification_prompt=contradictions[0].suggested_tradeoff_resolution if contradictions else None,
+        status=risk_status,
+        extraction_status=ExtractionStatus.EXPLICIT if risk_details.stated_tolerance else ExtractionStatus.NOT_PROVIDED,
+        validation_status=(
+            ValidationStatus.CONFLICT
+            if contradictions
+            else (
+                ValidationStatus.VALID
+                if risk_details.risk_assessment_status == RiskAssessmentStatus.ASSESSED_DETERMINISTICALLY
+                else ValidationStatus.REQUIRES_CONFIRMATION
+            )
+        ),
+        source_span=risk_details.stated_tolerance,
+        extraction_source="derived" if risk_details.assessed_risk_category != RiskCategoryEnum.UNASSESSED else "none",
+        is_derived=(risk_details.assessed_risk_category != RiskCategoryEnum.UNASSESSED),
     )
 
-    # 5. Preferences, Exclusions, Preferred Securities, & Sector Constraints
-    pref_sec, excl_sec, soft_limits = extract_sectors_and_restrictions(text)
-    company_chars = []
+    # 6. Sector Preferences, Exclusions, Holdings, Securities, Quantitative & Conditional Constraints
+    (
+        pref_sec,
+        excl_sec,
+        soft_limits,
+        sec_mode,
+        explicit_clearance,
+        conditional_constraints,
+        lifted_exclusions,
+    ) = extract_sectors_detailed(clean_text)
+
+    lower = clean_text.lower()
+    company_chars: List[str] = []
     if any(w in lower for w in ["fundamental", "strong balance sheet", "fundamentally strong", "quality"]):
         company_chars.append("Fundamentally strong balance sheets")
-    if any(w in lower for w in ["reasonable valuation", "fair value", "low pe", "value"]):
+    if any(w in lower for w in ["reasonable valuation", "fair value", "low pe", "reasonable valuations"]):
         company_chars.append("Reasonable valuation multiples")
     if any(w in lower for w in ["dividend", "high dividend", "yield"]):
         company_chars.append("Consistent dividend track record")
 
-    # 7. Existing Holdings & Preferred Securities
-    existing_holdings = extract_existing_holdings(text)
+    existing_holdings = extract_existing_holdings(clean_text)
     existing_syms = {h.symbol for h in existing_holdings}
-    preferred_securities = extract_preferred_securities(text, excluded_symbols=existing_syms)
-    sector_constraints = extract_sector_constraints(text)
+    excluded_securities = extract_excluded_securities(clean_text)
+    excl_sec_syms = {s.resolved_symbol for s in excluded_securities}
+    preferred_securities = extract_preferred_securities(clean_text, excluded_symbols=existing_syms | excl_sec_syms)
+    sector_constraints = extract_sector_constraints(clean_text)
+
+    if sec_mode == SectorPreferenceMode.AMBIGUOUS and "sector_preferences" not in ambiguous_initial:
+        ambiguous_initial.append("sector_preferences")
 
     preferences = ExtractedInvestmentPreferences(
         preferred_sectors=pref_sec,
         excluded_sectors=excl_sec,
+        sector_preference_mode=sec_mode,
         preferred_securities=preferred_securities,
+        excluded_securities=excluded_securities,
         sector_constraints=sector_constraints,
+        conditional_constraints=conditional_constraints,
         company_characteristics=company_chars,
+        market_cap_preference=adv_constraints.get("market_cap_preference"),
+        rebalancing_preference=adv_constraints.get("rebalancing_preference"),
+        max_single_stock_pct=adv_constraints.get("max_single_stock_pct"),
+        max_sector_pct=adv_constraints.get("max_sector_pct"),
+        target_return_pct=adv_constraints.get("target_return_pct"),
+        max_drawdown_pct=adv_constraints.get("max_drawdown_pct"),
+        min_liquidity_notes=adv_constraints.get("min_liquidity_notes"),
         soft_preferences_notes=f"Limit exposure to: {', '.join(soft_limits)}" if soft_limits else None,
+        explicit_clearance_requested=explicit_clearance,
     )
 
     field_evidence["preferred_sectors"] = ExtractedFieldMeta(
         field_name="preferred_sectors",
         value=pref_sec,
         data_type="list",
-        extraction_status=ExtractionStatus.EXPLICIT if pref_sec else ExtractionStatus.NOT_PROVIDED,
-        validation_status=ValidationStatus.VALID,
+        status=(
+            FieldCompletenessStatus.PROVIDED
+            if (pref_sec or sec_mode in (SectorPreferenceMode.UNRESTRICTED, SectorPreferenceMode.NO_PREFERENCE))
+            else FieldCompletenessStatus.NOT_PROVIDED
+        ),
+        extraction_status=ExtractionStatus.EXPLICIT if pref_sec or explicit_clearance else ExtractionStatus.NOT_PROVIDED,
+        validation_status=ValidationStatus.AMBIGUOUS if sec_mode == SectorPreferenceMode.AMBIGUOUS else ValidationStatus.VALID,
+        extraction_source="deterministic" if pref_sec or explicit_clearance else "none",
+        is_explicit=bool(pref_sec or explicit_clearance),
     )
     field_evidence["excluded_sectors"] = ExtractedFieldMeta(
         field_name="excluded_sectors",
         value=excl_sec,
         data_type="list",
-        extraction_status=ExtractionStatus.EXPLICIT if excl_sec else ExtractionStatus.NOT_PROVIDED,
+        status=(
+            FieldCompletenessStatus.PROVIDED
+            if (excl_sec or explicit_clearance or lifted_exclusions)
+            else FieldCompletenessStatus.NOT_PROVIDED
+        ),
+        extraction_status=ExtractionStatus.EXPLICIT if (excl_sec or explicit_clearance) else ExtractionStatus.NOT_PROVIDED,
         validation_status=ValidationStatus.VALID,
+        extraction_source="deterministic" if (excl_sec or explicit_clearance) else "none",
+        is_explicit=bool(excl_sec or explicit_clearance),
     )
     if preferred_securities:
         field_evidence["preferred_securities"] = ExtractedFieldMeta(
             field_name="preferred_securities",
             value=[f"{p.company_name} ({p.resolved_symbol})" for p in preferred_securities],
             data_type="list",
+            status=FieldCompletenessStatus.PROVIDED,
             extraction_status=ExtractionStatus.EXPLICIT,
             validation_status=ValidationStatus.VALID,
+            extraction_source="deterministic",
+            is_explicit=True,
         )
     if sector_constraints:
         field_evidence["sector_constraints"] = ExtractedFieldMeta(
             field_name="sector_constraints",
             value=[f"{sc.sector} {sc.operator} {sc.value}{sc.unit}" for sc in sector_constraints],
             data_type="list",
+            status=FieldCompletenessStatus.PROVIDED,
             extraction_status=ExtractionStatus.EXPLICIT,
             validation_status=ValidationStatus.VALID,
+            extraction_source="deterministic",
+            is_explicit=True,
         )
 
-    # 6. Experience & Knowledge
-    # Explicit negative/beginner phrases override substrings like "mutual fund" in "no experience in mutual funds"
-    has_no_experience = any(p in lower for p in [
-        "no experience", "zero experience", "never invested", "first time", "first-time",
-        "new to", "novice", "beginner", "no knowledge", "little to no experience",
-        "fd only", "only bank fds", "only deposits", "only fixed deposit", "bank deposits only",
-        "no previous investment"
-    ])
-    has_experienced = any(w in lower for w in ["experienced", "actively trade", "direct equity", "direct stocks", "seasoned", "advanced"])
-    has_intermediate = (
-        any(w in lower for w in ["invest in mutual fund", "have mutual fund", "some experience", "invested before", "intermediate"])
-        or (any(w in lower for w in ["mutual fund", "sip", "sips", "index fund"]) and not has_no_experience)
-    )
-    has_beginner = has_no_experience or any(w in lower for w in ["beginner", "new to", "first time", "novice", "never invested", "fd only"])
+    # Validate max stock/sector caps requested against Lucid ceilings
+    if preferences.max_single_stock_pct and preferences.max_single_stock_pct > 25.0:
+        warnings.append(
+            f"Requested single-stock ceiling of {preferences.max_single_stock_pct:.0f}% exceeds Lucid's hard policy ceiling of 25.0%; 25.0% will apply."
+        )
+    if preferences.max_sector_pct and preferences.max_sector_pct > 40.0:
+        warnings.append(
+            f"Requested sector ceiling of {preferences.max_sector_pct:.0f}% exceeds Lucid's hard policy ceiling of 40.0%; 40.0% will apply."
+        )
 
-    if has_experienced and not has_no_experience:
-        exp_lvl = "experienced"
-        know_lvl = "advanced"
-        exp_status = ExtractionStatus.EXPLICIT
-        exp_val = ValidationStatus.VALID
-        exp_prompt = None
-    elif has_intermediate:
-        exp_lvl = "intermediate"
-        know_lvl = "intermediate"
-        exp_status = ExtractionStatus.EXPLICIT
-        exp_val = ValidationStatus.VALID
-        exp_prompt = None
-    elif has_beginner:
-        exp_lvl = "beginner"
-        know_lvl = "basic"
-        exp_status = ExtractionStatus.EXPLICIT
-        exp_val = ValidationStatus.VALID
-        exp_prompt = None
-    else:
-        exp_lvl = "unspecified"
-        know_lvl = "unspecified"
-        exp_status = ExtractionStatus.NOT_PROVIDED
-        exp_val = ValidationStatus.REQUIRES_CONFIRMATION
-        exp_prompt = "What is your investment knowledge and market experience level (e.g., beginner, mutual funds, direct stocks)?"
-
-    experience = ExtractedInvestorExperience(
-        experience_level=exp_lvl if exp_status != ExtractionStatus.NOT_PROVIDED else "unspecified",
-        knowledge_level=know_lvl if exp_status != ExtractionStatus.NOT_PROVIDED else "unspecified",
-        source_span=exp_lvl if exp_status != ExtractionStatus.NOT_PROVIDED else None,
-    )
-    field_evidence["investment_experience"] = ExtractedFieldMeta(
-        field_name="investment_experience",
-        value=exp_lvl if exp_status != ExtractionStatus.NOT_PROVIDED else None,
-        data_type="string",
-        extraction_status=exp_status,
-        validation_status=exp_val,
-        clarification_prompt=exp_prompt,
-    )
-
-    # 8. Check Missing Mandatory Fields
-    missing_mandatory = []
-    if capital_details.initial_lump_sum is None and capital_details.monthly_contribution is None:
-        missing_mandatory.append("investment_amount")
-    if horizon_months is None:
-        missing_mandatory.append("investment_horizon")
-    if stated_tolerance is None:
-        missing_mandatory.append("risk_preference")
-    if exp_status == ExtractionStatus.NOT_PROVIDED:
-        missing_mandatory.append("investment_experience")
-
-    # Generate targeted follow-up questions
-    clarifications = []
-    if "investment_horizon" in missing_mandatory:
-        clarifications.append("How long are you planning to stay invested (e.g., 3 years, 5 years)?")
-    if "investment_amount" in missing_mandatory:
-        clarifications.append("How much capital do you plan to invest initially or per month?")
-    if "risk_preference" in missing_mandatory:
-        clarifications.append("What is your comfort level with market volatility (Conservative, Moderate, or Growth)?")
-    if contradictions:
-        clarifications.append(contradictions[0].suggested_tradeoff_resolution)
-
-    # Fiduciary audit notes
-    audit_notes = []
-    if capital_details.initial_lump_sum:
-        audit_notes.append(f"Identified capital: ₹{capital_details.initial_lump_sum:,.0f} (Lump-Sum contribution).")
-    elif capital_details.monthly_contribution:
-        audit_notes.append(f"Identified recurring SIP contribution: ₹{capital_details.monthly_contribution:,.0f} per month.")
+    # Audit Notes
+    audit_notes: List[str] = []
+    if capital_details.initial_lump_sum is not None:
+        audit_notes.append(f"Identified investable capital: ₹{capital_details.initial_lump_sum:,.0f}.")
+    if capital_details.monthly_contribution is not None:
+        audit_notes.append(f"Identified monthly SIP commitment: ₹{capital_details.monthly_contribution:,.0f}/month.")
+    if capital_details.quarterly_contribution is not None:
+        audit_notes.append(f"Identified quarterly contribution: ₹{capital_details.quarterly_contribution:,.0f}/quarter.")
+    if capital_details.annual_contribution is not None:
+        audit_notes.append(f"Identified annual contribution: ₹{capital_details.annual_contribution:,.0f}/year.")
+    if capital_details.capital_status == CapitalAvailabilityStatus.UNDECIDED:
+        audit_notes.append("Capital marked undecided by investor; concrete share quantities cannot be generated yet.")
+    if capital_details.capital_status == CapitalAvailabilityStatus.REFUSED_TO_DISCLOSE:
+        audit_notes.append("Investor declined to disclose capital amount; share quantities remain pending.")
+    if capital_details.monthly_income is not None and capital_details.initial_lump_sum is None and capital_details.monthly_contribution is None:
+        audit_notes.append(f"Recorded monthly income ₹{capital_details.monthly_income:,.0f} separately from investable capital.")
 
     if horizon_months:
         audit_notes.append(f"Target horizon: {horizon_months} months ({round(horizon_months / 12, 1)} years).")
     else:
-        audit_notes.append("Notice: Investment horizon not explicitly stated; requires investor clarification.")
+        audit_notes.append("Investment horizon not provided; required before final equity suitability.")
 
-    audit_notes.append(f"Assessed Risk Tier: {risk_tier.value.upper()} ({target_vol}% Target Volatility corridor).")
-    audit_notes.extend(fiduciary_safeguards)
+    if risk_details.assessed_risk_category != RiskCategoryEnum.UNASSESSED:
+        audit_notes.append(
+            f"Assessed Risk Tier: {risk_details.assessed_risk_category.value.upper()} "
+            f"({risk_details.target_volatility_pct}% Target Volatility corridor; Tolerance={risk_details.tolerance_category.value}, Capacity={risk_details.risk_capacity_status})."
+        )
+    else:
+        audit_notes.append(
+            f"Risk Profile Pending ({risk_details.risk_assessment_status.value}): insufficient or conflicting inputs to classify safely."
+        )
+    audit_notes.extend(risk_details.fiduciary_safeguards_applied)
 
     if pref_sec:
         audit_notes.append(f"Recognized sector preferences: {', '.join(pref_sec)}.")
     if excl_sec:
         audit_notes.append(f"Active negative sector exclusions: {', '.join(excl_sec)}.")
+    if explicit_clearance:
+        audit_notes.append("Investor explicitly removed sector restrictions (all eligible sectors considered).")
     if soft_limits:
         audit_notes.append(f"Soft exposure limits noted: {', '.join(soft_limits)}.")
+    if conditional_constraints:
+        audit_notes.append(f"Conditional rules recorded: {'; '.join(c.condition_text for c in conditional_constraints)}.")
     if preferred_securities:
-        pref_names = [f"{p.company_name} ({p.resolved_symbol})" for p in preferred_securities]
-        audit_notes.append(f"Preferred equities identified: {', '.join(pref_names)}.")
+        audit_notes.append("Preferred equities identified: " + ", ".join(f"{p.company_name} ({p.resolved_symbol})" for p in preferred_securities) + ".")
+    if excluded_securities:
+        audit_notes.append("Excluded equities identified: " + ", ".join(f"{s.company_name} ({s.resolved_symbol})" for s in excluded_securities) + ".")
     if sector_constraints:
-        sc_descs = [f"{sc.sector} {sc.operator} {sc.value}{sc.unit}" for sc in sector_constraints]
-        audit_notes.append(f"Quantitative sector exposure constraints: {', '.join(sc_descs)}.")
+        audit_notes.append("Quantitative sector exposure constraints: " + ", ".join(f"{sc.sector} {sc.operator} {sc.value}{sc.unit}" for sc in sector_constraints) + ".")
     if existing_holdings:
-        syms = [h.symbol for h in existing_holdings]
-        audit_notes.append(f"Existing holdings identified for separate portfolio diagnosis: {', '.join(syms)}.")
-
-    is_ready = (len(missing_mandatory) == 0 and len(contradictions) == 0)
+        audit_notes.append("Existing holdings identified for separate portfolio diagnosis: " + ", ".join(h.symbol for h in existing_holdings) + ".")
 
     profile = StructuredInvestorProfile(
-        portfolio_name=f"AI {risk_tier.value.capitalize()} Equity Basket",
+        request_id=request_id,
+        input_revision=input_revision,
+        input_fingerprint=fingerprint,
+        analysis_mode=analysis_mode if analysis_mode in ("replace", "continue") else "replace",
+        portfolio_name=(
+            f"AI {risk_details.assessed_risk_category.value.capitalize()} Equity Basket"
+            if risk_details.assessed_risk_category != RiskCategoryEnum.UNASSESSED
+            else None
+        ),
+        personal_details=personal_details,
         capital=capital_details,
         horizon_months=horizon_months,
         horizon_years=horizon_years,
+        horizon_is_approximate=horizon_is_approx,
+        horizon_source_span=horizon_span,
+        derived_horizon_months=derived_horizon_months,
         horizon_category=h_cat,
+        horizon_status=h_status,
         goals=goals,
         risk=risk_details,
         preferences=preferences,
         experience=experience,
         existing_holdings=existing_holdings,
-        cleaned_user_prompt=text.strip(),
-        is_ready_for_recommendation=is_ready,
-        missing_mandatory_fields=missing_mandatory,
+        cleaned_user_prompt=clean_text,
+        ambiguous_fields=ambiguous_initial,
         contradictions=contradictions,
-        clarification_questions=clarifications,
+        validation_warnings=warnings,
+        unsupported_requirements=adv_constraints.get("unsupported_requirements", []),
         fiduciary_audit_notes=audit_notes,
         field_evidence=field_evidence,
-        extraction_method="dynamic_heuristic_nlp_extractor",
-        confidence_score=0.90 if is_ready else 0.75,
+        extraction_method="deterministic_structured_extractor",
+        extraction_metadata={
+            "llm_used": False,
+            "llm_status": "deterministic_only",
+            "lifted_exclusions": sorted(lifted_exclusions),
+        },
     )
+    return evaluate_completeness_and_clarifications(profile)
 
-    return profile
+
+def _sanitize_unsupported_claims(notes: List[str], warnings: List[str]) -> List[str]:
+    """Strips unverified financial guarantees or compliance overclaims injected by LLM."""
+    cleaned: List[str] = []
+    for n in notes:
+        low = n.lower()
+        if any(re.search(pat, low) for pat in _UNSUPPORTED_FINANCIAL_CLAIM_PATTERNS):
+            warnings.append("Removed unsupported guarantee/compliance claim from model narrative output.")
+            continue
+        cleaned.append(n)
+    return cleaned
 
 
-def extract_investor_profile_nlp(text: str, db: Optional[Session] = None) -> StructuredInvestorProfile:
+def _verify_sector_span_present(sector_name: str, source_spans: Dict[str, str], text: str, det_allowed: List[str]) -> bool:
     """
-    Main extraction pipeline:
-    1. Runs configured Gemini LLM (default Gemini 4 Hydrogen XHIGH) structured reasoning with JSON prompt.
-    2. Falls back gracefully to deterministic rule extractor upon rate limit, timeout, or failure.
-    3. Maps extracted profile to active PostgreSQL RiskQuestion and RiskQuestionOption UUIDs.
+    Prevents hallucinated sector preferences (e.g. 'software architect' -> IT or 'bank FDs' -> Financial Services)
+    by verifying either the deterministic parser found that sector OR an explicit non-occupation span exists.
     """
-    if not text or len(text.strip()) < 3:
-        raise ValueError("Natural language description must contain at least 3 characters.")
+    if sector_name in det_allowed:
+        return True
+    # Only accept extra canonical sector if explicit sector preference phrase actually mentions an alias
+    lower = text.lower()
+    if any(bad in lower for bad in ["software architect", "software engineer", "bank fd", "bank fds"]):
+        # Check whether an explicit investment verb precedes the sector
+        pref_phrase = bool(
+            re.search(
+                r"\b(?:prefer|include|exposure\s+to|invest\s+in|focus\s+on|tilt\s+towards|like|love)\b[^.;\n]*"
+                + re.escape(sector_name.split()[0].lower()),
+                lower,
+            )
+        )
+        return pref_phrase
+    return False
 
+
+def _invoke_llm_for_chunk(
+    chunk_text: str,
+    *,
+    user_id: Optional[str] = None,
+) -> Tuple[Optional[_LLMExtractionPayload], Optional[str], str]:
+    """Invokes configured Gemini model on a bounded untrusted chunk using the central prompt registry."""
+    try:
+        from backend.services.llm_governance import llm_governance, extract_llm_response_text
+        from backend.agent.prompts import get_prompt_spec, escape_untrusted_text
+    except ImportError:
+        from services.llm_governance import llm_governance, extract_llm_response_text
+        from agent.prompts import get_prompt_spec, escape_untrusted_text
+
+    llm_governance.sync_from_settings(settings)
     llm = get_llm()
-    profile = None
+    if not llm:
+        _, reason = llm_governance.is_available(user_id=user_id)
+        return None, reason or "no_api_key_configured", "deterministic_structured_extractor"
+    if user_id:
+        allowed_u, reason_u = llm_governance.is_available(user_id=user_id)
+        if not allowed_u:
+            llm_governance.record_fallback(reason_u or "user_daily_llm_limit_exceeded")
+            return None, reason_u or "user_daily_llm_limit_exceeded", "deterministic_structured_extractor"
 
-    if llm:
-        import time as _time
-        try:
-            from backend.services.llm_governance import llm_governance, extract_llm_response_text
-        except ImportError:
-            from services.llm_governance import llm_governance, extract_llm_response_text
+    used_model = str(getattr(llm, "model", None) or getattr(settings, "llm_model", "gemini-4-hydrogen") or "gemini-4-hydrogen")
+    _t0 = _time.perf_counter()
+    llm_governance.record_attempt(user_id=user_id)
+    try:
+        from langchain_core.messages import SystemMessage, HumanMessage
 
-        _t0 = _time.perf_counter()
-        llm_governance.record_attempt()
-        try:
-            from langchain_core.messages import SystemMessage, HumanMessage
+        prompt_spec = get_prompt_spec("nlp_profile_extractor")
+        safe_user_payload = escape_untrusted_text(chunk_text, "UNTRUSTED_INVESTOR_TEXT")
+        resp = llm.invoke([
+            SystemMessage(content=prompt_spec.system_prompt),
+            HumanMessage(content=safe_user_payload),
+        ])
+        llm_governance.record_success(
+            resp,
+            node_name="nlp_profile_extractor",
+            model=used_model,
+            latency_ms=(_time.perf_counter() - _t0) * 1000.0,
+            user_id=user_id,
+        )
+        raw = extract_llm_response_text(resp)
+        clean_json = raw.strip()
+        if clean_json.startswith("```"):
+            clean_json = re.sub(r"^```(?:json)?\n?", "", clean_json)
+            clean_json = re.sub(r"\n?```$", "", clean_json)
 
-            prompt = (
-                "You are an expert SEBI-registered fiduciary financial adviser in India.\n"
-                "Extract structured investor information from the user statement into valid JSON with this exact schema:\n"
-                "{\n"
-                '  "initial_lump_sum": float or null,\n'
-                '  "monthly_contribution": float or null,\n'
-                '  "contribution_type": "LUMP_SUM" | "MONTHLY_SIP" | "BOTH" | "NOT_SPECIFIED",\n'
-                '  "horizon_months": int or null,\n'
-                '  "stated_risk_tolerance": string or null,\n'
-                '  "risk_category": "very_conservative" | "conservative" | "moderate" | "growth" | "aggressive",\n'
-                '  "emergency_fund_status": "full" | "partial" | "none" | "unspecified",\n'
-                '  "experience_level": "beginner" | "intermediate" | "experienced",\n'
-                '  "knowledge_level": "basic" | "intermediate" | "advanced",\n'
-                '  "goals": [{"goal_name": string, "goal_type": string, "horizon_months": int or null}],\n'
-                '  "preferred_sectors": [string],\n'
-                '  "excluded_sectors": [string],\n'
-                '  "company_characteristics": [string],\n'
-                '  "existing_holdings": [{"symbol": string, "company_name": string}],\n'
-                '  "has_contradiction": bool,\n'
-                '  "contradiction_notes": string or null\n'
-                "}\n"
-                "Rules:\n"
-                "1. If user says '10k every month', set monthly_contribution=10000 and contribution_type='MONTHLY_SIP' (NOT lump sum).\n"
-                "2. If user mentions 'no emergency fund', risk_category MUST NOT exceed 'conservative'.\n"
-                "3. If user wants high returns with zero risk, set has_contradiction=true.\n"
-                "4. Distinguish age (e.g. 30 years old) from investment horizon (5 years).\n"
-            )
-
-            resp = llm.invoke([
-                SystemMessage(content=prompt),
-                HumanMessage(content=f"Investor Text:\n'''{text}'''"),
-            ])
-            used_model = str(getattr(llm, "model", None) or getattr(settings, "llm_model", "gemini-4-hydrogen") or "gemini-4-hydrogen")
-            llm_governance.record_success(
-                resp,
-                node_name="nlp_profile_extractor",
-                model=used_model,
-                latency_ms=(_time.perf_counter() - _t0) * 1000.0,
-            )
-            raw = extract_llm_response_text(resp)
-            clean_json = raw.strip()
-            if clean_json.startswith("```"):
-                clean_json = re.sub(r"^```(?:json)?\n?", "", clean_json)
-                clean_json = re.sub(r"\n?```$", "", clean_json)
-
-            data = json.loads(clean_json)
-
-            # Build profile from model output using deterministic engine as validation backbone
-            det_profile = deterministic_extract_investor_profile(text)
-
-            # Apply model overrides where valid
-            if data.get("initial_lump_sum") is not None:
-                det_profile.capital.initial_lump_sum = float(data["initial_lump_sum"])
-                det_profile.capital.contribution_type = ContributionType.LUMP_SUM
-            if data.get("monthly_contribution") is not None:
-                det_profile.capital.monthly_contribution = float(data["monthly_contribution"])
-                det_profile.capital.contribution_type = ContributionType.MONTHLY_SIP
-
-            if data.get("horizon_months") is not None:
-                det_profile.horizon_months = int(data["horizon_months"])
-                det_profile.horizon_years = round(int(data["horizon_months"]) / 12, 1)
-
-            if data.get("preferred_sectors"):
-                norm_pref = [CANONICAL_SECTORS.get(s.lower().strip(), s.strip()) for s in data["preferred_sectors"] if s]
-                if norm_pref:
-                    det_profile.preferences.preferred_sectors = sorted(list(set(norm_pref)))
-                    if "preferred_sectors" in det_profile.field_evidence:
-                        det_profile.field_evidence["preferred_sectors"].value = det_profile.preferences.preferred_sectors
-
-            if data.get("excluded_sectors"):
-                norm_excl = [CANONICAL_SECTORS.get(s.lower().strip(), s.strip()) for s in data["excluded_sectors"] if s]
-                if norm_excl:
-                    det_profile.preferences.excluded_sectors = sorted(list(set(norm_excl)))
-                    if "excluded_sectors" in det_profile.field_evidence:
-                        det_profile.field_evidence["excluded_sectors"].value = det_profile.preferences.excluded_sectors
-
-            if data.get("risk_category"):
-                rc_str = str(data["risk_category"]).lower().strip()
-                for rc_enum in RiskCategoryEnum:
-                    if rc_enum.value == rc_str:
-                        det_profile.risk.assessed_risk_category = rc_enum
-                        if "risk_preference" in det_profile.field_evidence:
-                            det_profile.field_evidence["risk_preference"].value = rc_enum.value
-                        break
-
-            if data.get("emergency_fund_status"):
-                emg_str = str(data["emergency_fund_status"]).lower().strip()
-                if emg_str in ["full", "partial", "none", "unspecified"]:
-                    det_profile.risk.emergency_fund_status = emg_str
-
-            if data.get("experience_level"):
-                exp_str = str(data["experience_level"]).lower().strip()
-                if exp_str in ["beginner", "intermediate", "experienced"]:
-                    det_profile.experience.experience_level = exp_str
-                    if "investment_experience" in det_profile.field_evidence:
-                        det_profile.field_evidence["investment_experience"].value = exp_str
-
-            if data.get("knowledge_level"):
-                know_str = str(data["knowledge_level"]).lower().strip()
-                if know_str in ["basic", "intermediate", "advanced"]:
-                    det_profile.experience.knowledge_level = know_str
-
-            if data.get("goals") and isinstance(data["goals"], list) and len(data["goals"]) > 0:
-                parsed_goals = []
-                for g in data["goals"]:
-                    if isinstance(g, dict) and g.get("goal_name"):
-                        g_h = g.get("horizon_months") or det_profile.horizon_months
-                        parsed_goals.append(ExtractedGoalItem(
-                            goal_name=g["goal_name"],
-                            goal_type=g.get("goal_type") or "wealth_creation",
-                            horizon_months=g_h,
-                            horizon_years=round(g_h / 12, 1) if g_h else None,
-                            time_horizon_category=HorizonCategory.LONG_TERM if (g_h and g_h > 36) else HorizonCategory.MEDIUM_TERM,
-                            extraction_status=ExtractionStatus.EXPLICIT,
-                        ))
-                if parsed_goals:
-                    det_profile.goals = parsed_goals
-
-            if data.get("has_contradiction"):
-                det_profile.contradictions = detect_contradictions(text)
-
-            det_profile.extraction_method = used_model
-            profile = det_profile
-        except Exception as exc:
-            reason = llm_governance.record_failure(
-                exc,
-                node_name="nlp_profile_extractor",
-                latency_ms=(_time.perf_counter() - _t0) * 1000.0,
-            )
-            logger.warning(f"LLM extraction error ({reason}: {exc}); using deterministic extractor.")
-            profile = None
-
-    if not profile:
-        profile = deterministic_extract_investor_profile(text)
-
-    # Map to database question options if DB session provided
-    if db:
-        map_profile_to_questionnaire_options(profile, db)
-
-    return profile
+        parsed_raw = json.loads(clean_json)
+        validated = _LLMExtractionPayload.model_validate(parsed_raw)
+        return validated, None, used_model
+    except (json.JSONDecodeError, ValidationError, TypeError) as parse_exc:
+        reason = "invalid_model_output"
+        llm_governance.record_failure(parse_exc, node_name="nlp_profile_extractor", latency_ms=(_time.perf_counter() - _t0) * 1000.0)
+        logger.warning("Rejected invalid LLM JSON/schema output: %s", type(parse_exc).__name__)
+        return None, reason, used_model
+    except Exception as exc:
+        reason = llm_governance.record_failure(exc, node_name="nlp_profile_extractor", latency_ms=(_time.perf_counter() - _t0) * 1000.0)
+        logger.warning("LLM extraction failed (%s); deterministic fallback ready.", reason)
+        return None, reason, used_model
 
 
-def map_profile_to_questionnaire_options(profile: StructuredInvestorProfile, db: Session):
-    """
-    Translates structured investor profile into exact RiskQuestion and RiskQuestionOption UUIDs.
-    """
-    mapped_answers: List[MappedQuestionnaireAnswerItem] = []
-    active_questions = db.query(RiskQuestion).filter(RiskQuestion.is_active == True).all()
-
-    # Determine target option codes
-    target_codes: Dict[str, str] = {}
-
-    # 1. Horizon
-    h = profile.horizon_months or 60
-    if h < 12:
-        target_codes["INVESTMENT_HORIZON"] = "HORIZON_LESS_1YR"
-    elif h <= 36:
-        target_codes["INVESTMENT_HORIZON"] = "HORIZON_1_3YR"
-    elif h <= 60:
-        target_codes["INVESTMENT_HORIZON"] = "HORIZON_3_5YR"
-    else:
-        target_codes["INVESTMENT_HORIZON"] = "HORIZON_5PLUS"
-
-    # 2. Objective
-    risk_cat = profile.risk.assessed_risk_category
-    if risk_cat == RiskCategoryEnum.VERY_CONSERVATIVE:
-        target_codes["PRIMARY_OBJECTIVE"] = "OBJ_CAPITAL_PRESERVATION"
-        target_codes["MARKET_DOWNTURN_REACTION"] = "REACT_SELL_ALL"
-    elif risk_cat == RiskCategoryEnum.CONSERVATIVE:
-        target_codes["PRIMARY_OBJECTIVE"] = "OBJ_INCOME"
-        target_codes["MARKET_DOWNTURN_REACTION"] = "REACT_SELL_SOME"
-    elif risk_cat == RiskCategoryEnum.MODERATE:
-        target_codes["PRIMARY_OBJECTIVE"] = "OBJ_BALANCED_GROWTH"
-        target_codes["MARKET_DOWNTURN_REACTION"] = "REACT_HOLD"
-    elif risk_cat in [RiskCategoryEnum.GROWTH, RiskCategoryEnum.AGGRESSIVE]:
-        target_codes["PRIMARY_OBJECTIVE"] = "OBJ_MAX_APPRECIATION"
-        target_codes["MARKET_DOWNTURN_REACTION"] = "REACT_BUY_MORE" if risk_cat == RiskCategoryEnum.AGGRESSIVE else "REACT_HOLD"
-
-    # 3. Experience
-    exp = profile.experience.experience_level
-    if exp == "experienced":
-        target_codes["INVESTMENT_KNOWLEDGE"] = "EXP_DIRECT_EQUITY"
-    elif exp == "intermediate":
-        target_codes["INVESTMENT_KNOWLEDGE"] = "EXP_MUTUAL_FUNDS"
-    else:
-        target_codes["INVESTMENT_KNOWLEDGE"] = "EXP_NONE"
-
-    # 4. Emergency fund
-    emg = profile.risk.emergency_fund_status
-    if emg == "none":
-        target_codes["EMERGENCY_FUND_BUFFER"] = "EMERGENCY_NO"
-    elif emg == "partial":
-        target_codes["EMERGENCY_FUND_BUFFER"] = "EMERGENCY_PARTIAL"
-    else:
-        target_codes["EMERGENCY_FUND_BUFFER"] = "EMERGENCY_FULL"
-
-    for q in active_questions:
-        tgt_code = target_codes.get(q.question_code)
-        selected_opt = None
-        if tgt_code:
-            selected_opt = next((o for o in q.options if o.option_code == tgt_code), None)
-        if not selected_opt and q.options:
-            selected_opt = q.options[len(q.options) // 2]
-
-        if selected_opt:
-            mapped_answers.append(MappedQuestionnaireAnswerItem(
-                question_id=str(q.question_id),
-                question_code=q.question_code,
-                question_text=q.question_text,
-                selected_option_id=str(selected_opt.option_id),
-                selected_option_code=selected_opt.option_code,
-                selected_option_label=selected_opt.option_label,
-                score=float(selected_opt.score) if selected_opt.score is not None else 50.0,
-                mapped_from_field=q.question_code.lower(),
-                extraction_status=ExtractionStatus.NORMALIZED_FROM_TEXT,
-            ))
-
-    profile.mapped_questionnaire_answers = mapped_answers
-
-
-def merge_profile_with_extracted_data(
-    existing_profile: Dict[str, Any],
-    new_extracted: StructuredInvestorProfile,
-    manual_overrides: bool = False,
+def extract_investor_profile_nlp(
+    text: str,
+    db: Optional[Session] = None,
+    *,
+    request_id: Optional[str] = None,
+    input_revision: int = 1,
+    analysis_mode: str = "replace",
+    require_llm: bool = False,
 ) -> StructuredInvestorProfile:
     """
-    Combines existing manually entered questionnaire inputs with newly extracted conversational data.
-    Preserves user-confirmed values and merges non-conflicting new fields.
-    If manual_overrides=True, values in existing_profile take precedence over extracted values.
+    Main stateless extraction pipeline:
+    1. Enforces max input length & untrusted framing.
+    2. Runs deterministic extractor as rigorous factual validation backbone.
+    3. Invokes configured Gemini LLM (with long-input chunking & strict Pydantic JSON validation).
+    4. Reconciles without fabricating missing fields, leaking occupation/FD sector false positives,
+       or allowing LLM to bypass deterministic risk capacity/completeness rules.
     """
-    merged = new_extracted.model_copy(deep=True)
+    clean_text = (text or "").strip()
+    if len(clean_text) > MAX_NLP_INPUT_LENGTH:
+        raise ValueError(f"Natural language input exceeds maximum allowed length of {MAX_NLP_INPUT_LENGTH} characters.")
 
-    # 1. Capital preservation / override
-    if existing_profile.get("investment_amount"):
-        if manual_overrides or not merged.capital.initial_lump_sum:
-            merged.capital.initial_lump_sum = float(existing_profile["investment_amount"])
-            merged.capital.contribution_type = ContributionType.LUMP_SUM
-            merged.field_evidence["investment_amount"] = ExtractedFieldMeta(
-                field_name="investment_amount",
-                value=merged.capital.initial_lump_sum,
-                data_type="number",
-                extraction_status=ExtractionStatus.EXPLICIT,
-                user_confirmed=True,
-            )
+    det_profile = deterministic_extract_investor_profile(
+        clean_text,
+        request_id=request_id,
+        input_revision=input_revision,
+        analysis_mode=analysis_mode,
+    )
+    if not clean_text:
+        if db:
+            map_profile_to_questionnaire_options(det_profile, db)
+        return det_profile
 
-    # 2. Horizon preservation / override
-    if existing_profile.get("horizon_months"):
-        if manual_overrides or not merged.horizon_months:
-            merged.horizon_months = int(existing_profile["horizon_months"])
-            merged.horizon_years = round(merged.horizon_months / 12, 1)
-            merged.field_evidence["investment_horizon"] = ExtractedFieldMeta(
-                field_name="investment_horizon",
-                value=merged.horizon_months,
-                data_type="integer",
-                extraction_status=ExtractionStatus.EXPLICIT,
-                user_confirmed=True,
-            )
+    chunks = _split_text_for_chunked_extraction(clean_text)
+    chunk_payloads: List[_LLMExtractionPayload] = []
+    chunk_errors: List[str] = []
+    used_model = "deterministic_structured_extractor"
+    llm_attempted = False
 
-    # 3. Risk category override / preservation
-    if existing_profile.get("risk_category"):
-        raw_risk = str(existing_profile["risk_category"]).lower()
-        for r_enum in RiskCategoryEnum:
-            if r_enum.value == raw_risk:
-                if manual_overrides or merged.risk.assessed_risk_category == RiskCategoryEnum.MODERATE:
-                    merged.risk.assessed_risk_category = r_enum
-                    vol_map = {
-                        RiskCategoryEnum.VERY_CONSERVATIVE: 8.0,
-                        RiskCategoryEnum.CONSERVATIVE: 10.0,
-                        RiskCategoryEnum.MODERATE: 12.5,
-                        RiskCategoryEnum.GROWTH: 15.0,
-                        RiskCategoryEnum.AGGRESSIVE: 18.0,
-                    }
-                    merged.risk.target_volatility_pct = vol_map.get(r_enum, 12.5)
-                    merged.field_evidence["risk_preference"] = ExtractedFieldMeta(
-                        field_name="risk_preference",
-                        value=r_enum.value,
-                        data_type="string",
-                        extraction_status=ExtractionStatus.EXPLICIT,
-                        user_confirmed=True,
+    for chunk in chunks:
+        payload, err_reason, model_name = _invoke_llm_for_chunk(chunk)
+        if model_name != "deterministic_structured_extractor":
+            llm_attempted = True
+            used_model = model_name
+        if payload is not None:
+            chunk_payloads.append(payload)
+        elif err_reason and err_reason != "no_api_key_configured":
+            chunk_errors.append(err_reason)
+
+    if require_llm and chunk_errors and not chunk_payloads:
+        raise LLMExtractionUnavailableError(
+            chunk_errors[0],
+            f"AI extraction unavailable ({chunk_errors[0]}). Your text has been preserved; please retry or complete manually.",
+        )
+
+    if chunk_payloads:
+        # Reconcile multi-chunk validated LLM extractions into deterministic backbone
+        det_warnings = list(det_profile.validation_warnings)
+        unknown_llm_sectors: List[str] = []
+
+        # Combine chunks carefully: never drop constraints, preserve last explicit clearance
+        llm_pref_sectors: List[str] = []
+        llm_excl_sectors: List[str] = []
+        llm_goals: List[ExtractedGoalItem] = []
+        llm_explicit_clearance = False
+        llm_lump: Optional[float] = None
+        llm_monthly: Optional[float] = None
+        llm_horizon: Optional[int] = None
+        llm_horizon_span: Optional[str] = None
+        llm_horizon_approx: bool = False
+        llm_age: Optional[int] = None
+        llm_age_span: Optional[str] = None
+        llm_occ: Optional[str] = None
+        llm_emg: Optional[str] = None
+        llm_exp: Optional[str] = None
+        llm_know: Optional[str] = None
+        llm_stated_tol: Optional[str] = None
+
+        for cp in chunk_payloads:
+            if cp.age is not None and 18 <= cp.age <= 100:
+                llm_age = int(cp.age)
+                llm_age_span = cp.source_spans.get("age")
+            if cp.occupation:
+                llm_occ = cp.occupation.strip()
+            if cp.initial_lump_sum is not None and 0 < cp.initial_lump_sum <= MAX_SUPPORTED_CAPITAL_INR:
+                llm_lump = float(cp.initial_lump_sum)
+            if cp.monthly_contribution is not None and 0 < cp.monthly_contribution <= MAX_SUPPORTED_CAPITAL_INR:
+                llm_monthly = float(cp.monthly_contribution)
+            if cp.horizon_months is not None and 1 <= cp.horizon_months <= 600:
+                llm_horizon = int(cp.horizon_months)
+                llm_horizon_approx = bool(cp.horizon_is_approximate)
+                llm_horizon_span = (
+                    cp.horizon_source_span
+                    or cp.source_spans.get("investment_horizon")
+                    or cp.source_spans.get("horizon_months")
+                    or cp.source_spans.get("horizon")
+                )
+            if cp.emergency_fund_status in ("full", "partial", "none"):
+                llm_emg = cp.emergency_fund_status
+            if cp.experience_level in ("beginner", "intermediate", "experienced"):
+                llm_exp = cp.experience_level
+            if cp.knowledge_level in ("basic", "intermediate", "advanced"):
+                llm_know = cp.knowledge_level
+            if cp.stated_risk_tolerance:
+                llm_stated_tol = cp.stated_risk_tolerance
+            if cp.explicit_sector_clearance:
+                llm_explicit_clearance = True
+            for g in cp.goals:
+                if g.goal_name:
+                    g_h = g.horizon_months or det_profile.horizon_months
+                    # Reject goal horizon hallucinated from user age/retirement age
+                    if det_profile.horizon_months is None and det_profile.personal_details.age and g_h == det_profile.personal_details.age * 12:
+                        g_h = None
+                    llm_goals.append(
+                        ExtractedGoalItem(
+                            goal_name=g.goal_name,
+                            goal_type=g.goal_type or "wealth_creation",
+                            target_amount=g.target_amount,
+                            horizon_months=g_h,
+                            horizon_years=round(g_h / 12, 1) if g_h else None,
+                            time_horizon_category=(
+                                HorizonCategory.SHORT_TERM
+                                if (g_h and g_h < 12)
+                                else (HorizonCategory.MEDIUM_TERM if (g_h and g_h <= 36) else (HorizonCategory.LONG_TERM if g_h else HorizonCategory.NOT_SPECIFIED))
+                            ),
+                            priority=len(llm_goals) + 1,
+                            extraction_status=ExtractionStatus.EXPLICIT,
+                        )
                     )
-                break
+            for s in cp.preferred_sectors:
+                canon = _normalize_canonical_sector(s, unknown_llm_sectors)
+                if canon and _verify_sector_span_present(canon, cp.source_spans, clean_text, det_profile.preferences.preferred_sectors):
+                    llm_pref_sectors.append(canon)
+            for s in cp.excluded_sectors:
+                canon = _normalize_canonical_sector(s, unknown_llm_sectors)
+                if canon:
+                    llm_excl_sectors.append(canon)
 
-    # 4. Sector preferences & exclusions merging
-    existing_excluded = existing_profile.get("excluded_sectors") or []
-    all_excluded = list(set(existing_excluded + merged.preferences.excluded_sectors))
-    merged.preferences.excluded_sectors = sorted(all_excluded)
+        # INDEPENDENT SEMANTIC VALIDATION OF LLM NUMBERS (Zero trust against age/income/year/qty leaks)
+        if det_profile.personal_details.age is None and llm_age is not None and not det_profile.personal_details.age_range_label:
+            # Verify the age integer actually appears in age context / text (never fabricated!)
+            if str(llm_age) in clean_text or str(llm_age + 1) in clean_text:
+                det_profile.personal_details.age = llm_age
+                if "age" in det_profile.field_evidence:
+                    det_profile.field_evidence["age"].value = llm_age
+                    det_profile.field_evidence["age"].normalized_value = llm_age
+                    det_profile.field_evidence["age"].status = FieldCompletenessStatus.PROVIDED
+                    det_profile.field_evidence["age"].source_span = llm_age_span or str(llm_age)
+                    det_profile.field_evidence["age"].source_type = "explicit"
+                    det_profile.field_evidence["age"].extraction_source = "llm"
 
-    existing_preferred = existing_profile.get("preferred_sectors") or []
-    all_preferred = list(set(existing_preferred + merged.preferences.preferred_sectors))
-    merged.preferences.preferred_sectors = sorted(all_preferred)
+        if not det_profile.personal_details.occupation and llm_occ and llm_occ.lower() in clean_text.lower():
+            det_profile.personal_details.occupation = llm_occ
+            if "occupation" in det_profile.field_evidence:
+                det_profile.field_evidence["occupation"].value = llm_occ
+                det_profile.field_evidence["occupation"].normalized_value = llm_occ
+                det_profile.field_evidence["occupation"].status = FieldCompletenessStatus.PROVIDED
+                det_profile.field_evidence["occupation"].source_span = llm_occ
+                det_profile.field_evidence["occupation"].source_type = "explicit"
+                det_profile.field_evidence["occupation"].extraction_source = "llm"
 
-    # 5. Experience override / preservation
-    if existing_profile.get("experience_level"):
-        if manual_overrides or merged.experience.experience_level == "unspecified":
-            merged.experience.experience_level = str(existing_profile["experience_level"])
-            merged.field_evidence["investment_experience"] = ExtractedFieldMeta(
-                field_name="investment_experience",
-                value=merged.experience.experience_level,
-                data_type="string",
-                extraction_status=ExtractionStatus.EXPLICIT,
-                user_confirmed=True,
+        # Cross-validate LLM capital against non-monetary numbers (age, birth year, calendar year, salary, goal amount, holdings qty)
+        stripped_money_text = _strip_non_monetary_context(clean_text)
+        has_money_context = bool(re.search(r"(?:₹|rs\.?|inr|rupees?|\b(?:lakh|lakhs|lac|lacs|crore|crores|cr|thousand|k|invest|allocate|sip)\b)", stripped_money_text, re.IGNORECASE))
+        disallowed_cap_vals = {
+            float(v)
+            for v in [
+                det_profile.personal_details.age,
+                det_profile.personal_details.birth_year,
+                det_profile.personal_details.target_retirement_age,
+                det_profile.personal_details.goal_target_age,
+                det_profile.capital.monthly_income,
+                det_profile.capital.annual_income,
+                *[g.target_amount for g in det_profile.goals if g.target_amount],
+                *[h.quantity for h in det_profile.existing_holdings if h.quantity],
+            ]
+            if v is not None
+        }
+        if llm_lump is not None and (llm_lump in disallowed_cap_vals or (1900 <= llm_lump <= 2100 and llm_lump == float(int(llm_lump)) and not re.search(rf"(?:₹|rs\.?|inr)\s*{int(llm_lump)}", clean_text, re.IGNORECASE)) or not has_money_context):
+            det_warnings.append(f"Rejected ungrounded LLM capital suggestion (₹{llm_lump:,.0f}) lacking investable-capital context.")
+            llm_lump = None
+        if llm_monthly is not None and (llm_monthly in disallowed_cap_vals or not has_money_context):
+            det_warnings.append(f"Rejected ungrounded LLM monthly contribution (₹{llm_monthly:,.0f}) lacking recurring investment context.")
+            llm_monthly = None
+
+        # Cross-validate LLM investment horizon rigorously against age, retirement age, experience years, and explicit text evidence!
+        if llm_horizon is not None:
+            masked_h_text = _mask_non_horizon_numeric_spans(clean_text)
+            llm_yrs = round(llm_horizon / 12.0, 2)
+            collides_with_age = (
+                (det_profile.personal_details.age is not None and abs(llm_yrs - det_profile.personal_details.age) < 0.05)
+                or (det_profile.personal_details.target_retirement_age is not None and abs(llm_yrs - det_profile.personal_details.target_retirement_age) < 0.05)
+                or (det_profile.personal_details.potential_retirement_horizon_years is not None and abs(llm_yrs - det_profile.personal_details.potential_retirement_horizon_years) < 0.05)
+                or (det_profile.experience.experience_years is not None and abs(llm_yrs - det_profile.experience.experience_years) < 0.05)
+                or (det_profile.personal_details.derived_goal_horizon_months is not None and llm_horizon == det_profile.personal_details.derived_goal_horizon_months)
+            )
+            verified_span_det = (
+                extract_investment_horizon_detailed(llm_horizon_span)
+                if llm_horizon_span and llm_horizon_span.lower() in masked_h_text.lower()
+                else None
+            )
+            span_confirms = bool(verified_span_det and verified_span_det["horizon_months"] == llm_horizon)
+            det_already_ambig = det_profile.horizon_status in (
+                FieldCompletenessStatus.AMBIGUOUS,
+                FieldCompletenessStatus.EXPLICITLY_UNDECIDED,
+                FieldCompletenessStatus.DERIVED,
+            )
+            if det_profile.horizon_months is None and (collides_with_age or det_already_ambig or not span_confirms):
+                det_warnings.append(
+                    f"Rejected ungrounded LLM horizon suggestion ({llm_horizon} months) that lacked unambiguous duration evidence separate from age/experience."
+                )
+                llm_horizon = None
+
+        # Apply strictly validated updates without overwriting deterministic safety or undecided states
+        cap_field_meta = det_profile.field_evidence.get("investment_amount")
+        cap_is_special = bool(
+            cap_field_meta
+            and cap_field_meta.status in (
+                FieldCompletenessStatus.EXPLICITLY_UNDECIDED,
+                FieldCompletenessStatus.EXPLICITLY_DECLINED,
+                FieldCompletenessStatus.INVALID,
+                FieldCompletenessStatus.AMBIGUOUS,
+            )
+        )
+        if not cap_is_special:
+            if det_profile.capital.initial_lump_sum is None and llm_lump is not None and det_profile.capital.monthly_contribution is None:
+                det_profile.capital.initial_lump_sum = llm_lump
+                det_profile.capital.contribution_type = ContributionType.LUMP_SUM
+                det_profile.capital.capital_status = CapitalAvailabilityStatus.SPECIFIED
+                if cap_field_meta:
+                    cap_field_meta.value = llm_lump
+                    cap_field_meta.normalized_value = llm_lump
+                    cap_field_meta.status = FieldCompletenessStatus.PROVIDED
+                    cap_field_meta.extraction_status = ExtractionStatus.EXPLICIT
+                    cap_field_meta.validation_status = ValidationStatus.VALID
+                    cap_field_meta.extraction_source = "llm"
+            if det_profile.capital.monthly_contribution is None and llm_monthly is not None and det_profile.capital.initial_lump_sum is None:
+                det_profile.capital.monthly_contribution = llm_monthly
+                det_profile.capital.contribution_type = ContributionType.MONTHLY_SIP
+                det_profile.capital.contribution_frequency = ContributionFrequency.MONTHLY
+                det_profile.capital.capital_status = CapitalAvailabilityStatus.SPECIFIED
+
+        if det_profile.horizon_months is None and llm_horizon is not None and not is_horizon_explicitly_undecided(clean_text):
+            det_profile.horizon_months = llm_horizon
+            det_profile.horizon_years = round(llm_horizon / 12, 1)
+            det_profile.horizon_is_approximate = llm_horizon_approx
+            det_profile.horizon_source_span = llm_horizon_span
+            det_profile.horizon_status = FieldCompletenessStatus.PROVIDED
+            det_profile.horizon_category = (
+                HorizonCategory.SHORT_TERM if llm_horizon < 12 else (HorizonCategory.MEDIUM_TERM if llm_horizon <= 36 else HorizonCategory.LONG_TERM)
+            )
+            if "investment_horizon" in det_profile.field_evidence:
+                hm = det_profile.field_evidence["investment_horizon"]
+                hm.value = llm_horizon
+                hm.normalized_value = llm_horizon
+                hm.status = FieldCompletenessStatus.PROVIDED
+                hm.validation_status = ValidationStatus.VALID
+                hm.source_span = llm_horizon_span
+                hm.source_type = "normalized" if llm_horizon_approx else "explicit"
+                hm.is_approximate = llm_horizon_approx
+                hm.extraction_source = "llm"
+
+        if det_profile.risk.emergency_fund_status == "unspecified" and llm_emg:
+            det_profile.risk.emergency_fund_status = llm_emg
+
+        if det_profile.experience.experience_level == "unspecified" and llm_exp:
+            # Never infer experience solely from occupation/age when no experience phrase exists
+            if any(w in clean_text.lower() for w in ["experience", "beginner", "novice", "mutual fund", "stock", "trade", "investing for", "never invested", "fd"]):
+                det_profile.experience.experience_level = llm_exp
+                det_profile.experience.knowledge_level = llm_know or ("basic" if llm_exp == "beginner" else ("advanced" if llm_exp == "experienced" else "intermediate"))
+                if "investment_experience" in det_profile.field_evidence:
+                    det_profile.field_evidence["investment_experience"].value = llm_exp
+                    det_profile.field_evidence["investment_experience"].status = FieldCompletenessStatus.PROVIDED
+                    det_profile.field_evidence["investment_experience"].validation_status = ValidationStatus.VALID
+                    det_profile.field_evidence["investment_experience"].extraction_source = "llm"
+
+        if not det_profile.goals and llm_goals:
+            det_profile.goals = llm_goals
+            if "financial_goals" in det_profile.field_evidence:
+                det_profile.field_evidence["financial_goals"].value = [g.goal_name for g in llm_goals]
+                det_profile.field_evidence["financial_goals"].status = FieldCompletenessStatus.PROVIDED
+                det_profile.field_evidence["financial_goals"].validation_status = ValidationStatus.VALID
+                det_profile.field_evidence["financial_goals"].extraction_source = "llm"
+
+        if llm_explicit_clearance or det_profile.preferences.explicit_clearance_requested:
+            det_profile.preferences.preferred_sectors = []
+            det_profile.preferences.excluded_sectors = []
+            det_profile.preferences.explicit_clearance_requested = True
+            det_profile.preferences.sector_preference_mode = SectorPreferenceMode.UNRESTRICTED
+        else:
+            # Merge deterministic verified exclusions/preferences cleanly
+            combined_excl = sorted(set(det_profile.preferences.excluded_sectors) | set(llm_excl_sectors))
+            combined_pref = sorted((set(det_profile.preferences.preferred_sectors) | set(llm_pref_sectors)) - set(combined_excl))
+            det_profile.preferences.excluded_sectors = combined_excl
+            det_profile.preferences.preferred_sectors = combined_pref
+
+        if unknown_llm_sectors:
+            det_warnings.append(f"Ignored unrecognized sector names from model response: {', '.join(sorted(set(unknown_llm_sectors)))}.")
+
+        # Re-run deterministic separated risk & completeness so LLM NEVER bypasses suitability caps!
+        combined_risk_text = f"{clean_text} {llm_stated_tol or ''}".strip() if llm_stated_tol and det_profile.risk.tolerance_category == RiskCategoryEnum.UNASSESSED else clean_text
+        re_risk, re_contradictions, _ = evaluate_separated_risk_assessment(
+            text=combined_risk_text,
+            horizon_months=det_profile.horizon_months,
+            goals=det_profile.goals,
+            emergency_fund_status=det_profile.risk.emergency_fund_status,
+            loss_capacity_emergency_months=det_profile.risk.loss_capacity_emergency_months,
+            liquidity_needed_months=det_profile.capital.liquidity_needed_months,
+            liquidity_notes=det_profile.capital.liquidity_notes,
+            experience_level=det_profile.experience.experience_level,
+            max_single_stock_pct=det_profile.preferences.max_single_stock_pct,
+        )
+        det_profile.risk = re_risk
+        det_profile.contradictions = re_contradictions
+        det_profile.fiduciary_audit_notes = _sanitize_unsupported_claims(det_profile.fiduciary_audit_notes, det_warnings)
+        det_profile.validation_warnings = det_warnings
+        det_profile.extraction_method = used_model
+        det_profile.extraction_metadata.update(
+            {
+                "llm_used": True,
+                "llm_model": used_model,
+                "llm_status": "partial_chunk_failure" if chunk_errors else "succeeded",
+                "chunks_total": len(chunks),
+                "chunks_succeeded": len(chunk_payloads),
+                "chunk_errors": chunk_errors,
+            }
+        )
+        evaluate_completeness_and_clarifications(det_profile)
+    elif llm_attempted or chunk_errors:
+        det_profile.extraction_metadata.update(
+            {
+                "llm_used": False,
+                "llm_status": "fallback_deterministic",
+                "llm_error_reason": chunk_errors[0] if chunk_errors else "unavailable",
+                "chunks_total": len(chunks),
+                "chunks_succeeded": 0,
+            }
+        )
+        if chunk_errors:
+            det_profile.validation_warnings.append(
+                f"Gemini AI extraction fell back to deterministic rules ({chunk_errors[0]}). Please review extracted fields."
             )
 
-    return merged
+    if db:
+        map_profile_to_questionnaire_options(det_profile, db)
+
+    return det_profile

@@ -99,7 +99,7 @@ class PortfolioDiagnosisService:
                 price_rec = (
                     self.db.query(MarketPrice)
                     .filter(MarketPrice.listing_id == listing.listing_id)
-                    .order_by(desc(MarketPrice.price_date))
+                    .order_by(desc(MarketPrice.price_date), desc(MarketPrice.retrieved_at))
                     .first()
                 )
                 if price_rec and price_rec.close_price and Decimal(str(price_rec.close_price)) > 0:

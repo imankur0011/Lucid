@@ -275,28 +275,219 @@ export interface FinancialGoal {
   created_at?: string;
 }
 
+export const MAX_NLP_INPUT_LENGTH = 8000;
+
+export interface ExtractedGoalItem {
+  goal_id?: string | null;
+  goal_name: string;
+  goal_type: string;
+  target_amount?: number | null;
+  horizon_months?: number | null;
+  horizon_years?: number | null;
+  time_horizon_category?: string;
+  priority?: number;
+  source_span?: string | null;
+}
+
+export interface ClarificationQuestionItem {
+  field_name: string;
+  question: string;
+  reason: string;
+  priority: number;
+  input_kind: "number" | "choice" | "text" | "boolean";
+  options: string[];
+}
+
+export interface SavedProfileDiffItem {
+  field_name: string;
+  label: string;
+  saved_value: unknown;
+  draft_value: unknown;
+  change_type: "added" | "changed" | "cleared_in_draft" | "unchanged";
+}
+
+export interface UnsupportedRequirementItem {
+  requirement_text: string;
+  reason: string;
+}
+
+export interface ExtractedFieldMeta {
+  field_name: string;
+  value: unknown;
+  normalized_value?: unknown;
+  data_type: string;
+  status:
+    | "PROVIDED"
+    | "EXPLICITLY_UNDECIDED"
+    | "EXPLICITLY_DECLINED"
+    | "NOT_PROVIDED"
+    | "AMBIGUOUS"
+    | "CONFLICTING"
+    | "INVALID"
+    | "NOT_APPLICABLE"
+    | "DERIVED";
+  extraction_status: string;
+  validation_status: string;
+  source_span?: string | null;
+  source_type?: "explicit" | "derived" | "normalized" | "user_confirmed" | null;
+  extraction_source?: string;
+  is_explicit?: boolean;
+  is_derived?: boolean;
+  is_approximate?: boolean;
+  user_confirmed?: boolean;
+  requires_confirmation?: boolean;
+  validation_warning?: string | null;
+  clarification_prompt?: string | null;
+}
+
 export interface ExtractedProfileData {
-  portfolio_name: string;
-  investment_amount: number;
-  horizon_months: number;
+  portfolio_name: string | null;
+  investment_amount: number | null;
+  initial_lump_sum?: number | null;
+  monthly_contribution?: number | null;
+  quarterly_contribution?: number | null;
+  annual_contribution?: number | null;
+  contribution_type?: string;
+  contribution_frequency?: string;
+  capital_status?: string;
+  capital_range_min?: number | null;
+  capital_range_max?: number | null;
+  monthly_income?: number | null;
+  annual_income?: number | null;
+  horizon_months: number | null;
+  horizon_years?: number | null;
+  horizon_is_approximate?: boolean;
+  horizon_source_span?: string | null;
+  derived_horizon_months?: number | null;
   risk_category: string;
+  tolerance_category?: string;
+  risk_capacity_status?: string;
+  capacity_category?: string;
+  risk_requirement_category?: string;
+  risk_assessment_status?: string;
   experience_level: string;
   knowledge_level: string;
+  experience_years?: number | null;
+  manually_corrected_fields?: string[];
   emergency_fund_status: string;
-  loss_capacity_emergency_months?: number;
-  goal_type: string;
-  goal_name: string;
-  target_corpus: number;
+  loss_capacity_emergency_months?: number | null;
+  goal_type: string | null;
+  goal_name: string | null;
+  goals?: ExtractedGoalItem[];
+  target_corpus: number | null;
   preferred_sectors: string[];
   excluded_sectors: string[];
+  sector_preference_mode?: string;
+  preferred_securities?: Array<{
+    company_name: string;
+    resolved_symbol: string;
+    exchange?: string;
+  }>;
+  excluded_securities?: Array<{
+    company_name: string;
+    resolved_symbol: string;
+    exchange?: string;
+  }>;
+  sector_constraints?: Array<{
+    sector: string;
+    operator: string;
+    value: number;
+    unit: string;
+  }>;
+  conditional_constraints?: Array<{
+    target: string;
+    condition_text: string;
+    constraint_type: string;
+  }>;
+  existing_holdings?: Array<{
+    symbol: string;
+    company_name?: string | null;
+    quantity?: number | null;
+    current_value?: number | null;
+  }>;
+  personal_details?: {
+    full_name?: string | null;
+    age?: number | null;
+    age_range_label?: string | null;
+    birth_year?: number | null;
+    date_of_birth?: string | null;
+    target_retirement_age?: number | null;
+    goal_target_age?: number | null;
+    potential_retirement_horizon_years?: number | null;
+    derived_goal_horizon_months?: number | null;
+    occupation?: string | null;
+    income_stability?: string;
+    financial_obligations?: string[];
+    source_spans?: Record<string, string>;
+  };
+  eligible_for_portfolio_generation?: boolean;
+  completion_status?: string;
   user_prompt: string;
 }
 
 export interface ProfileNLPExtractResponse {
+  extraction_id?: string;
+  draft_id?: string | null;
+  request_id?: string;
+  input_revision?: number;
+  input_fingerprint?: string;
+  analysis_mode?: "replace" | "continue";
+  extraction_status?: "completed" | "partial" | "failed";
+  completion_status?: string;
+  risk_assessment_status?: string;
+  eligible_for_portfolio_generation?: boolean;
+  eligibility_blocking_reasons?: string[];
+  missing_fields?: string[];
+  ambiguous_fields?: string[];
+  conflicting_fields?: string[];
+  clarification_questions?: string[];
+  clarification_items?: ClarificationQuestionItem[];
+  validation_warnings?: string[];
+  unsupported_requirements?: UnsupportedRequirementItem[];
+  sector_preferences?: {
+    include_sectors: string[];
+    exclude_sectors: string[];
+    sector_preference_mode: string;
+    conditional_constraints?: Array<{
+      target: string;
+      condition_text: string;
+      constraint_type: string;
+    }>;
+    sector_constraints?: Array<{
+      sector: string;
+      operator: string;
+      value: number;
+      unit: string;
+    }>;
+  };
+  investor_profile_draft?: {
+    field_evidence?: Record<string, ExtractedFieldMeta>;
+    preliminary_analysis_only?: boolean;
+    risk?: {
+      stated_tolerance?: string | null;
+      tolerance_category?: string;
+      risk_capacity_status?: string;
+      capacity_category?: string;
+      risk_requirement_category?: string;
+      risk_requirement_notes?: string | null;
+      assessed_risk_category?: string;
+      risk_assessment_status?: string;
+      is_conflict_detected?: boolean;
+      conflict_description?: string | null;
+    };
+  };
+  saved_profile_diff?: SavedProfileDiffItem[];
+  extraction_metadata?: {
+    llm_used?: boolean;
+    llm_model?: string;
+    llm_status?: string;
+    llm_error_reason?: string;
+  };
+  summary_text?: string;
   extracted_profile: ExtractedProfileData;
   mapped_option_codes: Record<string, string>;
   fiduciary_notes: string[];
-  confidence_score: number;
+  confidence_score?: number | null;
   extraction_method: string;
   resolved_questionnaire_answers?: Array<{
     question_id: string;
@@ -309,19 +500,75 @@ export interface ProfileNLPExtractResponse {
   }>;
 }
 
+export interface ExtractProfileRequestPayload {
+  text: string;
+  request_id?: string;
+  input_revision?: number;
+  input_fingerprint?: string;
+  analysis_mode?: "replace" | "continue";
+  base_draft_id?: string | null;
+  followup_text?: string;
+  structured_overrides?: Record<string, unknown>;
+  force_refresh?: boolean;
+}
+
 export async function extractProfileFromText(
-  text: string,
+  textOrPayload: string | ExtractProfileRequestPayload,
+  signal?: AbortSignal,
 ): Promise<ProfileNLPExtractResponse> {
+  const payload: ExtractProfileRequestPayload =
+    typeof textOrPayload === "string"
+      ? { text: textOrPayload, analysis_mode: "replace" }
+      : textOrPayload;
   const res = await fetch(`${API_BASE}/profile/extract-from-text`, {
     method: "POST",
     headers: getHeaders(),
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(payload),
+    signal,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(
       err.detail || "Failed to extract profile from natural language",
     );
+  }
+  return res.json();
+}
+
+export async function saveProfileDraft(
+  draftId: string,
+  notes?: string,
+): Promise<ProfileNLPExtractResponse> {
+  const res = await fetch(`${API_BASE}/profile/drafts/${draftId}/save`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ notes }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to save incomplete profile draft");
+  }
+  return res.json();
+}
+
+export async function confirmProfileDraft(
+  draftId: string,
+  payload: {
+    input_revision: number;
+    manual_edits?: Record<string, unknown>;
+    confirm_overwrite_existing?: boolean;
+    save_goal?: boolean;
+    save_risk_assessment?: boolean;
+  },
+): Promise<ProfileNLPExtractResponse> {
+  const res = await fetch(`${API_BASE}/profile/drafts/${draftId}/confirm`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to confirm investor profile draft");
   }
   return res.json();
 }
@@ -722,6 +969,7 @@ export async function generatePortfolio(payload: {
   investment_horizon_months: number;
   risk_category?: string;
   risk_assessment_id?: string;
+  nlp_draft_id?: string;
   preferences?: {
     excluded_sectors?: string[];
     excluded_instruments?: string[];
@@ -2271,8 +2519,13 @@ export interface BacktestMetadataResponse {
       available: boolean;
       label: string;
       description: string;
+      gaps?: string[];
+      warnings?: string[];
+      diagnostics?: Record<string, unknown>;
     };
   };
+  pit_universes?: Array<{ id: string; label: string; evidence: string }>;
+  style_benchmark_options?: Array<{ id: string; label: string }>;
   engine_version: string;
   methodology_version: string;
 }
@@ -2427,6 +2680,18 @@ export interface SeriesPerformanceMetrics {
   cash_balance_final?: number;
   cash_pct_final?: number;
   reconciliation_diff_inr?: number;
+  backtest_mode?: string;
+  universe_index_code?: string | null;
+  excess_return_vs_style_pct?: number | null;
+  style_benchmark_label?: string | null;
+  regime_summary?: Record<string, number> | null;
+  forced_delisting_exits?: Array<{
+    symbol: string;
+    exit_date: string;
+    exit_price: number;
+    shares_liquidated: number;
+    trading_status: string;
+  }>;
 }
 
 export interface RebalanceActionItem {
@@ -2521,6 +2786,9 @@ export interface BacktestResultsResponse {
     dp_account_type?: string;
     custom_dp_charge?: number | null;
     fee_schedule_version?: string;
+    pit_universe_code?: string | null;
+    style_benchmark_code?: string | null;
+    regime_tilt_enabled?: boolean;
     risk_free_rate_pct: number;
   };
   input_composition: BacktestHoldingItem[];
@@ -2528,6 +2796,19 @@ export interface BacktestResultsResponse {
   benchmark_metrics: {
     nifty50_tri: SeriesPerformanceMetrics | null;
     nifty500_tri: SeriesPerformanceMetrics | null;
+    style_benchmark?: (SeriesPerformanceMetrics & {
+      index_code?: string;
+      index_type?: string;
+      label?: string;
+      is_price_only?: boolean;
+      disclosure?: string | null;
+      excess_return_pct?: number | null;
+      excess_cagr_pct?: number | null;
+      beta_style?: number | null;
+      alpha_style_pct?: number | null;
+      tracking_error_style_pct?: number | null;
+      information_ratio_style?: number | null;
+    }) | null;
     metadata?: Record<
       string,
       {
@@ -2615,6 +2896,11 @@ export interface BacktestEquityPointItem {
   portfolio_drawdown_pct: number;
   nifty50_drawdown_pct: number | null;
   nifty500_drawdown_pct: number | null;
+  style_benchmark_code?: string | null;
+  style_benchmark_value?: number | null;
+  style_benchmark_drawdown_pct?: number | null;
+  market_regime?: string | null;
+  india_vix?: number | null;
 }
 
 export interface BacktestTradeItem {
@@ -2700,8 +2986,13 @@ export async function searchMarketSecurities(
   return res.json();
 }
 
-export async function fetchBacktestMetadata(): Promise<BacktestMetadataResponse> {
-  const res = await fetch(`${API_BASE}/backtests/metadata`, {
+export async function fetchBacktestMetadata(
+  pitUniverseCode?: string,
+): Promise<BacktestMetadataResponse> {
+  const qs = pitUniverseCode
+    ? `?pit_universe_code=${encodeURIComponent(pitUniverseCode)}`
+    : "";
+  const res = await fetch(`${API_BASE}/backtests/metadata${qs}`, {
     headers: getHeaders(),
   });
   if (!res.ok)

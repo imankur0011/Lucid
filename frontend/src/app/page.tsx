@@ -295,6 +295,7 @@ export default function Home() {
         investment_horizon_months: config.horizonMonths,
         risk_category: config.riskCategory,
         risk_assessment_id: config.riskAssessmentId,
+        nlp_draft_id: config.nlpDraftId,
         preferences: {
           excluded_sectors: config.excludedSectors,
           max_single_stock_weight_pct: config.maxStockWeight,

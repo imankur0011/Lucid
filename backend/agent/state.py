@@ -91,6 +91,8 @@ class PortfolioAgentState(TypedDict, total=False):
     workflow_status: str  # 'RUNNING' | 'COMPLETED' | 'BLOCKED' | 'DATA_INSUFFICIENT'
     rework_count: int
     max_rework_count: int
+    llm_deadline_mono: Optional[float]
+    universe_exclusion_audit: Optional[Dict[str, Any]]
     error_code: Optional[str]
     error_summary: Optional[str]
     validation_errors: List[str]

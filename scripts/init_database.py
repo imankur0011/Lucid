@@ -375,17 +375,18 @@ def ensure_database_exists():
 
 
 def ensure_extensions():
-    """Ensures pgcrypto and uuid-ossp extensions are installed."""
+    """Ensures pgcrypto, uuid-ossp, and btree_gist extensions are installed."""
     try:
         with session.engine.connect() as conn:
             conn.execute(text('CREATE EXTENSION IF NOT EXISTS "pgcrypto";'))
             conn.execute(text('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";'))
+            conn.execute(text('CREATE EXTENSION IF NOT EXISTS "btree_gist";'))
             conn.commit()
-        print("   [OK] PostgreSQL extensions (pgcrypto, uuid-ossp) verified.")
+        print("   [OK] PostgreSQL extensions (pgcrypto, uuid-ossp, btree_gist) verified.")
         return True
     except Exception as e:
         print(f"   [WARN] Could not install extensions: {e}")
-        return True  # Non-fatal if UUIDs are generated in Python
+        return True  # Non-fatal if extensions are created by migrations or Python
 
 
 def run_migrations():
@@ -401,7 +402,7 @@ def run_migrations():
     except Exception as e:
         print(f"   [WARN] Alembic migration warning: {e}")
 
-    # Unconditionally run Base.metadata.create_all to ensure all 68 application models exist
+    # Unconditionally run Base.metadata.create_all to ensure all 71 application models exist
     try:
         Base.metadata.create_all(bind=session.engine)
         print("   [OK] Verified all SQLAlchemy ORM models in database schema.")
@@ -599,9 +600,12 @@ def main():
             table_count = conn.execute(
                 text("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")
             ).scalar()
-            print(f"\n[SUCCESS] Database is ready! Total public tables: {table_count} (Expected: 69: 68 application tables + 1 alembic_version)")
-            if table_count < 60:
-                print(f"[WARN] Warning: Detected only {table_count} tables, expected at least 68.")
+            rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar()
+            fee_count = conn.execute(text("SELECT count(*) FROM historical_fee_schedules")).scalar()
+            print(f"\n[SUCCESS] Database is ready! Total public tables: {table_count} (Expected: 72: 71 application tables + 1 alembic_version)")
+            print(f"          Alembic revision: {rev} | Historical fee schedules: {fee_count}")
+            if table_count < 72:
+                print(f"[WARN] Warning: Detected only {table_count} tables, expected 72 (71 application tables + 1 alembic_version).")
                 sys.exit(1)
     except Exception as e:
         print(f"[FAIL] Error verifying database tables: {e}")

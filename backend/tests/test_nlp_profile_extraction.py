@@ -127,7 +127,7 @@ def test_nlp_profile_api_endpoint(client):
     assert data["extracted_profile"]["investment_amount"] == 300_000.0
     assert data["extracted_profile"]["risk_category"] == "moderate"
     assert data["extracted_profile"]["emergency_fund_status"] == "full"
-    assert len(data.get("resolved_questionnaire_answers", [])) == 5
+    assert len(data.get("resolved_questionnaire_answers", [])) == 4  # experience not mentioned, so not fabricated!
 
 
 def test_ankur_profile_extraction_sectors_and_experience():
@@ -159,9 +159,9 @@ def test_ankur_profile_extraction_sectors_and_experience():
         assert "Information Technology" not in p["excluded_sectors"]
         assert "Financial Services" not in p["excluded_sectors"]
 
-        # Goal should be wealth creation, NOT emergency reserve
-        assert p["goal_type"] == "wealth_creation"
-        assert "Wealth Creation" in p["goal_name"]
+        # No goal was stated, so goal_type/goal_name must remain None (not fabricated as emergency_fund or wealth_creation)
+        assert p["goal_type"] is None
+        assert p["goal_name"] is None
     finally:
         db.close()
 

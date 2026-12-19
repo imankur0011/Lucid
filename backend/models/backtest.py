@@ -53,7 +53,8 @@ class BenchmarkIndexObservation(Base):
     __table_args__ = (
         UniqueConstraint("index_code", "index_type", "index_date", name="uq_benchmark_index_type_date"),
         CheckConstraint(
-            "index_code IN ('NIFTY_50_TRI', 'NIFTY_500_TRI', 'NIFTY_50_PRI', 'NIFTY_500_PRI')",
+            "index_code IN ('NIFTY_50_TRI', 'NIFTY_500_TRI', 'NIFTY_50_PRI', 'NIFTY_500_PRI', "
+            "'NIFTY_MIDCAP_150_TRI', 'NIFTY_MIDCAP_150_PRI', 'NIFTY_SMALLCAP_250_TRI', 'NIFTY_SMALLCAP_250_PRI')",
             name="ck_benchmark_index_code",
         ),
         CheckConstraint(
@@ -158,6 +159,11 @@ class BacktestRun(Base):
     engine_version: Mapped[str] = mapped_column(String(40), nullable=False, default="2.0.0")
     methodology_version: Mapped[str] = mapped_column(String(60), nullable=False, default="LUCID_BT_2026_V2")
 
+    pit_universe_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    style_benchmark_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    regime_tilt_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
     input_composition_json: Mapped[List[Dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )
@@ -253,6 +259,11 @@ class BacktestEquityPoint(Base):
     portfolio_drawdown_pct: Mapped[float] = mapped_column(Numeric(10, 4), nullable=False, default=0.0)
     nifty50_drawdown_pct: Mapped[Optional[float]] = mapped_column(Numeric(10, 4), nullable=True)
     nifty500_drawdown_pct: Mapped[Optional[float]] = mapped_column(Numeric(10, 4), nullable=True)
+    style_benchmark_code: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    style_benchmark_value: Mapped[Optional[float]] = mapped_column(Numeric(18, 2), nullable=True)
+    style_benchmark_drawdown_pct: Mapped[Optional[float]] = mapped_column(Numeric(10, 4), nullable=True)
+    market_regime: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    india_vix: Mapped[Optional[float]] = mapped_column(Numeric(10, 4), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("backtest_id", "trade_date", name="uq_backtest_equity_date"),
@@ -402,4 +413,57 @@ class HistoricalFeeSchedule(Base):
             using="gist",
         ),
         Index("ix_hist_fee_lookup", "exchange", "broker_id", "cost_component", "effective_from"),
+    )
+
+
+class IndexConstituentHistory(Base):
+    """
+    Effective-dated historical index constituent membership archive
+    (e.g. Nifty 50, Nifty 500, Nifty Midcap 150, Nifty Smallcap 250) used for
+    survivorship-bias-free Mode B point-in-time backtesting.
+    """
+
+    __tablename__ = "index_constituent_history"
+
+    membership_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
+    )
+    index_code: Mapped[str] = mapped_column(String(50), nullable=False)
+    symbol: Mapped[str] = mapped_column(String(40), nullable=False)
+    isin: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    security_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("securities.security_id", ondelete="SET NULL"), nullable=True
+    )
+    effective_from: Mapped[date] = mapped_column(Date, nullable=False)
+    effective_until: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    source_document: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="verified", server_default="verified"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=func.now(), server_default=func.now()
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "index_code IN ('NIFTY_50', 'NIFTY_500', 'NIFTY_MIDCAP_150', 'NIFTY_SMALLCAP_250')",
+            name="ck_index_constituent_code",
+        ),
+        CheckConstraint(
+            "effective_until IS NULL OR effective_until >= effective_from",
+            name="ck_index_constituent_valid_dates",
+        ),
+        CheckConstraint(
+            "evidence_status IN ('verified', 'official_snapshot', 'estimated')",
+            name="ck_index_constituent_evidence",
+        ),
+        ExcludeConstraint(
+            ("index_code", "="),
+            ("symbol", "="),
+            (func.daterange(effective_from, func.coalesce(effective_until, date(9999, 12, 31)), "[]"), "&&"),
+            name="excl_index_constituent_no_overlap",
+            using="gist",
+        ),
+        Index("ix_index_constituent_lookup", "index_code", "effective_from", "effective_until"),
+        Index("ix_index_constituent_symbol", "symbol", "index_code"),
     )

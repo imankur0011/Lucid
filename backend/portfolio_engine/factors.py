@@ -753,10 +753,16 @@ def get_equity_factors(
                         FundamentalMetric.metric_definition_id == MetricDefinition.metric_definition_id,
                     )
                     .filter(FundamentalMetric.security_id == listing.security_id)
+                    .order_by(
+                        FundamentalMetric.period_end_date.asc(),
+                        FundamentalMetric.reported_at.asc().nullsfirst(),
+                        FundamentalMetric.retrieved_at.asc().nullsfirst(),
+                    )
                     .all()
                 )
                 if len(fms) >= 3:
-                    metric_map = {code.upper(): float(fm.metric_value) for fm, code in fms}
+                    # Ordered oldest -> newest so latest observation wins deterministically
+                    metric_map = {code.upper(): float(fm.metric_value) for fm, code in fms if fm.metric_value is not None}
                     # Build keywords from company name, sector, and industry
                     keywords = {sym.lower()}
                     sec = listing.security

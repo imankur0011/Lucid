@@ -49,8 +49,8 @@ def run_verification():
 
     # 1. Python Environment Runtime
     v = sys.version_info
-    py_ok = v.major == 3 and v.minor >= 11
-    matrix.append(("Python 3.11+ Runtime", py_ok, f"Python {v.major}.{v.minor}.{v.micro}"))
+    py_ok = v.major == 3 and v.minor >= 12
+    matrix.append(("Python 3.12+ Runtime", py_ok, f"Python {v.major}.{v.minor}.{v.micro}"))
 
     # 2. Virtual Environment
     venv_ok = hasattr(sys, 'real_prefix') or (hasattr(sys, 'base_prefix') and sys.base_prefix != sys.prefix)
@@ -80,7 +80,7 @@ def run_verification():
     except Exception as e:
         db_conn_ok = False
         table_count = str(e)
-    matrix.append(("PostgreSQL Schema & Tables", db_conn_ok, f"{table_count} Tables Active (Expected: 69+1)"))
+    matrix.append(("PostgreSQL Schema & Tables", db_conn_ok, f"{table_count} Tables Active (Expected: 71+1)"))
 
     # 5. Alembic Migration Head
     alembic_ok = False

@@ -15,22 +15,20 @@ Implemented across `backend/auth/` and `backend/api/v1/auth.py`:
   - Parallelism: $p = 4 \text{ lanes}$
   - Salt: Cryptographically random 16-byte salt per password
 - Memory-hard defense resistant against specialized GPU, ASIC, and FPGA brute-force cracking attacks.
-- Backward compatibility: Seamlessly verifies legacy bcrypt hashes (`$2b$`) and transparently re-hashes them on password updates.
+- Backward compatibility: Verifies legacy bcrypt hashes (`$2b$`) during login (re-hashing occurs on explicit password change/reset, not automatic login rehash).
 
 ### 1.2 JWT Token Lifecycle & Instant Session Invalidation
-- **Access Tokens**: Short-lived (60 minutes) JSON Web Tokens signed using HMAC-SHA256 (`HS256`).
-- **Refresh Tokens**: Cryptographically random UUID tokens stored securely to enable seamless session renewal without re-entering credentials.
-- **Revoked Token Blacklist (`revoked_tokens` table)**: Upon user logout or security breach detection, token JTIs (JWT IDs) are persisted in PostgreSQL. Incoming requests with blacklisted tokens are immediately rejected with HTTP 401 Unauthorized.
+- **Access Tokens**: **7-day** HMAC-SHA256 (`HS256`) JWTs issued on login/register (`backend/auth/dependencies.py`). *(No refresh-token flow or `jti` claim is currently implemented.)*
+- **Revoked Token Blacklist (`revoked_tokens` table)**: Upon user logout or account deletion, the **SHA-256 hash of the full JWT token** (`token_hash`) is persisted in PostgreSQL. Incoming requests presenting a blacklisted token are rejected with HTTP 401 Unauthorized.
 
-### 1.3 Role-Based Access Control (RBAC)
-- Strongly enforced user roles:
-  - `investor`: Standard retail permissions (view own portfolios, run diagnosis, generate recommendations).
-  - `advisor`: Professional permissions (review client allocations, audit suitability).
-  - `admin`: Operational permissions verified via explicit `ADMIN_EMAILS` allowlist / database admin role in `Settings.is_admin_user(...)` (trigger full exchange synchronizations, inspect telemetry).
+### 1.3 Authorization & Admin Access Control
+- **`app_users` has no `role` column.** Standard retail routes enforce strict ownership checks (`user_id == current_user.user_id`, e.g., `InvestorPortfolio`, `PortfolioVersion` ownership on `/explanations`, `InvestorProfileDraft`, `BacktestRun`).
+- **Administrator Endpoints** (`/api/v1/market-data/ingest`, `/sync-prices`, `/sync-pit-history`, `/sync-universe`, `/ingestion-runs`, and `/api/v1/portfolios/monitoring/run-scheduler-cycle`): Outside `development`/`dev`/`local` (and `testing` for scheduler trigger), restricted via explicit `ADMIN_EMAILS` allowlist in `Settings.is_admin_user(...)`.
 
 ### 1.4 Network, Transport, Supply-Chain, Export & Sandbox Guardrails
 - **Strict TLS & Redirect-Hop SSRF Prevention** (`backend/services/link_verification_service.py`): Link verification enforces `requests.get(..., verify=certifi.where(), allow_redirects=False)` with bounded 5-hop traversal where every intermediate redirect `Location` URL and resolved DNS IP is validated against private, loopback, link-local, and non-HTTP(S) targets prior to connection (`0` Bandit High/Medium issues).
-- **Supply-Chain CVE & SAST Enforcement** (`backend/requirements-lock.txt`, `.github/workflows/ci.yml`): Reproducible 159-package Python lockfile paired with CI gates running `pip-audit`, `bandit -r backend -x backend/tests -ll`, `npm audit --omit=dev`, and `npm run lint` (`0` CVEs across Python and JavaScript dependencies).
+- **LLM Data Boundary & Prompt-Injection Defense** (`backend/agent/prompts.py`, `backend/portfolio_engine/nlp_profile_extractor.py`, `backend/portfolio_engine/conversational_assistant.py`): Zero DB sessions, SQL credentials, or tool-calling bindings are ever given to Gemini. Untrusted user text, chat queries, and RSS headlines are wrapped in tag-escaped XML delimiters (`<UNTRUSTED_INVESTOR_TEXT>`, `<UNTRUSTED_NEWS_HEADLINES>`, `<UNTRUSTED_USER_QUERY>`, `<UNTRUSTED_INVESTOR_GOAL>`), outputs pass guarantee sanitization, and chat inputs are bounded at `4,000` chars (`8,000` chars for NLP onboarding).
+- **Supply-Chain CVE & SAST Enforcement** (`backend/requirements-lock.txt`, `.github/workflows/ci.yml`): Reproducible Python lockfile paired with CI gates running `pip-audit`, `bandit -r backend -x backend/tests -ll`, `npm audit --omit=dev`, and `npm run lint` (`0` npm vulnerabilities; `0` High/Medium Bandit issues; note `pip-audit` currently flags `4` upstream-unpatched transitive advisories in `orjson==3.13.0`, `PYSEC-2026-4403..4406`).
 - **CSV Formula Injection Protection** (`backend/api/v1/portfolios.py`): Exported broker/order CSV cells starting with `=`, `+`, `-`, `@`, `\t`, or `\r` are neutralized with a leading apostrophe (CWE-1236).
 - **Environment Fail-Closed Defaults** (`backend/auth/dependencies.py`, `backend/api/v1/auth.py`, `backend/middleware/rate_limit.py`): Passwordless login, `demo_user` shortcuts, auto-provisioning, and `x-test-rate-limit-bypass` headers are strictly disallowed outside explicit development/testing modes; unknown `APP_ENV` values fail closed.
 - **Client Token Storage** (`frontend/src/lib/api.ts`): Uses `lucid_jwt` in browser storage with automatic legacy key cleanup.
@@ -59,10 +57,18 @@ Restricts cross-origin browser requests strictly to authorized frontend origins 
 
 Implemented via `InMemoryRateLimiterMiddleware` (`backend/middleware/rate_limit.py`):
 - **Sliding-Window In-Memory Tracking**: Tracks IP addresses and API keys with millisecond accuracy.
-- **Tiered Endpoint Protection**:
-  - `Authentication Endpoints` (`/api/v1/auth/login`, `/register`): Capped at 10 requests per minute to prevent credential stuffing.
-  - `Agentic AI Generation` (`/api/v1/portfolios/generate`): Capped at 5 requests per minute to prevent compute exhaustion and protect LLM token quotas.
-  - `Standard Market Data Endpoints`: Capped at 60 requests per minute.
+- **Tiered Endpoint Protection** (actual rules in `backend/middleware/rate_limit.py`):
+  - `POST /api/v1/auth/login` & `/token`: `20 / 60s`
+  - `POST /api/v1/auth/register`: `10 / 60s`
+  - `POST /api/v1/auth/request-verification` & `/verify-code`: `10 / 60s`
+  - `POST /api/v1/auth/forgot-password` & `/reset-password`: `5 / 300s`
+  - `POST /api/v1/profile/extract-from-text`: `60 / 60s`
+  - `POST /api/v1/portfolio-generation-requests`: `20 / 60s`
+  - `POST /api/v1/portfolios`: `30 / 60s` (prefix catches portfolio sub-POST routes including chat)
+  - `POST /api/v1/backtests`: `15 / 60s`
+  - `POST /api/v1/market-data/ingest` & `/sync-prices`: `10 / 60s`
+  - `GET /api/v1/links/verify`: `30 / 60s`
+  - *(Known limitation: in-memory per worker; `X-Forwarded-For` leftmost IP should only be trusted behind a controlled reverse proxy.)*
 - Returns standard HTTP 429 Too Many Requests with `Retry-After` headers when limits are exceeded.
 
 ---

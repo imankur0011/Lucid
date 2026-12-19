@@ -138,8 +138,8 @@ class MockLangChainLLM:
 
     def invoke(self, messages):
         self.invocations.append(messages)
-        # Return intelligent fiduciary commentary
-        prompt_str = " ".join([m.content for m in messages if hasattr(m, "content")])
+        # Inspect system role prompt (messages[0]) so untrusted news headlines never spoof role detection
+        prompt_str = messages[0].content if messages and hasattr(messages[0], "content") else " ".join([m.content for m in messages if hasattr(m, "content")])
         if "macro" in prompt_str.lower():
             return MockLLMResponse("Indian macroeconomic backdrop demonstrates resilient domestic GDP growth amidst steady policy rates and moderated headline CPI.")
         elif "breadth" in prompt_str.lower() or "technical" in prompt_str.lower():

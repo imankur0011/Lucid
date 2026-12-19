@@ -489,4 +489,203 @@ test.describe.serial('Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark
     await expect(sharpePanel).toContainText('Calculation:');
     await expect(sharpePanel).toContainText('Sharpe =');
   });
+
+  test('Workflow 4: Start New Backtest handles transient failure with Retry recovery and never shows empty date placeholders', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate((jwt) => {
+      localStorage.setItem('lucid_jwt', jwt);
+    }, primaryToken);
+    await page.reload();
+
+    const viewBtn = page.locator('button:has-text("View My Portfolio"), button:has-text("My Portfolio")').first();
+    await expect(viewBtn).toBeVisible({ timeout: 10000 });
+    await viewBtn.click();
+    await expect(page.locator('text=Your Money, in Perspective')).toBeVisible({ timeout: 15000 });
+
+    await page.locator('nav button:has-text("Backtesting"), header button:has-text("Backtesting")').first().click();
+    await expect(page.locator('[data-testid="backtesting-workspace"]')).toBeVisible({ timeout: 10000 });
+
+    // Force initial /backtests/metadata calls to fail (exhausting auto-retries) so the Retry UX is exercised
+    let blockMetadata = true;
+    await page.route('**/api/v1/backtests/metadata', async (route) => {
+      if (blockMetadata) {
+        return route.abort('failed');
+      }
+      return route.continue();
+    });
+
+    await page.locator('button:has-text("Start New Backtest")').click();
+    const wizard = page.locator('[data-testid="backtest-config-wizard"]');
+    await expect(wizard).toBeVisible({ timeout: 10000 });
+    await expect(wizard).not.toContainText('( to IST)');
+
+    const retryBtn = wizard.locator('[data-testid="retry-backtest-config"]');
+    await expect(retryBtn).toBeVisible({ timeout: 15000 });
+
+    // Restore backend route and click Retry -> dates, portfolio dropdowns, and stock basket load cleanly
+    blockMetadata = false;
+    await retryBtn.click();
+    await expect(retryBtn).toBeHidden({ timeout: 15000 });
+    await expect(wizard).toContainText(/\d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2} IST/);
+    await expect(wizard.locator('table tbody tr').first()).toBeVisible({ timeout: 10000 });
+  });
+
+  test('Workflow 5: Mode B Point-in-Time configuration, Style Benchmark curve, and Regime breakdown UI render cleanly', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate((jwt) => {
+      localStorage.setItem('lucid_jwt', jwt);
+    }, primaryToken);
+    await page.reload();
+
+    const viewBtn = page.locator('button:has-text("View My Portfolio"), button:has-text("My Portfolio")').first();
+    await expect(viewBtn).toBeVisible({ timeout: 10000 });
+    await viewBtn.click();
+    await expect(page.locator('text=Your Money, in Perspective')).toBeVisible({ timeout: 15000 });
+
+    await page.locator('nav button:has-text("Backtesting"), header button:has-text("Backtesting")').first().click();
+    await expect(page.locator('[data-testid="backtesting-workspace"]')).toBeVisible({ timeout: 10000 });
+
+    await page.route('**/api/v1/backtests/metadata**', async (route) => {
+      const resp = await route.fetch();
+      const body = await resp.json();
+      body.modes.MODE_B_POINT_IN_TIME = {
+        available: true,
+        label: 'Mode B: Point-in-Time Lucid Strategy Backtest',
+        description: 'Mode B Point-in-Time ready for NIFTY_50: 60 securities with 27 stamped XBRL quarters.',
+      };
+      await route.fulfill({ json: body });
+    });
+
+    await page.locator('button:has-text("Start New Backtest")').click();
+    const wizard = page.locator('[data-testid="backtest-config-wizard"]');
+    await expect(wizard).toBeVisible({ timeout: 10000 });
+
+    const modeBBtn = wizard.locator('button:has-text("Mode B: Point-in-Time")');
+    await expect(modeBBtn).toBeVisible();
+    await modeBBtn.click();
+
+    await expect(wizard.locator('[data-testid="pit-universe-select"]')).toBeVisible();
+    await expect(wizard.locator('[data-testid="style-benchmark-select"]')).toBeVisible();
+    await expect(wizard.locator('text=Mode B Ready')).toBeVisible();
+    await expect(wizard.locator('button:has-text("Run Historical Backtest")')).toBeEnabled();
+
+    // Render Mode B results dashboard with Style Benchmark + Historical Regime summary
+    const mockBtId = '00000000-0000-4000-8000-000000000b05';
+    await page.route(`**/api/v1/backtests/${mockBtId}/results`, async (route) => {
+      await route.fulfill({
+        json: {
+          backtest_id: mockBtId,
+          title: 'Mode B PIT Strategy (NIFTY_50)',
+          status: 'completed',
+          backtest_mode: 'MODE_B_POINT_IN_TIME',
+          source_type: 'manual',
+          requested_start_date: '2024-01-02',
+          requested_end_date: '2024-04-02',
+          effective_start_date: '2024-01-02',
+          effective_end_date: '2024-04-02',
+          initial_capital: 100000,
+          config: {
+            cash_reserve_pct: 2.5,
+            allocation_method: 'lucid_recommended',
+            rebalance_frequency: 'quarterly',
+            dividend_handling: 'reinvest_pro_rata',
+            include_transaction_costs: true,
+            broker_profile_id: 'zerodha',
+            slippage_bps: 5,
+            pit_universe_code: 'NIFTY_50',
+            style_benchmark_code: 'NIFTY_MIDCAP_150',
+            regime_tilt_enabled: true,
+            risk_free_rate_pct: 7.0,
+          },
+          input_composition: [],
+          summary_metrics: {
+            initial_value: 100000,
+            final_value: 112500,
+            total_pnl: 12500,
+            total_return_pct: 12.5,
+            cagr_pct: 48.2,
+            annualized_volatility_pct: 14.1,
+            max_drawdown_pct: 4.5,
+            sharpe_ratio: 1.9,
+            sortino_ratio: 2.4,
+            calmar_ratio: 4.1,
+            annualized_metrics_available: true,
+            trading_days: 63,
+            calendar_days: 91,
+            excess_return_vs_nifty50_tri_pct: 4.5,
+            excess_return_vs_nifty500_tri_pct: 2.5,
+            regime_summary: { BULL: 42, MODERATE: 15, VOLATILE: 4, EXTREME: 2 },
+          },
+          benchmark_metrics: {
+            nifty50_tri: { initial_value: 100000, final_value: 108000, total_pnl: 8000, total_return_pct: 8.0, cagr_pct: 30.1, annualized_volatility_pct: 12.0, max_drawdown_pct: 3.8, sharpe_ratio: 1.5, sortino_ratio: 1.9, calmar_ratio: 3.1, annualized_metrics_available: true, trading_days: 63, calendar_days: 91 },
+            nifty500_tri: { initial_value: 100000, final_value: 110000, total_pnl: 10000, total_return_pct: 10.0, cagr_pct: 37.5, annualized_volatility_pct: 13.0, max_drawdown_pct: 4.2, sharpe_ratio: 1.6, sortino_ratio: 2.1, calmar_ratio: 3.4, annualized_metrics_available: true, trading_days: 63, calendar_days: 91 },
+            style_benchmark: {
+              initial_value: 100000, final_value: 111200, total_pnl: 11200, total_return_pct: 11.2, cagr_pct: 42.0,
+              annualized_volatility_pct: 15.2, max_drawdown_pct: 5.1, sharpe_ratio: 1.7, sortino_ratio: 2.2, calmar_ratio: 3.2,
+              annualized_metrics_available: true, trading_days: 63, calendar_days: 91,
+              index_code: 'NIFTY_MIDCAP_150_PRI', label: 'Nifty Midcap 150 Price Index', is_price_only: true,
+              excess_return_pct: 1.3, beta_style: 0.92, alpha_style_pct: 2.1,
+            },
+          },
+          returns_breakdown: { monthly_grid: [{ year: 2024, months: { 1: 4.2, 2: 4.1, 3: 3.8 } }], annual_returns: [], sector_contributions: [] },
+          transaction_summary: { total_purchase_value: 100000, total_sell_value: 0, number_of_trades: 10, dividend_events: 0, brokerage: 20, stt: 100, exchange_charges: 3, sebi_charges: 1, stamp_duty: 15, gst: 4, slippage_cost: 50, total_transaction_costs: 193, dividend_receipts: 0, cash_drag_avg_pct: 2.5, broker_profile_name: 'Zerodha', costs_included: true, slippage_bps: 5 },
+          allocation_snapshots: { recommended: { TCS: 50, HDFCBANK: 50 }, initial_executed: { date: '2024-01-02', cash_pct: 2.5, weights: { TCS: 48.5, HDFCBANK: 49.0 } }, final: { date: '2024-04-02', cash_pct: 2.5, weights: { TCS: 49.0, HDFCBANK: 48.5 } }, avg_cash_pct: 2.5 },
+          data_quality: { requested_start_date: '2024-01-02', requested_end_date: '2024-04-02', effective_start_date: '2024-01-02', effective_end_date: '2024-04-02', observations_evaluated: 3, warnings: [], has_warnings: false },
+          disclosures: ['MODE B — POINT-IN-TIME ZERO-LOOK-AHEAD STRATEGY SIMULATION: Rebalances evaluated strictly as of each signal date.'],
+          created_at: '2026-12-12T08:00:00Z',
+        },
+      });
+    });
+    await page.route(`**/api/v1/backtests/${mockBtId}/equity-curve`, async (route) => {
+      await route.fulfill({
+        json: {
+          backtest_id: mockBtId,
+          initial_capital: 100000,
+          points: [
+            { trade_date: '2024-01-02', portfolio_value: 100000, cash_balance: 2500, invested_equity_value: 97500, cumulative_dividends: 0, cumulative_costs: 100, nifty50_tri_value: 100000, nifty500_tri_value: 100000, portfolio_drawdown_pct: 0, nifty50_drawdown_pct: 0, nifty500_drawdown_pct: 0, style_benchmark_code: 'NIFTY_MIDCAP_150_PRI', style_benchmark_value: 100000, style_benchmark_drawdown_pct: 0, market_regime: 'BULL', india_vix: 13.5 },
+            { trade_date: '2024-02-15', portfolio_value: 106000, cash_balance: 2500, invested_equity_value: 103500, cumulative_dividends: 0, cumulative_costs: 150, nifty50_tri_value: 104000, nifty500_tri_value: 105000, portfolio_drawdown_pct: 0, nifty50_drawdown_pct: 0, nifty500_drawdown_pct: 0, style_benchmark_code: 'NIFTY_MIDCAP_150_PRI', style_benchmark_value: 105500, style_benchmark_drawdown_pct: 0, market_regime: 'MODERATE', india_vix: 15.8 },
+            { trade_date: '2024-04-02', portfolio_value: 112500, cash_balance: 2500, invested_equity_value: 110000, cumulative_dividends: 0, cumulative_costs: 193, nifty50_tri_value: 108000, nifty500_tri_value: 110000, portfolio_drawdown_pct: 0, nifty50_drawdown_pct: 0, nifty500_drawdown_pct: 0, style_benchmark_code: 'NIFTY_MIDCAP_150_PRI', style_benchmark_value: 111200, style_benchmark_drawdown_pct: 0, market_regime: 'BULL', india_vix: 12.9 },
+          ],
+        },
+      });
+    });
+    for (const sub of ['trades', 'contributions', 'data-quality']) {
+      await page.route(`**/api/v1/backtests/${mockBtId}/${sub}`, async (route) => {
+        await route.fulfill({ json: { backtest_id: mockBtId, trades: [], contributions: [], coverage: [] } });
+      });
+    }
+    await page.route('**/api/v1/backtests', async (route) => {
+      if (route.request().method() === 'POST') {
+        await route.fulfill({
+          status: 201,
+          json: {
+            backtest_id: mockBtId,
+            title: 'Mode B PIT Strategy (NIFTY_50)',
+            status: 'completed',
+            status_message: 'Backtest completed successfully.',
+          },
+        });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.route(`**/api/v1/backtests/${mockBtId}`, async (route) => {
+      await route.fulfill({
+        json: {
+          backtest_id: mockBtId,
+          status: 'completed',
+          status_message: 'Backtest completed successfully.',
+        },
+      });
+    });
+
+    await wizard.locator('button:has-text("Run Historical Backtest")').click();
+
+    const dash = page.locator('[data-testid="backtest-results-dashboard"]');
+    await expect(dash).toBeVisible({ timeout: 15000 });
+    await expect(dash).toContainText('Mode B: Point-in-Time Strategy');
+    await expect(dash).toContainText('Nifty Midcap 150 Price Index');
+    await expect(dash.locator('[data-testid="growth-strip-style"]')).toBeVisible();
+    await expect(dash).toContainText('Historical Regime Replay Breakdown');
+  });
 });

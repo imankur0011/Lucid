@@ -90,9 +90,11 @@ def calculate_risk_scores(db: Session, answers: list) -> tuple[float, float, str
         if category == "capacity":
             capacity_sum += score * weight
             capacity_weight += weight
-        else:
+        elif category == "tolerance":
             tolerance_sum += score * weight
             tolerance_weight += weight
+        # Note: category == "knowledge" contributes to overall_score and enforces
+        # the beginner suitability cap below without distorting psychological risk tolerance.
 
     overall_score = (total_weighted_score / total_weight) if total_weight > 0 else 50.0
     tolerance_score = (tolerance_sum / tolerance_weight) if tolerance_weight > 0 else overall_score

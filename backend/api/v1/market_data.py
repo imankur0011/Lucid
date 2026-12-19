@@ -2,7 +2,7 @@
 Market Data API endpoints (Fetch prices, trigger ingestion, view ingestion history).
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import date, timedelta
@@ -78,8 +78,10 @@ def market_data_health(db: Session = Depends(get_db)):
 
     try:
         from backend.market_data.freshness import get_data_freshness_metadata
+        from backend.services.market_data_scheduler import get_market_data_scheduler_status
     except ImportError:
         from market_data.freshness import get_data_freshness_metadata
+        from services.market_data_scheduler import get_market_data_scheduler_status
 
     return {
         "status": yf_health.get("status", "UNKNOWN"),
@@ -90,7 +92,116 @@ def market_data_health(db: Session = Depends(get_db)):
             "simulated": sim_health,
         },
         "data_freshness": get_data_freshness_metadata(db=db),
+        "sync_scheduler": get_market_data_scheduler_status(db=db),
         "disclaimer": "Simulated data is restricted to offline testing and isolated CI environments.",
+    }
+
+
+def _run_background_universe_sync(force_run: bool, priority_only: bool) -> None:
+    try:
+        from backend.database import SessionLocal
+        from backend.services.market_data_scheduler import run_market_data_sync_cycle
+    except ImportError:
+        from database import SessionLocal
+        from services.market_data_scheduler import run_market_data_sync_cycle
+
+    bg_db = SessionLocal()
+    try:
+        run_market_data_sync_cycle(bg_db, force_run=force_run, priority_only=priority_only)
+    finally:
+        bg_db.close()
+
+
+@router.get("/sync-status")
+def market_data_sync_status(
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    """Returns automated NSE/BSE market-data sync scheduler telemetry and latest run status."""
+    try:
+        from backend.services.market_data_scheduler import get_market_data_scheduler_status
+    except ImportError:
+        from services.market_data_scheduler import get_market_data_scheduler_status
+
+    return get_market_data_scheduler_status(db=db)
+
+
+@router.post("/sync-prices")
+def trigger_price_sync(
+    background_tasks: BackgroundTasks,
+    force_run: bool = Query(True, description="Force refresh even if EOD cutoff already synced"),
+    priority_only: bool = Query(False, description="Only sync active portfolio & diagnosed holdings"),
+    background: bool = Query(False, description="Run asynchronously in background and return immediately"),
+    db: Session = Depends(get_db),
+    admin: AppUser = Depends(require_admin_or_dev),
+):
+    """
+    Triggers an hourly/EOD NSE & BSE batch market-price sync into PostgreSQL `market_prices`.
+    Uses idempotent UPSERT under `yfinance_historical` and logs a `DataIngestionRun` audit record.
+    """
+    if background:
+        background_tasks.add_task(_run_background_universe_sync, force_run=force_run, priority_only=priority_only)
+        return {
+            "status": "QUEUED",
+            "force_run": force_run,
+            "priority_only": priority_only,
+            "message": "Full NSE/BSE market-price sync queued in background.",
+        }
+
+    try:
+        from backend.services.market_data_scheduler import run_market_data_sync_cycle
+    except ImportError:
+        from services.market_data_scheduler import run_market_data_sync_cycle
+
+    return run_market_data_sync_cycle(db=db, force_run=force_run, priority_only=priority_only)
+
+
+@router.post("/sync-pit-history")
+def trigger_pit_archive_sync(
+    include_xbrl: bool = Query(False, description="Also download official NSE quarterly XBRL filings (slower)"),
+    max_xbrl_symbols: int = Query(10, ge=1, le=100),
+    db: Session = Depends(get_db),
+    admin: AppUser = Depends(require_admin_or_dev),
+):
+    """
+    Synchronizes Mode B Point-in-Time historical archives into PostgreSQL:
+    historical index reconstitutions, ^INDIAVIX + ^NSEI regime history,
+    cap/style benchmarks (Nifty Midcap 150 & Smallcap 250), and optional XBRL filings.
+    """
+    try:
+        from backend.market_data.historical_data_service import fetch_and_cache_style_benchmark
+        from backend.market_data.historical_regime_service import sync_historical_regime_series
+        from backend.market_data.index_history_service import sync_index_constituent_archives
+        from backend.market_data.pit_fundamentals_service import sync_pit_fundamentals_for_symbols
+        from backend.models import IndexConstituentHistory
+    except ImportError:
+        from market_data.historical_data_service import fetch_and_cache_style_benchmark
+        from market_data.historical_regime_service import sync_historical_regime_series
+        from market_data.index_history_service import sync_index_constituent_archives
+        from market_data.pit_fundamentals_service import sync_pit_fundamentals_for_symbols
+        from models import IndexConstituentHistory
+
+    end_dt = date.today()
+    idx_res = sync_index_constituent_archives(db)
+    reg_res = sync_historical_regime_series(db, start_date=date(2020, 1, 1), end_date=end_dt)
+    style_res = {}
+    for sc in ("NIFTY_MIDCAP_150", "NIFTY_SMALLCAP_250"):
+        sr = fetch_and_cache_style_benchmark(db, sc, max(date(2020, 1, 1), date(end_dt.year - 5, end_dt.month, end_dt.day)), end_dt)
+        style_res[sc] = {"index_code": sr["index_code"], "index_type": sr["index_type"], "rows": len(sr["series"])}
+
+    xbrl_res = None
+    if include_xbrl:
+        n50_syms = sorted(
+            {r[0].upper() for r in db.query(IndexConstituentHistory.symbol).filter(IndexConstituentHistory.index_code == "NIFTY_50").all()}
+        )[:max_xbrl_symbols]
+        xbrl_res = sync_pit_fundamentals_for_symbols(db, n50_syms, start_date=date(2020, 1, 1), end_date=end_dt)
+
+    return {
+        "status": "completed",
+        "index_archives": idx_res,
+        "regime_series": reg_res,
+        "style_benchmarks": style_res,
+        "pit_xbrl": xbrl_res,
     }
 
 

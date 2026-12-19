@@ -126,7 +126,7 @@ def check_database_model_consistency():
     try:
         from backend.models import Base
         model_count = len(Base.metadata.tables)
-        expected_models = 69
+        expected_models = 71
         if model_count != expected_models:
             print(f"   {FAIL} Expected {expected_models} SQLAlchemy tables, but found {model_count}!")
             return False
@@ -202,8 +202,8 @@ def check_openapi_endpoint_coverage():
         openapi_spec = app.openapi()
         paths = openapi_spec.get("paths", {})
         path_count = len(paths)
-        if path_count != 105:
-            print(f"   {FAIL} Expected exactly 105 endpoints in OpenAPI schema, found {path_count}!")
+        if path_count != 112:
+            print(f"   {FAIL} Expected exactly 112 endpoints in OpenAPI schema, found {path_count}!")
             return False
         print(f"   {PASS} Verified exactly {path_count} unique API paths active in FastAPI router.")
 
@@ -221,6 +221,9 @@ def check_openapi_endpoint_coverage():
             "/api/v1/portfolios/{portfolio_id}/crisis-replay",
             "/api/v1/market-data/regime-context",
             "/api/v1/market-data/risk-alerts",
+            "/api/v1/market-data/sync-status",
+            "/api/v1/market-data/sync-prices",
+            "/api/v1/market-data/sync-universe",
             "/api/v1/diagnosis/upload-cas",
             "/api/v1/diagnosis/analyze/{existing_portfolio_id}",
             "/api/v1/diagnosis/{existing_portfolio_id}/chat",

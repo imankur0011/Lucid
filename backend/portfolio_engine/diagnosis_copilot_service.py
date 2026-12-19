@@ -21,6 +21,7 @@ from backend.models.diagnosis import (
     RebalanceSuggestion,
 )
 from backend.models.security import Security, InstrumentListing
+from backend.models.market_data import MarketPrice
 from backend.portfolio_engine.policy import get_risk_profile_policy, POLICY_RULES
 from backend.portfolio_engine.factors import get_equity_factors
 
@@ -95,10 +96,10 @@ def get_diagnosis_copilot_context(
         .all()
     )
 
-    # 4. Fetch Current Holdings
+    # 4. Fetch Current Holdings (always use resolved ep.existing_portfolio_id)
     current_holdings_rows = (
         db.query(ExistingPortfolioHolding)
-        .filter(ExistingPortfolioHolding.existing_portfolio_id == existing_portfolio_id)
+        .filter(ExistingPortfolioHolding.existing_portfolio_id == ep.existing_portfolio_id)
         .all()
     )
 
@@ -120,9 +121,16 @@ def get_diagnosis_copilot_context(
         name = sec.security_name if sec else sym
         qty = int(h.quantity)
         price = _safe_float(h.average_purchase_price, 100.0)
-        # Use latest price from market price if available
-        if listing and listing.prices:
-            price = _safe_float(listing.prices[-1].close_price, price)
+        # Use latest price ordered by price_date DESC (never unsorted relationship tail)
+        if listing:
+            latest_px = (
+                db.query(MarketPrice.close_price)
+                .filter(MarketPrice.listing_id == listing.listing_id, MarketPrice.close_price > 0)
+                .order_by(desc(MarketPrice.price_date))
+                .first()
+            )
+            if latest_px and latest_px[0] is not None:
+                price = _safe_float(latest_px[0], price)
         val = round(qty * price, 2)
         wt = round((val / total_market_val * 100.0), 2) if total_market_val > 0 else 0.0
 

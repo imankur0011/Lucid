@@ -23,7 +23,8 @@ portfolio_dev_backup.*
 .pytest_cache/
 .coverage
 htmlcov/
-data/raw/
+**/data/raw/
+**/data/processed/
 data/faiss_index/*.index
 *.csv
 *.parquet

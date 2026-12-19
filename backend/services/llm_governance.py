@@ -54,6 +54,15 @@ class LLMGovernanceManager:
         self._estimated_cost_usd: float = 0.0
         self._user_daily_counts: Dict[str, int] = {}
 
+    def sync_from_settings(self, settings_obj: Any) -> None:
+        """Synchronizes governance limits from runtime Settings across every LLM entry point."""
+        if not settings_obj:
+            return
+        with self._lock:
+            self.cooldown_seconds = int(getattr(settings_obj, "llm_quota_cooldown_seconds", self.cooldown_seconds))
+            self.daily_cost_budget_usd = float(getattr(settings_obj, "llm_daily_cost_budget_usd", self.daily_cost_budget_usd))
+            self.daily_user_request_limit = int(getattr(settings_obj, "llm_daily_user_limit", self.daily_user_request_limit))
+
     def _roll_day_if_needed_locked(self) -> None:
         today = datetime.now(timezone.utc).date()
         if today != self._usage_date:
@@ -65,7 +74,7 @@ class LLMGovernanceManager:
             self._output_tokens = 0
             self._estimated_cost_usd = 0.0
             self._user_daily_counts.clear()
-            if self._circuit_reason in ("daily_budget_exceeded", "quota_exceeded"):
+            if self._circuit_reason in ("daily_cost_budget_exceeded", "daily_budget_exceeded", "quota_exceeded"):
                 self._circuit_open_until = 0.0
                 self._circuit_reason = None
 
@@ -269,6 +278,7 @@ def build_chat_gemini_llm(settings_obj: Any, api_key: str, *, temperature: float
     """Builds a ChatGoogleGenerativeAI instance honoring configured model, thinking_level, and timeout."""
     from langchain_google_genai import ChatGoogleGenerativeAI
 
+    llm_governance.sync_from_settings(settings_obj)
     model_name = (getattr(settings_obj, "llm_model", "gemini-4-hydrogen") if settings_obj else None) or "gemini-4-hydrogen"
     thinking_level = getattr(settings_obj, "llm_thinking_level", "XHIGH") if settings_obj else "XHIGH"
     kwargs: Dict[str, Any] = {

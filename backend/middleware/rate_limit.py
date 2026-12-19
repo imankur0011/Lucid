@@ -28,15 +28,23 @@ class InMemoryRateLimiterMiddleware(BaseHTTPMiddleware):
         self.enabled = enabled
         # ip -> path -> list of request timestamps
         self._history: Dict[str, Dict[str, List[float]]] = {}
-        InMemoryRateLimiterMiddleware._instance = self
+        if enabled:
+            InMemoryRateLimiterMiddleware._instance = self
 
         # Path rules: (method, path_prefix, max_requests, window_seconds)
         self.rules: List[Tuple[str, str, int, int]] = [
-            # Auth endpoints — strict to prevent brute-force
+            # Auth endpoints — strict to prevent brute-force & OTP abuse
             ("POST", "/api/v1/auth/token", 20, 60),
             ("POST", "/api/v1/auth/login", 20, 60),
             ("POST", "/api/v1/auth/register", 10, 60),
+            ("POST", "/api/v1/auth/request-verification", 10, 60),
+            ("POST", "/api/v1/auth/verify-code", 10, 60),
+            ("POST", "/api/v1/auth/forgot-password", 5, 300),
             ("POST", "/api/v1/auth/reset-password", 5, 300),
+            # NLP profile extraction — LLM backed
+            ("POST", "/api/v1/profile/extract-from-text", 60, 60),
+            # External link verifier — protect against outbound relay abuse
+            ("GET", "/api/v1/links/verify", 30, 60),
             # Portfolio generation — expensive AI + optimization
             ("POST", "/api/v1/portfolio-generation-requests", 20, 60),
             ("POST", "/api/v1/portfolios/generate", 15, 60),
@@ -47,6 +55,7 @@ class InMemoryRateLimiterMiddleware(BaseHTTPMiddleware):
             ("POST", "/api/v1/backtests", 15, 60),
             # Market data ingestion
             ("POST", "/api/v1/market-data/ingest", 10, 60),
+            ("POST", "/api/v1/market-data/sync-prices", 10, 60),
         ]
 
     @classmethod

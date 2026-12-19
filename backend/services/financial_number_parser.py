@@ -240,7 +240,7 @@ class FinancialNumberParser:
 
     # Comparison Operator Regex
     BETWEEN_REGEX = re.compile(
-        r'\bbetween\s+([₹\w\.\,\s]+?)\s+and\s+([₹\w\.\,\s]+)',
+        r'(?:\bbetween\s+([₹\w\.\,\s]+?)\s+and\s+([₹\w\.\,\s]+)|(?:₹|rs\.?|inr)?\s*(\d+(?:[\.,]\d+)?)\s*(?:lakh|lakhs|lac|lacs|l|cr|crore|crores|k)?\s*(?:to|[-–—])\s*(?:₹|rs\.?|inr)?\s*(\d+(?:[\.,]\d+)?(?:\s*(?:lakh|lakhs|lac|lacs|l|cr|crore|crores|k|thousand|million))?))',
         re.IGNORECASE,
     )
     LTE_REGEX = re.compile(
@@ -344,21 +344,23 @@ class FinancialNumberParser:
         if not raw:
             return None
 
-        # 1. Range checking: "between X and Y"
+        # 1. Range checking: "between X and Y", "₹2-3 lakh", "2 to 3 lakh"
         between_m = self.BETWEEN_REGEX.search(raw)
         if between_m:
-            span_a = between_m.group(1).strip()
-            span_b = between_m.group(2).strip()
+            span_a = (between_m.group(1) or between_m.group(3) or "").strip()
+            span_b = (between_m.group(2) or between_m.group(4) or "").strip()
             res_a = self.parse_single_magnitude_expression(span_a)
             res_b = self.parse_single_magnitude_expression(span_b)
             if res_a and res_b:
                 val_a = res_a[0]
                 val_b = res_b[0]
-                # If unit omitted on first operand (e.g. "between 1 and 2 lakh")
+                # If unit omitted on first operand (e.g. "between 1 and 2 lakh" or "₹2-3 lakh")
                 if val_a < 100.0 and val_b >= 100_000.0 and res_b[1] == "Lakh":
                     val_a = val_a * 100_000.0
                 elif val_a < 100.0 and val_b >= 10_000_000.0 and res_b[1] == "Crore":
                     val_a = val_a * 10_000_000.0
+                elif val_a < 1000.0 and val_b >= 1_000.0 and res_b[1] == "Thousand":
+                    val_a = val_a * 1_000.0
 
                 min_val = min(val_a, val_b)
                 max_val = max(val_a, val_b)

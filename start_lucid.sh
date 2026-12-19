@@ -104,26 +104,26 @@ check_cmd() {
     fi
 }
 
-# Function to locate or auto-install Python 3.11+
+# Function to locate Python 3.12+ (required by locked numpy/scipy)
 find_python_candidate() {
     export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
     if command -v uv >/dev/null 2>&1; then
         local uv_py
-        uv_py="$(uv python find 3.11 2>/dev/null || uv python find '>=3.11' 2>/dev/null || echo "")"
+        uv_py="$(uv python find 3.12 2>/dev/null || uv python find '>=3.12' 2>/dev/null || echo "")"
         if [ -n "$uv_py" ] && [ -x "$uv_py" ]; then
             echo "$uv_py"
             return 0
         fi
     fi
-    for cand in python3.12 python3.11 python3.13 python3 python; do
+    for cand in python3.14 python3.13 python3.12 python3 python; do
         if command -v "$cand" >/dev/null 2>&1; then
-            if "$cand" -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" 2>/dev/null; then
+            if "$cand" -c "import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)" 2>/dev/null; then
                 command -v "$cand"
                 return 0
             fi
         fi
     done
-    for uv_p in "$HOME/.local/share/uv/python"/cpython-3.11*/bin/python3.11 "$HOME/.local/share/uv/python"/cpython-3.12*/bin/python3.12; do
+    for uv_p in "$HOME/.local/share/uv/python"/cpython-3.14*/bin/python3.14 "$HOME/.local/share/uv/python"/cpython-3.13*/bin/python3.13 "$HOME/.local/share/uv/python"/cpython-3.12*/bin/python3.12; do
         if [ -x "$uv_p" ]; then
             echo "$uv_p"
             return 0
@@ -132,12 +132,12 @@ find_python_candidate() {
     return 1
 }
 
-# 1. Resolve Python 3.11+ candidate
+# 1. Resolve Python 3.12+ candidate
 PYTHON_CMD=$(find_python_candidate || echo "")
 
 if [ -z "$PYTHON_CMD" ]; then
-    echo -e "   ${YELLOW}⚠️ No Python >= 3.11 found on system (current: $(python3 --version 2>/dev/null || echo 'none')).${NC}"
-    echo "      Attempting automatic installation of Python 3.11..."
+    echo -e "   ${YELLOW}⚠️ No Python >= 3.12 found on system (current: $(python3 --version 2>/dev/null || echo 'none')).${NC}"
+    echo "      Attempting automatic installation of Python 3.12..."
     if [ "$OS_NAME" = "Linux" ]; then
         if command -v apt-get >/dev/null 2>&1; then
             sudo apt-get update -qq || true
@@ -146,40 +146,39 @@ if [ -z "$PYTHON_CMD" ]; then
                 sudo add-apt-repository -y ppa:deadsnakes/ppa 2>/dev/null || true
                 sudo apt-get update -qq || true
             fi
-            sudo apt-get install -y python3.11 python3.11-venv python3.11-dev python3.11-distutils python3-pip 2>/dev/null || sudo apt-get install -y python3.12 python3.12-venv python3.12-dev 2>/dev/null || true
+            sudo apt-get install -y python3.12 python3.12-venv python3.12-dev python3-pip 2>/dev/null || true
         elif command -v dnf >/dev/null 2>&1; then
-            sudo dnf install -y python3.11 python3.11-pip python3.11-devel 2>/dev/null || sudo dnf install -y python3.12 python3.12-pip 2>/dev/null || true
+            sudo dnf install -y python3.12 python3.12-pip python3.12-devel 2>/dev/null || true
         elif command -v pacman >/dev/null 2>&1; then
             sudo pacman -S --noconfirm python python-pip 2>/dev/null || true
         fi
     elif [ "$OS_NAME" = "Darwin" ] && command -v brew >/dev/null 2>&1; then
-        brew install python@3.11 || true
+        brew install python@3.12 || true
     fi
 
     PYTHON_CMD=$(find_python_candidate || echo "")
 fi
 
-# Fallback: If OS repositories lack Python 3.11 (e.g. Ubuntu 20.04 where deadsnakes dropped Focal),
-# install portable standalone Python 3.11 via astral/uv (zero root privileges required)
+# Fallback: If OS repositories lack Python 3.12, install portable standalone Python 3.12 via astral/uv
 if [ -z "$PYTHON_CMD" ]; then
-    echo "      Package manager did not provide Python 3.11. Installing standalone Python 3.11..."
+    echo "      Package manager did not provide Python 3.12. Installing standalone Python 3.12..."
     curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null 2>&1 || true
     export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
     if command -v uv >/dev/null 2>&1; then
-        uv python install 3.11 >/dev/null 2>&1 || true
+        uv python install 3.12 >/dev/null 2>&1 || true
     fi
     PYTHON_CMD=$(find_python_candidate || echo "")
 fi
 
 if [ -n "$PYTHON_CMD" ]; then
     PY_VER=$("$PYTHON_CMD" -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}')")
-    echo -e "   Python 3                  : ${GREEN}✓ Installed${NC} ($PYTHON_CMD, v$PY_VER >= 3.11)"
+    echo -e "   Python 3                  : ${GREEN}✓ Installed${NC} ($PYTHON_CMD, v$PY_VER >= 3.12)"
 else
-    echo -e "   Python 3                  : ${RED}✗ Missing Python >= 3.11${NC}"
-    echo -e "\n${RED}❌ Python 3.11 or newer is required to run Lucid.${NC}"
+    echo -e "   Python 3                  : ${RED}✗ Missing Python >= 3.12${NC}"
+    echo -e "\n${RED}❌ Python 3.12 or newer is required to run Lucid (locked numpy/scipy).${NC}"
     echo "   How to install manually on Linux:"
     echo "     curl -LsSf https://astral.sh/uv/install.sh | sh"
-    echo "     ~/.local/bin/uv python install 3.11"
+    echo "     ~/.local/bin/uv python install 3.12"
     exit 1
 fi
 
@@ -205,6 +204,7 @@ if [ $NODE_VALID -eq 0 ]; then
     fi
 fi
 
+MISSING_TOOLS=0
 check_cmd "git" "Git" || MISSING_TOOLS=$((MISSING_TOOLS + 1))
 check_cmd "node" "Node.js" || MISSING_TOOLS=$((MISSING_TOOLS + 1))
 check_cmd "npm" "npm" || MISSING_TOOLS=$((MISSING_TOOLS + 1))
@@ -291,12 +291,12 @@ else
 fi
 HASH_FILE="$VENV_DIR/.requirements.hash"
 
-# Check if existing venv uses Python >= 3.11
+# Check if existing venv uses Python >= 3.12
 RECREATE_VENV=0
 if [ -d "$VENV_DIR" ] && [ -x "$VENV_PY" ]; then
-    VENV_OK=$("$VENV_PY" -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" 2>/dev/null && echo "1" || echo "0")
+    VENV_OK=$("$VENV_PY" -c "import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)" 2>/dev/null && echo "1" || echo "0")
     if [ "$VENV_OK" != "1" ]; then
-        echo -e "   ${YELLOW}⚠️ Existing .venv uses an older Python version. Recreating with $PYTHON_CMD...${NC}"
+        echo -e "   ${YELLOW}⚠️ Existing .venv uses Python < 3.12. Recreating with $PYTHON_CMD...${NC}"
         rm -rf "$VENV_DIR"
         RECREATE_VENV=1
     fi
@@ -512,7 +512,7 @@ PYTHONPATH="$ROOT_DIR" "$VENV_DIR/bin/python" "$ROOT_DIR/scripts/init_database.p
 # ==============================================================================
 # 8. RESOLVE PORT CONFLICTS & CLEANUP STALE PROCESSES
 # ==============================================================================
-echo -e "\n${BOLD}[8/10] Checking Port Availability (8000 & 3000)...${NC}"
+echo -e "\n${BOLD}[8/10] Checking Port Availability (8000, 3000 & 4000)...${NC}"
 
 kill_stale_process() {
     local port="$1"

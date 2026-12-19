@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BacktestHoldingItem,
   BacktestImportPortfolio,
@@ -54,6 +54,10 @@ export function BacktestConfigWizard({
   const [backtestMode, setBacktestMode] = useState<"MODE_A_HISTORICAL_BASKET" | "MODE_B_POINT_IN_TIME">(
     "MODE_A_HISTORICAL_BASKET",
   );
+  const [pitUniverseCode, setPitUniverseCode] = useState<string>("NIFTY_50");
+  const [styleBenchmarkCode, setStyleBenchmarkCode] = useState<string>("AUTO");
+  const [regimeTiltEnabled, setRegimeTiltEnabled] = useState<boolean>(true);
+  const [modeBMaxHoldings, setModeBMaxHoldings] = useState<string>("12");
   const [initialCapital, setInitialCapital] = useState<string>("100000");
   const [cashReservePct, setCashReservePct] = useState<string>("0");
   const [datePreset, setDatePreset] = useState<string>("1Y");
@@ -79,25 +83,60 @@ export function BacktestConfigWizard({
   const [allowPriFallback, setAllowPriFallback] = useState<boolean>(false);
 
   // Preflight & Execution status
+  const [initLoading, setInitLoading] = useState<boolean>(true);
   const [preflight, setPreflight] = useState<BacktestPreflightResponse | null>(null);
   const [preflightLoading, setPreflightLoading] = useState(false);
   const [running, setRunning] = useState(false);
   const [runProgressMsg, setRunProgressMsg] = useState<string>("");
   const [runError, setRunError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([fetchBacktestMetadata(), fetchBacktestImportSources()])
-      .then(([meta, sourcesRes]) => {
-        if (!active) return;
+  const loadInitialConfig = useCallback(async (isActive?: () => boolean) => {
+    const withTransientRetry = async <T,>(fn: () => Promise<T>, maxRetries = 2): Promise<T> => {
+      let lastErr: unknown;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          return await fn();
+        } catch (err) {
+          lastErr = err;
+          const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+          const isTransient =
+            msg.includes("load failed") ||
+            msg.includes("failed to fetch") ||
+            msg.includes("networkerror") ||
+            msg.includes("network request failed");
+          if (!isTransient || attempt === maxRetries) {
+            throw err;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+          if (isActive && !isActive()) throw err;
+        }
+      }
+      throw lastErr;
+    };
+
+    try {
+      const [metaRes, sourcesRes] = await Promise.allSettled([
+        withTransientRetry(() => fetchBacktestMetadata()),
+        withTransientRetry(() => fetchBacktestImportSources()),
+      ]);
+      if (isActive && !isActive()) return;
+
+      const errs: string[] = [];
+      if (metaRes.status === "fulfilled") {
+        const meta = metaRes.value;
         setMetadata(meta);
         setCustomEndDate(meta.max_date);
         const oneYr = new Date(meta.max_date);
         oneYr.setFullYear(oneYr.getFullYear() - 1);
         const iso1Y = oneYr.toISOString().slice(0, 10);
         setCustomStartDate(iso1Y < meta.min_date ? meta.min_date : iso1Y);
+      } else {
+        const raw = metaRes.reason instanceof Error ? metaRes.reason.message : "Failed to load metadata";
+        errs.push(raw);
+      }
 
-        const list = sourcesRes.portfolios || [];
+      if (sourcesRes.status === "fulfilled") {
+        const list = sourcesRes.value.portfolios || [];
         setImportSources(list);
 
         if (duplicateConfig) {
@@ -118,10 +157,7 @@ export function BacktestConfigWizard({
           if (duplicateConfig.broker_profile_id) {
             setBrokerProfileId(String(duplicateConfig.broker_profile_id));
           }
-          return;
-        }
-
-        if (list.length > 0) {
+        } else if (list.length > 0) {
           const targetPort =
             (preloadPortfolio?.portfolioId &&
               list.find((p) => p.portfolio_id === preloadPortfolio.portfolioId)) ||
@@ -137,14 +173,38 @@ export function BacktestConfigWizard({
             setAllocationMethod("lucid_recommended");
           }
         }
-      })
-      .catch((err) => {
-        if (active) setImportError(err instanceof Error ? err.message : "Failed to initialize backtest configurator");
-      });
+      } else {
+        const raw = sourcesRes.reason instanceof Error ? sourcesRes.reason.message : "Failed to load saved portfolios";
+        errs.push(raw);
+      }
+
+      if (errs.length > 0) {
+        const hasNetworkErr = errs.some((m) => {
+          const low = m.toLowerCase();
+          return low.includes("load failed") || low.includes("failed to fetch") || low.includes("network");
+        });
+        setImportError(
+          hasNetworkErr
+            ? "Unable to reach the Lucid backend API while loading backtest settings. Ensure the backend service is running and click Retry."
+            : errs[0],
+        );
+      } else {
+        setImportError(null);
+      }
+    } finally {
+      if (!isActive || isActive()) {
+        setInitLoading(false);
+      }
+    }
+  }, [preloadPortfolio, duplicateConfig]);
+
+  useEffect(() => {
+    let active = true;
+    loadInitialConfig(() => active);
     return () => {
       active = false;
     };
-  }, [preloadPortfolio, duplicateConfig]);
+  }, [loadInitialConfig]);
 
   const currentSelectedPortfolio = useMemo(
     () => importSources.find((p) => p.portfolio_id === selectedPortfolioId) || null,
@@ -299,6 +359,18 @@ export function BacktestConfigWizard({
     }
   };
 
+  const isModeBUniverse = backtestMode === "MODE_B_POINT_IN_TIME" && pitUniverseCode !== "CUSTOM_BASKET";
+
+  const handlePitUniverseChange = async (nextCode: string) => {
+    setPitUniverseCode(nextCode);
+    try {
+      const m = await fetchBacktestMetadata(nextCode);
+      setMetadata(m);
+    } catch {
+      // ignore transient metadata refresh error
+    }
+  };
+
   const handleExecuteBacktest = async () => {
     setRunError(null);
     const capNum = Number(initialCapital);
@@ -306,11 +378,11 @@ export function BacktestConfigWizard({
       setRunError("Initial investment amount must be at least ₹1,000.");
       return;
     }
-    if (normalizedDisplayHoldings.length === 0) {
+    if (!isModeBUniverse && normalizedDisplayHoldings.length === 0) {
       setRunError("Select or import at least one valid stock before running a backtest.");
       return;
     }
-    if (allocationMethod === "custom" && Math.abs(combinedTotal - 100) > 0.5) {
+    if (!isModeBUniverse && allocationMethod === "custom" && Math.abs(combinedTotal - 100) > 0.5) {
       setRunError(`Custom stock weights (${totalWeightsPct.toFixed(2)}%) + cash (${cashNum.toFixed(2)}%) must equal 100%.`);
       return;
     }
@@ -321,15 +393,21 @@ export function BacktestConfigWizard({
       const payload: Record<string, unknown> = {
         title: title.trim() || undefined,
         backtest_mode: backtestMode,
-        source_type: sourceTab === "lucid" ? "lucid_portfolio" : sourceTab === "csv" ? "csv" : "manual",
-        portfolio_id: sourceTab === "lucid" && selectedPortfolioId ? selectedPortfolioId : undefined,
-        portfolio_version_id: sourceTab === "lucid" && selectedVersionId ? selectedVersionId : undefined,
-        holdings: normalizedDisplayHoldings.map((h) => ({
-          symbol: h.symbol,
-          exchange: h.exchange,
-          isin: h.isin,
-          weight_pct: h.weight_pct,
-        })),
+        pit_universe_code: backtestMode === "MODE_B_POINT_IN_TIME" ? pitUniverseCode : undefined,
+        style_benchmark_code: styleBenchmarkCode,
+        regime_tilt_enabled: regimeTiltEnabled,
+        mode_b_max_holdings: backtestMode === "MODE_B_POINT_IN_TIME" ? Math.max(3, Math.min(50, Number(modeBMaxHoldings || 12))) : undefined,
+        source_type: isModeBUniverse ? "manual" : (sourceTab === "lucid" ? "lucid_portfolio" : sourceTab === "csv" ? "csv" : "manual"),
+        portfolio_id: !isModeBUniverse && sourceTab === "lucid" && selectedPortfolioId ? selectedPortfolioId : undefined,
+        portfolio_version_id: !isModeBUniverse && sourceTab === "lucid" && selectedVersionId ? selectedVersionId : undefined,
+        holdings: isModeBUniverse
+          ? []
+          : normalizedDisplayHoldings.map((h) => ({
+              symbol: h.symbol,
+              exchange: h.exchange,
+              isin: h.isin,
+              weight_pct: h.weight_pct,
+            })),
         initial_capital: capNum,
         cash_reserve_pct: allocationMethod === "lucid_recommended" ? 0 : cashNum,
         date_preset: datePreset,
@@ -397,7 +475,8 @@ export function BacktestConfigWizard({
           </button>
           <h2 className="text-xl font-bold text-[#142A3B] mt-1">Configure &amp; Run Historical Backtest</h2>
           <p className="text-xs text-[#66758A]">
-            Import a Lucid portfolio or custom stocks, choose any date window across the last 5 years ({metadata?.min_date} to {metadata?.max_date} IST), and compare against Nifty 50 TRI &amp; Nifty 500 TRI.
+            Import a Lucid portfolio or custom stocks, choose any date window across the last 5 years{" "}
+            {metadata ? `(${metadata.min_date} to ${metadata.max_date} IST)` : "(rolling 5-year IST window)"}, and compare against Nifty 50 TRI &amp; Nifty 500 TRI.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -427,14 +506,100 @@ export function BacktestConfigWizard({
         </div>
       </div>
 
-      {backtestMode === "MODE_B_POINT_IN_TIME" && !metadata?.modes.MODE_B_POINT_IN_TIME.available && (
-        <div className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] space-y-1">
-          <strong className="block">Mode B Currently Unavailable (Strict Non-Substitution Enforced)</strong>
-          <p>{metadata?.modes.MODE_B_POINT_IN_TIME.description}</p>
+      {backtestMode === "MODE_B_POINT_IN_TIME" && (
+        <div className="p-5 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
+          {!metadata?.modes.MODE_B_POINT_IN_TIME.available ? (
+            <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] space-y-1">
+              <strong className="block">Mode B Currently Unavailable (Strict Non-Substitution Enforced) &mdash; {pitUniverseCode}</strong>
+              <p>{metadata?.modes.MODE_B_POINT_IN_TIME.description}</p>
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs text-[#065F46] space-y-1">
+              <strong className="block">Mode B Ready — Zero-Look-Ahead Point-in-Time Engine Active</strong>
+              <p>{metadata?.modes.MODE_B_POINT_IN_TIME.description}</p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <label className="space-y-1">
+              <span className="font-bold text-[#142A3B] block">Point-in-Time Universe</span>
+              <select
+                value={pitUniverseCode}
+                onChange={(e) => handlePitUniverseChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#D8D4C9] bg-[#FCFBF8] text-[#142A3B] font-medium"
+                data-testid="pit-universe-select"
+              >
+                {(
+                  metadata?.pit_universes || [
+                    { id: "NIFTY_50", label: "Nifty 50 Historical Ledger (2021–2026 Verified)", evidence: "verified" },
+                    { id: "NIFTY_500", label: "Nifty 500 Universe (Official Snapshot)", evidence: "official_snapshot" },
+                    { id: "NIFTY_MIDCAP_150", label: "Nifty Midcap 150 (Official Snapshot)", evidence: "official_snapshot" },
+                    { id: "NIFTY_SMALLCAP_250", label: "Nifty Smallcap 250 (Official Snapshot)", evidence: "official_snapshot" },
+                    { id: "SURVIVORSHIP_NSE_ALL", label: "Survivorship-Free NSE Pool (Incl. Delisted)", evidence: "survivorship_nse_master" },
+                  ]
+                ).map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-bold text-[#142A3B] block">Cap/Style Peer Benchmark</span>
+              <select
+                value={styleBenchmarkCode}
+                onChange={(e) => setStyleBenchmarkCode(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#D8D4C9] bg-[#FCFBF8] text-[#142A3B] font-medium"
+                data-testid="style-benchmark-select"
+              >
+                {(
+                  metadata?.style_benchmark_options || [
+                    { id: "AUTO", label: "Auto-Match Style / Market Cap" },
+                    { id: "NIFTY_MIDCAP_150", label: "Nifty Midcap 150" },
+                    { id: "NIFTY_SMALLCAP_250", label: "Nifty Smallcap 250" },
+                    { id: "NONE", label: "None (Nifty 50 + Nifty 500 TRI Only)" },
+                  ]
+                ).map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-bold text-[#142A3B] block">Max Rebalance Holdings</span>
+              <input
+                type="number"
+                min={3}
+                max={50}
+                value={modeBMaxHoldings}
+                onChange={(e) => setModeBMaxHoldings(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#D8D4C9] bg-[#FCFBF8] text-[#142A3B] font-medium"
+              />
+            </label>
+
+            <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-[#E5E3DA] bg-[#FCFBF8] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={regimeTiltEnabled}
+                onChange={(e) => setRegimeTiltEnabled(e.target.checked)}
+                className="mt-0.5 rounded border-[#CBD5E1]"
+              />
+              <div>
+                <span className="font-bold text-[#142A3B] block">Historical Regime Replay</span>
+                <span className="text-[11px] text-[#66758A]">
+                  Dynamic VIX + 50/200-DMA defensive tilt strictly &le; t
+                </span>
+              </div>
+            </label>
+          </div>
         </div>
       )}
 
       {/* Step 1: Select / Import Portfolio */}
+      {!isModeBUniverse && (
       <div className="p-6 rounded-2xl bg-white border border-[#E5E3DA] shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-base font-bold text-[#142A3B]">1. Select or Import Stock Basket</h3>
@@ -470,6 +635,9 @@ export function BacktestConfigWizard({
                 onChange={(e) => handleSelectPortfolio(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] text-sm text-[#142A3B]"
               >
+                {initLoading && importSources.length === 0 && (
+                  <option value="">Loading saved portfolios...</option>
+                )}
                 {importSources.map((p) => (
                   <option key={p.portfolio_id} value={p.portfolio_id}>
                     {p.portfolio_name || "Generated Portfolio"} ({p.versions.length} version{p.versions.length === 1 ? "" : "s"})
@@ -595,8 +763,21 @@ export function BacktestConfigWizard({
         )}
 
         {importError && (
-          <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
-            {importError}
+          <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] flex flex-wrap items-center justify-between gap-2">
+            <span>{importError}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setInitLoading(true);
+                setImportError(null);
+                loadInitialConfig();
+              }}
+              disabled={initLoading}
+              data-testid="retry-backtest-config"
+              className="px-3 py-1 rounded-lg bg-[#991B1B] text-white font-bold cursor-pointer hover:bg-[#7F1D1D] disabled:opacity-50"
+            >
+              {initLoading ? "Retrying..." : "Retry"}
+            </button>
           </div>
         )}
 
@@ -701,6 +882,7 @@ export function BacktestConfigWizard({
           )}
         </div>
       </div>
+      )}
 
       {/* Step 2 & 3: Capital, Rolling 5-Year Period, Rebalancing, Costs */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -733,7 +915,7 @@ export function BacktestConfigWizard({
 
           <div className="space-y-2">
             <label className="text-xs font-bold text-[#4A5568] block">
-              Rolling 5-Year Horizon Presets ({metadata?.min_date} to {metadata?.max_date})
+              Rolling 5-Year Horizon Presets {metadata ? `(${metadata.min_date} to ${metadata.max_date})` : ""}
             </label>
             <div className="flex flex-wrap gap-1.5">
               {(metadata?.presets || ["1M", "3M", "6M", "1Y", "2Y", "3Y", "5Y", "CUSTOM"]).map((p) => (
@@ -993,14 +1175,38 @@ export function BacktestConfigWizard({
               {Number(initialCapital || 100000).toLocaleString("en-IN")} starting capital.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={preflightLoading || normalizedDisplayHoldings.length === 0}
-            onClick={handleRunPreflight}
-            className="px-4 py-2 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-xs font-bold text-[#142A3B] cursor-pointer"
-          >
-            {preflightLoading ? "Checking Historical Coverage & TRI..." : "Check Data Coverage"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {backtestMode === "MODE_A_HISTORICAL_BASKET" && (
+              <select
+                value={styleBenchmarkCode}
+                onChange={(e) => setStyleBenchmarkCode(e.target.value)}
+                aria-label="Cap or Style Peer Benchmark"
+                className="px-3 py-2 rounded-xl border border-[#D8D4C9] bg-[#FCFBF8] text-xs font-semibold text-[#142A3B]"
+                data-testid="style-benchmark-select-mode-a"
+              >
+                {(
+                  metadata?.style_benchmark_options || [
+                    { id: "AUTO", label: "Style Peer: Auto-Match" },
+                    { id: "NIFTY_MIDCAP_150", label: "Style Peer: Nifty Midcap 150" },
+                    { id: "NIFTY_SMALLCAP_250", label: "Style Peer: Nifty Smallcap 250" },
+                    { id: "NONE", label: "Style Peer: None" },
+                  ]
+                ).map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.label}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              disabled={preflightLoading || normalizedDisplayHoldings.length === 0}
+              onClick={handleRunPreflight}
+              className="px-4 py-2 rounded-xl bg-[#F7F6F1] hover:bg-[#EFECE4] border border-[#E5E3DA] text-xs font-bold text-[#142A3B] cursor-pointer"
+            >
+              {preflightLoading ? "Checking Historical Coverage & TRI..." : "Check Data Coverage"}
+            </button>
+          </div>
         </div>
 
         {preflight && (
@@ -1080,15 +1286,24 @@ export function BacktestConfigWizard({
 
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#EFECE4]">
           <div className="text-xs text-[#4A5568]">
-            Summary: <strong>{normalizedDisplayHoldings.length}</strong> stocks &bull;{" "}
-            <strong>₹{Number(initialCapital || 0).toLocaleString("en-IN")}</strong> &bull;{" "}
+            Summary:{" "}
+            <strong>
+              {isModeBUniverse ? `${pitUniverseCode} Dynamic PIT Pool` : `${normalizedDisplayHoldings.length} stocks`}
+            </strong>{" "}
+            &bull; <strong>₹{Number(initialCapital || 0).toLocaleString("en-IN")}</strong> &bull;{" "}
             <strong>{datePreset}</strong> &bull; <strong>{rebalanceFrequency.replace(/_/g, " ")}</strong> &bull;{" "}
             Benchmarks: <strong>Nifty 50 TRI + Nifty 500 TRI</strong>
+            {styleBenchmarkCode !== "NONE" && (
+              <>
+                {" "}
+                + <strong>{styleBenchmarkCode === "AUTO" ? "Style Peer (Auto)" : styleBenchmarkCode.replace(/_/g, " ")}</strong>
+              </>
+            )}
           </div>
 
           <button
             type="button"
-            disabled={running || normalizedDisplayHoldings.length === 0}
+            disabled={running || (!isModeBUniverse && normalizedDisplayHoldings.length === 0)}
             onClick={handleExecuteBacktest}
             className="px-6 py-3 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-sm font-bold flex items-center gap-2 cursor-pointer disabled:opacity-60 shadow-sm"
           >

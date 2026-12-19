@@ -79,6 +79,22 @@ if (-not $frontendRunning) {
     Write-Host "   Status           : [-] STOPPED (Port 3000 is free)" -ForegroundColor Red
 }
 
+# 3b. External Broker Backtest Host Status (Port 4000)
+Write-Host "`n[3b] External Broker Backtest Host (Port 4000):" -ForegroundColor White
+$brokerRunning = $false
+try {
+    $brokerResp = Invoke-WebRequest -Uri "http://127.0.0.1:4000/api/broker/health" -TimeoutSec 2 -ErrorAction SilentlyContinue
+    if ($brokerResp.StatusCode -eq 200) {
+        $brokerRunning = $true
+        Write-Host "   Status           : [*] RUNNING and HEALTHY" -ForegroundColor Green
+        Write-Host "   URL              : http://127.0.0.1:4000"
+    }
+} catch {}
+
+if (-not $brokerRunning) {
+    Write-Host "   Status           : [-] STOPPED (Port 4000 is free)" -ForegroundColor Red
+}
+
 # 4. PostgreSQL Database Inspection
 Write-Host "`n[4] PostgreSQL Database Status and Record Counts:" -ForegroundColor White
 $dbOk = $false

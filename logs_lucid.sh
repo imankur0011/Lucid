@@ -34,7 +34,8 @@ show_help() {
     echo "Targets:"
     echo "  backend    Tail backend FastAPI/Uvicorn server logs (logs/backend.log)"
     echo "  frontend   Tail frontend Next.js server logs (logs/frontend.log)"
-    echo "  all        Tail both backend and frontend logs concurrently (default)"
+    echo "  broker     Tail external broker host logs (logs/broker.log)"
+    echo "  all        Tail backend, frontend, and broker logs concurrently (default)"
     echo "  pip        View Python pip installation log (logs/pip_install.log)"
     echo "  npm        View Node npm installation log (logs/npm_install.log)"
     echo "  clear      Clear/truncate all log files in logs/"
@@ -57,6 +58,11 @@ case "$TARGET" in
         echo -e "${CYAN}${BOLD}==> Streaming Lucid Frontend Logs (logs/frontend.log)...${NC}"
         touch "$LOG_DIR/frontend.log"
         tail -n "$LINES" -f "$LOG_DIR/frontend.log"
+        ;;
+    broker)
+        echo -e "${CYAN}${BOLD}==> Streaming External Broker Host Logs (logs/broker.log)...${NC}"
+        touch "$LOG_DIR/broker.log"
+        tail -n "$LINES" -f "$LOG_DIR/broker.log"
         ;;
     pip|python)
         echo -e "${CYAN}${BOLD}==> Python Pip Installation Log (logs/pip_install.log):${NC}"
@@ -85,9 +91,9 @@ case "$TARGET" in
         show_help
         ;;
     all|*)
-        echo -e "${CYAN}${BOLD}==> Streaming Lucid Backend & Frontend Logs Concurrently...${NC}"
-        touch "$LOG_DIR/backend.log" "$LOG_DIR/frontend.log"
-        tail -n "$LINES" -f "$LOG_DIR/backend.log" "$LOG_DIR/frontend.log"
+        echo -e "${CYAN}${BOLD}==> Streaming Lucid Backend, Frontend & Broker Logs Concurrently...${NC}"
+        touch "$LOG_DIR/backend.log" "$LOG_DIR/frontend.log" "$LOG_DIR/broker.log"
+        tail -n "$LINES" -f "$LOG_DIR/backend.log" "$LOG_DIR/frontend.log" "$LOG_DIR/broker.log"
         ;;
 esac
 

@@ -82,12 +82,12 @@ class PortfolioMonitoringService:
                     if nse_listing:
                         s_clean = nse_listing.symbol
 
-            # 1. Query latest market price from DB
+            # 1. Query latest market price from DB (prefer newest date, then newest retrieved timestamp)
             latest_db_price = (
                 db.query(MarketPrice)
                 .join(InstrumentListing, MarketPrice.listing_id == InstrumentListing.listing_id)
                 .filter(InstrumentListing.symbol == s_clean)
-                .order_by(desc(MarketPrice.price_date))
+                .order_by(desc(MarketPrice.price_date), desc(MarketPrice.retrieved_at))
                 .first()
             )
 
@@ -346,11 +346,16 @@ class PortfolioMonitoringService:
                     f"Sector '{sec}' exposure {cur_s:.1f}% exceeds sector concentration ceiling ({sector_cap_pct}%)"
                 )
 
-        # Health status determination
+        # Health status determination (covers both single-stock AND sector drift/cap breaches)
+        max_sector_drift = max((abs(s["sector_drift_pct"]) for s in sector_summary), default=0.0)
         if len(drift_warnings) == 0:
             health_status = "HEALTHY"
             health_label = "Optimal Alignment"
-        elif max_holding_drift >= stock_drift_thresh or any("exceeds" in w for w in drift_warnings):
+        elif (
+            max_holding_drift >= stock_drift_thresh
+            or max_sector_drift >= sector_drift_thresh
+            or any("exceeds" in w for w in drift_warnings)
+        ):
             health_status = "ACTION_REQUIRED"
             health_label = "Rebalancing Recommended"
         else:

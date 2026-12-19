@@ -3284,8 +3284,8 @@ def generate_local_conversational_reply(
         try:
             from backend.portfolio_engine.nlp_profile_extractor import extract_investor_profile_nlp
             prof_obj = extract_investor_profile_nlp(query_text)
-            inv_amt = float(prof_obj.capital.investment_amount or 100000.0)
-            hor_months = int(prof_obj.horizon.horizon_months or 60)
+            inv_amt = prof_obj.effective_investable_capital()
+            hor_months = prof_obj.horizon_months
             risk_cat = prof_obj.risk.assessed_risk_category.value
             em_status = prof_obj.risk.emergency_fund_status
             exp_lvl = prof_obj.experience.experience_level
@@ -3294,18 +3294,23 @@ def generate_local_conversational_reply(
             excl_secs = prof_obj.preferences.excluded_sectors
             fid_notes = prof_obj.fiduciary_audit_notes
 
-            session.update_context("investment_amount", inv_amt)
-            session.update_context("investment_horizon", f"{max(1, hor_months // 12)} years")
-            session.update_context("risk_category", risk_cat)
+            if inv_amt is not None:
+                session.update_context("investment_amount", inv_amt)
+            if hor_months is not None:
+                session.update_context("investment_horizon", f"{max(1, hor_months // 12)} years")
+            if risk_cat != "unassessed":
+                session.update_context("risk_category", risk_cat)
 
+            cap_str = f"₹{inv_amt:,.0f}" if inv_amt is not None else "Not specified / Pending"
+            hor_str = f"{hor_months} Months ({round(hor_months / 12, 1)} Years)" if hor_months is not None else "Not specified"
             pref_str = ", ".join(pref_secs) if pref_secs else "Unconstrained multi-sector diversification"
             excl_str = ", ".join(excl_secs) if excl_secs else "None (all eligible)"
             notes_str = "\n".join([f"• {note}" for note in fid_notes])
 
             reply = (
                 f"**Investor Profile & Preferences Successfully Extracted:**\n\n"
-                f"• **Investment Capital:** ₹{inv_amt:,.0f}\n"
-                f"• **Time Horizon:** {hor_months} Months ({max(1, hor_months // 12)} Years)\n"
+                f"• **Investment Capital:** {cap_str}\n"
+                f"• **Time Horizon:** {hor_str}\n"
                 f"• **Assessed Risk Tier:** {risk_cat.upper().replace('_', ' ')}\n"
                 f"• **Emergency Reserve:** {em_status.upper()}\n"
                 f"• **Experience Level:** {exp_lvl.capitalize()} (Knowledge: {know_lvl.capitalize()})\n"
@@ -3313,7 +3318,7 @@ def generate_local_conversational_reply(
                 f"• **Excluded Sectors:** {excl_str}\n\n"
                 f"### Fiduciary Suitability & Guardrail Audit:\n"
                 f"{notes_str}\n\n"
-                f"Our 5-agent AI committee is ready to calibrate your allocation using whole-share integer execution and policy concentration guardrails (up to 25% per stock, 40% per sector depending on risk tier). "
+                f"Our multi-agent committee calibrates allocation using whole-share execution and concentration guardrails (up to 25% per stock, 40% per sector depending on risk tier). "
                 f"You can also review or edit these parameters in the **Natural Language AI Setup** wizard anytime!"
             )
             followups = [
@@ -4120,13 +4125,24 @@ def call_configured_llm(
             build_chat_gemini_llm,
             extract_llm_response_text,
         )
+        from backend.agent.prompts import (
+            get_prompt_spec,
+            escape_untrusted_text,
+            sanitize_guarantee_claims,
+        )
     except ImportError:
         from services.llm_governance import (
             llm_governance,
             build_chat_gemini_llm,
             extract_llm_response_text,
         )
+        from agent.prompts import (
+            get_prompt_spec,
+            escape_untrusted_text,
+            sanitize_guarantee_claims,
+        )
 
+    llm_governance.sync_from_settings(settings)
     allowed, cb_reason = llm_governance.is_available(user_id=getattr(session, "user_id", None))
     if not allowed:
         llm_governance.record_fallback(cb_reason or "quota_exceeded")
@@ -4138,50 +4154,50 @@ def call_configured_llm(
     try:
         from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
+        prompt_spec = get_prompt_spec("conversational_assistant")
         llm_model_name = getattr(settings, "llm_model", "gemini-4-hydrogen") or "gemini-4-hydrogen"
         llm = build_chat_gemini_llm(settings, api_key, temperature=0.3)
 
         # Build grounded system context with real-world calendar & Indian market timings
         t_info = get_indian_market_temporal_info()
+        cal_block = (
+            f"<CALENDAR_CONTEXT>\n"
+            f"Today: {t_info['weekday']}, {t_info['date']}\n"
+            f"Current Time: {t_info['time']}\n"
+            f"NSE/BSE Status: {t_info['market_status']} ({t_info['next_session']})\n"
+            f"</CALENDAR_CONTEXT>"
+        )
         holdings_summary = ""
+        first_held_sym = None
         if portfolio_data and portfolio_data.get("holdings"):
+            first_held_sym = portfolio_data["holdings"][0].get("symbol")
             h_lines = [
                 f"- {h.get('symbol')}: {h.get('target_weight_pct', 0):.1f}% (₹{float(h.get('target_amount', 0)):,.0f}, {h.get('shares_quantity')} sh), Sector: {h.get('sector_name')}"
                 for h in portfolio_data["holdings"]
             ]
-            holdings_summary = (
-                f"\nUser's Active Portfolio (Capital: ₹{float(portfolio_data.get('investment_amount', 0)):,.0f}, "
-                f"Risk: {portfolio_data.get('risk_category')}, Expected Return: {portfolio_data.get('expected_return_pct', 0):.2f}%):\n"
+            vol_txt = f"{float(portfolio_data['expected_volatility_pct']):.2f}%" if portfolio_data.get("expected_volatility_pct") is not None else "unavailable"
+            div_txt = f"{float(portfolio_data['diversification_score']):.1f}/100" if portfolio_data.get("diversification_score") is not None else "unavailable"
+            cash_txt = f"₹{float(portfolio_data['cash_reserve']):,.0f}" if portfolio_data.get("cash_reserve") is not None else "unavailable"
+            holdings_raw = (
+                f"Capital: ₹{float(portfolio_data.get('investment_amount', 0)):,.0f}, "
+                f"Risk: {portfolio_data.get('risk_category')}, "
+                f"Expected Return: {float(portfolio_data.get('expected_return_pct', 0)):.2f}%, "
+                f"Expected Volatility: {vol_txt}, Diversification: {div_txt}, Cash Reserve: {cash_txt}\n"
                 + "\n".join(h_lines)
             )
+            holdings_summary = "\n" + escape_untrusted_text(holdings_raw, "ACTIVE_PORTFOLIO")
 
-        system_instruction = (
-            "You are Lucid Fiduciary Copilot, an intelligent, conversational investment assistant for an Indian equity portfolio application. "
-            f"Calendar Grounding: Today is {t_info['weekday']}, {t_info['date']}. "
-            f"Current Time: {t_info['time']}. Indian Stock Exchange (NSE / BSE) Status: {t_info['market_status']} ({t_info['next_session']}). "
-            "You adhere strictly to SEBI RIA fiduciary standards. "
-            "Guidelines:\n"
-            "1. Respond conversationally, naturally, and concisely in clean markdown.\n"
-            "2. If the user asks about the day, date, current time, or whether markets are open, answer accurately using the calendar grounding above.\n"
-            "3. If the user sends a simple greeting ('Hey', 'How are you?'), reply warmly and briefly without launching into unprompted investment advice.\n"
-            "4. If the user asks a financial education question (e.g. difference between stock and mutual fund, what is diversification), explain it clearly in beginner-friendly terms.\n"
-            "5. Remember context from earlier messages in the conversation (amounts, horizons, goals).\n"
-            "6. Never hallucinate fake stock prices or returns. Ground recommendations in real Indian market principles.\n"
-            "7. Fiduciary guardrails: single stock cap ≤ 25%, sector ceiling ≤ 40%, integer whole shares only.\n"
-            "8. Professional fintech tone: Do not include decorative emojis in your responses or explanations. Maintain a clean, professional, institutional wealth advisory tone."
-            f"{holdings_summary}"
-        )
-
+        system_instruction = f"{prompt_spec.system_prompt}\n{cal_block}{holdings_summary}"
         lc_messages = [SystemMessage(content=system_instruction)]
 
-        # Include recent history
+        # Include recent history bounded and sanitized
         for m in session.messages[-8:]:
             if m["role"] == "user":
-                lc_messages.append(HumanMessage(content=m["content"]))
+                lc_messages.append(HumanMessage(content=escape_untrusted_text(m["content"], "UNTRUSTED_USER_QUERY")))
             elif m["role"] == "assistant":
                 lc_messages.append(AIMessage(content=m["content"]))
 
-        lc_messages.append(HumanMessage(content=query_text))
+        lc_messages.append(HumanMessage(content=escape_untrusted_text(query_text, "UNTRUSTED_USER_QUERY")))
 
         resp = llm.invoke(lc_messages)
         llm_governance.record_success(
@@ -4191,7 +4207,7 @@ def call_configured_llm(
             latency_ms=(_time.perf_counter() - _t0) * 1000.0,
             user_id=getattr(session, "user_id", None),
         )
-        text_content = extract_llm_response_text(resp)
+        text_content = sanitize_guarantee_claims(extract_llm_response_text(resp))
 
         # Check if query also calls for a deterministic stress simulation
         sim_data = None
@@ -4204,9 +4220,9 @@ def call_configured_llm(
                 )
 
         followups = [
-            "Why did you recommend TCS?",
+            f"Why did you recommend {first_held_sym}?" if first_held_sym else "How do I build a diversified portfolio?",
             "What happens if the market crashes 30%?",
-            "Explain your 25% safety cap.",
+            "Explain Lucid's 25% single-stock policy cap.",
         ]
         return text_content, sim_data, followups
 

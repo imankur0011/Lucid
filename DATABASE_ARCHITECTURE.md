@@ -6,19 +6,19 @@ This document provides the authoritative structural and relational specification
 
 ## 1. Master Relational Topology & Database Summary
 
-Lucid's operational persistence layer consists of **69 relational domain tables** (**70 total PostgreSQL tables** including `alembic_version`) containing **708 structured domain attributes** connected by **96 foreign-key constraints** partitioned across **8 functional domains**, at Alembic revision **`b1d4e8f2a9c3`** (extending `9c2d4e6f8a1b` with `historical_fee_schedules` GiST non-overlap tariff persistence and extended NSE IPFT / BSE group / DP cost breakdown columns):
+Lucid's operational persistence layer consists of **71 relational domain tables** (**72 total PostgreSQL tables** including `alembic_version`) containing **741 structured domain attributes** connected by **112 foreign-key constraints** partitioned across **8 functional domains**, at Alembic revision **`d3f7a1b9e2c4`** (extending `c2e5f9a3d1b7` with `investor_profile_drafts` for user-isolated stateless replacement/continuation extraction tracking and explicit confirmation lineage):
 
 | Domain # | Functional Domain Name | Table Count | Attribute Count | Primary Purpose |
 |---|---|---|---|---|
-| **Domain 1** | User Identity, Authentication & Security | 7 | 59 | Manages user credentials, RBAC roles, audit sessions, tokens, and multi-factor auth |
-| **Domain 2** | Investor Suitability, Profiling & Goals | 5 | 47 | Captures SEBI risk psychometrics, investor suitability tiers, and financial targets |
+| **Domain 1** | User Identity, Authentication & Security | 8 | 74 | Manages user credentials, RBAC roles, audit sessions, tokens, multi-factor auth, and NLP extraction drafts |
+| **Domain 2** | Investor Suitability, Profiling & Goals | 5 | 47 | Captures psychometric risk assessments, separated tolerance/capacity tiers, and financial targets |
 | **Domain 3** | Security Master & Corporate Taxonomy | 9 | 56 | Canonical asset directory (2,639 securities, 2,715 listings across NSE & BSE) |
-| **Domain 4** | Market Data, Fundamentals, Benchmarks & News | 13 | 120 | Stores OHLCV prices, corporate actions, Nifty 50/500 TRI series, factor scores, macro indicators & news |
-| **Domain 5** | Portfolio Engine, Optimization & Backtesting | 18 | 257 | Persists portfolio versions, SLSQP decisions, historical fee schedules, and backtest runs |
+| **Domain 4** | Market Data, Fundamentals, Benchmarks & News | 13 | 120 | Stores OHLCV prices, corporate actions, Nifty 50/500 TRI & Midcap/Smallcap peer series, XBRL PIT filings, macro VIX & news |
+| **Domain 5** | Portfolio Engine, Optimization & Backtesting | 19 | 275 | Persists portfolio versions, SLSQP decisions, historical fee schedules, index reconstitutions, and Mode A/B backtest runs |
 | **Domain 6** | Broker Accounts & Order Execution | 6 | 55 | Tracks broker connections (Zerodha, Upstox), trade orders, and historical performance |
 | **Domain 7** | Demat Statement Diagnosis & Rebalancing | 4 | 38 | Ingests CAS statements, computes HHI concentration, and tracks rebalance proposals |
 | **Domain 8** | Multi-Agent Telemetry & System Auditing | 7 | 76 | Records step-by-step LangGraph node executions, LLM token costs, and notifications |
-| **TOTAL** | **8 Operational Domains** | **69 Tables** | **708 Columns** | **100% Relational Integrity (PostgreSQL)** |
+| **TOTAL** | **8 Operational Domains** | **71 Tables** | **741 Columns** | **100% Relational Integrity (PostgreSQL)** |
 
 ---
 
@@ -88,14 +88,15 @@ erDiagram
 
 ## 3. Detailed Specifications of the 8 Domains
 
-### Domain 1: User Identity & Authentication (7 Tables)
-- **`app_users`**: Core user accounts, email, hashed password, role (`investor`, `admin`, `advisor`), status.
-- **`user_profiles`**: Investor KYC metadata, phone number, PAN status, onboarding completion timestamp.
-- **`user_preferences`**: Currency display preference, theme, notification channels.
-- **`user_consents`**: Fiduciary safe harbor acknowledgement, terms of service consent, SEBI disclaimer signatures.
-- **`user_verification_codes`**: Temporary OTP codes for multi-factor authentication and email confirmation.
-- **`revoked_tokens`**: Blacklisted JWT token identifiers (JTI) for instantaneous session invalidation.
-- **`user_profile_versions`**: Audit log capturing historical modifications to user KYC parameters.
+### Domain 1: User Identity & Authentication (8 Tables)
+- **`app_users`**: Core user accounts, email, `mobile_number`, Argon2id `password_hash`, `identity_provider`/`identity_subject`, `account_status` (`pending`, `active`, `suspended`, `closed`). *(Note: no `role` column exists; admin checks use `settings.admin_emails` allowlist.)*
+- **`user_profiles`**: Investor profile details (`display_name`, `country_code`, `preferred_currency`, `investment_experience`, `investment_knowledge_level`, `version_number`). *(Note: no PAN or phone columns reside here.)*
+- **`user_preferences`**: Key/value user preference rows *(schema-defined; currently not written by runtime API routes)*.
+- **`user_consents`**: Consent acknowledgement table *(schema-defined; currently not written by runtime API routes)*.
+- **`user_verification_codes`**: Temporary 6-digit OTP codes (`email_verification`, `mobile_verification`, `password_reset`, 15-min TTL, `is_used`).
+- **`revoked_tokens`**: Blacklisted SHA-256 hashes of full revoked JWT tokens (`token_hash`, not JTI) for logout and account-deletion invalidation.
+- **`user_profile_versions`**: Audit log capturing historical modifications to confirmed profile parameters.
+- **`investor_profile_drafts`**: User-isolated immutable NLP extraction snapshots (`request_id`, `input_revision`, `input_fingerprint`, `analysis_mode`, `draft_status`, `completion_status`, `risk_assessment_status`, `eligible_for_portfolio_generation`, `structured_payload`).
 
 ### Domain 2: Investor Suitability & Goals (5 Tables)
 - **`financial_goals`**: Individual targets (e.g., "Retirement Fund", "Down Payment"), target capital, horizon months, priority.
@@ -105,13 +106,13 @@ erDiagram
 - **`risk_assessment_answers`**: Specific answers submitted by the investor, preserving evidentiary audit trails.
 
 ### Domain 3: Security Master & Corporate Taxonomy (9 Tables)
-- **`companies`**: Legal corporate entities, incorporation date, CIN, headquarter location.
-- **`exchanges`**: Registered stock exchanges (NSE, BSE, DEMOEX).
+- **`companies`**: Legal corporate entities (`legal_name`, `country_code`, website/metadata). *(Note: no `cin_number` or `pan_number` columns exist.)*
+- **`exchanges`**: Registered stock exchanges (`NSE`, `BSE`, `DEMOEX`).
 - **`sectors`**: Macro sectors (e.g., Financials, Technology, Industrials, Healthcare).
 - **`industries`**: Granular industries linked to parent sectors.
 - **`company_industries`**: Cross-reference association mapping multi-segment conglomerates.
-- **`securities`**: Unique asset definitions tied to ISINs and currency codes.
-- **`instrument_listings`**: Specific exchange scrip symbols, tick sizes, lot sizes, and trading series.
+- **`securities`**: Unique asset definitions tied to ISINs, `security_type`, and `security_status`.
+- **`instrument_listings`**: Exchange ticker symbols (`symbol`), `trading_status`, `listed_on`, `delisted_on` *(no `series`, `tick_size`, or `lot_size` columns)*.
 - **`user_sector_preferences`**: Investor-configured sector whitelists or exclusion overrides.
 - **`user_security_preferences`**: Investor-configured stock exclusions (e.g. tobacco, defense).
 
@@ -130,7 +131,7 @@ erDiagram
 - **`market_news_articles`**: Market headlines, corporate disclosure summaries, and sentiment scores.
 - **`news_article_securities`**: Many-to-many association mapping news events to impacted securities.
 
-### Domain 5: Portfolio Engine, Optimization, Explanations & Backtesting (17 Tables)
+### Domain 5: Portfolio Engine, Optimization, Explanations & Backtesting (19 Tables)
 - **`investor_portfolios`**: Top-level portfolio containers linking investors to investment goals.
 - **`portfolio_generation_requests`**: Asynchronous generation requests tracking multi-agent execution state.
 - **`strategy_definitions`**: Mathematical allocation strategy rules, risk parameters, and asset bounds.
@@ -144,11 +145,12 @@ erDiagram
 - **`portfolio_validation_runs`**: Pre- and post-optimization constraint audit execution logs.
 - **`portfolio_validation_results`**: Individual constraint test outcomes (e.g. Single-Stock-Cap: PASS).
 - **`portfolio_scenarios`**: Stress test simulations (e.g. 2008 Crash, 2020 COVID shock, Rate Spike).
-- **`backtest_runs`**: Persisted Mode A historical simulation configuration, summary risk/return metrics, benchmark comparisons, transaction summaries, and regulatory disclosures.
-- **`backtest_equity_points`**: Normalized daily portfolio value, cash balance, drawdown %, and synchronized Nifty 50/500 TRI values across the simulated trading calendar.
+- **`backtest_runs`**: Persisted Mode A/Mode B historical simulation configuration, PIT universe/style benchmark/regime flags, summary risk/return metrics, benchmark comparisons, transaction summaries, and regulatory disclosures.
+- **`backtest_equity_points`**: Normalized daily portfolio value, cash balance, drawdown %, synchronized Nifty 50/500 TRI values, optional cap/style peer benchmark curve, and point-in-time historical market regime / India VIX values across the simulated trading calendar.
 - **`backtest_trades`**: Chronological execution ledger (`BUY`, `SELL`, `DIVIDEND`) recording signal date, `T+1` execution date, effective-dated fee schedule ID, and net cash impact.
 - **`backtest_stock_contributions`**: Per-security and sector return contribution breakdown reconciling net INR P&L against initial capital.
-- **`historical_fee_schedules`**: Effective-dated Indian equity NSE/IPFT, BSE security-group, and broker-specific DP schedules enforced via PostgreSQL GiST `ExclusionConstraint` (`excl_hist_fee_no_overlap`) to block overlapping validity ranges (`45` seeded schedules).
+- **`historical_fee_schedules`**: Effective-dated Indian equity NSE/IPFT, BSE security-group, and broker-specific DP schedules enforced via PostgreSQL GiST `ExclusionConstraint` (`excl_hist_fee_no_overlap`) to block overlapping validity ranges (`45` seeded schedules; seeded in Alembic `b1d4e8f2a9c3`, read by `GET /api/v1/backtests/metadata` while runtime calculations live in `transaction_costs.py`).
+- **`index_constituent_history`**: Effective-dated historical index constituent spells (`NIFTY_50` verified 2021–2026 reconstitutions plus `NIFTY_500`, `NIFTY_MIDCAP_150`, and `NIFTY_SMALLCAP_250` official archive snapshots) enforced via PostgreSQL GiST `ExclusionConstraint` (`excl_index_constituent_no_overlap`).
 
 ### Domain 6: Broker Accounts & Execution Models (6 Tables — Non-Custodial Decision Support)
 > [!NOTE]
@@ -167,10 +169,12 @@ erDiagram
 - **`rebalance_suggestions`**: Specific suggested whole-share BUY/SELL trades to remediate health flags.
 
 ### Domain 8: Multi-Agent Telemetry & Auditing (7 Tables)
-- **`agent_definitions`**: Registry of the 13 specialized agent nodes and their operational personas.
-- **`agent_versions`**: Version control for agent prompts, toolsets, and system instructions.
-- **`agent_execution_runs`**: Granular per-node execution telemetry (latency, tokens consumed, prompt, response).
-- **`knowledge_documents`**: Vector-indexed fiduciary rules, SEBI guidelines, and financial research documents.
-- **`user_feedbacks`**: Explicit investor feedback on generated portfolios and explanations.
-- **`notifications`**: Transactional in-app notifications (Drift alerts, rebalance previews, security notices).
-- **`audit_events`**: Immutable system audit trail capturing every state change, trade approval, and policy override.
+> [!NOTE]
+> `agent_definitions`, `agent_versions`, `agent_execution_runs`, and `knowledge_documents` (plus `evidence_items` and `explanation_evidence` in Domain 5) are defined in the PostgreSQL schema for extended telemetry/RAG, **but are not actively written during current LangGraph execution**. Runtime node traces, specialist outputs, prompt IDs/versions/hashes, `evidence_registry`, `agent_messages`, and universe exclusion audits are persisted inside `portfolio_versions.generation_context` JSONB. `audit_events` is currently written on alternative-scenario adoption (`ADOPT_ALTERNATIVE_SCENARIO`).
+- **`agent_definitions`**: Registry schema for agent definitions *(reserved; runtime uses `backend/agent/graph.py` & `prompts.py`)*.
+- **`agent_versions`**: Version metadata schema for agent prompts/configs *(reserved; runtime hashes live in `backend/agent/prompts.py`)*.
+- **`agent_execution_runs`**: Per-node telemetry schema *(reserved; runtime trace persists in `portfolio_versions.generation_context`)*.
+- **`knowledge_documents`**: Document corpus schema *(reserved; no active vector/RAG runtime)*.
+- **`user_feedback`**: Explicit investor feedback table *(schema-defined; unused by current API)*.
+- **`notifications`**: Active transactional in-app notifications (drift alerts, rebalance previews, news risk alerts).
+- **`audit_events`**: System audit log (currently records `ADOPT_ALTERNATIVE_SCENARIO`).

@@ -179,6 +179,8 @@ from backend.schemas.nlp_profile import (
     StructuredInvestorProfile,
     NaturalLanguageProfileRequest,
     NaturalLanguageProfileResponse,
+    ProfileDraftConfirmRequest,
+    ProfileDraftSaveRequest,
 )
 
 
@@ -298,6 +300,7 @@ class PortfolioGenerationRequestCreate(BaseModel):
     investment_horizon_months: int = Field(60, gt=0, le=360)
     goal_id: Optional[UUID] = None
     risk_assessment_id: Optional[UUID] = None
+    nlp_draft_id: Optional[UUID] = None
     risk_category: Optional[str] = None
     preferences: PortfolioPreferences = Field(default_factory=PortfolioPreferences)
     user_prompt: Optional[str] = None

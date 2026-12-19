@@ -20,11 +20,11 @@ WARN = "⚠️  WARN"
 def check_python_version():
     v = sys.version_info
     print(f"\n[1/5] Checking Python Runtime...")
-    if v.major == 3 and v.minor >= 11:
-        print(f"   {PASS} Python {v.major}.{v.minor}.{v.micro} meets requirements (>= 3.11).")
+    if v.major == 3 and v.minor >= 12:
+        print(f"   {PASS} Python {v.major}.{v.minor}.{v.micro} meets requirements (>= 3.12).")
         return True
     else:
-        print(f"   {FAIL} Python {v.major}.{v.minor}.{v.micro} is unsupported. Python 3.11+ is required.")
+        print(f"   {FAIL} Python {v.major}.{v.minor}.{v.micro} is unsupported. Python 3.12+ is required (locked numpy/scipy).")
         return False
 
 def check_python_dependencies():
@@ -49,7 +49,7 @@ def check_python_dependencies():
             __import__(module_name)
             print(f"   {PASS} {display_name} ({module_name}) installed.")
         except ImportError:
-            print(f"   {FAIL} {display_name} ({module_name}) is MISSING. Run 'pip install -r backend/requirements.txt'.")
+            print(f"   {FAIL} {display_name} ({module_name}) is MISSING. Run 'pip install -r backend/requirements-lock.txt'.")
             all_ok = False
     return all_ok
 
@@ -83,8 +83,8 @@ def check_postgresql_connectivity():
                 text("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")
             ).scalar()
             print(f"   {PASS} PostgreSQL connected successfully. Active public tables: {table_count}")
-            if table_count < 60:
-                print(f"   {WARN} Only {table_count} tables detected (expected 62). Run 'cd backend && alembic upgrade head'.")
+            if table_count < 72:
+                print(f"   {WARN} Only {table_count} tables detected (expected 72: 71 domain + 1 alembic_version). Run 'PYTHONPATH=. alembic upgrade head'.")
             return True
     except Exception as exc:
         print(f"   {FAIL} Could not connect to PostgreSQL: {exc}")
@@ -104,14 +104,14 @@ def check_security_master():
         if sec_count >= 2600:
             print(f"   {PASS} Security Master populated with {sec_count} equities.")
         elif sec_count > 0:
-            print(f"   {WARN} Security Master contains {sec_count} equities. To synchronize full 2,639 equities, run 'python database/seed_reference_data.py'.")
+            print(f"   {WARN} Security Master contains {sec_count} equities. To synchronize full NSE/BSE universe (~2,637 equities), run 'PYTHONPATH=. python scripts/init_database.py'.")
         else:
-            print(f"   {FAIL} Security Master is empty (0 securities). Run 'python database/seed_reference_data.py'.")
+            print(f"   {FAIL} Security Master is empty (0 securities). Run 'PYTHONPATH=. python scripts/init_database.py'.")
 
         if q_count > 0:
             print(f"   {PASS} Risk assessment questions populated ({q_count} questions).")
         else:
-            print(f"   {FAIL} Risk questionnaire empty. Run 'python database/seed_reference_data.py'.")
+            print(f"   {FAIL} Risk questionnaire empty. Run 'PYTHONPATH=. python scripts/init_database.py'.")
 
         return sec_count > 0 and q_count > 0
     except Exception as exc:
@@ -132,8 +132,9 @@ def main():
     print("\n=================================================================")
     if ok1 and ok2 and ok3 and ok4 and ok5:
         print("🎉 ALL CHECKS PASSED! Lucid is ready to launch.")
-        print("   - Start Backend:   cd backend && uvicorn backend.main:app --reload")
+        print("   - Start Backend:   PYTHONPATH=. uvicorn backend.main:app --reload --port 8000")
         print("   - Start Frontend:  cd frontend && npm run dev")
+        print("   - Broker Terminal: ./start_broker_app.sh")
         print("=================================================================")
         sys.exit(0)
     else:

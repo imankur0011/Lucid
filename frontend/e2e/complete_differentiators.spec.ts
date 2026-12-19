@@ -43,7 +43,9 @@ async function enterDashboardWithPortfolio(page: Page) {
     timeout: 15000,
   });
   await page.click('button:has-text("Generate My Portfolio")');
-  await expect(page.locator('text=Your Money, in Perspective')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator("text=Your Money, in Perspective")).toBeVisible({
+    timeout: 60000,
+  });
 }
 
 test.describe("Complete Differentiating & Core Features E2E Suite", () => {
@@ -55,7 +57,13 @@ test.describe("Complete Differentiating & Core Features E2E Suite", () => {
     await enterDashboardWithPortfolio(page);
 
     // FR-D05: Data Freshness & Market Alignment Badges visible
-    await expect(page.locator("text=Optimal Alignment").first()).toBeVisible({
+    await expect(
+      page
+        .locator(
+          "text=/Optimal Alignment|Mild Drift Detected|Rebalancing Recommended/i",
+        )
+        .first(),
+    ).toBeVisible({
       timeout: 15000,
     });
     await expect(
@@ -121,7 +129,11 @@ test.describe("Complete Differentiating & Core Features E2E Suite", () => {
     const liveScanBtn = page.locator('[data-testid="run-live-risk-scan-btn"]');
     await expect(liveScanBtn).toBeVisible({ timeout: 10000 });
     await liveScanBtn.click();
-    await expect(page.locator('text=/LIVE RSS CONNECTED|RSS OFFLINE|DB DISCLOSURE CACHE/i')).toBeVisible({ timeout: 25000 });
+    await expect(
+      page.locator(
+        "text=/LIVE RSS CONNECTED|RSS OFFLINE|DB DISCLOSURE CACHE/i",
+      ),
+    ).toBeVisible({ timeout: 25000 });
 
     // FR-D02: Stress Scenarios Tab -> Historical Crisis Replay
     await page.click('button:has-text("Stress Tests & AI")');

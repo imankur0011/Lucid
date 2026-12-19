@@ -82,6 +82,18 @@ BENCHMARK_INDEX_MAPPING = {
         "index_type": "TOTAL_RETURNS_INDEX",
         "source_name": "NSE Indices Limited (niftyindices.com) — Total Returns Index",
     },
+    "NIFTY_MIDCAP_150_TRI": {
+        "api_name": "NIFTY MIDCAP 150",
+        "label": "Nifty Midcap 150 TRI",
+        "index_type": "TOTAL_RETURNS_INDEX",
+        "source_name": "NSE Indices Limited (niftyindices.com) — Total Returns Index",
+    },
+    "NIFTY_SMALLCAP_250_TRI": {
+        "api_name": "NIFTY SMALLCAP 250",
+        "label": "Nifty Smallcap 250 TRI",
+        "index_type": "TOTAL_RETURNS_INDEX",
+        "source_name": "NSE Indices Limited (niftyindices.com) — Total Returns Index",
+    },
 }
 
 
@@ -205,6 +217,7 @@ def _rank_listing_candidate(c: InstrumentListing) -> Tuple[int, int, int, str]:
 def resolve_backtest_securities(
     db: Session,
     items: List[Dict[str, Any]],
+    allow_historical_inactive: bool = False,
 ) -> Dict[str, Any]:
     """
     Validates imported or manually selected securities dynamically against PostgreSQL universe.
@@ -355,7 +368,9 @@ def resolve_backtest_securities(
         sec = listing.security
         exch_code = listing.exchange.exchange_code.upper() if listing.exchange else "NSE"
 
-        if sec.security_status != "active" or listing.trading_status != "active":
+        if (not allow_historical_inactive) and (
+            sec.security_status != "active" or listing.trading_status != "active"
+        ):
             inactive_items.append({
                 "row": idx,
                 "symbol": listing.symbol,
@@ -424,6 +439,9 @@ def resolve_backtest_securities(
             "exchange": exch_code,
             "sector_name": _extract_listing_sector(listing),
             "weight_pct": weight_pct,
+            "trading_status": listing.trading_status,
+            "listed_on": listing.listed_on.isoformat() if listing.listed_on else None,
+            "delisted_on": listing.delisted_on.isoformat() if listing.delisted_on else None,
         }
         if raw.get("bse_group") is not None:
             item_payload["bse_group"] = raw.get("bse_group")
@@ -1051,4 +1069,226 @@ def fetch_and_cache_security_history(
             "nse_holidays_reference_year": 2026,
             "known_holidays_count": len(INDIAN_MARKET_HOLIDAYS_2026),
         },
+    }
+
+
+STYLE_BENCHMARK_MAPPING = {
+    "NIFTY_MIDCAP_150": {
+        "tri_code": "NIFTY_MIDCAP_150_TRI",
+        "pri_code": "NIFTY_MIDCAP_150_PRI",
+        "yf_symbol": "NIFTYMIDCAP150.NS",
+        "tri_label": "Nifty Midcap 150 TRI",
+        "pri_label": "Nifty Midcap 150 Price Index",
+    },
+    "NIFTY_SMALLCAP_250": {
+        "tri_code": "NIFTY_SMALLCAP_250_TRI",
+        "pri_code": "NIFTY_SMALLCAP_250_PRI",
+        "yf_symbol": "NIFTYSMLCAP250.NS",
+        "tri_label": "Nifty Smallcap 250 TRI",
+        "pri_label": "Nifty Smallcap 250 Price Index",
+    },
+}
+
+
+def normalize_style_benchmark_code(raw_code: Optional[str]) -> Optional[str]:
+    """Normalizes user/config style benchmark specifier to base canonical key."""
+    if not raw_code:
+        return None
+    val = str(raw_code).strip().upper()
+    if val in ("NONE", "OFF", "DISABLED"):
+        return None
+    if val in ("NIFTY_MIDCAP_150", "NIFTY_MIDCAP_150_TRI", "NIFTY_MIDCAP_150_PRI", "MIDCAP_150"):
+        return "NIFTY_MIDCAP_150"
+    if val in ("NIFTY_SMALLCAP_250", "NIFTY_SMALLCAP_250_TRI", "NIFTY_SMALLCAP_250_PRI", "SMALLCAP_250"):
+        return "NIFTY_SMALLCAP_250"
+    if val == "AUTO":
+        return "AUTO"
+    return None
+
+
+def _upsert_benchmark_series_rows(
+    db: Session,
+    index_code: str,
+    index_type: str,
+    source_name: str,
+    rows: List[Tuple[date, float]],
+) -> int:
+    if not rows:
+        return 0
+    from datetime import timezone as _tz
+
+    now_ts = datetime.now(_tz.utc)
+    payload = [
+        {
+            "index_code": index_code,
+            "index_type": index_type,
+            "index_date": dt,
+            "tri_value": float(val),
+            "source_name": source_name,
+            "data_quality": "OFFICIAL_TOTAL_RETURNS_INDEX" if index_type == "TOTAL_RETURNS_INDEX" else "UNLICENSED_PUBLIC_DELAYED_OR_EOD",
+            "retrieved_at": now_ts,
+        }
+        for dt, val in rows
+    ]
+    for i in range(0, len(payload), 500):
+        chunk = payload[i : i + 500]
+        stmt = pg_insert(BenchmarkIndexObservation).values(chunk)
+        stmt = stmt.on_conflict_do_update(
+            constraint="uq_benchmark_index_type_date",
+            set_={
+                "tri_value": stmt.excluded.tri_value,
+                "source_name": stmt.excluded.source_name,
+                "retrieved_at": stmt.excluded.retrieved_at,
+            },
+        )
+        db.execute(stmt)
+    db.commit()
+    return len(payload)
+
+
+def _fetch_yf_index_close_series(yf_symbol: str, start_date: date, end_date: date) -> List[Tuple[date, float]]:
+    import math
+    import yfinance as yf
+
+    df = yf.download(
+        yf_symbol,
+        start=(start_date - timedelta(days=5)).isoformat(),
+        end=(end_date + timedelta(days=2)).isoformat(),
+        auto_adjust=False,
+        progress=False,
+    )
+    if df is None or df.empty:
+        return []
+    if hasattr(df.columns, "levels") and getattr(df.columns, "nlevels", 1) > 1:
+        df.columns = [c[0] for c in df.columns]
+    col = "Close" if "Close" in df.columns else ("Adj Close" if "Adj Close" in df.columns else None)
+    if not col:
+        return []
+    out: List[Tuple[date, float]] = []
+    for idx, val in df[col].items():
+        try:
+            fval = float(val)
+        except Exception:
+            continue
+        if math.isnan(fval) or fval <= 0:
+            continue
+        dt = idx.date() if hasattr(idx, "date") else date.fromisoformat(str(idx)[:10])
+        if (start_date - timedelta(days=5)) <= dt <= end_date:
+            out.append((dt, round(fval, 4)))
+    return out
+
+
+def fetch_and_cache_style_benchmark(
+    db: Session,
+    style_code: str,
+    start_date: date,
+    end_date: date,
+    allow_pri_fallback: bool = True,
+    allow_live_fetch: bool = True,
+    yf_fetcher: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """
+    Loads and caches a cap/style-matched benchmark (Nifty Midcap 150 or Nifty Smallcap 250).
+    Uses official Total Returns Index (`TRI`) when available in DB or via niftyindices.com;
+    otherwise cleanly falls back to verified `PRICE_INDEX` (`NIFTY_..._PRI` via Yahoo Finance)
+    with explicit price-only disclosure (never mislabeled as TRI).
+    """
+    base_key = normalize_style_benchmark_code(style_code)
+    if not base_key or base_key not in STYLE_BENCHMARK_MAPPING:
+        raise ValueError(f"Unsupported style benchmark code: {style_code}")
+
+    meta = STYLE_BENCHMARK_MAPPING[base_key]
+    tri_code = meta["tri_code"]
+    pri_code = meta["pri_code"]
+
+    def _query_db_series(idx_code: str, idx_type: str) -> Dict[date, float]:
+        obs = (
+            db.query(BenchmarkIndexObservation)
+            .filter(
+                BenchmarkIndexObservation.index_code == idx_code,
+                BenchmarkIndexObservation.index_type == idx_type,
+                BenchmarkIndexObservation.index_date >= (start_date - timedelta(days=7)),
+                BenchmarkIndexObservation.index_date <= end_date,
+            )
+            .order_by(BenchmarkIndexObservation.index_date.asc())
+            .all()
+        )
+        return {o.index_date: float(o.tri_value) for o in obs}
+
+    # 1. Check cached TRI first, then live official TRI if missing/incomplete
+    tri_series = _query_db_series(tri_code, "TOTAL_RETURNS_INDEX")
+    has_sufficient_tri = (
+        bool(tri_series)
+        and min(tri_series) <= (start_date + timedelta(days=10))
+        and max(tri_series) >= (end_date - timedelta(days=10))
+    )
+    if not has_sufficient_tri and allow_live_fetch:
+        try:
+            fetched_tri_raw = _fetch_niftyindices_tri_series(tri_code, start_date - timedelta(days=7), end_date)
+            fetched_tri = [
+                (r["index_date"], float(r["tri_value"]))
+                for r in (fetched_tri_raw or [])
+                if r.get("tri_value") is not None
+            ]
+            if fetched_tri:
+                _upsert_benchmark_series_rows(
+                    db,
+                    index_code=tri_code,
+                    index_type="TOTAL_RETURNS_INDEX",
+                    source_name=BENCHMARK_INDEX_MAPPING[tri_code]["source_name"],
+                    rows=fetched_tri,
+                )
+                tri_series = _query_db_series(tri_code, "TOTAL_RETURNS_INDEX")
+                has_sufficient_tri = bool(tri_series)
+        except Exception as exc:
+            logger.debug("Style TRI endpoint unavailable for %s (%s); checking PRICE_INDEX fallback.", tri_code, exc)
+
+    if has_sufficient_tri and tri_series:
+        return {
+            "base_code": base_key,
+            "index_code": tri_code,
+            "index_type": "TOTAL_RETURNS_INDEX",
+            "label": meta["tri_label"],
+            "is_price_only": False,
+            "disclosure": None,
+            "series": tri_series,
+        }
+
+    if not allow_pri_fallback:
+        raise ValueError(f"Official TRI unavailable for {tri_code} and price-index fallback disabled.")
+
+    # 2. Honest PRICE_INDEX fallback (`NIFTY_..._PRI` via Yahoo Finance)
+    pri_series = _query_db_series(pri_code, "PRICE_INDEX")
+    has_sufficient_pri = (
+        bool(pri_series)
+        and min(pri_series) <= (start_date + timedelta(days=10))
+        and max(pri_series) >= (end_date - timedelta(days=10))
+    )
+    if not has_sufficient_pri and (allow_live_fetch or yf_fetcher is not None):
+        fetched_pri = (
+            yf_fetcher(meta["yf_symbol"], start_date - timedelta(days=7), end_date)
+            if yf_fetcher is not None
+            else _fetch_yf_index_close_series(meta["yf_symbol"], start_date, end_date)
+        )
+        if fetched_pri:
+            _upsert_benchmark_series_rows(
+                db,
+                index_code=pri_code,
+                index_type="PRICE_INDEX",
+                source_name=f"Yahoo Finance ({meta['yf_symbol']}) — {meta['pri_label']} (Excludes Dividends)",
+                rows=fetched_pri,
+            )
+            pri_series = _query_db_series(pri_code, "PRICE_INDEX")
+
+    return {
+        "base_code": base_key,
+        "index_code": pri_code,
+        "index_type": "PRICE_INDEX",
+        "label": meta["pri_label"],
+        "is_price_only": True,
+        "disclosure": (
+            f"Style benchmark {meta['pri_label']} ({pri_code}) is stored as a Price Index (excludes dividends) "
+            "because NSE niftyindices TRI endpoint did not return machine-readable TRI JSON."
+        ),
+        "series": pri_series,
     }

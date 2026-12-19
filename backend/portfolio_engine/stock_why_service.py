@@ -103,7 +103,7 @@ def generate_stock_why_explanation(
                     latest_row = (
                         db.query(MarketPrice)
                         .filter(MarketPrice.listing_id == listing.listing_id)
-                        .order_by(desc(MarketPrice.price_date))
+                        .order_by(desc(MarketPrice.price_date), desc(MarketPrice.retrieved_at))
                         .first()
                     )
                     if latest_row and latest_row.close_price:
@@ -408,7 +408,7 @@ def generate_stock_why_explanation(
     section_2 = {
         "title": "Audited Fundamental Parameters",
         "parameters": fundamental_params,
-        "fiduciary_summary": f"All fundamental metrics were verified against SEBI RIA fiduciary guidelines. Sector-specific rules applied: {'Banking credit quality (CAR/NPA)' if is_bank else 'Project finance ring-fenced PPA debt' if is_utility else 'Corporate debt ceiling (<1.5x) and ROE hurdle (>12%)'}.",
+        "fiduciary_summary": f"Fundamental metrics evaluated under Lucid's internal equity screening guidelines (inspired by SEBI suitability principles). Sector-specific rules applied: {'Banking credit quality (CAR/NPA)' if is_bank else 'Project finance ring-fenced PPA debt' if is_utility else 'Corporate debt ceiling (<1.5x) and ROE hurdle (>12%)'}.",
     }
 
     # --------------------------------------------------------------------------

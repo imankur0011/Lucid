@@ -12,6 +12,7 @@ import uuid
 import zlib
 import urllib.request
 import urllib.parse
+import requests
 from datetime import date, datetime, timedelta
 from typing import Dict, Any, List, Optional, Set
 from sqlalchemy.orm import Session
@@ -803,17 +804,33 @@ def sync_company_fundamentals(
         if metric_count >= 5:
             continue
 
+        used_fallback_sim = False
         try:
             fund_data = provider.fetch_fundamental_metrics(sym)
         except Exception as e:
-            # Fallback to simulated if external API encounters rate limit or network issue
+            # Fallback to simulated ONLY with an explicitly separated source_code (never mislabeled as Yahoo Finance!)
             try:
                 from backend.market_data.adapter import SimulatedMarketProvider
                 fallback_prov = SimulatedMarketProvider()
                 fund_data = fallback_prov.fetch_fundamental_metrics(sym)
+                used_fallback_sim = True
             except Exception as e2:
                 errors.append(f"{sym}: {str(e2)}")
                 continue
+
+        target_source = data_source
+        if used_fallback_sim and not is_sim_prov:
+            target_source = db.query(DataSource).filter(DataSource.source_code == "simulated_baseline_fundamentals").first()
+            if not target_source:
+                target_source = DataSource(
+                    data_source_id=uuid.uuid4(),
+                    source_code="simulated_baseline_fundamentals",
+                    display_name="Simulated Fundamentals Seed (Dev/Offline Fallback)",
+                    source_type="internal",
+                    is_active=True,
+                )
+                db.add(target_source)
+                db.flush()
 
         metric_values = {
             "ROE": fund_data.get("roe"),
@@ -840,7 +857,7 @@ def sync_company_fundamentals(
                     FundamentalMetric.metric_definition_id == m_def.metric_definition_id,
                     FundamentalMetric.period_type == "ttm",
                     FundamentalMetric.period_end_date == today,
-                    FundamentalMetric.data_source_id == data_source.data_source_id,
+                    FundamentalMetric.data_source_id == target_source.data_source_id,
                 )
                 .first()
             )
@@ -852,7 +869,7 @@ def sync_company_fundamentals(
                     fundamental_metric_id=uuid.uuid4(),
                     security_id=sec_id,
                     metric_definition_id=m_def.metric_definition_id,
-                    data_source_id=data_source.data_source_id,
+                    data_source_id=target_source.data_source_id,
                     period_type="ttm",
                     period_end_date=today,
                     metric_value=float(val),

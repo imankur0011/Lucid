@@ -75,7 +75,7 @@ def create_portfolio_graph(db: Session):
     builder.add_node("analyst", analyst_node)
     builder.add_node("critic", critic_node)
     builder.add_node("strategist_rework", strategist_rework_node)
-    builder.add_node("optimizer", deterministic_optimizer_node)
+    builder.add_node("optimizer", lambda state: deterministic_optimizer_node(state, db))
     builder.add_node("critic_final_validation", critic_final_validation_node)
     builder.add_node("moderator", moderator_explanation_node)
     builder.add_node("persistence", lambda state: persistence_node(state, db))

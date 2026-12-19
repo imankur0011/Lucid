@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 import csv
 import io
 import logging
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,7 @@ try:
         RecommendationExplanation,
         PortfolioScenario,
         RiskAssessment,
+        InvestorProfileDraft,
         FinancialGoal,
         Security,
         Company,
@@ -75,6 +76,7 @@ except ImportError:
         RecommendationExplanation,
         PortfolioScenario,
         RiskAssessment,
+        InvestorProfileDraft,
         FinancialGoal,
         Security,
         Company,
@@ -144,6 +146,41 @@ def create_portfolio_generation_request(
     and constraint validation, and persists versioned recommendations.
     """
     now = datetime.now()
+
+    # Enforce strict suitability & profile completeness gates when generating from NLP draft or unassessed risk
+    if payload.risk_category and payload.risk_category.lower() == "unassessed":
+        raise HTTPException(
+            status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+            detail="Portfolio generation blocked: investor risk assessment is incomplete or unassessed.",
+        )
+
+    if getattr(payload, "nlp_draft_id", None):
+        draft = (
+            db.query(InvestorProfileDraft)
+            .filter(
+                InvestorProfileDraft.draft_id == payload.nlp_draft_id,
+                InvestorProfileDraft.user_id == current_user.user_id,
+            )
+            .first()
+        )
+        if not draft:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Referenced NLP profile draft not found for current user.",
+            )
+        if draft.draft_status == "superseded":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot generate portfolio from a superseded or stale NLP draft. Please re-analyze first.",
+            )
+        if not draft.eligible_for_portfolio_generation:
+            reasons = (draft.structured_payload or {}).get("eligibility_blocking_reasons") or [
+                "Required investor profile information (capital, horizon, goal, or risk suitability) is incomplete."
+            ]
+            raise HTTPException(
+                status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+                detail="Portfolio generation blocked: " + " ".join(reasons),
+            )
 
     # Determine risk category
     risk_category = payload.risk_category or "moderate"
@@ -277,9 +314,9 @@ def create_portfolio_generation_request(
         "execution_trace": [],
     }
 
-    # Execute LangGraph Workflow
+    # Execute LangGraph Workflow with explicit recursion limit guardrail
     graph = create_portfolio_graph(db)
-    final_state = graph.invoke(initial_state)
+    final_state = graph.invoke(initial_state, config={"recursion_limit": 25})
 
     if final_state.get("status") == "failed" or not final_state.get("validation_passed", True):
         err = final_state.get("error_summary", "Portfolio generation failed validation checks")
@@ -920,6 +957,17 @@ def get_portfolio_version_explanations(
     if not portfolio:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Portfolio not found")
 
+    version = (
+        db.query(PortfolioVersion)
+        .filter(
+            PortfolioVersion.portfolio_version_id == version_id,
+            PortfolioVersion.portfolio_id == portfolio_id,
+        )
+        .first()
+    )
+    if not version:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Portfolio version not found")
+
     explanations = (
         db.query(RecommendationExplanation)
         .filter(RecommendationExplanation.portfolio_version_id == version_id)
@@ -1201,15 +1249,15 @@ def compare_portfolio_versions(
 
 
 class ChatMessagePayload(BaseModel):
-    role: str
-    content: str
+    role: str = Field(max_length=32)
+    content: str = Field(max_length=4000)
 
 
 class PortfolioChatRequest(BaseModel):
-    message: Optional[str] = None
-    query: Optional[str] = None
-    session_id: Optional[str] = None
-    history: Optional[List[ChatMessagePayload]] = None
+    message: Optional[str] = Field(default=None, max_length=4000)
+    query: Optional[str] = Field(default=None, max_length=4000)
+    session_id: Optional[str] = Field(default=None, max_length=128)
+    history: Optional[List[ChatMessagePayload]] = Field(default=None, max_length=30)
 
     @property
     def text(self) -> str:
@@ -1308,10 +1356,10 @@ def chat_with_portfolio_assistant(
 
 
 class GeneralChatRequest(BaseModel):
-    message: Optional[str] = None
-    query: Optional[str] = None
-    session_id: Optional[str] = None
-    history: Optional[List[ChatMessagePayload]] = None
+    message: Optional[str] = Field(default=None, max_length=4000)
+    query: Optional[str] = Field(default=None, max_length=4000)
+    session_id: Optional[str] = Field(default=None, max_length=128)
+    history: Optional[List[ChatMessagePayload]] = Field(default=None, max_length=30)
     portfolio_id: Optional[uuid.UUID] = None
     existing_portfolio_id: Optional[uuid.UUID] = None
 
@@ -2054,7 +2102,19 @@ def trigger_scheduler_cycle(
     """
     Triggers an unattended monitoring scheduler cycle across all active portfolios.
     Audits valuations, holding drifts, snaps performance records, and triggers alerts.
+    Restricted to explicit administrators outside development/local/testing environments.
     """
+    from backend.config import settings as _settings
+    if _settings.app_env.lower() not in ("development", "dev", "local", "testing"):
+        if not _settings.is_admin_user(
+            email=current_user.email,
+            identity_subject=current_user.identity_subject,
+            is_admin_flag=bool(getattr(current_user, "is_admin", False)),
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Administrator authorization required to trigger cross-user monitoring cycle.",
+            )
     from backend.services.monitoring_scheduler import run_all_active_portfolios_monitoring
     return run_all_active_portfolios_monitoring(db, force_run=force_run)
 

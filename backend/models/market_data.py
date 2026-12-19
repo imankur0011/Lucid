@@ -268,6 +268,7 @@ class FundamentalMetric(Base):
             name="ck_fundamental_metrics_period",
         ),
         Index("ix_fundamentals_security_metric_date", "security_id", "metric_definition_id", text("period_end_date DESC")),
+        Index("ix_fundamental_metrics_pit_reported", "security_id", "metric_definition_id", "reported_at"),
     )
 
     security = relationship("Security", back_populates="fundamental_metrics")

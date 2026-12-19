@@ -4,6 +4,7 @@ Integrates SQLAlchemy database, LangGraph orchestrator, and agent pipeline.
 """
 
 import logging
+import os
 import sys
 import time
 
@@ -87,8 +88,33 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         print(f"   [WARN] Background Monitoring Scheduler failed to start: {exc}")
 
+    # Launch Automated Hourly & Post-Close EOD Market-Data Sync Scheduler (disabled during pytest runs)
+    price_sync_scheduler = None
+    is_test_runtime = (
+        bool(os.environ.get("PYTEST_CURRENT_TEST"))
+        or "pytest" in sys.modules
+        or settings.app_env.lower() == "test"
+    )
+    if settings.market_data_sync_enabled and not is_test_runtime:
+        try:
+            from backend.services.market_data_scheduler import BackgroundMarketDataScheduler
+            price_sync_scheduler = BackgroundMarketDataScheduler(
+                interval_seconds=settings.market_data_sync_interval_seconds,
+                startup_delay_seconds=2.0,
+            )
+            price_sync_scheduler.start()
+            print(
+                f"   [OK] Market-Data Sync Scheduler Active "
+                f"({settings.market_data_sync_interval_seconds}s hourly cycle + "
+                f"{settings.market_data_sync_eod_hour_ist:02d}:{settings.market_data_sync_eod_minute_ist:02d} IST EOD)"
+            )
+        except Exception as exc:
+            print(f"   [WARN] Market-Data Sync Scheduler failed to start: {exc}")
+
     yield
 
+    if price_sync_scheduler:
+        price_sync_scheduler.stop()
     if scheduler:
         scheduler.stop()
     print("[-] Shutting down...")

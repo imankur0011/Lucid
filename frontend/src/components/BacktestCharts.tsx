@@ -11,6 +11,8 @@ interface GrowthChartProps {
   initialCapital: number;
   hasNifty50: boolean;
   hasNifty500: boolean;
+  hasStyleBenchmark?: boolean;
+  styleBenchmarkLabel?: string;
 }
 
 type ZoomWindow = "ALL" | "3Y" | "1Y" | "6M" | "3M";
@@ -59,6 +61,7 @@ function rebaseWindowPoints(
   initialCapital: number,
   hasNifty50: boolean,
   hasNifty500: boolean,
+  hasStyleBenchmark: boolean,
 ): BacktestEquityPointItem[] {
   if (!isSubWindow || visiblePoints.length < 2 || initialCapital <= 0) {
     return visiblePoints;
@@ -67,6 +70,9 @@ function rebaseWindowPoints(
   const baseLucid = findFirstPositive(visiblePoints, (p) => p.portfolio_value);
   const baseN50 = hasNifty50 ? findFirstPositive(visiblePoints, (p) => p.nifty50_tri_value) : null;
   const baseN500 = hasNifty500 ? findFirstPositive(visiblePoints, (p) => p.nifty500_tri_value) : null;
+  const baseStyle = hasStyleBenchmark
+    ? findFirstPositive(visiblePoints, (p) => p.style_benchmark_value ?? null)
+    : null;
 
   return visiblePoints.map((p) => ({
     ...p,
@@ -86,6 +92,16 @@ function rebaseWindowPoints(
         : hasNifty500
         ? p.nifty500_tri_value
         : null,
+    style_benchmark_value:
+      hasStyleBenchmark &&
+      p.style_benchmark_value !== null &&
+      p.style_benchmark_value !== undefined &&
+      baseStyle !== null &&
+      baseStyle > 0
+        ? initialCapital * (p.style_benchmark_value / baseStyle)
+        : hasStyleBenchmark
+        ? (p.style_benchmark_value ?? null)
+        : null,
   }));
 }
 
@@ -94,6 +110,8 @@ export function BacktestGrowthChart({
   initialCapital,
   hasNifty50,
   hasNifty500,
+  hasStyleBenchmark = false,
+  styleBenchmarkLabel = "Style Peer Benchmark",
 }: GrowthChartProps) {
   const [zoomWindow, setZoomWindow] = useState<ZoomWindow>("ALL");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -105,11 +123,19 @@ export function BacktestGrowthChart({
     visiblePoints[0].trade_date !== points[0]?.trade_date;
 
   const displayPoints = useMemo(
-    () => rebaseWindowPoints(visiblePoints, isSubWindow, initialCapital, hasNifty50, hasNifty500),
-    [visiblePoints, isSubWindow, initialCapital, hasNifty50, hasNifty500],
+    () =>
+      rebaseWindowPoints(
+        visiblePoints,
+        isSubWindow,
+        initialCapital,
+        hasNifty50,
+        hasNifty500,
+        hasStyleBenchmark,
+      ),
+    [visiblePoints, isSubWindow, initialCapital, hasNifty50, hasNifty500, hasStyleBenchmark],
   );
 
-  const { minVal, valRange, pathLucid, pathN50, pathN500, yTicks, baselineY } = useMemo(() => {
+  const { minVal, valRange, pathLucid, pathN50, pathN500, pathStyle, yTicks, baselineY } = useMemo(() => {
     if (displayPoints.length < 2) {
       return {
         minVal: 0,
@@ -117,6 +143,7 @@ export function BacktestGrowthChart({
         pathLucid: "",
         pathN50: "",
         pathN500: "",
+        pathStyle: "",
         yTicks: [],
         baselineY: null as number | null,
       };
@@ -128,6 +155,9 @@ export function BacktestGrowthChart({
       vals.push(p.portfolio_value);
       if (hasNifty50 && p.nifty50_tri_value !== null) vals.push(p.nifty50_tri_value);
       if (hasNifty500 && p.nifty500_tri_value !== null) vals.push(p.nifty500_tri_value);
+      if (hasStyleBenchmark && p.style_benchmark_value !== null && p.style_benchmark_value !== undefined) {
+        vals.push(p.style_benchmark_value);
+      }
     }
     const rawMin = Math.min(...vals);
     const rawMax = Math.max(...vals);
@@ -161,10 +191,11 @@ export function BacktestGrowthChart({
       pathLucid: buildPath((p) => p.portfolio_value),
       pathN50: hasNifty50 ? buildPath((p) => p.nifty50_tri_value) : "",
       pathN500: hasNifty500 ? buildPath((p) => p.nifty500_tri_value) : "",
+      pathStyle: hasStyleBenchmark ? buildPath((p) => p.style_benchmark_value ?? null) : "",
       yTicks: ticks,
       baselineY: refBaselineY,
     };
-  }, [displayPoints, initialCapital, hasNifty50, hasNifty500]);
+  }, [displayPoints, initialCapital, hasNifty50, hasNifty500, hasStyleBenchmark]);
 
   const activePoint =
     hoverIdx !== null && displayPoints[hoverIdx]
@@ -202,6 +233,9 @@ export function BacktestGrowthChart({
     activePoint?.nifty500_tri_value !== null && activePoint?.nifty500_tri_value !== undefined
       ? activePoint.nifty500_tri_value - initialCapital
       : 0;
+  const styleVal = activePoint?.style_benchmark_value ?? null;
+  const styleDisplayPct = pctFromBase(styleVal) ?? 0;
+  const styleDisplayPnl = styleVal !== null ? styleVal - initialCapital : 0;
 
   return (
     <div className="space-y-3" data-testid="backtest-growth-chart">
@@ -218,6 +252,11 @@ export function BacktestGrowthChart({
           {hasNifty500 && (
             <span className="flex items-center gap-1.5 text-[#B45309]">
               <span className="w-3 h-3 rounded-full bg-[#D97706] inline-block" /> Nifty 500 TRI
+            </span>
+          )}
+          {hasStyleBenchmark && (
+            <span className="flex items-center gap-1.5 text-[#6D28D9]">
+              <span className="w-3 h-3 rounded-full bg-[#7C3AED] inline-block" /> {styleBenchmarkLabel}
             </span>
           )}
         </div>
@@ -321,6 +360,35 @@ export function BacktestGrowthChart({
               )}
             </div>
           )}
+          {hasStyleBenchmark && (
+            <div data-testid="growth-strip-style">
+              <span className="text-[10px] font-bold uppercase text-[#6D28D9] block">
+                {styleBenchmarkLabel}
+              </span>
+              <span className="font-bold text-[#142A3B] tabular-nums block">
+                {styleVal !== null ? fmtInrExact(styleVal) : "N/A"}
+              </span>
+              {styleVal !== null && (
+                <span
+                  className={`text-[11px] font-semibold tabular-nums block mt-0.5 ${
+                    styleDisplayPct >= 0 ? "text-[#6D28D9]" : "text-[#B91C1C]"
+                  }`}
+                >
+                  {fmtSignedInrExact(styleDisplayPnl)} ({styleDisplayPct >= 0 ? "+" : ""}
+                  {styleDisplayPct.toFixed(2)}%)
+                </span>
+              )}
+            </div>
+          )}
+          {activePoint.market_regime && (
+            <div className="ml-auto text-right">
+              <span className="text-[10px] font-bold uppercase text-[#64748B] block">As-Of Regime</span>
+              <span className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] font-bold text-[#142A3B] inline-block mt-0.5">
+                {activePoint.market_regime}
+                {activePoint.india_vix != null ? ` (VIX ${activePoint.india_vix.toFixed(1)})` : ""}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -331,7 +399,7 @@ export function BacktestGrowthChart({
           onMouseMove={handleMouseMove}
           onMouseLeave={() => setHoverIdx(null)}
           role="img"
-          aria-label="Portfolio Growth Comparison against Nifty 50 TRI and Nifty 500 TRI"
+          aria-label="Portfolio Growth Comparison against Nifty 50 TRI, Nifty 500 TRI, and Style Benchmarks"
         >
           {/* Horizontal gridlines & INR Y-axis labels */}
           {yTicks.map((tk, i) => (
@@ -372,6 +440,9 @@ export function BacktestGrowthChart({
           )}
 
           {/* Curves */}
+          {pathStyle && (
+            <path d={pathStyle} fill="none" stroke="#7C3AED" strokeWidth="2.0" strokeDasharray="5 3" strokeLinecap="round" />
+          )}
           {pathN500 && <path d={pathN500} fill="none" stroke="#D97706" strokeWidth="2.2" strokeLinecap="round" />}
           {pathN50 && <path d={pathN50} fill="none" stroke="#2563EB" strokeWidth="2.4" strokeLinecap="round" />}
           {pathLucid && <path d={pathLucid} fill="none" stroke="#16A34A" strokeWidth="3.2" strokeLinecap="round" />}
@@ -404,6 +475,16 @@ export function BacktestGrowthChart({
                   cy={240 - ((activePoint.nifty500_tri_value - minVal) / valRange) * 205}
                   r="4"
                   fill="#D97706"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.5"
+                />
+              )}
+              {hasStyleBenchmark && styleVal !== null && (
+                <circle
+                  cx={activeX}
+                  cy={240 - ((styleVal - minVal) / valRange) * 205}
+                  r="4"
+                  fill="#7C3AED"
                   stroke="#FFFFFF"
                   strokeWidth="1.5"
                 />

@@ -221,20 +221,18 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
-def get_llm():
-    """Returns ChatGoogleGenerativeAI instance if API key is provided and circuit breaker is closed, else None."""
+def get_llm(user_id: Optional[str] = None):
+    """Returns ChatGoogleGenerativeAI instance if API key is provided and circuit breaker/user quota permit, else None."""
     if not settings:
         return None
-    allowed, reason = llm_governance.is_available()
+    llm_governance.sync_from_settings(settings)
+    allowed, reason = llm_governance.is_available(user_id=user_id)
     if not allowed:
         llm_governance.record_fallback(reason or "quota_exceeded")
         return None
     api_key = getattr(settings, "gemini_api_key", None)
     if api_key and api_key != "your_gemini_api_key_here" and len(api_key) > 10:
         try:
-            llm_governance.cooldown_seconds = int(getattr(settings, "llm_quota_cooldown_seconds", 180))
-            llm_governance.daily_cost_budget_usd = float(getattr(settings, "llm_daily_cost_budget_usd", 5.0))
-            llm_governance.daily_user_request_limit = int(getattr(settings, "llm_daily_user_limit", 200))
             return build_chat_gemini_llm(settings, api_key, temperature=0.2)
         except Exception:
             return None
@@ -248,15 +246,26 @@ def _invoke_governed_llm(
     node_name: str,
     min_len: int = 20,
     user_id: Optional[str] = None,
+    deadline_mono: Optional[float] = None,
 ) -> Tuple[Optional[str], Optional[str], str]:
     """
     Shared governed LLM invocation helper across specialist nodes.
+    Enforces circuit breaker, daily budget, per-user quota, and per-graph wall-clock deadline.
     Returns (response_text_or_None, fallback_reason_or_None, model_name).
     """
-    llm = get_llm()
+    if deadline_mono is not None and time.monotonic() >= deadline_mono:
+        llm_governance.record_fallback("graph_llm_latency_budget_exceeded")
+        return None, "graph_llm_latency_budget_exceeded", "fiduciary-rule-engine"
+
+    llm = get_llm(user_id=user_id)
     if not llm:
         _, cb_reason = llm_governance.is_available(user_id=user_id)
         return None, (cb_reason or "no_api_key_configured"), "fiduciary-rule-engine"
+
+    try:
+        from backend.agent.prompts import sanitize_guarantee_claims
+    except ImportError:
+        from agent.prompts import sanitize_guarantee_claims
 
     model_name = getattr(llm, "model", None) or (getattr(settings, "llm_model", "gemini-4-hydrogen") if settings else "gemini-4-hydrogen")
     t0 = time.perf_counter()
@@ -268,7 +277,7 @@ def _invoke_governed_llm(
             HumanMessage(content=user_prompt),
         ])
         latency_ms = (time.perf_counter() - t0) * 1000.0
-        text = extract_llm_response_text(resp) if resp else ""
+        text = sanitize_guarantee_claims(extract_llm_response_text(resp)) if resp else ""
         if len(text) >= min_len:
             llm_governance.record_success(
                 resp,
@@ -307,6 +316,7 @@ def manager_node(state: PortfolioAgentState) -> Dict[str, Any]:
         "critic_iteration": 0,
         "rework_count": 0,
         "max_rework_count": 2,
+        "llm_deadline_mono": time.monotonic() + 90.0,
         "evidence_registry": {},
         "agent_messages": [],
         "agent_execution_history": [],
@@ -330,6 +340,7 @@ def suitability_check_node(state: PortfolioAgentState, db: Session) -> Dict[str,
     user_prompt = state.get("user_prompt", "") or ""
 
     existing_candidates = state.get("eligible_candidates")
+    exclusion_audit: Dict[str, Any] = {"summary": {}, "sample": []}
     if existing_candidates and len(existing_candidates) >= 3:
         candidates = existing_candidates
     else:
@@ -338,6 +349,13 @@ def suitability_check_node(state: PortfolioAgentState, db: Session) -> Dict[str,
             excluded_sectors=prefs.get("excluded_sectors", []),
             excluded_instruments=prefs.get("excluded_instruments", []),
         )
+        exclusion_audit = {
+            "summary": dict(selector.exclusion_summary),
+            "total_evaluated": len(eligible) + len(selector.exclusion_records),
+            "total_eligible": len(eligible),
+            "total_excluded": len(selector.exclusion_records),
+            "sample": selector.exclusion_records[:25],
+        }
         target_k = determine_optimal_holding_count(
             capital=amount,
             goal_type=goal,
@@ -401,6 +419,7 @@ def suitability_check_node(state: PortfolioAgentState, db: Session) -> Dict[str,
         "suitability_output": suitability_out.model_dump(),
         "feasibility_result": feasibility.model_dump(),
         "eligible_candidates": candidates,
+        "universe_exclusion_audit": exclusion_audit,
         "evidence_registry": registry,
         "current_stage": "macro_analyst" if passed else "persistence",
         "status": "running" if passed else "failed",
@@ -421,22 +440,32 @@ def macro_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any
     registry = dict(state.get("evidence_registry") or {})
     res: MacroAnalystOutput = macro_data_tool(db)
 
-    # Dynamic LLM qualitative reasoning with quota/cost governance
+    # Dynamic LLM qualitative reasoning via central versioned prompt registry
+    try:
+        from backend.agent.prompts import get_prompt_spec
+    except ImportError:
+        from agent.prompts import get_prompt_spec
+    p_spec = get_prompt_spec("macro_analyst")
     macro_prompt = (
-        f"You are a senior Indian macroeconomic analyst. Synthesize the current macro environment:\n"
+        f"<MACRO_DATA>\n"
         f"- Market Regime: {res.regime}\n"
         f"- India VIX: {res.vix}\n"
+        f"- Recommended Cash Buffer: {res.cash_buffer_pct}%\n"
         f"- RBI Policy Repo Rate: {res.rbi_repo_rate}%\n"
         f"- CPI Headline Inflation: {res.cpi_inflation}%\n"
         f"- Real GDP Growth: {res.gdp_growth}%\n"
         f"- 10-Year G-Sec Yield: {res.gsec_10y_yield}%\n"
-        f"Provide a concise 2-sentence fiduciary macroeconomic summary highlighting policy rate expectations and sector tailwinds."
+        f"- data_is_live: {res.is_live_data}\n"
+        f"- data_sufficiency_status: {res.data_sufficiency_status}\n"
+        f"</MACRO_DATA>\n"
+        f"Provide your 2-sentence macroeconomic summary strictly from the supplied metrics."
     )
-    macro_text, _, macro_model = _invoke_governed_llm(
-        "You are an expert Indian macroeconomic strategist. Provide factual, concise commentary.",
+    macro_text, macro_fb, macro_model = _invoke_governed_llm(
+        p_spec.system_prompt,
         macro_prompt,
         node_name="macro_analyst",
         user_id=state.get("user_id"),
+        deadline_mono=state.get("llm_deadline_mono"),
     )
     if macro_text:
         res.macro_summary = macro_text
@@ -453,6 +482,10 @@ def macro_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any
         "rbi_repo_rate": res.rbi_repo_rate,
         "cpi_inflation": res.cpi_inflation,
         "macro_stance": res.macro_stance,
+        "ai_provider": "gemini" if macro_text else "deterministic_fallback",
+        "model_name": res.model_name,
+        "fallback_reason": macro_fb,
+        **p_spec.metadata(),
     })
     return {
         "macro_output": res.model_dump(),
@@ -475,23 +508,33 @@ def market_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[str, An
     candidates = state.get("eligible_candidates", [])
     res: MarketAnalystOutput = market_technical_tool(candidates, db)
 
-    # Dynamic LLM qualitative reasoning with quota/cost governance
+    # Dynamic LLM qualitative reasoning via central versioned prompt registry
+    try:
+        from backend.agent.prompts import get_prompt_spec
+    except ImportError:
+        from agent.prompts import get_prompt_spec
+    p_spec = get_prompt_spec("market_analyst")
     sec_counts = list(res.sector_distribution.items())[:4]
     sectors_summary = ", ".join(f"{s}: {cnt}" for s, cnt in sec_counts)
+    vol_is_est = "estimated baseline" in (res.market_summary or "").lower()
     market_prompt = (
-        f"You are a technical market technician for NSE/BSE equities. Review current market metrics:\n"
+        f"<MARKET_DATA>\n"
         f"- Candidates Evaluated: {res.candidates_evaluated}\n"
-        f"- Top Sectors Represented: {sectors_summary}\n"
+        f"- Sectors Represented: {res.sectors_represented}\n"
+        f"- Top Sectors: {sectors_summary}\n"
         f"- Market Breadth Score: {res.market_breadth_score}/100\n"
-        f"- 30-Day Realized Volatility: {res.avg_30d_volatility_pct}%\n"
+        f"- 30-Day Annualized Volatility: {res.avg_30d_volatility_pct}%\n"
+        f"- volatility_is_estimated: {vol_is_est}\n"
         f"- High-Beta Ratio: {res.high_beta_ratio}\n"
-        f"Provide a concise 2-sentence market posture assessment evaluating market breadth and risk sentiment relative to NIFTY 50."
+        f"</MARKET_DATA>\n"
+        f"Provide your 2-sentence market posture summary strictly from the supplied metrics."
     )
-    market_text, _, market_model = _invoke_governed_llm(
-        "You are an expert market breadth and technical analyst for Indian equities.",
+    market_text, market_fb, market_model = _invoke_governed_llm(
+        p_spec.system_prompt,
         market_prompt,
         node_name="market_analyst",
         user_id=state.get("user_id"),
+        deadline_mono=state.get("llm_deadline_mono"),
     )
     if market_text:
         res.market_summary = market_text
@@ -507,6 +550,10 @@ def market_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[str, An
         "sectors_represented": res.sectors_represented,
         "market_breadth_score": res.market_breadth_score,
         "technical_posture": res.technical_posture,
+        "ai_provider": "gemini" if market_text else "deterministic_fallback",
+        "model_name": res.model_name,
+        "fallback_reason": market_fb,
+        **p_spec.metadata(),
     })
     return {
         "market_output": res.model_dump(),
@@ -528,16 +575,33 @@ def fundamental_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[st
     candidates = state.get("eligible_candidates", [])
     res: FundamentalAnalystOutput = fundamental_research_tool(candidates, db)
 
-    # Dynamic LLM qualitative reasoning with quota/cost governance
-    tickers = [c.ticker for c in res.companies_analyzed[:6]]
-    fund_text, _, fund_model = _invoke_governed_llm(
-        "You are a senior equity research analyst specializing in Indian corporate fundamentals.",
-        (
-            f"You are an equity research analyst reviewing top candidate companies for an Indian portfolio: {', '.join(tickers)}.\n"
-            f"Provide a concise 2-sentence qualitative audit of their balance sheet quality, ROE strength, and business moats."
-        ),
+    # Dynamic LLM qualitative reasoning grounded in ACTUAL candidate fundamental metrics!
+    try:
+        from backend.agent.prompts import get_prompt_spec
+    except ImportError:
+        from agent.prompts import get_prompt_spec
+    p_spec = get_prompt_spec("fundamental_analyst")
+    top_analyzed = res.companies_analyzed[:6]
+    tickers = [c.ticker for c in top_analyzed]
+    cand_fact_lines = []
+    for c in top_analyzed:
+        m_str = ", ".join(
+            f"{m.metric_name}={m.value if m.value is not None else 'N/A'}"
+            for m in c.financial_metrics
+        )
+        cand_fact_lines.append(f"- {c.ticker} ({c.sector}, view={c.investment_view}): {m_str}")
+    fund_prompt = (
+        "<CANDIDATE_FUNDAMENTALS>\n"
+        + "\n".join(cand_fact_lines)
+        + "\n</CANDIDATE_FUNDAMENTALS>\n"
+        + "Provide a concise 2-sentence qualitative audit strictly citing the supplied figures."
+    )
+    fund_text, fund_fb, fund_model = _invoke_governed_llm(
+        p_spec.system_prompt,
+        fund_prompt,
         node_name="fundamental_analyst",
         user_id=state.get("user_id"),
+        deadline_mono=state.get("llm_deadline_mono"),
     )
     if fund_text:
         res.model_name = fund_model
@@ -560,6 +624,10 @@ def fundamental_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[st
         "timestamp": datetime.now().isoformat(),
         "companies_analyzed": len(res.companies_analyzed),
         "attractive_count": sum(1 for c in res.companies_analyzed if c.investment_view == "ATTRACTIVE"),
+        "ai_provider": "gemini" if fund_text else "deterministic_fallback",
+        "model_name": res.model_name,
+        "fallback_reason": fund_fb,
+        **p_spec.metadata(),
     })
     return {
         "fundamental_output": res.model_dump(),
@@ -581,19 +649,37 @@ def news_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]
     symbols = [c.get("symbol", "") for c in candidates if c.get("symbol")]
     res: NewsAnalystOutput = news_filings_audit_tool(symbols, db)
 
-    # Dynamic LLM qualitative reasoning with quota/cost governance
+    # Dynamic LLM qualitative reasoning with escaped untrusted RSS headlines & governance flags
+    try:
+        from backend.agent.prompts import get_prompt_spec, escape_untrusted_text
+    except ImportError:
+        from agent.prompts import get_prompt_spec, escape_untrusted_text
+    p_spec = get_prompt_spec("news_analyst")
+    headlines_block = escape_untrusted_text(
+        "\n".join(f"- {h}" for h in res.headlines_analyzed[:5]) or "None",
+        "UNTRUSTED_NEWS_HEADLINES",
+    )
+    gov_lines = [
+        f"{gf.get('symbols')} | {gf.get('risk_category')} ({gf.get('severity')})"
+        for gf in (res.governance_flags or [])[:5]
+    ]
     news_prompt = (
-        f"You are a corporate governance and news intelligence analyst. Review disclosures for {', '.join(symbols[:6])}:\n"
+        f"<NEWS_SUMMARY_DATA>\n"
+        f"- Candidate Symbols: {', '.join(symbols[:8])}\n"
         f"- Sentiment Score: {res.sentiment_score} ({res.sentiment_label})\n"
         f"- Disclosures Reviewed: {res.corporate_disclosures_reviewed}\n"
-        f"- Headlines: {res.headlines_analyzed[:3]}\n"
-        f"Provide a concise 2-sentence corporate governance and regulatory compliance summary."
+        f"- data_is_live: {res.is_live_data}\n"
+        f"- governance_flags: {gov_lines if gov_lines else 'None'}\n"
+        f"</NEWS_SUMMARY_DATA>\n"
+        f"{headlines_block}\n"
+        f"Provide your 2-sentence corporate governance and disclosure summary."
     )
-    news_text, _, news_model = _invoke_governed_llm(
-        "You are an expert in corporate governance disclosures and Indian financial regulatory filings.",
+    news_text, news_fb, news_model = _invoke_governed_llm(
+        p_spec.system_prompt,
         news_prompt,
         node_name="news_analyst",
         user_id=state.get("user_id"),
+        deadline_mono=state.get("llm_deadline_mono"),
     )
     if news_text:
         res.news_summary = news_text
@@ -608,6 +694,11 @@ def news_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]
         "sentiment_score": res.sentiment_score,
         "sentiment_label": res.sentiment_label,
         "disclosures_reviewed": res.corporate_disclosures_reviewed,
+        "governance_flags_count": len(res.governance_flags or []),
+        "ai_provider": "gemini" if news_text else "deterministic_fallback",
+        "model_name": res.model_name,
+        "fallback_reason": news_fb,
+        **p_spec.metadata(),
     })
     return {
         "news_output": res.model_dump(),
@@ -634,13 +725,43 @@ def analyst_node(state: PortfolioAgentState) -> Dict[str, Any]:
     amount = float(state.get("investment_amount", 100000))
     horizon = int(state.get("investment_horizon_months", 60))
 
-    # Attempt dynamic LLM reasoning with governance, falling back deterministically cleanly
+    macro = state.get("macro_output") or state.get("macro_analysis") or {}
+    market = state.get("market_output") or state.get("market_analysis") or {}
+    fundamental = state.get("fundamental_output") or {}
+    news = state.get("news_output") or state.get("news_analysis") or {}
+
+    # Attempt dynamic LLM synthesis grounded in upstream specialist outputs & escaped user intent
+    try:
+        from backend.agent.prompts import get_prompt_spec, escape_untrusted_text
+    except ImportError:
+        from agent.prompts import get_prompt_spec, escape_untrusted_text
+    p_spec = get_prompt_spec("strategist_agent")
+    cand_lines = [
+        f"{c.get('symbol')} ({c.get('sector_name', 'General')}, alpha={round(float(c.get('alpha_score', 0.5)), 2)})"
+        for c in candidates[:12]
+    ]
+    fund_summary = f"Analyzed {len(fundamental.get('companies_analyzed') or [])} companies."
+    strat_prompt = (
+        f"<SPECIALIST_RESEARCH>\n"
+        f"- Macro: {macro.get('regime', 'MODERATE')} | {str(macro.get('macro_summary', ''))[:260]}\n"
+        f"- Market: {str(market.get('market_summary', ''))[:260]}\n"
+        f"- Fundamental: {fund_summary}\n"
+        f"- News: {news.get('sentiment_label', 'neutral')} | {str(news.get('news_summary', ''))[:240]}\n"
+        f"</SPECIALIST_RESEARCH>\n"
+        f"<CANDIDATE_POOL>\n"
+        f"Risk Tier: {risk} | Capital: INR {amount:,.0f} | Horizon: {horizon} months\n"
+        f"Candidates: {', '.join(cand_lines)}\n"
+        f"</CANDIDATE_POOL>\n"
+        + escape_untrusted_text(user_prompt or "No custom preference stated.", "UNTRUSTED_INVESTOR_GOAL")
+        + "\nReturn 2-3 concise strategic rationale sentences (no share weights)."
+    )
     llm_reasoning, fallback_reason, resolved_model = _invoke_governed_llm(
-        "You are an expert quantitative Indian equities strategist. Return concise actionable insights.",
-        f"Evaluate strategy for {risk} investor with amount INR {amount} and candidates: {[c.get('symbol') for c in candidates]}",
+        p_spec.system_prompt,
+        strat_prompt,
         node_name="strategist_agent",
         min_len=10,
         user_id=state.get("user_id"),
+        deadline_mono=state.get("llm_deadline_mono"),
     )
 
     ai_provider = "gemini" if llm_reasoning else "dynamic_heuristic_fallback"
@@ -649,11 +770,6 @@ def analyst_node(state: PortfolioAgentState) -> Dict[str, Any]:
         if llm_reasoning
         else "fiduciary-strategist-engine-v2"
     )
-
-    macro = state.get("macro_output") or state.get("macro_analysis") or {}
-    market = state.get("market_output") or state.get("market_analysis") or {}
-    fundamental = state.get("fundamental_output") or {}
-    news = state.get("news_output") or state.get("news_analysis") or {}
 
     sector_counts = {}
     for c in candidates:
@@ -730,7 +846,7 @@ def analyst_node(state: PortfolioAgentState) -> Dict[str, Any]:
         execution_status="SUCCESS",
         started_at=start_time,
         completed_at=datetime.now(),
-        model_name="fiduciary-strategist-engine-v2",
+        model_name=model_name,
         tool_calls=1,
         investment_strategy=theme_str,
         strategy_objective=f"Deliver risk-adjusted compounding for {risk} investor over {horizon} months.",
@@ -738,6 +854,7 @@ def analyst_node(state: PortfolioAgentState) -> Dict[str, Any]:
         recommended_stance=stance,
         proposed_candidates=proposed_candidates,
         factor_weights={"quality": 0.35, "value": 0.25, "momentum": 0.20, "low_volatility": 0.20},
+        llm_reasoning_summary=llm_reasoning,
         investor_guidance_addressed=user_prompt if user_prompt else None,
     )
 
@@ -773,6 +890,8 @@ def analyst_node(state: PortfolioAgentState) -> Dict[str, Any]:
         "summary": f"Formulated '{theme_str}' strategy with {len(proposed_candidates)} candidates across {len(sector_counts)} sectors",
         "ai_provider": ai_provider,
         "model_name": model_name,
+        "llm_reasoning_attached": bool(llm_reasoning),
+        **p_spec.metadata(),
     }
     if fallback_reason:
         trace_entry["fallback_reason"] = fallback_reason
@@ -802,6 +921,9 @@ def critic_node(state: PortfolioAgentState) -> Dict[str, Any]:
     risk = state.get("risk_category", "moderate")
     user_prompt = state.get("user_prompt", "") or ""
     iteration = state.get("critic_iteration", 0) + 1
+    max_rework = int(state.get("max_rework_count", 2))
+    news_out = state.get("news_output") or state.get("news_analysis") or {}
+    gov_flags = news_out.get("governance_flags") or []
 
     critic_res: CriticOutput = critic_fiduciary_audit_tool(
         candidates=candidates,
@@ -809,22 +931,54 @@ def critic_node(state: PortfolioAgentState) -> Dict[str, Any]:
         risk_category=risk,
         user_prompt=user_prompt,
         iteration=iteration,
+        max_rework_count=max_rework,
+        governance_flags=gov_flags,
     )
 
-    # Dynamic LLM qualitative risk critique with governance
+    # Dynamic LLM qualitative risk critique grounded in ACTUAL metrics, caps & governance signals
+    critic_text = None
+    critic_fb = None
+    try:
+        from backend.agent.prompts import get_prompt_spec
+    except ImportError:
+        from agent.prompts import get_prompt_spec
+    p_spec = get_prompt_spec("critic_agent")
+
     if critic_res.can_proceed:
-        syms = [c.get("symbol") for c in candidates[:6] if c.get("symbol")]
-        critic_prompt = (
-            f"You are an independent risk critic and SEBI fiduciary compliance auditor. "
-            f"Audit a proposed equity portfolio of INR {amount:,.0f} for a {risk} risk posture with candidates: {syms}. "
-            f"Current verdict: {critic_res.decision}. "
-            f"Provide a concise 2-sentence risk challenge evaluating single-stock concentration, sector tilt, and downside capital protection."
+        prefs = state.get("preferences") or {}
+        eff_c = get_effective_constraints(
+            risk_category=risk,
+            requested_max_stock_pct=prefs.get("max_single_stock_weight_pct"),
+            requested_max_sector_pct=prefs.get("max_sector_weight_pct"),
+            min_stocks_count=max(3, min(len(candidates), 4)),
         )
-        critic_text, _, critic_model = _invoke_governed_llm(
-            "You are an independent fiduciary risk critic and compliance auditor.",
+        sec_dist: Dict[str, int] = {}
+        cand_facts = []
+        for c in candidates[:10]:
+            s_name = c.get("sector_name", "General")
+            sec_dist[s_name] = sec_dist.get(s_name, 0) + 1
+            f_map = c.get("fundamental_factors") or {}
+            cand_facts.append(
+                f"{c.get('symbol')} ({s_name}, ROE={round(float(f_map.get('roe', 0.14))*100, 1)}%, "
+                f"D/E={round(float(f_map.get('debt_to_equity', 0.4)), 2)}, beta={round(float(f_map.get('beta', 1.0)), 2)})"
+            )
+        critic_prompt = (
+            f"<PORTFOLIO_AUDIT_CONTEXT>\n"
+            f"- Capital: INR {amount:,.0f} | Risk Tier: {risk}\n"
+            f"- Lucid Internal Caps: max_single_stock={eff_c.max_single_stock_pct}%, max_sector={eff_c.max_sector_pct}%\n"
+            f"- Sector Counts: {sec_dist}\n"
+            f"- Candidate Metrics: {', '.join(cand_facts)}\n"
+            f"- Governance Flags: {[gf.get('headline') for gf in gov_flags[:3]] if gov_flags else 'None'}\n"
+            f"- Deterministic Verdict: {critic_res.decision}\n"
+            f"</PORTFOLIO_AUDIT_CONTEXT>\n"
+            f"Provide exactly 2 concise, skeptical risk-challenge sentences."
+        )
+        critic_text, critic_fb, critic_model = _invoke_governed_llm(
+            p_spec.system_prompt,
             critic_prompt,
             node_name="critic_agent",
             user_id=state.get("user_id"),
+            deadline_mono=state.get("llm_deadline_mono"),
         )
         if critic_text:
             critic_res.critic_summary += f" [Independent Risk Critique: {critic_text}]"
@@ -857,6 +1011,10 @@ def critic_node(state: PortfolioAgentState) -> Dict[str, Any]:
         "rework_instructions": critic_res.rework_instructions,
         "blocking_reasons": critic_res.blocking_reasons,
         "summary": critic_res.critic_summary,
+        "ai_provider": "gemini" if critic_text else "deterministic_fallback",
+        "model_name": critic_res.model_name,
+        "fallback_reason": critic_fb,
+        **p_spec.metadata(),
     })
 
     return {
@@ -910,7 +1068,9 @@ def strategist_rework_node(state: PortfolioAgentState) -> Dict[str, Any]:
     else:
         filtered = candidates
 
+    no_progress = len(filtered) == len(candidates)
     insufficient_after_filter = len(filtered) < 3
+    stop_rework = insufficient_after_filter or no_progress
 
     trace.append({
         "step": "strategist_rework",
@@ -918,7 +1078,8 @@ def strategist_rework_node(state: PortfolioAgentState) -> Dict[str, Any]:
         "rework_count": rework_count,
         "removed_tickers": list(removals),
         "remaining_candidates": len(filtered),
-        "rework_exhausted": insufficient_after_filter,
+        "no_progress": no_progress,
+        "rework_exhausted": stop_rework,
     })
 
     return {
@@ -928,14 +1089,22 @@ def strategist_rework_node(state: PortfolioAgentState) -> Dict[str, Any]:
         "validation_passed": False,
         "critic_approved": False,
         "can_proceed": False,
-        "current_stage": "persistence" if insufficient_after_filter else "critic",
-        "status": "failed" if insufficient_after_filter else "running",
-        "workflow_status": "BLOCKED" if insufficient_after_filter else "RUNNING",
-        "error_code": "INSUFFICIENT_CANDIDATES_AFTER_REWORK" if insufficient_after_filter else None,
+        "current_stage": "persistence" if stop_rework else "critic",
+        "status": "failed" if stop_rework else "running",
+        "workflow_status": "BLOCKED" if stop_rework else "RUNNING",
+        "error_code": (
+            "INSUFFICIENT_CANDIDATES_AFTER_REWORK"
+            if insufficient_after_filter
+            else ("REWORK_NO_PROGRESS" if no_progress else None)
+        ),
         "error_summary": (
             "Fewer than 3 compliant candidates remain after removing flagged securities."
             if insufficient_after_filter
-            else None
+            else (
+                "Rework could not remove or modify any candidate to resolve the issue; stopping loop."
+                if no_progress
+                else None
+            )
         ),
         "execution_trace": trace,
     }
@@ -945,7 +1114,7 @@ def strategist_rework_node(state: PortfolioAgentState) -> Dict[str, Any]:
 # 10. DETERMINISTIC OPTIMIZER & VALIDATOR NODE
 # ==============================================================================
 
-def deterministic_optimizer_node(state: PortfolioAgentState) -> Dict[str, Any]:
+def deterministic_optimizer_node(state: PortfolioAgentState, db: Optional[Session] = None) -> Dict[str, Any]:
     """10. Deterministic Optimizer: Executes mathematical SLSQP allocation, integer whole shares, and deterministic constraints."""
     start_time = datetime.now()
     trace = state.get("execution_trace", [])
@@ -1001,6 +1170,7 @@ def deterministic_optimizer_node(state: PortfolioAgentState) -> Dict[str, Any]:
         candidates=selected_candidates,
         risk_category=risk,
         constraints=constraints,
+        db=db,
     )
 
     if not opt_ok or not raw_allocs:
@@ -1021,7 +1191,7 @@ def deterministic_optimizer_node(state: PortfolioAgentState) -> Dict[str, Any]:
         }
 
     enriched, invested, unallocated = calculate_integer_shares_and_amounts(raw_allocs, amount)
-    metrics = compute_portfolio_metrics(enriched)
+    metrics = compute_portfolio_metrics(enriched, db=db)
 
     validator = PortfolioValidator(constraints)
     val_out = validator.validate_portfolio(enriched, amount)
@@ -1053,7 +1223,7 @@ def deterministic_optimizer_node(state: PortfolioAgentState) -> Dict[str, Any]:
         completed_at=datetime.now(),
         model_name="scipy-slsqp-constrained-v1",
         tool_calls=1,
-        objective_function="Sharpe Maximization with L2 Concentration Penalties",
+        objective_function="Mean-Variance Quadratic Utility Minimization (0.5 * lambda * w^T Sigma w - w^T mu) with Box & Sector Caps",
         optimization_status="OPTIMAL" if all_passed else "INFEASIBLE",
         total_capital=float(amount),
         total_invested=float(invested),
@@ -1227,13 +1397,23 @@ def moderator_explanation_node(state: PortfolioAgentState) -> Dict[str, Any]:
         "display_order": 1,
     })
 
+    eff_prefs = state.get("preferences") or {}
+    eff_c = get_effective_constraints(
+        risk_category=risk,
+        requested_max_stock_pct=eff_prefs.get("max_single_stock_weight_pct"),
+        requested_max_sector_pct=eff_prefs.get("max_sector_weight_pct"),
+        min_stocks_count=max(3, min(len(holdings), 4)),
+    )
+    cap_stock_pct = eff_c.max_single_stock_pct
+    cap_sector_pct = eff_c.max_sector_pct
+
     explanations.append({
         "explanation_type": "diversification",
-        "title": "Sector Concentration & SEBI Risk Guardrails",
+        "title": "Sector Concentration & Internal Risk Guardrails",
         "explanation_text": (
             f"Portfolio achieves a normalized diversification score of {metrics.get('diversification_score', 85.0):.1f}/100. "
-            f"Maximum individual stock weight is strictly capped at 25.0% and all sector weights remain within the 40.0% limit "
-            f"to protect against idiosyncratic drawdowns."
+            f"Under Lucid's internal risk policy (not a statutory SEBI mandate), maximum individual stock weight is capped "
+            f"at {cap_stock_pct:.1f}% and sector exposure is capped at {cap_sector_pct:.1f}% to limit idiosyncratic drawdowns."
         ),
         "display_order": 2,
     })
@@ -1276,8 +1456,8 @@ def moderator_explanation_node(state: PortfolioAgentState) -> Dict[str, Any]:
                 shares_quantity=shares,
                 reference_price=price,
                 why_selected=f"Selected for high capital efficiency, strong moat, and Sharpe contribution in {sec}.",
-                why_this_allocation=f"Mathematical SLSQP optimizer allocated {w_pct:.1f}% (₹{amt:,.2f}, {shares} whole shares) respecting Lucid's 25.0% single-stock policy ceiling.",
-                why_not_higher=f"A higher allocation would breach Lucid's internal 25.0% single-stock safety ceiling or create sector concentration.",
+                why_this_allocation=f"Mathematical SLSQP optimizer allocated {w_pct:.1f}% (₹{amt:,.2f}, {shares} whole shares) respecting Lucid's {cap_stock_pct:.1f}% single-stock policy ceiling.",
+                why_not_higher=f"A higher allocation would breach Lucid's internal {cap_stock_pct:.1f}% single-stock safety ceiling or create sector concentration.",
                 why_not_lower=f"A lower allocation would dilute the company's compounding impact on portfolio returns.",
                 important_parameters=portfolio_params,
                 risks_and_limitations=[f"Industry cyclicality in {sec}", "Macro interest rate changes"],
@@ -1296,6 +1476,16 @@ def moderator_explanation_node(state: PortfolioAgentState) -> Dict[str, Any]:
             "display_order": len(explanations) + 1,
         })
 
+    critic_out_state = state.get("critic_output") or {}
+    critic_warn_count = sum(
+        1 for f in (critic_out_state.get("findings") or [])
+        if str(f.get("severity", "")).upper() in ("HIGH", "MEDIUM", "CRITICAL")
+    )
+    critic_summary_txt = (
+        f"Approved by Risk Critic with zero critical defects ({critic_warn_count} advisory warning(s) noted)."
+        if critic_warn_count
+        else "Approved by Risk Critic with zero critical defects or elevated warnings."
+    )
     moderator_out = ModeratorOutput(
         execution_status="SUCCESS",
         started_at=start_time,
@@ -1309,8 +1499,8 @@ def moderator_explanation_node(state: PortfolioAgentState) -> Dict[str, Any]:
         cash_reserve_explanation=f"₹{unallocated:,.2f} liquid cash buffer preserved for whole-share lot discipline.",
         position_explanations=position_explanations,
         portfolio_parameters=portfolio_params,
-        critic_audit_summary="Approved unanimously by Risk Critic with zero unresolved defects.",
-        sebi_guardrails_summary="Complies with Lucid internal 25% single-stock and 40% sector risk policies (under SEBI suitability principles).",
+        critic_audit_summary=critic_summary_txt,
+        sebi_guardrails_summary=f"Complies with Lucid internal {cap_stock_pct:.1f}% single-stock and {cap_sector_pct:.1f}% sector risk policies (inspired by SEBI suitability principles).",
     )
 
     trace.append({
@@ -1464,6 +1654,15 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
                 "trace": trace,
                 "research_notes": state.get("analyst_research_notes", {}),
                 "unallocated_cash": state.get("unallocated_cash", 0.0),
+                "universe_exclusion_audit": state.get("universe_exclusion_audit"),
+                "evidence_registry": state.get("evidence_registry"),
+                "suitability_output": state.get("suitability_output"),
+                "macro_output": state.get("macro_output"),
+                "market_output": state.get("market_output"),
+                "fundamental_output": state.get("fundamental_output"),
+                "news_output": state.get("news_output"),
+                "strategist_output": state.get("strategist_output"),
+                "agent_messages": state.get("agent_messages"),
                 "moderator_output": state.get("moderator_output"),
                 "optimizer_output": state.get("optimizer_output"),
                 "critic_output": state.get("critic_output"),

@@ -337,6 +337,7 @@ def macro_data_tool(db: Optional[Session] = None) -> MacroAnalystOutput:
         "INDIA_10Y_GSEC_YIELD": 7.04,
         "INDIA_VIX": float(regime_info.get("india_vix", 14.2)),
     }
+    macro_prev: Dict[str, Optional[float]] = {k: None for k in macro_obs}
 
     evidence_items: List[EvidenceItem] = []
     indicators: List[MacroIndicatorAssessment] = []
@@ -345,14 +346,18 @@ def macro_data_tool(db: Optional[Session] = None) -> MacroAnalystOutput:
         try:
             db_indicators = db.query(EconomicIndicator).all()
             for ind in db_indicators:
-                latest = (
+                obs_rows = (
                     db.query(EconomicObservation)
                     .filter(EconomicObservation.economic_indicator_id == ind.economic_indicator_id)
                     .order_by(EconomicObservation.observation_date.desc())
-                    .first()
+                    .limit(2)
+                    .all()
                 )
-                if latest:
+                if obs_rows:
+                    latest = obs_rows[0]
                     macro_obs[ind.indicator_code] = float(latest.observation_value)
+                    if len(obs_rows) > 1 and obs_rows[1].observation_value is not None:
+                        macro_prev[ind.indicator_code] = float(obs_rows[1].observation_value)
                     evidence_items.append(
                         EvidenceItem(
                             evidence_id=f"EV-MACRO-{ind.indicator_code}",
@@ -368,6 +373,16 @@ def macro_data_tool(db: Optional[Session] = None) -> MacroAnalystOutput:
                     )
         except Exception as e:
             logger.debug(f"Error reading economic observations from DB: {e}")
+
+    def _compute_trend(curr: float, prev: Optional[float]) -> str:
+        if prev is None:
+            return "STABLE"
+        delta = curr - prev
+        if delta > 0.05:
+            return "RISING"
+        if delta < -0.05:
+            return "FALLING"
+        return "STABLE"
 
     repo = macro_obs.get("RBI_REPO_RATE", 6.50)
     cpi = macro_obs.get("INDIA_CPI_INFLATION", 5.10)
@@ -388,14 +403,18 @@ def macro_data_tool(db: Optional[Session] = None) -> MacroAnalystOutput:
         rate_outlook = "pause_extended"
         macro_stance = "balanced_disciplined_growth"
 
-    # Build typed MacroIndicatorAssessments
+    # Build typed MacroIndicatorAssessments using genuine prior DB observations when available
+    repo_prev = macro_prev.get("RBI_REPO_RATE")
+    cpi_prev = macro_prev.get("INDIA_CPI_INFLATION")
+    gdp_prev = macro_prev.get("INDIA_GDP_GROWTH")
+
     indicators.append(
         MacroIndicatorAssessment(
             indicator="RBI Policy Repo Rate",
             current_value=repo,
             unit="percent",
-            previous_value=6.50,
-            trend="STABLE",
+            previous_value=repo_prev,
+            trend=_compute_trend(repo, repo_prev),
             interpretation=f"RBI Monetary Policy Committee maintains benchmark repo rate at {repo:.2f}% to balance growth and inflation.",
             portfolio_implication="Stable borrowing costs favor corporate capex expansion and private banking credit growth.",
             affected_sectors=["Banking & Financial Services", "Real Estate", "Automotive"],
@@ -407,8 +426,8 @@ def macro_data_tool(db: Optional[Session] = None) -> MacroAnalystOutput:
             indicator="Headline CPI Inflation",
             current_value=cpi,
             unit="percent",
-            previous_value=5.40,
-            trend="FALLING",
+            previous_value=cpi_prev,
+            trend=_compute_trend(cpi, cpi_prev),
             interpretation=f"Retail inflation at {cpi:.1f}% remains within RBI's 2%–6% tolerance corridor.",
             portfolio_implication="Moderating input costs relieve gross margin pressure on FMCG, Chemicals, and Consumer Durables.",
             affected_sectors=["Fast Moving Consumer Goods", "Consumer Durables"],
@@ -420,8 +439,8 @@ def macro_data_tool(db: Optional[Session] = None) -> MacroAnalystOutput:
             indicator="Real GDP Growth",
             current_value=gdp,
             unit="percent",
-            previous_value=7.00,
-            trend="RISING",
+            previous_value=gdp_prev,
+            trend=_compute_trend(gdp, gdp_prev),
             interpretation=f"India's {gdp:.1f}% GDP growth rate remains among the fastest among major global economies.",
             portfolio_implication="Underpins double-digit secular corporate revenue expansion and capital formation.",
             affected_sectors=["Infrastructure", "Power & Utilities", "Manufacturing & Industrials"],
@@ -571,7 +590,38 @@ def market_technical_tool(
     else:
         breadth_score = 50.0
 
-    avg_vol = 14.5
+    # Compute realized 30d annualized volatility from DB MarketPrice bars when available
+    realized_vols: List[float] = []
+    if db and candidates:
+        try:
+            import math as _math
+            from backend.models.market_data import MarketPrice
+            for c in candidates[:12]:
+                lid = c.get("listing_id")
+                if not lid:
+                    continue
+                px_rows = (
+                    db.query(MarketPrice.close_price)
+                    .filter(MarketPrice.listing_id == lid, MarketPrice.close_price > 0)
+                    .order_by(MarketPrice.price_date.desc())
+                    .limit(31)
+                    .all()
+                )
+                closes = [float(r[0]) for r in reversed(px_rows) if r[0] is not None and float(r[0]) > 0]
+                if len(closes) >= 11:
+                    rets = [_math.log(closes[i] / closes[i - 1]) for i in range(1, len(closes))]
+                    mean_r = sum(rets) / len(rets)
+                    var_r = sum((x - mean_r) ** 2 for x in rets) / max(len(rets) - 1, 1)
+                    realized_vols.append(_math.sqrt(var_r * 252.0) * 100.0)
+        except Exception as exc:
+            logger.debug(f"Could not compute realized 30d volatility: {exc}")
+
+    if realized_vols:
+        avg_vol = sum(realized_vols) / len(realized_vols)
+        vol_is_estimated = False
+    else:
+        avg_vol = 14.5
+        vol_is_estimated = True
 
     if high_beta_ratio > 0.40:
         posture = "high_cyclical_momentum"
@@ -583,10 +633,15 @@ def market_technical_tool(
     top_sectors = sorted(sector_dist.items(), key=lambda x: x[1], reverse=True)[:3]
     top_sec_str = ", ".join([f"{s[0]} ({s[1]})" for s in top_sectors])
 
+    vol_note = (
+        f"realized 30d annualized volatility {avg_vol:.1f}%"
+        if not vol_is_estimated
+        else f"estimated baseline volatility ~{avg_vol:.1f}% (insufficient DB price bars)"
+    )
     market_summary = (
         f"Evaluated {total_candidates} active securities across {num_sectors} sectors relative to NIFTY 50. "
         f"Sector concentration is led by {top_sec_str}. Market breadth score is {breadth_score}/100 "
-        f"with {high_beta_ratio * 100:.1f}% high-beta exposure, indicating a {posture.replace('_', ' ')} posture."
+        f"with {high_beta_ratio * 100:.1f}% high-beta exposure and {vol_note}, indicating a {posture.replace('_', ' ')} posture."
     )
 
     market_indicators = [
@@ -868,22 +923,42 @@ def news_filings_audit_tool(
             now_utc = datetime.now(timezone.utc)
             recency_cutoff = now_utc - timedelta(days=max_age_days)
 
-            # Query recent news with recency filter
+            # Query recent news filtered to candidate symbols (via NewsArticleSecurity) OR general unlinked market-wide articles
+            sym_set = {s.upper() for s in symbols if s}
             query = (
                 db.query(MarketNewsArticle)
                 .filter(MarketNewsArticle.published_at >= recency_cutoff)
                 .order_by(MarketNewsArticle.published_at.desc())
             )
-            articles = query.limit(max_articles * 2).all()
+            articles = query.limit(max_articles * 4).all()
 
             # If no articles within strict recency cutoff, check recent database cache
             if not articles:
                 articles = (
                     db.query(MarketNewsArticle)
                     .order_by(MarketNewsArticle.published_at.desc())
-                    .limit(max_articles)
+                    .limit(max_articles * 3)
                     .all()
                 )
+
+            # Resolve symbol -> linked article IDs cleanly when tables exist
+            article_ticker_map: Dict[Any, List[str]] = {}
+            try:
+                from backend.models.market_data import NewsArticleSecurity
+                from backend.models.security import InstrumentListing
+                art_ids = [a.news_article_id for a in articles if hasattr(a, "news_article_id")]
+                if art_ids and sym_set:
+                    links = (
+                        db.query(NewsArticleSecurity.news_article_id, InstrumentListing.symbol)
+                        .join(InstrumentListing, InstrumentListing.security_id == NewsArticleSecurity.security_id)
+                        .filter(NewsArticleSecurity.news_article_id.in_(art_ids))
+                        .all()
+                    )
+                    for aid, lsym in links:
+                        if lsym:
+                            article_ticker_map.setdefault(aid, []).append(str(lsym).upper())
+            except Exception:
+                article_ticker_map = {}
 
             for a in articles:
                 raw_h = (a.headline or "").strip()
@@ -891,6 +966,19 @@ def news_filings_audit_tool(
                 norm_h = "".join(ch for ch in raw_h.lower() if ch.isalnum())
                 if norm_h in seen_normalized_headlines:
                     continue
+
+                aid = getattr(a, "news_article_id", None)
+                linked_syms = sorted(set(article_ticker_map.get(aid, [])))
+                matched_syms = [s for s in linked_syms if s in sym_set]
+                # Text match fallback only for articles without explicit security links
+                if not linked_syms and sym_set:
+                    haystack = f"{raw_h} {(a.summary or '')}".upper()
+                    matched_syms = [s for s in sorted(sym_set) if len(s) >= 3 and re.search(rf"\b{re.escape(s)}\b", haystack)]
+
+                # Skip articles explicitly linked ONLY to unrelated companies outside candidate pool
+                if linked_syms and not matched_syms:
+                    continue
+
                 seen_normalized_headlines.add(norm_h)
 
                 if a.headline:
@@ -900,7 +988,7 @@ def news_filings_audit_tool(
 
                 events.append(
                     NewsEventAssessment(
-                        event_id=f"NEWS-{getattr(a, 'news_article_id', len(events)+1)}",
+                        event_id=f"NEWS-{aid if aid is not None else len(events)+1}",
                         headline=a.headline or "Exchange Regulatory Filing",
                         publisher=(
                             a.data_source.display_name
@@ -908,10 +996,10 @@ def news_filings_audit_tool(
                             else "Market Disclosures Feed"
                         ),
                         published_at=a.published_at if hasattr(a.published_at, "strftime") else None,
-                        affected_tickers=symbols[:3],
-                        event_category="REGULATORY",
+                        affected_tickers=matched_syms,
+                        event_category="REGULATORY" if matched_syms else "MACROECONOMIC",
                         sentiment="POSITIVE" if (a.sentiment_score or 0) > 0.1 else ("NEGATIVE" if (a.sentiment_score or 0) < -0.1 else "NEUTRAL"),
-                        relevance="HIGH",
+                        relevance="HIGH" if matched_syms else "MEDIUM",
                         summary=a.summary or a.headline or "Corporate announcement audited for governance integrity.",
                     )
                 )
@@ -1059,6 +1147,8 @@ def critic_fiduciary_audit_tool(
     risk_category: str,
     user_prompt: str = "",
     iteration: int = 1,
+    max_rework_count: int = 2,
+    governance_flags: Optional[List[Dict[str, Any]]] = None,
 ) -> CriticOutput:
     """
     Rigorous independent risk critic:
@@ -1102,10 +1192,10 @@ def critic_fiduciary_audit_tool(
     rework_instructions: List[str] = []
     blocking_reasons: List[str] = []
 
-    # 1. Minimum Holdings Breadth (SEBI Prudence: >= 3 stocks)
+    # 1. Minimum Holdings Breadth (Lucid internal diversification policy: >= 3 stocks)
     if len(candidates) < 3:
         audited_constraints["minimum_holdings_count"] = False
-        msg = f"Only {len(candidates)} candidates available. A minimum of 3 is required under SEBI diversification principles."
+        msg = f"Only {len(candidates)} candidates available. A minimum of 3 is required under Lucid's internal diversification policy."
         objections.append(
             CriticObjection(
                 objection_id="OBJ-INSUFFICIENT-BREADTH",
@@ -1200,17 +1290,42 @@ def critic_fiduciary_audit_tool(
             )
         )
 
+    # 5. Governance / Corporate News Risk Flags Audit (Surfaced explicitly; never silently ignored!)
+    cand_syms = {str(c.get("symbol", "")).upper() for c in candidates if c.get("symbol")}
+    matched_gov_flags = [
+        gf for gf in (governance_flags or [])
+        if any(str(s).upper() in cand_syms for s in (gf.get("symbols") or []))
+    ]
+    for gf in matched_gov_flags:
+        g_syms = [str(s).upper() for s in (gf.get("symbols") or []) if str(s).upper() in cand_syms]
+        sev = str(gf.get("severity") or "MEDIUM").upper()
+        findings.append(
+            AgentFinding(
+                finding_id=f"FIND-CRIT-GOV-{'-'.join(g_syms[:2])}",
+                category="RISK",
+                severity=sev if sev in ("LOW", "MEDIUM", "HIGH", "CRITICAL") else "MEDIUM",
+                title=f"Governance / News Risk Alert: {gf.get('risk_category') or 'Corporate Event'}",
+                description=str(gf.get("headline") or "Corporate governance alert flagged for review."),
+                affected_tickers=g_syms,
+            )
+        )
+
     # Determine Verdict Status
     critical_objections = [o for o in objections if o.severity == "CRITICAL"]
 
     if not critical_objections:
         verdict_status = "APPROVED"
         can_proceed = True
-        summary = (
-            f"Critic Audit #{iteration}: APPROVED. All {len(candidates)} candidates pass institutional fiduciary standards. "
-            f"Audited across {len(sectors)} sectors with zero critical leverage or profitability defects."
+        gov_suffix = (
+            f" Note: {len(matched_gov_flags)} governance monitoring alert(s) attached for investor review."
+            if matched_gov_flags
+            else ""
         )
-    elif iteration < 2 and (removable_tickers or not audited_constraints["sector_breadth"]):
+        summary = (
+            f"Critic Audit #{iteration}: APPROVED. All {len(candidates)} candidates pass Lucid's internal balance-sheet and breadth checks. "
+            f"Audited across {len(sectors)} sectors with zero critical leverage or profitability defects.{gov_suffix}"
+        )
+    elif iteration < max_rework_count and (removable_tickers or not audited_constraints["sector_breadth"]):
         verdict_status = "REWORK_REQUIRED"
         can_proceed = False
         summary = (

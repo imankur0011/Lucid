@@ -7,6 +7,8 @@ from sqlalchemy import (
     String,
     CHAR,
     Boolean,
+    Integer,
+    Text,
     DateTime,
     ForeignKey,
     CheckConstraint,
@@ -73,6 +75,7 @@ class AppUser(Base):
     feedback = relationship("UserFeedback", back_populates="user", cascade="all, delete-orphan")
     verification_codes = relationship("UserVerificationCode", back_populates="user", cascade="all, delete-orphan")
     profile_versions = relationship("UserProfileVersion", back_populates="user", cascade="all, delete-orphan")
+    profile_drafts = relationship("InvestorProfileDraft", back_populates="user", cascade="all, delete-orphan")
 
 
 class UserProfile(Base):
@@ -240,4 +243,56 @@ class UserProfileVersion(Base):
     )
 
     user = relationship("AppUser", back_populates="profile_versions")
+
+
+class InvestorProfileDraft(Base):
+    """User-isolated NLP extraction draft snapshots with revision and replacement/continuation lineage."""
+
+    __tablename__ = "investor_profile_drafts"
+
+    draft_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("app_users.user_id", ondelete="CASCADE"), nullable=False
+    )
+    request_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    input_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    input_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    analysis_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="replace", server_default="replace")
+    parent_draft_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("investor_profile_drafts.draft_id", ondelete="SET NULL"), nullable=True
+    )
+    raw_prompt_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    draft_status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft", server_default="draft")
+    completion_status: Mapped[str] = mapped_column(
+        String(48), nullable=False, default="investor_profile_incomplete", server_default="investor_profile_incomplete"
+    )
+    risk_assessment_status: Mapped[str] = mapped_column(
+        String(48), nullable=False, default="pending_insufficient_data", server_default="pending_insufficient_data"
+    )
+    eligible_for_portfolio_generation: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    structured_payload: Mapped[Dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=func.now(), server_default=func.now()
+    )
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("analysis_mode IN ('replace', 'continue')", name="ck_profile_draft_mode"),
+        CheckConstraint("input_revision >= 1", name="ck_profile_draft_revision"),
+        CheckConstraint(
+            "draft_status IN ('draft', 'awaiting_clarification', 'awaiting_confirmation', 'confirmed', 'superseded', 'failed')",
+            name="ck_profile_draft_status",
+        ),
+        UniqueConstraint("user_id", "request_id", name="uq_profile_draft_user_request"),
+        Index("ix_profile_drafts_user_time", "user_id", text("created_at DESC")),
+        Index("ix_profile_drafts_user_fp", "user_id", "input_fingerprint", "analysis_mode"),
+    )
+
+    user = relationship("AppUser", back_populates="profile_drafts")
 

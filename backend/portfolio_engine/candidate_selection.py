@@ -161,8 +161,18 @@ class CandidateUniverseSelector:
             sec_id = sec.security_id
             sym = ""
 
-            # Check primary listing
-            listing = sec.listings[0] if sec.listings else None
+            # Check primary listing deterministically (prefer active > inactive, NSE > BSE, non-numeric symbol)
+            listing = None
+            if sec.listings:
+                listing = min(
+                    sec.listings,
+                    key=lambda lst: (
+                        0 if lst.trading_status == "active" else 1,
+                        0 if (getattr(lst, "exchange", None) and str(getattr(lst.exchange, "exchange_code", "")).upper() == "NSE") else 1,
+                        0 if (lst.symbol and not lst.symbol.isdigit()) else 1,
+                        (lst.symbol or "").upper(),
+                    ),
+                )
             if not listing or listing.trading_status != "active":
                 _record_exclusion(sec_id, sym or sec.security_name or "UNKNOWN", "INACTIVE_SECURITY", "inactive", "active")
                 continue
@@ -240,13 +250,13 @@ class CandidateUniverseSelector:
                 _record_exclusion(sec_id, sym, "TIER_RESTRICTED", liq_tier, f"one of {sorted(target_tiers)}")
                 continue
 
-            # Check minimum trading volume / liquidity constraint
-            if min_avg_volume > 0 and listing_vol > 0 and listing_vol < min_avg_volume:
+            # Check minimum trading volume / liquidity constraint (listing_vol == 0 MUST fail when min > 0)
+            if min_avg_volume > 0 and listing_vol < min_avg_volume:
                 _record_exclusion(sec_id, sym, "LOW_LIQUIDITY", int(listing_vol), f">= {min_avg_volume} shares ADTV")
                 continue
 
             # Check minimum daily traded value (Turnover = ADTV * Price)
-            if min_daily_turnover > 0 and listing_vol > 0 and daily_turnover < min_daily_turnover:
+            if min_daily_turnover > 0 and daily_turnover < min_daily_turnover:
                 _record_exclusion(sec_id, sym, "LOW_TURNOVER", round(daily_turnover, 2), f">= ₹{min_daily_turnover:,.2f}")
                 continue
 

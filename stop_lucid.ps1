@@ -40,20 +40,20 @@ function Stop-ByPort {
     try {
         $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
         foreach ($c in $conns) {
-            $pId = $c.OwningProcess
-            if ($pId -gt 0) {
+            $procId = $c.OwningProcess
+            if ($procId -gt 0) {
                 $cmdLine = ""
                 try {
-                    $wmi = Get-CimInstance Win32_Process -Filter "ProcessId=$pId" -ErrorAction SilentlyContinue
+                    $wmi = Get-CimInstance Win32_Process -Filter "ProcessId=$procId" -ErrorAction SilentlyContinue
                     if ($wmi -and $wmi.CommandLine) { $cmdLine = $wmi.CommandLine }
                 } catch {}
-                if ($cmdLine -match "uvicorn|backend\.main|next|node\.exe.*3000" -or $cmdLine -like "*$RootDir*") {
-                    Write-Host "   Releasing port $port (Lucid PID: $pId - $serviceName)..."
-                    Stop-Process -Id $pId -Force -ErrorAction SilentlyContinue
+                if ($cmdLine -match "uvicorn|backend\.main|broker_app\.main|next|node\.exe.*3000" -or $cmdLine -like "*$RootDir*") {
+                    Write-Host "   Releasing port $port (Lucid PID: $procId - $serviceName)..."
+                    Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
                     Write-Host "   [OK] Port $port released." -ForegroundColor Green
                     $script:stoppedAnything = $true
                 } else {
-                    Write-Host "   [WARN] Leaving non-Lucid listener on port $port untouched (PID: $pId)." -ForegroundColor Yellow
+                    Write-Host "   [WARN] Leaving non-Lucid listener on port $port untouched (PID: $procId)." -ForegroundColor Yellow
                 }
             }
         }
@@ -61,18 +61,20 @@ function Stop-ByPort {
 }
 
 Write-Host "`n[1/2] Terminating Lucid Processes by PID file..." -ForegroundColor White
+Stop-ByPidFile "External Broker Host" ".lucid_broker.pid"
 Stop-ByPidFile "Lucid Frontend" ".lucid_frontend.pid"
 Stop-ByPidFile "Lucid Backend" ".lucid_backend.pid"
 
-Write-Host "`n[2/2] Checking Ports 8000 and 3000 for Remaining Listeners..." -ForegroundColor White
+Write-Host "`n[2/2] Checking Ports 8000, 3000, and 4000 for Remaining Listeners..." -ForegroundColor White
 Stop-ByPort "FastAPI Backend" 8000
 Stop-ByPort "Next.js Frontend" 3000
+Stop-ByPort "External Broker Host" 4000
 
 Write-Host ""
 if ($stoppedAnything) {
     Write-Host "[OK] All Lucid application services have been stopped successfully." -ForegroundColor Green
 } else {
-    Write-Host "[INFO] No running Lucid services were found on ports 8000 or 3000." -ForegroundColor Yellow
+    Write-Host "[INFO] No running Lucid services were found on ports 8000, 3000, or 4000." -ForegroundColor Yellow
 }
 
 Write-Host "Note: PostgreSQL database server remains untouched and running." -ForegroundColor Cyan

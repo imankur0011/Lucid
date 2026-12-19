@@ -143,8 +143,11 @@ export function BacktestResultsDashboard({
   const sm = results.summary_metrics;
   const n50 = results.benchmark_metrics?.nifty50_tri;
   const n500 = results.benchmark_metrics?.nifty500_tri;
+  const styleBench = results.benchmark_metrics?.style_benchmark || null;
   const hasN50 = Boolean(n50 && n50.final_value > 0);
   const hasN500 = Boolean(n500 && n500.final_value > 0);
+  const hasStyle = Boolean(styleBench && styleBench.final_value > 0);
+  const styleLabel = styleBench?.label || sm.style_benchmark_label || "Style Benchmark";
   const ts = results.transaction_summary || {};
   const dq = results.data_quality || {};
   const warnings = dq.warnings || [];
@@ -457,8 +460,59 @@ export function BacktestResultsDashboard({
             initialCapital={results.initial_capital}
             hasNifty50={hasN50}
             hasNifty500={hasN500}
+            hasStyleBenchmark={hasStyle}
+            styleBenchmarkLabel={styleLabel}
           />
         </div>
+
+        {(hasStyle || sm.regime_summary) && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#E5E3DA]">
+            {hasStyle && styleBench && (
+              <div className="p-4 rounded-xl bg-[#F5F3FF]/70 border border-[#DDD6FE] space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#6D28D9]">
+                    Cap/Style Benchmark: {styleLabel}
+                  </span>
+                  {styleBench.is_price_only && (
+                    <span className="px-2 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold">
+                      Price Index (Excl. Dividends)
+                    </span>
+                  )}
+                </div>
+                <div className="text-xl font-black text-[#142A3B] tabular-nums">
+                  {fmtInr(styleBench.final_value)} &bull; {fmtPct(styleBench.total_return_pct)}
+                </div>
+                <div className="text-xs text-[#4A5568]">
+                  Excess vs Style Peer:{" "}
+                  <strong className={Number(styleBench.excess_return_pct || 0) >= 0 ? "text-[#166534]" : "text-[#B91C1C]"}>
+                    {fmtPct(styleBench.excess_return_pct)}
+                  </strong>{" "}
+                  &bull; Beta:{" "}
+                  <strong>{styleBench.beta_style != null ? styleBench.beta_style.toFixed(2) : "—"}</strong>{" "}
+                  &bull; Alpha:{" "}
+                  <strong>{fmtPct(styleBench.alpha_style_pct)}</strong>
+                </div>
+              </div>
+            )}
+            {sm.regime_summary && (
+              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] space-y-1.5">
+                <div className="text-xs font-bold text-[#142A3B]">
+                  Historical Regime Replay Breakdown (VIX + 50/200-DMA &le; t)
+                </div>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  {Object.entries(sm.regime_summary).map(([k, cnt]) => (
+                    <span
+                      key={k}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-[#E2E8F0] font-bold text-[#334155] tabular-nums"
+                    >
+                      {k}: {cnt}d
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Section A: Summary Cards */}

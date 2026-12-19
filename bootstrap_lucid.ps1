@@ -8,9 +8,11 @@
 # What this script does automatically:
 #   1. Detects Windows OS, architecture, and verifies internet connectivity.
 #   2. Downloads the Lucid repository (via Git clone OR native ZIP extraction).
-#   3. Auto-installs missing prerequisites (Git, Python 3.11+, Node.js 18+, PostgreSQL 16, VS Code).
+#   3. Auto-installs missing prerequisites (Git, Python 3.12+, Node.js 18+, PostgreSQL 16, VS Code).
 #   4. Dynamically repairs and updates session PATH so no reboot or restart is needed.
-#   5. Hands off execution to start_lucid.ps1 for complete backend/frontend/database startup.
+#   5. Hands off execution to start_lucid.ps1 for complete backend/frontend/broker/database startup.
+#
+# Optional override: $env:LUCID_BRANCH = "audit/e2e-production-readiness" (defaults to "main")
 # ==============================================================================
 
 $ErrorActionPreference = "Continue"
@@ -125,6 +127,7 @@ Write-Host "`n[2/6] Acquiring Lucid Application Repository..." -ForegroundColor 
 
 # Determine target directory
 $TargetDir = Join-Path $HOME "Lucid"
+$LucidBranch = if ($env:LUCID_BRANCH) { $env:LUCID_BRANCH } else { "main" }
 
 # Check if current directory is already the Lucid repository
 if ((Test-Path (Join-Path (Get-Location) "backend\requirements.txt")) -and (Test-Path (Join-Path (Get-Location) "scripts\init_database.py"))) {
@@ -156,7 +159,7 @@ if (-not $repoPresent) {
         } else {
             Write-Host "   Cloning Lucid repository via Git into '$TargetDir'..." -ForegroundColor Cyan
             try {
-                & git clone https://github.com/imankur0011/Lucid.git "$TargetDir"
+                & git clone --branch $LucidBranch https://github.com/imankur0011/Lucid.git "$TargetDir"
                 if (Test-Path (Join-Path $TargetDir "backend\requirements.txt")) {
                     Write-Host "   [OK] Repository cloned successfully." -ForegroundColor Green
                     $repoPresent = $true
@@ -172,8 +175,8 @@ if (-not $repoPresent) {
             exit 1
         }
         Write-Host "   Downloading Lucid repository as ZIP directly from GitHub..." -ForegroundColor Cyan
-        $zipUrl = "https://github.com/imankur0011/Lucid/archive/refs/heads/main.zip"
-        $zipDest = Join-Path $env:TEMP "Lucid-main.zip"
+        $zipUrl = "https://github.com/imankur0011/Lucid/archive/refs/heads/$LucidBranch.zip"
+        $zipDest = Join-Path $env:TEMP "Lucid-$($LucidBranch -replace '[\\/:]', '_').zip"
         $extractDir = Join-Path $env:TEMP "Lucid-extracted"
         
         Invoke-WebRequest -Uri $zipUrl -OutFile "$zipDest" -UseBasicParsing
@@ -183,9 +186,9 @@ if (-not $repoPresent) {
         Expand-Archive -Path "$zipDest" -DestinationPath "$extractDir" -Force
         
         if (-not (Test-Path "$TargetDir")) { New-Item -ItemType Directory -Path "$TargetDir" -Force | Out-Null }
-        $innerFolder = Join-Path $extractDir "Lucid-main"
-        if (Test-Path "$innerFolder") {
-            Get-ChildItem -Path "$innerFolder" -Force | Copy-Item -Destination "$TargetDir" -Recurse -Force
+        $innerFolder = Get-ChildItem -Path "$extractDir" -Directory | Select-Object -First 1
+        if ($innerFolder) {
+            Get-ChildItem -Path $innerFolder.FullName -Force | Copy-Item -Destination "$TargetDir" -Recurse -Force
         }
         Remove-Item -Path "$zipDest" -Force -ErrorAction SilentlyContinue
         Remove-Item -Path "$extractDir" -Recurse -Force -ErrorAction SilentlyContinue
@@ -196,11 +199,12 @@ if (-not $repoPresent) {
     # If already cloned via Git, avoid clobbering local/uncommitted changes
     if ((Test-Path (Join-Path $TargetDir ".git")) -and $InternetConnected) {
         $dirty = & git -C "$TargetDir" status --porcelain 2>$null
-        if (-not $dirty) {
-            Write-Host "   Updating clean Git checkout via fast-forward pull..." -ForegroundColor Cyan
-            try { & git -C "$TargetDir" pull --ff-only origin main | Out-Null } catch {}
+        $curBranch = & git -C "$TargetDir" rev-parse --abbrev-ref HEAD 2>$null
+        if (-not $dirty -and $curBranch -eq $LucidBranch) {
+            Write-Host "   Updating clean '$LucidBranch' checkout via fast-forward pull..." -ForegroundColor Cyan
+            try { & git -C "$TargetDir" pull --ff-only origin $LucidBranch | Out-Null } catch {}
         } else {
-            Write-Host "   [INFO] Local repository changes detected; preserving current checkout." -ForegroundColor Cyan
+            Write-Host "   [INFO] Preserving current checkout (branch='$curBranch')." -ForegroundColor Cyan
         }
     }
 }
@@ -209,7 +213,7 @@ if (-not $IsAdmin) {
     Write-Host "   [INFO] Running without Administrator elevation; user-scope installers will be used where supported." -ForegroundColor Yellow
 }
 
-# [3/6] Check and Auto-Install Python 3.11+
+# [3/6] Check and Auto-Install Python 3.12+
 Write-Host "`n[3/6] Verifying Python Runtime..." -ForegroundColor White
 Update-SessionPath
 
@@ -220,7 +224,7 @@ function Test-PythonVersion {
             if ($ver) {
                 $major = [int]($ver.Split('.')[0])
                 $minor = [int]($ver.Split('.')[1])
-                if ($major -eq 3 -and $minor -ge 11) {
+                if ($major -eq 3 -and $minor -ge 12) {
                     return $ver
                 }
             }
@@ -231,20 +235,20 @@ function Test-PythonVersion {
 
 $pyVer = Test-PythonVersion
 if (-not $pyVer) {
-    Write-Host "   Python 3.11+ is not found. Attempting automatic installation..." -ForegroundColor Yellow
+    Write-Host "   Python 3.12+ is not found. Attempting automatic installation..." -ForegroundColor Yellow
     if ($hasWinget) {
-        Write-Host "   Installing Python 3.11 via winget..." -ForegroundColor Cyan
+        Write-Host "   Installing Python 3.12 via winget..." -ForegroundColor Cyan
         try {
-            winget install --id Python.Python.3.11 -e --accept-source-agreements --accept-package-agreements
+            winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements
             Update-SessionPath
         } catch {}
     }
     
     $pyVer = Test-PythonVersion
     if (-not $pyVer) {
-        Write-Host "   Downloading Python 3.11.9 official installer..." -ForegroundColor Cyan
-        $pyUrl = "https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe"
-        $pyInstaller = Join-Path $env:TEMP "python-3.11.9.exe"
+        Write-Host "   Downloading Python 3.12.9 official installer..." -ForegroundColor Cyan
+        $pyUrl = "https://www.python.org/ftp/python/3.12.9/python-3.12.9-amd64.exe"
+        $pyInstaller = Join-Path $env:TEMP "python-3.12.9.exe"
         Invoke-WebRequest -Uri $pyUrl -OutFile $pyInstaller -UseBasicParsing
         Write-Host "   Installing Python quietly (adding to PATH)..." -ForegroundColor Cyan
         Start-Process -FilePath $pyInstaller -ArgumentList "/quiet InstallAllUsers=0 PrependPath=1 Include_test=0" -Wait
@@ -256,7 +260,7 @@ if (-not $pyVer) {
     if ($pyVer) {
         Write-Host "   [OK] Python $pyVer installed and verified." -ForegroundColor Green
     } else {
-        Write-Host "   [WARN] Could not automatically verify Python in PATH. Please install Python 3.11 from python.org with 'Add to PATH' checked." -ForegroundColor Yellow
+        Write-Host "   [WARN] Could not automatically verify Python 3.12+ in PATH. Please install Python 3.12+ from python.org with 'Add to PATH' checked." -ForegroundColor Yellow
     }
 } else {
     Write-Host "   Python Runtime : [OK] Installed (Python $pyVer)" -ForegroundColor Green

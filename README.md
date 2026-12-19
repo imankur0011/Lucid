@@ -4,14 +4,14 @@
 ### Intelligent Investment Portfolio Platform for Indian Retail Equities
 **Bridging Institutional Wealth Management & Indian Retail Investors via Multi-Agent AI & Deterministic Financial Mathematics**
 
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115.8-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.143.3-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Next.js](https://img.shields.io/badge/Next.js-16.4.6-black.svg?logo=next.js&logoColor=white)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-19.3.0-61DAFB.svg?logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org)
+[![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org)
 [![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-4.1-38B2AC.svg?logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
-[![SciPy](https://img.shields.io/badge/SciPy-1.15.2-8CAAE6.svg?logo=scipy&logoColor=white)](https://scipy.org)
+[![SciPy](https://img.shields.io/badge/SciPy-1.18.1-8CAAE6.svg?logo=scipy&logoColor=white)](https://scipy.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 [Quick Start](#one-command-automated-setup) • [Features](#key-features) • [Screenshots](#application-screenshots) • [Tech Stack](#technology-stack) • [Manual Setup](SETUP_AND_INSTALLATION.md) • [Lifecycle Commands](#lifecycle-management) • [Uninstall & Reset](#clean-slate-reset--teardown-one-command) • [Postman](#postman-api-testing) • [Documentation](SETUP_AND_INSTALLATION.md)
@@ -29,7 +29,7 @@
 
 **Lucid** is an open-source, full-stack intelligent investment portfolio platform designed specifically for the **Indian equity market** (NSE and BSE). It captures the disciplined methodologies of institutional Indian mutual fund managers and brings them directly to everyday retail investors.
 
-Retail equity investors in India often face speculative social media advice, expensive mutual fund expense ratios, or institutional platforms costing upwards of \$25,000/year. Lucid bridges this divide by combining **SEBI-aligned psychometric risk profiling**, a **5-stage LangGraph multi-agent research pipeline** for qualitative stock analysis, and **deterministic mathematical optimization (SciPy SLSQP)** for final asset weights. To ensure every recommendation is actionable in a standard Indian demat account, Lucid translates continuous weights into **whole-share integer quantities ($Q_i \in \mathbb{Z}^+$)** with an explicit unallocated cash cushion ($C_{\text{res}}$).
+Retail equity investors in India often face speculative social media advice, expensive mutual fund expense ratios, or institutional platforms costing upwards of \$25,000/year. Lucid bridges this divide by combining **SEBI-aligned psychometric & NLP investor profiling**, a **13-node LangGraph multi-agent research pipeline** (6 hybrid LLM + 7 deterministic nodes) for qualitative stock analysis, and **deterministic mathematical optimization (SciPy SLSQP)** for final asset weights. To ensure every recommendation is actionable in a standard Indian demat account, Lucid translates continuous weights into **whole-share integer quantities ($Q_i \in \mathbb{Z}^+$)** with an explicit unallocated cash cushion ($C_{\text{res}}$).
 
 ---
 
@@ -38,8 +38,8 @@ Retail equity investors in India often face speculative social media advice, exp
 | Feature | Description |
 |---|---|
 | **SEBI Psychometric Questionnaire** | 5-question risk assessment assigning investors to SEBI-aligned risk score tiers. |
-| **Active Security Master** | Synchronizes and maintains ~2,639 active equity listings across NSE and BSE. |
-| **Multi-Agent Research Pipeline** | 5-stage LangGraph workflow: Macro, Technical, Fundamental, News/SEBI Auditor, and Strategist. |
+| **Active Security Master** | Synchronizes and maintains ~2,637 active equity listings across NSE and BSE with automated hourly/EOD price sync. |
+| **Multi-Agent Research Pipeline** | 13-node LangGraph workflow (6 hybrid LLM + 7 deterministic nodes) with versioned prompt registry (`backend/agent/prompts.py`). |
 | **Deterministic SciPy SLSQP Solver** | Minimizes variance or maximizes Sharpe ratio with strict stock ($\le 25\%$) and sector ($\le 40\%$) caps. |
 | **Whole-Share Integer Allocator** | Converts continuous percentage weights into whole-share lot sizes with zero cash overspend. |
 | **Transparent Fiduciary Explainability** | Dual-level qualitative rationales (macro fit, P/E, ROE, Altman Z-score, regulatory filings). |
@@ -82,12 +82,12 @@ Simulates historical whole-share portfolio performance across up to 5 rolling ye
 |---|---|---|---|---|
 | **Frontend** | Framework & UI | Next.js, React, Tailwind CSS | `16.4.6` / `19.3.0` / `4.1` | Responsive investor web application |
 | **Frontend** | Language | TypeScript | `5.8.0` | End-to-end type safety |
-| **Backend** | API Engine | FastAPI, Uvicorn | `0.143.3` / `0.54.0` | 105 REST endpoints / 113 ops (ASGI) |
+| **Backend** | API Engine | FastAPI, Uvicorn | `0.143.3` / `0.54.0` | 112 REST endpoints / 120 ops (ASGI) |
 | **Backend** | Language | Python | `3.12+` (`3.14.7` verified) | Business logic, optimizer, agents & backtesting |
-| **Database** | Core Store | PostgreSQL | `16+` | 70 database tables (69 domain tables + 1 alembic table) |
-| **Database** | ORM & Migrations | SQLAlchemy, Alembic | `2.1` / `1.20` | Relational mapping & schema revisions (`b1d4e8f2a9c3`) |
+| **Database** | Core Store | PostgreSQL | `16+` | 72 database tables (71 domain tables + 1 alembic table) |
+| **Database** | ORM & Migrations | SQLAlchemy, Alembic | `2.1` / `1.20` | Relational mapping & schema revisions (`d3f7a1b9e2c4`) |
 | **Optimization**| Mathematical Solver | SciPy (SLSQP), NumPy | `1.18.1` / `2.5.4` | Convex portfolio weight optimization |
-| **AI Agents** | Agent Pipeline | LangGraph, Google Gemini | `gemini-3.8-flash` | Qualitative stock research (has rule fallback) |
+| **AI Agents** | Agent Pipeline | LangGraph, Google Gemini | `gemini-4-hydrogen` (`XHIGH`) | Qualitative stock research & investor profiling (has deterministic rule fallback) |
 | **Market Data**| Market Ingestion | Yahoo Finance (`yfinance`) | Free public API | Historical OHLCV prices & ratios (no key) |
 
 ---
@@ -112,7 +112,7 @@ Simulates historical whole-share portfolio performance across up to 5 rolling ye
 The fastest way to get Lucid running. Choose the command matching your situation:
 
 ### Option 1: Fresh Computer Setup (Zero Prerequisites — No Git Needed!)
-Run this single command in your terminal. It automatically downloads the repository (even without Git), installs any missing prerequisites (Git, Python 3.11+, Node.js 18+, PostgreSQL 16, VS Code), provisions the database, and launches Lucid in your browser.
+Run this single command in your terminal. It automatically downloads the repository (even without Git), installs any missing prerequisites (Git, Python 3.12+, Node.js 18+, PostgreSQL 16, VS Code), provisions the database, and launches Lucid + the External Broker Host in your browser.
 
 **Windows 10 / 11 (PowerShell):**
 ```powershell
@@ -124,6 +124,9 @@ irm https://raw.githubusercontent.com/imankur0011/Lucid/main/bootstrap_lucid.ps1
 ```bash
 curl -fsSL https://raw.githubusercontent.com/imankur0011/Lucid/main/bootstrap_lucid.sh | bash
 ```
+
+> [!NOTE]
+> By default, `bootstrap_lucid.*` pulls from the `main` branch. To bootstrap a pre-merge branch (for example `audit/e2e-production-readiness`), set `LUCID_BRANCH=audit/e2e-production-readiness` (macOS/Linux) or `$env:LUCID_BRANCH = "audit/e2e-production-readiness"` (PowerShell) and fetch the script from that branch URL.
 
 ---
 
@@ -170,15 +173,15 @@ chmod +x start_lucid.sh
 
 ### What the Automated Script Does (10 Stages)
 1. **Detects OS & Architecture**: Identifies Darwin (`arm64`/`x86_64`), Linux, or Windows.
-2. **Validates Toolchain & VS Code**: Checks Git, Python 3.11+, Node.js, npm, PostgreSQL; configures VS Code extensions.
-3. **Creates Python Virtual Environment**: Sets up `.venv/` and installs dependencies from `backend/requirements.txt`.
-4. **Prepares Frontend**: Runs `npm install` inside `frontend/` for Next.js 16 and React 19.
-5. **Configures `.env`**: Generates secure 32-character random keys for `APP_SECRET_KEY` and `JWT_SECRET_KEY`; prompts for optional Gemini API key (30-second timeout, can skip).
-6. **Verifies PostgreSQL**: Tests connection; auto-starts service via Homebrew on macOS if stopped.
-7. **Provisions Database & Seeds Data**: Runs `scripts/init_database.py`, creates `portfolio_dev`, adds `pgcrypto`/`uuid-ossp`, runs Alembic migrations, and seeds ~2,639 equities.
-8. **Resolves Port Conflicts**: Reclaims ports `8000` and `3000` from lingering processes.
+2. **Validates Toolchain & VS Code**: Checks Git, Python 3.12+, Node.js, npm, PostgreSQL; configures VS Code extensions.
+3. **Creates Python Virtual Environment**: Sets up `.venv/` and installs locked dependencies from `backend/requirements-lock.txt` (falling back to `backend/requirements.txt` if needed).
+4. **Prepares Frontend**: Runs `npm ci` inside `frontend/` for Next.js 16 and React 19 (falls back to `npm install`).
+5. **Configures `.env`**: Generates secure random keys for `APP_SECRET_KEY` and `JWT_SECRET_KEY`; prompts for optional Gemini API key (30-second timeout, can skip).
+6. **Verifies PostgreSQL**: Tests connection; auto-starts service via Homebrew on macOS or systemd on Linux if stopped.
+7. **Provisions Database & Seeds Data**: Runs `scripts/init_database.py`, creates `portfolio_dev`, adds `pgcrypto`/`uuid-ossp`/`btree_gist`, applies Alembic migrations through `d3f7a1b9e2c4` (72 tables, 45 historical fee schedules), and seeds ~2,637 equities.
+8. **Resolves Port Conflicts**: Reclaims ports `8000`, `3000`, and `4000` from lingering Lucid processes.
 9. **Starts FastAPI Backend**: Launches Uvicorn on port `8000` and polls `http://localhost:8000/api/health`.
-10. **Starts Next.js Frontend & Opens Browser**: Launches web app on port `3000` and opens `http://localhost:3000` and VS Code.
+10. **Starts Next.js Frontend, External Broker Host & Verification**: Launches Next.js on port `3000`, starts the standalone External Broker Backtest Terminal on `http://127.0.0.1:4000`, executes `scripts/verify_e2e.py` (12 checks), and opens `http://localhost:3000` and VS Code.
 
 > [!TIP]
 > **Prefer automated setup?** You can launch everything in one command with `./start_lucid.sh` (macOS/Linux) or `powershell -ExecutionPolicy Bypass -File .\start_lucid.ps1` (Windows).
@@ -191,7 +194,7 @@ If you prefer building and configuring the entire environment manually step by s
 
 ### Step 1: Install System Prerequisites
 Ensure the following tools are installed on your machine:
-- **Python 3.11+** ([python.org](https://www.python.org/downloads/)) — Verify: `python3 --version`
+- **Python 3.12+** (`3.14.7` verified; required by locked `numpy==2.5.4` & `scipy==1.18.1`) ([python.org](https://www.python.org/downloads/)) — Verify: `python3 --version`
 - **Node.js 18+ & npm** ([nodejs.org](https://nodejs.org/)) — Verify: `node --version` and `npm --version`
 - **PostgreSQL 16+** ([postgresql.org](https://www.postgresql.org/download/)) — Verify: `psql --version`
 - **Git** ([git-scm.com](https://git-scm.com/)) — Verify: `git --version`
@@ -210,9 +213,9 @@ source .venv/bin/activate          # macOS / Linux
 # On Windows PowerShell: .\.venv\Scripts\Activate.ps1
 # On Windows CMD:        .venv\Scripts\activate.bat
 
-# 4. Install backend dependencies
+# 4. Install locked backend dependencies (reproducible)
 pip install --upgrade pip
-pip install -r backend/requirements.txt
+pip install -r backend/requirements-lock.txt
 ```
 
 ### Step 3: Configure Environment Variables (`.env`)
@@ -233,15 +236,17 @@ Open `.env` in any text editor and update:
 ### Step 4: Provision PostgreSQL Database & Seed Equities
 Ensure PostgreSQL service is running (`brew services start postgresql@16` on macOS, or Windows Service):
 ```bash
-# Run database initializer (creates portfolio_dev, extensions, 63 tables & seeds universe)
-python scripts/init_database.py
+# Run database initializer (creates portfolio_dev, extensions, 72 tables & seeds universe)
+PYTHONPATH=. python scripts/init_database.py
 ```
-*Expected: Creates `portfolio_dev`, applies Alembic migrations through `9a4f8b2c1d0e`, seeds 5 SEBI questions, and syncs ~2,639 NSE/BSE equities.*
+*Expected: Creates `portfolio_dev`, enables `pgcrypto`/`uuid-ossp`/`btree_gist`, applies Alembic migrations through `d3f7a1b9e2c4` (71 domain tables + `alembic_version`, 45 seeded historical fee schedules), seeds 5 SEBI questions, and syncs ~2,637 NSE/BSE equities.*
+
+*(Optional manual data syncs after initial setup: `PYTHONPATH=. python scripts/sync_market_prices.py` for EOD OHLCV price refresh and `PYTHONPATH=. python scripts/sync_pit_history.py` for Mode B point-in-time index/fundamental history.)*
 
 ### Step 5: Install Frontend Dependencies
 ```bash
 cd frontend
-npm install
+npm ci
 cd ..
 ```
 
@@ -265,12 +270,21 @@ cd ..
   ```
   *Open [http://localhost:3000](http://localhost:3000) in your browser.*
 
+- **Terminal 3 — External Broker Backtest Terminal (Optional Standalone Host)**:
+  ```bash
+  # macOS / Linux:
+  ./start_broker_app.sh
+  # Or directly with (.venv) active (cross-platform):
+  PYTHONPATH=. uvicorn broker_app.main:app --host 127.0.0.1 --port 4000
+  ```
+  *Open [http://127.0.0.1:4000](http://127.0.0.1:4000) to import exported Lucid CSVs and run standalone broker backtests.*
+
 ### Step 7: Run End-to-End System Verification (Optional)
 ```bash
 # In your root terminal with (.venv) active:
 python scripts/verify_e2e.py
 ```
-*Expected: All 14 system verification checks pass (`[SUCCESS] 100% END-TO-END VERIFICATION PASSED: Lucid is fully operational`).*
+*Expected: All 12 system verification checks pass (`[SUCCESS] 100% END-TO-END VERIFICATION PASSED: Lucid is fully operational`).*
 
 > 📖 **Comprehensive Manual Guide**: For full database architectural diagrams, SQL commands, table schemas, Alembic rollbacks, VS Code debugging, and test suites, see **[SETUP_AND_INSTALLATION.md](SETUP_AND_INSTALLATION.md)**.
 
@@ -282,8 +296,9 @@ Once services are running, access Lucid via:
 
 | Service | URL | Purpose |
 |---|---|---|
-| **Investor Web UI** | [http://localhost:3000](http://localhost:3000) | Main interface for risk assessment, portfolios, and diagnosis |
-| **Backend REST API** | [http://localhost:8000](http://localhost:8000) | Core FastAPI server (90 endpoints) |
+| **Investor Web UI** | [http://localhost:3000](http://localhost:3000) | Main interface for risk assessment, portfolios, diagnosis, and backtesting |
+| **External Broker Terminal** | [http://127.0.0.1:4000](http://127.0.0.1:4000) | Standalone CSV-import broker backtesting host |
+| **Backend REST API** | [http://localhost:8000](http://localhost:8000) | Core FastAPI server (112 unique paths / 120 HTTP ops) |
 | **API Health Check** | [http://localhost:8000/api/health](http://localhost:8000/api/health) | Real-time JSON status of API and database |
 | **Swagger UI Docs** | [http://localhost:8000/docs](http://localhost:8000/docs) | Interactive API exploration and testing |
 | **OpenAPI Schema** | [http://localhost:8000/openapi.json](http://localhost:8000/openapi.json) | Complete OpenAPI JSON specification |
@@ -325,7 +340,7 @@ A `.env` file in the root directory manages runtime settings (template in `.env.
 | `JWT_SECRET_KEY` | **Yes** | *Auto-generated* | HMAC-SHA256 key for signing auth tokens (min 32 chars) |
 | `CORS_ORIGINS` | **Yes** | `http://localhost:3000` | Whitelisted frontend origin |
 | `LLM_PROVIDER` | Optional | `gemini` | AI provider (`gemini`) |
-| `LLM_MODEL` | Optional | `gemini-3.8-flash` | Model identifier |
+| `LLM_MODEL` | Optional | `gemini-4-hydrogen` | Model identifier (`LLM_THINKING_LEVEL=XHIGH`) |
 | `GEMINI_API_KEY` | Optional | *Empty* | Google AI Studio key (Lucid falls back to rule-based engine if omitted) |
 | `FRED_API_KEY` | Optional | *Empty* | Federal Reserve Economic Data API key (macro cross-ref) |
 | `NEWS_API_KEY` | Optional | *Empty* | NewsAPI key (secondary news sentiment feed) |
@@ -341,13 +356,15 @@ Lucid/
 ├── backend/                  # FastAPI REST API & Financial Python Engines
 │   ├── agent/                # LangGraph Multi-Agent Researcher Nodes & State
 │   ├── alembic/              # Database Migrations (script_location = backend/alembic)
-│   ├── api/v1/               # 90 REST API Paths / 96 Ops (Auth, Portfolio, Market, etc.)
+│   ├── api/v1/               # 112 Unique REST API Paths / 120 Ops
 │   ├── database/             # SQLAlchemy Engine, Session, & Base Models
-│   ├── market_data/          # NSE/BSE Universe Sync, Ingestion & Financial Ratios
-│   ├── models/               # 62 Relational Domain Table Definitions
-│   ├── portfolio_engine/     # SciPy SLSQP Solver & Whole-Share Allocator
-│   ├── requirements.txt      # Python Dependencies (FastAPI, SciPy, LangGraph, etc.)
-│   └── tests/                # Pytest Test Suites (Auth, Math, DB, Integrations)
+│   ├── market_data/          # NSE/BSE Universe Sync, Ingestion, PIT & Regime Services
+│   ├── models/               # 71 Relational Domain Table Definitions
+│   ├── portfolio_engine/     # SciPy SLSQP Solver, Backtester, NLP & Allocator
+│   ├── requirements.txt      # Direct Backend Dependencies
+│   ├── requirements-lock.txt # Pinned Reproducible Production Lockfile
+│   └── tests/                # Pytest Suites (335 tests across isolated PostgreSQL DB)
+├── broker_app/               # Standalone External Broker Backtest Terminal (:4000)
 ├── frontend/                 # Next.js 16 Web Application (React 19, TypeScript)
 │   ├── src/app/              # Next.js App Router Pages & API Proxies
 │   ├── src/components/       # UI Components (Dashboard, Allocations, Drawer)
@@ -402,7 +419,7 @@ Lucid includes a comprehensive Postman test suite covering REST endpoints across
 - **Stateless Bearer JWT**: Authenticates requests using HMAC-SHA256 signed tokens (RFC 7518).
 - **Argon2id Hashing**: Passwords stored salted and memory-hard hashed via `argon2-cffi` (64 MiB, 3 iterations); never stored plaintext.
 - **Fail-Closed Secrets**: Startup rejects default secret keys in staging/production modes.
-- **Supply Chain & Static Verification**: Enforces zero known CVEs (`pip-audit`, `npm audit`), zero High/Medium Bandit SAST issues, strict 0-error/0-warning ESLint, and reproducible `backend/requirements-lock.txt`.
+- **Supply Chain & Static Verification**: Enforces 0 production `npm audit` vulnerabilities, 0 High/Medium Bandit SAST issues, strict 0-error/0-warning ESLint, `pip-audit` auditing against reproducible `backend/requirements-lock.txt` (currently noting 4 upstream-unpatched transitive `orjson==3.13.0` advisories with no PyPI fix yet).
 - **Backup & Recovery**: Sanitized PostgreSQL dumps (`./database/backup.sh` and `./database/restore.sh --yes <file.sql.gz>`) exclude ephemeral tokens and verify cleanly under `ON_ERROR_STOP=1`.
 - **Local Data Privacy**: Investor data, holdings, and risk profiles reside in your local PostgreSQL database with self-service JSON export and permanent cascade account deletion aligned with DPDP Act, 2023.
 

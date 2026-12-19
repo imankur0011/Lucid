@@ -9,21 +9,17 @@ import {
   createGoal,
   updateProfile,
   submitRiskAssessment,
-  extractProfileFromText,
   ProfileNLPExtractResponse,
   getAuthToken,
 } from "../lib/api";
+import { NLPOnboardingSection } from "./NLPOnboardingSection";
 import {
   IconShield,
   IconCheck,
-  IconAlertTriangle,
   IconArrowUpRight,
   IconSparkles,
   IconFileText,
-  IconBriefcase,
-  IconRocket,
   IconLightbulb,
-  IconEdit,
   IconX,
   IconTrendingUp,
   IconSun,
@@ -47,6 +43,7 @@ export interface OnboardingConfig {
   targetCorpus: number;
   riskCategory: string;
   riskAssessmentId?: string;
+  nlpDraftId?: string;
   selectedAnswers: Record<string, string>;
 }
 
@@ -105,51 +102,45 @@ export function OnboardingWizard({
   const maxStockWeight = 25.0;
   const maxSectorWeight = 40.0;
 
-  // Natural Language AI Mode States
+  // Natural Language AI Mode State
   const [wizardMode, setWizardMode] = useState<"guided" | "natural_language">("guided");
-  const [nlpInput, setNlpInput] = useState<string>("");
-  const [isExtractingNLP, setIsExtractingNLP] = useState<boolean>(false);
-  const [nlpError, setNlpError] = useState<string | null>(null);
-  const [extractedNLPResult, setExtractedNLPResult] = useState<ProfileNLPExtractResponse | null>(null);
 
-  const handleNLPExtract = async () => {
-    if (!nlpInput || nlpInput.trim().length < 5) {
-      setNlpError("Please enter at least a few words describing your capital, horizon, or risk preferences.");
-      return;
-    }
-    setNlpError(null);
-    setIsExtractingNLP(true);
-    try {
-      const res = await extractProfileFromText(nlpInput);
-      setExtractedNLPResult(res);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to extract profile";
-      setNlpError(msg);
-    } finally {
-      setIsExtractingNLP(false);
-    }
-  };
-
-  const handleApplyNLPToWizard = () => {
-    if (!extractedNLPResult) return;
+  const handleApplyNLPToWizard = (extractedNLPResult: ProfileNLPExtractResponse) => {
     const p = extractedNLPResult.extracted_profile;
-    setCapital(p.investment_amount);
-    setHorizonMonths(p.horizon_months);
-    setCalculatedRisk(p.risk_category);
-    setExperience(p.experience_level);
-    setKnowledge(p.knowledge_level);
-    setGoalType(p.goal_type);
-    setGoalName(p.goal_name);
-    setTargetCorpus(p.target_corpus);
-    setExcludedSectors(p.excluded_sectors);
+    if (p.investment_amount != null && p.investment_amount > 0) {
+      setCapital(p.investment_amount);
+    }
+    if (p.horizon_months != null && p.horizon_months > 0) {
+      setHorizonMonths(p.horizon_months);
+    }
+    if (p.risk_category && p.risk_category !== "unassessed") {
+      setCalculatedRisk(p.risk_category);
+    }
+    if (p.experience_level && p.experience_level !== "unspecified") {
+      setExperience(p.experience_level);
+    }
+    if (p.knowledge_level && p.knowledge_level !== "unspecified") {
+      setKnowledge(p.knowledge_level);
+    }
+    if (p.goal_type) {
+      setGoalType(p.goal_type);
+    }
+    if (p.goal_name) {
+      setGoalName(p.goal_name);
+    }
+    if (p.target_corpus != null && p.target_corpus > 0) {
+      setTargetCorpus(p.target_corpus);
+    }
+    setExcludedSectors(p.excluded_sectors || []);
 
+    // Replace questionnaire answers cleanly rather than keeping stale answers from previous drafts
+    const newAns: Record<string, string> = {};
     if (extractedNLPResult.resolved_questionnaire_answers) {
-      const newAns: Record<string, string> = {};
       extractedNLPResult.resolved_questionnaire_answers.forEach((ra) => {
         newAns[ra.question_id] = ra.selected_option_id;
       });
-      setAnswers((prev) => ({ ...prev, ...newAns }));
     }
+    setAnswers(newAns);
 
     setWizardMode("guided");
     setCurrentStep(1);
@@ -158,22 +149,35 @@ export function OnboardingWizard({
     }
   };
 
-  const handleConfirmAndGenerateFromNLP = async () => {
-    if (!extractedNLPResult) return;
+  const handleConfirmAndGenerateFromNLP = async (
+    extractedNLPResult: ProfileNLPExtractResponse,
+  ) => {
     if (!getAuthToken()) {
       onRequireAuth?.();
       return;
     }
     const p = extractedNLPResult.extracted_profile;
+    if (!extractedNLPResult.eligible_for_portfolio_generation || p.investment_amount == null || p.horizon_months == null || p.risk_category === "unassessed") {
+      return;
+    }
 
-    try {
-      await createGoal({
-        goal_name: p.goal_name,
-        goal_type: p.goal_type,
-        target_amount: p.target_corpus,
-      });
-    } catch {
-      // Continue even if goal creation fails
+    const safeExp = ["beginner", "intermediate", "experienced"].includes(p.experience_level)
+      ? p.experience_level
+      : "beginner";
+    const safeKnow = ["basic", "intermediate", "advanced"].includes(p.knowledge_level)
+      ? p.knowledge_level
+      : "basic";
+
+    if (p.goal_name && p.goal_type && p.target_corpus != null) {
+      try {
+        await createGoal({
+          goal_name: p.goal_name,
+          goal_type: p.goal_type,
+          target_amount: p.target_corpus,
+        });
+      } catch {
+        // Non-blocking
+      }
     }
 
     let savedAssessmentId: string | undefined = undefined;
@@ -186,17 +190,17 @@ export function OnboardingWizard({
         const newAssessment = await submitRiskAssessment(payload);
         savedAssessmentId = newAssessment.risk_assessment_id;
       } catch {
-        // Continue
+        // Non-blocking
       }
     }
 
     try {
       await updateProfile({
-        investment_experience: p.experience_level,
-        investment_knowledge_level: p.knowledge_level,
+        investment_experience: safeExp,
+        investment_knowledge_level: safeKnow,
       });
     } catch {
-      // Continue
+      // Non-blocking
     }
 
     const ansMap: Record<string, string> = {};
@@ -207,20 +211,21 @@ export function OnboardingWizard({
     }
 
     const config: OnboardingConfig = {
-      portfolioName: p.portfolio_name,
+      portfolioName: p.portfolio_name || "Personalized Equity Portfolio",
       investmentAmount: p.investment_amount,
       horizonMonths: p.horizon_months,
-      excludedSectors: p.excluded_sectors,
+      excludedSectors: p.excluded_sectors || [],
       maxStockWeight: maxStockWeight,
       maxSectorWeight: maxSectorWeight,
       userPrompt: p.user_prompt,
-      experienceLevel: p.experience_level,
-      knowledgeLevel: p.knowledge_level,
-      goalType: p.goal_type,
-      goalName: p.goal_name,
-      targetCorpus: p.target_corpus,
+      experienceLevel: safeExp,
+      knowledgeLevel: safeKnow,
+      goalType: p.goal_type || "wealth_creation",
+      goalName: p.goal_name || "Personalized Equity Goal",
+      targetCorpus: p.target_corpus ?? p.investment_amount * 2,
       riskCategory: p.risk_category,
       riskAssessmentId: savedAssessmentId,
+      nlpDraftId: extractedNLPResult.draft_id || undefined,
       selectedAnswers: ansMap,
     };
 
@@ -624,288 +629,12 @@ export function OnboardingWizard({
       </div>
 
       {wizardMode === "natural_language" ? (
-        <div className="bg-white rounded-2xl border border-[#E5E3DA] shadow-md p-6 sm:p-8 space-y-6">
-          {/* Header */}
-          <div>
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider flex items-center gap-1.5">
-                <IconSparkles className="w-3.5 h-3.5" /> GEMINI 4 HYDROGEN (XHIGH) &bull; NATURAL LANGUAGE PROFILING
-              </span>
-              <span className="text-xs font-medium px-2 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D] border border-[#C6D8D1]">
-                SEBI RIA Compliant Extraction
-              </span>
-            </div>
-            <h2 className="text-2xl font-editorial text-[#142A3B] mt-1">
-              Tell Lucid what you&apos;re looking to achieve
-            </h2>
-            <p className="text-sm text-[#4A5568] mt-1 max-w-2xl leading-relaxed">
-              Describe your investment goals, budget, time horizon, and preferences in your own words. Lucid will organize the information and help you complete your investor profile.
-            </p>
-          </div>
-
-          {/* Quick-Fill Sample Prompts */}
-          <div className="space-y-2">
-            <span className="text-xs font-bold text-[#66758A] uppercase tracking-wider block">
-              Quick Inspiration Prompts:
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {[
-                {
-                  label: "Tech Professional (₹3.5L, 5 yrs, Moderate)",
-                  icon: <IconBriefcase className="w-3.5 h-3.5 text-[#285C4D] shrink-0" />,
-                  text: "I am a 29-year-old software architect with ₹3,50,000 to invest for 5 years. I have a moderate risk appetite and a full 9-month emergency fund in bank FDs. I have intermediate experience in mutual funds and want strong exposure to Information Technology and Banking, but please avoid Tobacco.",
-                },
-                {
-                  label: "Conservative Retiree (₹5L, 3 yrs, Capital Preservation)",
-                  icon: <IconShield className="w-3.5 h-3.5 text-[#285C4D] shrink-0" />,
-                  text: "I am a 62-year-old retired educator with ₹5,00,000 to invest for the next 3 years. My primary goal is capital preservation and reliable dividend income with low risk. I have 1 year of living expenses in savings and beginner experience.",
-                },
-                {
-                  label: "Aggressive Compounding (₹2L, 10 yrs, High Growth)",
-                  icon: <IconRocket className="w-3.5 h-3.5 text-[#285C4D] shrink-0" />,
-                  text: "I am 26 years old with ₹2,00,000 to invest for a 10-year horizon. I have an aggressive risk profile, high drawdown tolerance, full emergency reserves, and experienced market knowledge. I prefer Renewable Energy, Automobile/EVs, and Technology.",
-                },
-              ].map((sample, sIdx) => (
-                <button
-                  key={sIdx}
-                  type="button"
-                  onClick={() => {
-                    setNlpInput(sample.text);
-                    setExtractedNLPResult(null);
-                    setNlpError(null);
-                  }}
-                  className="text-xs px-3 py-1.5 rounded-lg border border-[#D6D3C8] bg-[#F7F6F1] text-[#142A3B] hover:border-[#142A3B] hover:bg-white transition-all text-left cursor-pointer flex items-center gap-1.5"
-                >
-                  {sample.icon}
-                  <span>{sample.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Textarea Input */}
-          <div className="space-y-2">
-            <div className="flex justify-between items-center">
-              <label className="text-xs font-bold text-[#142A3B] uppercase tracking-wider">
-                Your Financial Situation & Intent:
-              </label>
-              <span className="text-xs text-[#66758A]">
-                {nlpInput.length} characters
-              </span>
-            </div>
-            <textarea
-              rows={5}
-              value={nlpInput}
-              onChange={(e) => {
-                setNlpInput(e.target.value);
-                if (nlpError) setNlpError(null);
-              }}
-              placeholder="Example: I want to invest ₹1,50,000 for around five years. I'm comfortable with moderate risk and want to build long-term wealth..."
-              className="w-full p-4 rounded-xl border border-[#D6D3C8] focus:border-[#142A3B] focus:ring-1 focus:ring-[#142A3B] text-sm text-[#142A3B] placeholder-[#A0AEC0] outline-none transition-all resize-y leading-relaxed"
-            />
-          </div>
-
-          {/* Action Button & Errors */}
-          {nlpError && (
-            <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C] flex items-center gap-2">
-              <IconAlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{nlpError}</span>
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-2 border-t border-[#E5E3DA] flex-wrap gap-3">
-            <span className="text-xs text-[#66758A]">
-              Lucid extracts: Capital, Horizon, Risk Tier, Emergency Reserve, Experience, & Sector Rules.
-            </span>
-
-            <button
-              type="button"
-              disabled={isExtractingNLP || nlpInput.trim().length < 5}
-              onClick={handleNLPExtract}
-              className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer ${
-                isExtractingNLP || nlpInput.trim().length < 5
-                  ? "bg-[#D6D3C8] text-[#66758A] cursor-not-allowed"
-                  : "bg-[#142A3B] hover:bg-[#0E1E2B] text-white"
-              }`}
-            >
-              {isExtractingNLP ? (
-                <>
-                  <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                  <span>Analyzing Requirements...</span>
-                </>
-              ) : (
-                <>
-                  <IconSparkles className="w-4 h-4 text-emerald-400" />
-                  <span>Analyze My Requirements</span>
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* Extraction Result Preview Card */}
-          {extractedNLPResult && (
-            <div className="mt-6 p-5 sm:p-6 rounded-2xl bg-[#F7F6F1] border border-[#C6D8D1] space-y-5 animate-fadeIn">
-              <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-[#E5E3DA]">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#285C4D]"></span>
-                  <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider">
-                    Profile Successfully Extracted
-                  </span>
-                </div>
-                <span className="text-xs font-semibold text-[#285C4D]">
-                  Confidence: {Math.round(extractedNLPResult.confidence_score * 100)}%
-                </span>
-              </div>
-
-              {/* Parameters Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-white border border-[#E5E3DA]">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">Investment Capital</span>
-                  <span className="text-base font-bold text-[#142A3B] tabular-nums">
-                    {formatINR(extractedNLPResult.extracted_profile.investment_amount)}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-xl bg-white border border-[#E5E3DA]">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">Time Horizon</span>
-                  <span className="text-base font-bold text-[#142A3B]">
-                    {extractedNLPResult.extracted_profile.horizon_months} Months ({Math.round(extractedNLPResult.extracted_profile.horizon_months / 12)} Yrs)
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-xl bg-white border border-[#E5E3DA]">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">Assessed Risk Tier</span>
-                  <span className="text-base font-bold text-[#285C4D] capitalize">
-                    {extractedNLPResult.extracted_profile.risk_category.replace("_", " ")}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-xl bg-white border border-[#E5E3DA]">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">Emergency Reserve</span>
-                  <div className={`text-sm font-bold capitalize flex items-center gap-1.5 mt-0.5 ${
-                    extractedNLPResult.extracted_profile.emergency_fund_status === "full"
-                      ? "text-[#285C4D]"
-                      : extractedNLPResult.extracted_profile.emergency_fund_status === "none"
-                      ? "text-[#B91C1C]"
-                      : "text-[#D97706]"
-                  }`}>
-                    {extractedNLPResult.extracted_profile.emergency_fund_status === "full" ? (
-                      <>
-                        <IconCheck className="w-3.5 h-3.5 text-[#285C4D]" />
-                        <span>6+ Months (Safe)</span>
-                      </>
-                    ) : extractedNLPResult.extracted_profile.emergency_fund_status === "none" ? (
-                      <>
-                        <IconAlertTriangle className="w-3.5 h-3.5 text-[#B91C1C]" />
-                        <span>No Reserve (Capped)</span>
-                      </>
-                    ) : (
-                      <span>
-                        {extractedNLPResult.extracted_profile.loss_capacity_emergency_months
-                          ? `${extractedNLPResult.extracted_profile.loss_capacity_emergency_months} Month${
-                              extractedNLPResult.extracted_profile.loss_capacity_emergency_months > 1 ? "s" : ""
-                            } (Partial)`
-                          : "Partial (1-3 Mos)"}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-white border border-[#E5E3DA]">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">Experience & Knowledge</span>
-                  <span className="text-sm font-bold text-[#142A3B] capitalize">
-                    {extractedNLPResult.extracted_profile.experience_level} / {extractedNLPResult.extracted_profile.knowledge_level}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-xl bg-white border border-[#E5E3DA]">
-                  <span className="text-[11px] font-bold text-[#66758A] uppercase block">Primary Goal</span>
-                  <span className="text-sm font-bold text-[#142A3B] truncate block">
-                    {extractedNLPResult.extracted_profile.goal_name}
-                  </span>
-                </div>
-              </div>
-
-              {/* Preferred & Excluded Sectors */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1.5">
-                  <span className="font-bold text-[#285C4D] uppercase text-[11px] block">
-                    Preferred Sectors ({extractedNLPResult.extracted_profile.preferred_sectors.length}):
-                  </span>
-                  {extractedNLPResult.extracted_profile.preferred_sectors.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {extractedNLPResult.extracted_profile.preferred_sectors.map((s, idx) => (
-                        <span key={idx} className="px-2 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D] border border-[#C6D8D1] font-semibold flex items-center gap-1">
-                          <IconCheck className="w-3 h-3 text-[#285C4D]" />
-                          <span>{s}</span>
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="text-[#66758A] italic">Unconstrained (Broad multi-sector selection)</span>
-                  )}
-                </div>
-
-                <div className="p-3 rounded-xl bg-white border border-[#E5E3DA] space-y-1.5">
-                  <span className="font-bold text-[#B91C1C] uppercase text-[11px] block">
-                    Excluded Sectors ({extractedNLPResult.extracted_profile.excluded_sectors.length}):
-                  </span>
-                  {extractedNLPResult.extracted_profile.excluded_sectors.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {extractedNLPResult.extracted_profile.excluded_sectors.map((s, idx) => (
-                        <span key={idx} className="px-2 py-0.5 rounded bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] font-semibold flex items-center gap-1">
-                          <IconX className="w-3 h-3 text-[#B91C1C]" />
-                          <span>{s}</span>
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="text-[#66758A] italic">None (All sectors eligible)</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Fiduciary Suitability Notes */}
-              {extractedNLPResult.fiduciary_notes.length > 0 && (
-                <div className="p-3.5 rounded-xl bg-white border border-[#E5E3DA] space-y-1.5 text-xs text-[#4A5568]">
-                  <span className="font-bold text-[#142A3B] uppercase text-[11px] block">
-                    Fiduciary Suitability & Guardrail Audit:
-                  </span>
-                  <ul className="space-y-1">
-                    {extractedNLPResult.fiduciary_notes.map((note, nIdx) => (
-                      <li key={nIdx} className="flex items-start gap-1.5">
-                        <span className="text-[#285C4D] font-bold">•</span>
-                        <span>{note}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Direct Next Action Buttons */}
-              <div className="pt-2 flex items-center justify-end gap-3 flex-wrap">
-                <button
-                  type="button"
-                  onClick={handleApplyNLPToWizard}
-                  className="px-5 py-2.5 rounded-xl border border-[#D6D3C8] bg-white hover:bg-[#F7F6F1] text-[#142A3B] text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-1.5"
-                >
-                  <IconEdit className="w-4 h-4 text-[#142A3B]" />
-                  <span>Review & Edit in Questionnaire</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleConfirmAndGenerateFromNLP}
-                  className="px-6 py-2.5 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-xs sm:text-sm font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
-                >
-                  <IconSparkles className="w-4 h-4 text-emerald-400" />
-                  <span>Confirm & Generate Portfolio</span>
-                  <IconArrowUpRight className="w-4 h-4 text-white" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        <NLPOnboardingSection
+          onApplyToWizard={handleApplyNLPToWizard}
+          onConfirmAndGenerate={handleConfirmAndGenerateFromNLP}
+          onRequireAuth={onRequireAuth}
+          onSwitchToGuided={() => setWizardMode("guided")}
+        />
       ) : (
         <>
           {/* Progress Bar */}

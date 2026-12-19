@@ -14,6 +14,7 @@ from backend.models.users import (
     UserVerificationCode,
     RevokedToken,
     UserProfileVersion,
+    InvestorProfileDraft,
 )
 
 # Investor domain
@@ -104,6 +105,7 @@ from backend.models.backtest import (
     BenchmarkIndexObservation,
     SecurityCorporateAction,
     HistoricalFeeSchedule,
+    IndexConstituentHistory,
     BacktestRun,
     BacktestEquityPoint,
     BacktestTrade,
@@ -120,6 +122,7 @@ __all__ = [
     "UserVerificationCode",
     "RevokedToken",
     "UserProfileVersion",
+    "InvestorProfileDraft",
     # Investor & Goals
     "FinancialGoal",
     "RiskQuestion",
@@ -186,6 +189,7 @@ __all__ = [
     "BenchmarkIndexObservation",
     "SecurityCorporateAction",
     "HistoricalFeeSchedule",
+    "IndexConstituentHistory",
     "BacktestRun",
     "BacktestEquityPoint",
     "BacktestTrade",

@@ -230,6 +230,18 @@ class CreateBacktestRequest(BaseModel):
     allow_missing_benchmarks: bool = False
     run_sync: bool = False
 
+    pit_universe_code: Optional[str] = Field(
+        default="NIFTY_50",
+        description="NIFTY_50, NIFTY_500, NIFTY_MIDCAP_150, NIFTY_SMALLCAP_250, SURVIVORSHIP_NSE_ALL, or CUSTOM_BASKET",
+    )
+    style_benchmark_code: Optional[str] = Field(
+        default="AUTO",
+        description="AUTO, NIFTY_MIDCAP_150, NIFTY_SMALLCAP_250, or NONE",
+    )
+    regime_tilt_enabled: bool = True
+    mode_b_max_holdings: int = Field(default=12, ge=3, le=50)
+    risk_category: str = "moderate"
+
 
 def _resolve_dates_from_inputs(
     date_preset: Optional[str],
@@ -335,6 +347,7 @@ def _load_owned_portfolio_holdings(
 
 @router.get("/metadata")
 def get_backtest_metadata(
+    pit_universe_code: str = Query("NIFTY_50", description="PIT index universe to validate for Mode B readiness"),
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -342,7 +355,7 @@ def get_backtest_metadata(
     _ensure_backtesting_enabled()
     ist_today = get_ist_today()
     min_dt, max_dt = compute_rolling_five_year_bounds(ist_today)
-    mode_b = check_mode_b_availability(db, min_dt, max_dt)
+    mode_b = check_mode_b_availability(db, min_dt, max_dt, universe_index_code=pit_universe_code)
 
     broker_items = []
     for p in DEFAULT_BROKER_PROFILES.values():
@@ -445,8 +458,24 @@ def get_backtest_metadata(
                 "available": mode_b["available"],
                 "label": "Mode B: Point-in-Time Lucid Strategy Backtest",
                 "description": mode_b["reason"],
+                "gaps": mode_b.get("gaps", []),
+                "warnings": mode_b.get("warnings", []),
+                "diagnostics": mode_b.get("diagnostics", {}),
             },
         },
+        "pit_universes": [
+            {"id": "NIFTY_50", "label": "Nifty 50 Historical Constituent Ledger (2021–2026 Verified)", "evidence": "verified"},
+            {"id": "NIFTY_500", "label": "Nifty 500 Universe (Official Archive Snapshot)", "evidence": "official_snapshot"},
+            {"id": "NIFTY_MIDCAP_150", "label": "Nifty Midcap 150 Universe (Official Archive Snapshot)", "evidence": "official_snapshot"},
+            {"id": "NIFTY_SMALLCAP_250", "label": "Nifty Smallcap 250 Universe (Official Archive Snapshot)", "evidence": "official_snapshot"},
+            {"id": "SURVIVORSHIP_NSE_ALL", "label": "Survivorship-Free NSE Pool (Incl. Delisted/Suspended)", "evidence": "survivorship_nse_master"},
+        ],
+        "style_benchmark_options": [
+            {"id": "AUTO", "label": "Auto-Match Portfolio Style / Market Cap"},
+            {"id": "NIFTY_MIDCAP_150", "label": "Nifty Midcap 150 (Mid-Cap Peer Benchmark)"},
+            {"id": "NIFTY_SMALLCAP_250", "label": "Nifty Smallcap 250 (Small-Cap Peer Benchmark)"},
+            {"id": "NONE", "label": "Large/Broad TRI Only (Nifty 50 + Nifty 500 TRI)"},
+        ],
         "engine_version": ENGINE_VERSION,
         "methodology_version": METHODOLOGY_VERSION,
     }
@@ -465,35 +494,50 @@ def list_backtest_import_sources(
         .order_by(desc(InvestorPortfolio.updated_at))
         .all()
     )
-    out = []
-    for p in portfolios:
-        versions = (
-            db.query(PortfolioVersion)
-            .filter(PortfolioVersion.portfolio_id == p.portfolio_id)
-            .order_by(desc(PortfolioVersion.version_number))
+    if not portfolios:
+        return {"portfolios": []}
+
+    portfolio_ids = [p.portfolio_id for p in portfolios]
+    all_versions = (
+        db.query(PortfolioVersion)
+        .filter(PortfolioVersion.portfolio_id.in_(portfolio_ids))
+        .order_by(desc(PortfolioVersion.version_number))
+        .all()
+    )
+    versions_by_pid: Dict[uuid.UUID, List[PortfolioVersion]] = {}
+    version_ids: List[uuid.UUID] = []
+    for v in all_versions:
+        versions_by_pid.setdefault(v.portfolio_id, []).append(v)
+        version_ids.append(v.portfolio_version_id)
+
+    decisions_by_vid: Dict[uuid.UUID, List[PortfolioSecurityDecision]] = {}
+    if version_ids:
+        all_decisions = (
+            db.query(PortfolioSecurityDecision)
+            .options(
+                joinedload(PortfolioSecurityDecision.listing).joinedload(InstrumentListing.exchange),
+                joinedload(PortfolioSecurityDecision.security)
+                .joinedload(Security.company)
+                .selectinload(Company.industries)
+                .joinedload(CompanyIndustry.industry)
+                .joinedload(Industry.sector),
+            )
+            .filter(
+                PortfolioSecurityDecision.portfolio_version_id.in_(version_ids),
+                PortfolioSecurityDecision.decision_status == "selected",
+            )
+            .order_by(desc(PortfolioSecurityDecision.target_weight_pct))
             .all()
         )
+        for d in all_decisions:
+            decisions_by_vid.setdefault(d.portfolio_version_id, []).append(d)
+
+    out = []
+    for p in portfolios:
         ver_list = []
-        for v in versions:
-            decisions = (
-                db.query(PortfolioSecurityDecision)
-                .options(
-                    joinedload(PortfolioSecurityDecision.listing),
-                    joinedload(PortfolioSecurityDecision.security)
-                    .joinedload(Security.company)
-                    .selectinload(Company.industries)
-                    .joinedload(CompanyIndustry.industry)
-                    .joinedload(Industry.sector),
-                )
-                .filter(
-                    PortfolioSecurityDecision.portfolio_version_id == v.portfolio_version_id,
-                    PortfolioSecurityDecision.decision_status == "selected",
-                )
-                .order_by(desc(PortfolioSecurityDecision.target_weight_pct))
-                .all()
-            )
+        for v in versions_by_pid.get(p.portfolio_id, []):
             holdings = []
-            for d in decisions:
+            for d in decisions_by_vid.get(v.portfolio_version_id, []):
                 sym = d.listing.symbol if d.listing else None
                 if not sym:
                     continue
@@ -708,10 +752,14 @@ async def create_and_run_backtest(
     _ensure_backtesting_enabled()
     s_dt, e_dt = _resolve_dates_from_inputs(payload.date_preset, payload.start_date, payload.end_date)
 
+    pit_universe_code = (payload.pit_universe_code or "NIFTY_50").strip().upper()
+    style_benchmark_code = (payload.style_benchmark_code or "AUTO").strip().upper()
+    regime_tilt_enabled = bool(payload.regime_tilt_enabled)
+
     if payload.backtest_mode not in ("MODE_A_HISTORICAL_BASKET", "MODE_B_POINT_IN_TIME"):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid backtest_mode.")
     if payload.backtest_mode == "MODE_B_POINT_IN_TIME":
-        mb = check_mode_b_availability(db, s_dt, e_dt)
+        mb = check_mode_b_availability(db, s_dt, e_dt, universe_index_code=pit_universe_code)
         if not mb["available"]:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=mb["reason"])
 
@@ -727,53 +775,67 @@ async def create_and_run_backtest(
     portfolio_gen_at: Optional[datetime] = None
     auto_title = payload.title
 
-    if payload.source_type == "lucid_portfolio" and not payload.holdings:
-        port_obj, ver_obj, imported_items = _load_owned_portfolio_holdings(db, current_user, portfolio_id_ref, version_id_ref)
-        portfolio_id_ref = port_obj.portfolio_id
-        version_id_ref = ver_obj.portfolio_version_id
-        portfolio_gen_at = ver_obj.generated_at
-        raw_holdings = imported_items
+    valid_items: List[Dict[str, Any]] = []
+    if payload.backtest_mode == "MODE_B_POINT_IN_TIME" and pit_universe_code != "CUSTOM_BASKET":
         if not auto_title:
-            auto_title = f"{port_obj.portfolio_name or 'Lucid Portfolio'} v#{ver_obj.version_number} ({s_dt} to {e_dt})"
+            auto_title = f"Mode B PIT Strategy ({pit_universe_code} | {s_dt} to {e_dt})"
+        if payload.holdings:
+            sec_check = resolve_backtest_securities(
+                db, [h.model_dump() for h in payload.holdings], allow_historical_inactive=True
+            )
+            valid_items = sec_check["valid_items"]
     else:
-        if not payload.holdings:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="holdings list is required.")
-        if payload.portfolio_version_id or payload.portfolio_id:
-            port_obj, ver_obj, _ = _load_owned_portfolio_holdings(db, current_user, payload.portfolio_id, payload.portfolio_version_id)
+        if payload.source_type == "lucid_portfolio" and not payload.holdings:
+            port_obj, ver_obj, imported_items = _load_owned_portfolio_holdings(db, current_user, portfolio_id_ref, version_id_ref)
             portfolio_id_ref = port_obj.portfolio_id
             version_id_ref = ver_obj.portfolio_version_id
             portfolio_gen_at = ver_obj.generated_at
-        raw_holdings = [h.model_dump() for h in payload.holdings]
-        if not auto_title:
-            auto_title = f"Custom Portfolio Backtest ({len(raw_holdings)} stocks | {s_dt} to {e_dt})"
+            raw_holdings = imported_items
+            if not auto_title:
+                auto_title = f"{port_obj.portfolio_name or 'Lucid Portfolio'} v#{ver_obj.version_number} ({s_dt} to {e_dt})"
+        else:
+            if not payload.holdings:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="holdings list is required.")
+            if payload.portfolio_version_id or payload.portfolio_id:
+                port_obj, ver_obj, _ = _load_owned_portfolio_holdings(db, current_user, payload.portfolio_id, payload.portfolio_version_id)
+                portfolio_id_ref = port_obj.portfolio_id
+                version_id_ref = ver_obj.portfolio_version_id
+                portfolio_gen_at = ver_obj.generated_at
+            raw_holdings = [h.model_dump() for h in payload.holdings]
+            if not auto_title:
+                auto_title = f"Custom Portfolio Backtest ({len(raw_holdings)} stocks | {s_dt} to {e_dt})"
 
-    # Server-side security & weight validation (never trust frontend alone)
-    sec_check = resolve_backtest_securities(db, raw_holdings)
-    if not sec_check["can_proceed"]:
-        errs = [
-            it["reason"]
-            for bucket in ("invalid_items", "inactive_items", "unsupported_items")
-            for it in sec_check[bucket]
-        ]
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={
-                "message": "Portfolio contains invalid, inactive, or unsupported securities.",
-                "errors": errs,
-                "validation": sec_check,
-            },
+        # Server-side security & weight validation (never trust frontend alone)
+        sec_check = resolve_backtest_securities(
+            db,
+            raw_holdings,
+            allow_historical_inactive=(payload.backtest_mode == "MODE_B_POINT_IN_TIME"),
         )
-
-    valid_items = sec_check["valid_items"]
-    if payload.allocation_method != "equal_weight":
-        w_sum = sum(float(it.get("weight_pct") or 0.0) for it in valid_items)
-        if w_sum <= 0:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Total stock allocation weight must exceed 0%.")
-        if payload.allocation_method == "custom" and abs((w_sum + float(payload.cash_reserve_pct)) - 100.0) > 0.5:
+        if not sec_check["can_proceed"]:
+            errs = [
+                it["reason"]
+                for bucket in ("invalid_items", "inactive_items", "unsupported_items")
+                for it in sec_check[bucket]
+            ]
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"Custom weights ({w_sum:.2f}%) + cash ({payload.cash_reserve_pct:.2f}%) must equal 100%.",
+                detail={
+                    "message": "Portfolio contains invalid, inactive, or unsupported securities.",
+                    "errors": errs,
+                    "validation": sec_check,
+                },
             )
+
+        valid_items = sec_check["valid_items"]
+        if payload.backtest_mode != "MODE_B_POINT_IN_TIME" and payload.allocation_method != "equal_weight":
+            w_sum = sum(float(it.get("weight_pct") or 0.0) for it in valid_items)
+            if w_sum <= 0:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Total stock allocation weight must exceed 0%.")
+            if payload.allocation_method == "custom" and abs((w_sum + float(payload.cash_reserve_pct)) - 100.0) > 0.5:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"Custom weights ({w_sum:.2f}%) + cash ({payload.cash_reserve_pct:.2f}%) must equal 100%.",
+                )
 
     effective_dp_account_type = payload.dp_account_type or "standard"
     effective_include_dp = False if effective_dp_account_type == "none" else bool(payload.include_dp_charges)
@@ -786,6 +848,11 @@ async def create_and_run_backtest(
     # Deduplicate rapid duplicate backtest submissions cleanly
     idem_payload = {
         "u": str(current_user.user_id),
+        "m": payload.backtest_mode,
+        "pit": pit_universe_code if payload.backtest_mode == "MODE_B_POINT_IN_TIME" else None,
+        "sty": style_benchmark_code,
+        "reg": regime_tilt_enabled,
+        "mh": payload.mode_b_max_holdings if payload.backtest_mode == "MODE_B_POINT_IN_TIME" else None,
         "s": s_dt.isoformat(),
         "e": e_dt.isoformat(),
         "cap": round(float(payload.initial_capital), 2),
@@ -853,6 +920,9 @@ async def create_and_run_backtest(
         dp_account_type=effective_dp_account_type,
         custom_dp_charge=payload.custom_dp_charge,
         fee_schedule_version=COST_MODEL_VERSION,
+        pit_universe_code=pit_universe_code if payload.backtest_mode == "MODE_B_POINT_IN_TIME" else None,
+        style_benchmark_code=style_benchmark_code,
+        regime_tilt_enabled=regime_tilt_enabled,
         risk_free_rate_pct=settings.risk_free_rate_pct,
         status="preparing",
         status_message="Preparing backtest execution...",
@@ -869,6 +939,11 @@ async def create_and_run_backtest(
         "requested_start_date": s_dt,
         "requested_end_date": e_dt,
         "backtest_mode": payload.backtest_mode,
+        "pit_universe_code": pit_universe_code,
+        "style_benchmark_code": style_benchmark_code,
+        "regime_tilt_enabled": regime_tilt_enabled,
+        "mode_b_max_holdings": payload.mode_b_max_holdings,
+        "risk_category": payload.risk_category,
         "missing_data_policy": payload.missing_data_policy,
         "allow_live_fetch": payload.allow_live_fetch,
         "allow_price_index_fallback": payload.allow_price_index_fallback,
@@ -1121,6 +1196,9 @@ def get_backtest_results(
             "dp_account_type": getattr(r, "dp_account_type", "standard"),
             "custom_dp_charge": float(r.custom_dp_charge) if getattr(r, "custom_dp_charge", None) is not None else None,
             "fee_schedule_version": getattr(r, "fee_schedule_version", COST_MODEL_VERSION),
+            "pit_universe_code": getattr(r, "pit_universe_code", None),
+            "style_benchmark_code": getattr(r, "style_benchmark_code", None),
+            "regime_tilt_enabled": bool(getattr(r, "regime_tilt_enabled", True)),
             "risk_free_rate_pct": float(r.risk_free_rate_pct),
         },
         "input_composition": r.input_composition_json,
@@ -1168,6 +1246,11 @@ def get_backtest_equity_curve(
                 "portfolio_drawdown_pct": float(p.portfolio_drawdown_pct),
                 "nifty50_drawdown_pct": float(p.nifty50_drawdown_pct) if p.nifty50_drawdown_pct is not None else None,
                 "nifty500_drawdown_pct": float(p.nifty500_drawdown_pct) if p.nifty500_drawdown_pct is not None else None,
+                "style_benchmark_code": getattr(p, "style_benchmark_code", None),
+                "style_benchmark_value": float(p.style_benchmark_value) if getattr(p, "style_benchmark_value", None) is not None else None,
+                "style_benchmark_drawdown_pct": float(p.style_benchmark_drawdown_pct) if getattr(p, "style_benchmark_drawdown_pct", None) is not None else None,
+                "market_regime": getattr(p, "market_regime", None),
+                "india_vix": float(p.india_vix) if getattr(p, "india_vix", None) is not None else None,
             }
             for p in pts
         ],

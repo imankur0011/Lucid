@@ -70,7 +70,7 @@ LAST_SCHEDULER_RUN_SUMMARY: Dict[str, Any] = {
 }
 
 
-def try_acquire_scheduler_lock(db: Session) -> bool:
+def try_acquire_scheduler_lock(db: Session, lock_key: int = SCHEDULER_PG_ADVISORY_LOCK_KEY) -> bool:
     """
     Attempts to acquire a distributed session-level PostgreSQL advisory lock.
     Guarantees single-leader execution across multi-worker deployments (e.g. Gunicorn/Uvicorn replicas).
@@ -78,23 +78,23 @@ def try_acquire_scheduler_lock(db: Session) -> bool:
     bind = db.get_bind()
     if bind.dialect.name == "postgresql":
         try:
-            res = db.execute(text(f"SELECT pg_try_advisory_lock({SCHEDULER_PG_ADVISORY_LOCK_KEY})")).scalar()
+            res = db.execute(text(f"SELECT pg_try_advisory_lock({int(lock_key)})")).scalar()
             return bool(res)
         except Exception as exc:
-            logger.warning(f"Error acquiring PostgreSQL advisory lock: {exc}")
+            logger.warning(f"Error acquiring PostgreSQL advisory lock ({lock_key}): {exc}")
             return True
     return True
 
 
-def release_scheduler_lock(db: Session) -> None:
+def release_scheduler_lock(db: Session, lock_key: int = SCHEDULER_PG_ADVISORY_LOCK_KEY) -> None:
     """Releases the distributed PostgreSQL advisory lock if held."""
     bind = db.get_bind()
     if bind.dialect.name == "postgresql":
         try:
-            db.execute(text(f"SELECT pg_advisory_unlock({SCHEDULER_PG_ADVISORY_LOCK_KEY})"))
+            db.execute(text(f"SELECT pg_advisory_unlock({int(lock_key)})"))
             db.commit()
         except Exception as exc:
-            logger.warning(f"Error releasing PostgreSQL advisory lock: {exc}")
+            logger.warning(f"Error releasing PostgreSQL advisory lock ({lock_key}): {exc}")
 
 
 def get_current_ist_time() -> datetime:

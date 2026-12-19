@@ -113,19 +113,19 @@ if (-not $hasGit -and $hasWinget) {
     } catch {}
 }
 
-# Auto-install Python 3.11 if missing
+# Auto-install Python 3.12 if missing
 if (-not $hasPython) {
     Write-Host "   Python is missing. Attempting automatic installation..." -ForegroundColor Yellow
     if ($hasWinget) {
         try {
-            winget install --id Python.Python.3.11 -e --accept-source-agreements --accept-package-agreements
+            winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements
             Update-SessionPath
         } catch {}
     }
     if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-        Write-Host "   Downloading Python 3.11 installer..." -ForegroundColor Cyan
-        $pyUrl = "https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe"
-        $pyDest = Join-Path $env:TEMP "py311_setup.exe"
+        Write-Host "   Downloading Python 3.12 installer..." -ForegroundColor Cyan
+        $pyUrl = "https://www.python.org/ftp/python/3.12.9/python-3.12.9-amd64.exe"
+        $pyDest = Join-Path $env:TEMP "py312_setup.exe"
         Invoke-WebRequest -Uri $pyUrl -OutFile $pyDest -UseBasicParsing
         Start-Process $pyDest -ArgumentList "/quiet InstallAllUsers=0 PrependPath=1 Include_test=0" -Wait
         Remove-Item $pyDest -Force -ErrorAction SilentlyContinue
@@ -198,16 +198,16 @@ if ($hasNode) {
     } catch {}
 }
 
-# Verify Python version >= 3.11
+# Verify Python version >= 3.12 (required by locked numpy/scipy)
 if ($hasPython) {
     try {
         $PyVer = python -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
         $PyMajor = [int]($PyVer.Split('.')[0])
         $PyMinor = [int]($PyVer.Split('.')[1])
-        if ($PyMajor -lt 3 -or ($PyMajor -eq 3 -and $PyMinor -lt 11)) {
-            Write-Host "   [WARN] Python $PyVer detected. Lucid recommends Python 3.11+." -ForegroundColor Yellow
+        if ($PyMajor -lt 3 -or ($PyMajor -eq 3 -and $PyMinor -lt 12)) {
+            Write-Host "   [WARN] Python $PyVer detected. Lucid requires Python 3.12+ for backend\requirements-lock.txt." -ForegroundColor Yellow
         } else {
-            Write-Host "   Python Version Verified : $PyVer (>= 3.11)" -ForegroundColor Green
+            Write-Host "   Python Version Verified : $PyVer (>= 3.12)" -ForegroundColor Green
         }
     } catch {}
 }
@@ -313,8 +313,17 @@ if (-not (Test-Path $FrontendDir)) {
     exit 1
 }
 
-# Install dependencies if node_modules is missing OR if the Next.js CLI binary is missing
-if ((-not (Test-Path $NodeModules)) -or (-not (Test-Path $NextCliCheck))) {
+$PackageJson = Join-Path $FrontendDir "package.json"
+$LockJsonCheck = Join-Path $FrontendDir "package-lock.json"
+$NeedsNpmInstall = (-not (Test-Path $NodeModules)) -or (-not (Test-Path $NextCliCheck))
+if (-not $NeedsNpmInstall) {
+    $nmTime = (Get-Item $NodeModules).LastWriteTime
+    if ((Test-Path $PackageJson) -and ((Get-Item $PackageJson).LastWriteTime -gt $nmTime)) { $NeedsNpmInstall = $true }
+    if ((Test-Path $LockJsonCheck) -and ((Get-Item $LockJsonCheck).LastWriteTime -gt $nmTime)) { $NeedsNpmInstall = $true }
+}
+
+# Install dependencies if node_modules is missing, Next.js binary is missing, or manifests changed
+if ($NeedsNpmInstall) {
     Write-Host "   Installing frontend dependencies (Next.js and React 19) (streaming live logs)..."
     Push-Location $FrontendDir
 
@@ -368,7 +377,7 @@ if (-not (Test-Path $EnvFile)) {
         Copy-Item $ExampleFile $EnvFile
     } else {
         Write-Host "   Generating default .env configuration..."
-        "POSTGRES_HOST=127.0.0.1`nPOSTGRES_PORT=5432`nPOSTGRES_DB=portfolio_dev`nPOSTGRES_USER=postgres`nPOSTGRES_PASSWORD=`nAPP_ENV=development`nAPP_PORT=8000`nCORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001`nLLM_PROVIDER=gemini`nLLM_MODEL=gemini-3.8-flash`nGEMINI_API_KEY=" | Set-Content $EnvFile
+        "POSTGRES_HOST=127.0.0.1`nPOSTGRES_PORT=5432`nPOSTGRES_DB=portfolio_dev`nPOSTGRES_USER=postgres`nPOSTGRES_PASSWORD=`nAPP_ENV=development`nAPP_PORT=8000`nCORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001`nLLM_PROVIDER=gemini`nLLM_MODEL=gemini-4-hydrogen`nLLM_THINKING_LEVEL=XHIGH`nGEMINI_API_KEY=" | Set-Content $EnvFile
     }
     $JwtSecret = & $VenvPy -c "import secrets; print(secrets.token_urlsafe(32))"
     $AppSecret = & $VenvPy -c "import secrets; print(secrets.token_urlsafe(32))"
@@ -394,7 +403,7 @@ if (-not (Test-Path $EnvFile)) {
 $Content = Get-Content $EnvFile -Raw
 if ($Content -match "GEMINI_API_KEY=(.*)" -and ($matches[1].Trim() -eq "" -or $matches[1] -like "*your_gemini*")) {
     Write-Host "`n[KEY] Optional Google Gemini API Key:" -ForegroundColor Yellow
-    Write-Host "   Lucid uses Google Gemini 3.8 Flash for qualitative agent research." -ForegroundColor Gray
+    Write-Host "   Lucid uses Google Gemini 4 Hydrogen (XHIGH) for qualitative agent research." -ForegroundColor Gray
     Write-Host "   (If skipped, Lucid runs with deterministic rule-based models)." -ForegroundColor Gray
     Write-Host "   Press Enter or wait 30 seconds to continue with fallback..." -ForegroundColor Cyan
     
@@ -570,7 +579,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # [8/10] Check Ports Availability and Process Hygiene
-Write-Host "`n[8/10] Checking Port Availability (8000 and 3000)..." -ForegroundColor White
+Write-Host "`n[8/10] Checking Port Availability (8000, 3000, and 4000)..." -ForegroundColor White
 # Check and kill old Lucid processes if PID files exist
 $BackendPidFile = Join-Path $RootDir ".lucid_backend.pid"
 if (Test-Path $BackendPidFile) {
@@ -588,25 +597,33 @@ if (Test-Path $FrontendPidFile) {
     } catch {}
     Remove-Item $FrontendPidFile -Force -ErrorAction SilentlyContinue
 }
+$BrokerPidFile = Join-Path $RootDir ".lucid_broker.pid"
+if (Test-Path $BrokerPidFile) {
+    try {
+        $oldPid = Get-Content $BrokerPidFile -Raw
+        Stop-Process -Id ([int]$oldPid.Trim()) -Force -ErrorAction SilentlyContinue
+    } catch {}
+    Remove-Item $BrokerPidFile -Force -ErrorAction SilentlyContinue
+}
 
-# Release ports 8000 and 3000 ONLY when owned by Lucid processes
+# Release ports 8000, 3000, and 4000 ONLY when owned by Lucid processes
 function Release-Port {
     param([int]$port, [string]$name)
     try {
         $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
         foreach ($c in $conns) {
-            $pId = $c.OwningProcess
-            if ($pId -gt 0) {
+            $procId = $c.OwningProcess
+            if ($procId -gt 0) {
                 $cmdLine = ""
                 try {
-                    $wmi = Get-CimInstance Win32_Process -Filter "ProcessId=$pId" -ErrorAction SilentlyContinue
+                    $wmi = Get-CimInstance Win32_Process -Filter "ProcessId=$procId" -ErrorAction SilentlyContinue
                     if ($wmi -and $wmi.CommandLine) { $cmdLine = $wmi.CommandLine }
                 } catch {}
-                if ($cmdLine -match "uvicorn|backend\.main|next|node\.exe.*3000" -or $cmdLine -like "*$RootDir*") {
-                    Write-Host "   Releasing port $port (Lucid PID: $pId - $name)..." -ForegroundColor Yellow
-                    Stop-Process -Id $pId -Force -ErrorAction SilentlyContinue
+                if ($cmdLine -match "uvicorn|backend\.main|broker_app\.main|next|node\.exe.*3000" -or $cmdLine -like "*$RootDir*") {
+                    Write-Host "   Releasing port $port (Lucid PID: $procId - $name)..." -ForegroundColor Yellow
+                    Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
                 } else {
-                    Write-Host "   [FAIL] Port $port is occupied by an unrelated non-Lucid process (PID: $pId). Free port $port manually and retry." -ForegroundColor Red
+                    Write-Host "   [FAIL] Port $port is occupied by an unrelated non-Lucid process (PID: $procId). Free port $port manually and retry." -ForegroundColor Red
                     exit 1
                 }
             }
@@ -615,8 +632,9 @@ function Release-Port {
 }
 Release-Port 8000 "FastAPI Backend"
 Release-Port 3000 "Next.js Frontend"
+Release-Port 4000 "External Broker Host"
 
-Write-Host "   [OK] Ports 8000 and 3000 are clear." -ForegroundColor Green
+Write-Host "   [OK] Ports 8000, 3000, and 4000 are clear." -ForegroundColor Green
 
 # [9/10] Start Backend Server
 Write-Host "`n[9/10] Starting Lucid Backend (FastAPI on Port 8000)..." -ForegroundColor White
@@ -729,6 +747,39 @@ for ($i = 0; $i -lt 40; $i++) {
 
 if ($FrontendReady) {
     Write-Host "   [OK] Frontend is ready and listening on http://localhost:3000." -ForegroundColor Green
+
+    # Start Standalone External Broker Backtesting Host (127.0.0.1:4000)
+    Write-Host "`n[+] Starting External Broker Backtest Terminal (http://127.0.0.1:4000)..." -ForegroundColor White
+    $BrokerLog = Join-Path $LogDir "broker.log"
+    $BrokerErrLog = Join-Path $LogDir "broker_err.log"
+    $env:BROKER_HOST = "127.0.0.1"
+    $env:BROKER_PORT = "4000"
+    if (Test-Path $UvicornExe) {
+        $BrokerProcess = Start-Process -FilePath $UvicornExe -ArgumentList @("broker_app.main:app", "--host", "127.0.0.1", "--port", "4000") -WorkingDirectory $RootDir -RedirectStandardOutput $BrokerLog -RedirectStandardError $BrokerErrLog -PassThru
+    } else {
+        $BrokerProcess = Start-Process -FilePath $VenvPy -ArgumentList @("-m", "uvicorn", "broker_app.main:app", "--host", "127.0.0.1", "--port", "4000") -WorkingDirectory $RootDir -RedirectStandardOutput $BrokerLog -RedirectStandardError $BrokerErrLog -PassThru
+    }
+    if ($BrokerProcess -and $BrokerProcess.Id) {
+        $BrokerProcess.Id | Out-File -FilePath $BrokerPidFile -Encoding ascii
+    }
+    $BrokerReady = $false
+    for ($i = 0; $i -lt 20; $i++) {
+        if ($BrokerProcess.HasExited) {
+            Write-Host "   [WARN] External Broker Host exited. Check logs\broker_err.log" -ForegroundColor Yellow
+            break
+        }
+        try {
+            $bResp = Invoke-WebRequest -Uri "http://127.0.0.1:4000/api/broker/health" -TimeoutSec 2 -ErrorAction SilentlyContinue
+            if ($bResp.StatusCode -eq 200) {
+                $BrokerReady = $true
+                break
+            }
+        } catch {}
+        Start-Sleep -Seconds 1
+    }
+    if ($BrokerReady) {
+        Write-Host "   [OK] External Broker Backtest Host is healthy on http://127.0.0.1:4000." -ForegroundColor Green
+    }
 } else {
     Write-Host "   [FAIL] Frontend failed to pass readiness check." -ForegroundColor Red
     if (Test-Path $FrontendErrLog) {
@@ -766,10 +817,11 @@ Write-Host "`n==================================================================
 Write-Host "                    [SUCCESS] LUCID IS RUNNING and READY!                     " -ForegroundColor Green
 Write-Host "======================================================================" -ForegroundColor Green
 Write-Host ""
-Write-Host "  Investor Frontend:        http://localhost:3000" -ForegroundColor Cyan
-Write-Host "  Backend REST API:         http://localhost:8000" -ForegroundColor Cyan
-Write-Host "  Interactive Swagger Docs: http://localhost:8000/docs" -ForegroundColor Cyan
-Write-Host "  OpenAPI Schema:           http://localhost:8000/openapi.json" -ForegroundColor Cyan
+Write-Host "  Investor Frontend:          http://localhost:3000" -ForegroundColor Cyan
+Write-Host "  External Broker Backtester: http://127.0.0.1:4000" -ForegroundColor Cyan
+Write-Host "  Backend REST API:           http://localhost:8000" -ForegroundColor Cyan
+Write-Host "  Interactive Swagger Docs:   http://localhost:8000/docs" -ForegroundColor Cyan
+Write-Host "  OpenAPI Schema:             http://localhost:8000/openapi.json" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Default Demo Credentials:" -ForegroundColor White
 Write-Host "    Email    : developer@lucid.local" -ForegroundColor Yellow

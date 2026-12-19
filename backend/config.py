@@ -22,8 +22,14 @@ class Settings(BaseSettings):
     llm_daily_cost_budget_usd: float = 5.0
     llm_daily_user_limit: int = 200
 
-    # --- Market Data Provider ---
+    # --- Market Data Provider & Automated Price Sync Scheduler ---
     market_data_provider: str = "yfinance"
+    market_data_sync_enabled: bool = True
+    market_data_sync_interval_seconds: int = 3600  # Hourly intraday refresh + post-close EOD settlement
+    market_data_sync_chunk_size: int = 200
+    market_data_sync_lookback_days: int = 7
+    market_data_sync_eod_hour_ist: int = 15
+    market_data_sync_eod_minute_ist: int = 45
 
     # --- PostgreSQL 16 (Authoritative Relational Database) ---
     postgres_host: str = "127.0.0.1"

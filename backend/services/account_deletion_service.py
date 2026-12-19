@@ -17,6 +17,7 @@ try:
         AppUser,
         UserProfile,
         UserProfileVersion,
+        InvestorProfileDraft,
         UserPreference,
         UserConsent,
         UserVerificationCode,
@@ -58,6 +59,7 @@ except ImportError:
         AppUser,
         UserProfile,
         UserProfileVersion,
+        InvestorProfileDraft,
         UserPreference,
         UserConsent,
         UserVerificationCode,
@@ -499,10 +501,33 @@ def export_user_account_data(db: Session, user: AppUser) -> Dict[str, Any]:
             "holdings_count": len(holdings),
         })
 
+    # 8. Saved NLP Profile Drafts
+    drafts = (
+        db.query(InvestorProfileDraft)
+        .filter(InvestorProfileDraft.user_id == user_id)
+        .order_by(InvestorProfileDraft.created_at.desc())
+        .all()
+    )
+    drafts_data = [
+        {
+            "draft_id": str(d.draft_id),
+            "request_id": d.request_id,
+            "input_revision": d.input_revision,
+            "analysis_mode": d.analysis_mode,
+            "draft_status": d.draft_status,
+            "completion_status": d.completion_status,
+            "risk_assessment_status": d.risk_assessment_status,
+            "eligible_for_portfolio_generation": bool(d.eligible_for_portfolio_generation),
+            "created_at": d.created_at.isoformat() if d.created_at else None,
+            "confirmed_at": d.confirmed_at.isoformat() if d.confirmed_at else None,
+        }
+        for d in drafts
+    ]
+
     return {
         "export_metadata": {
             "application": "Lucid — Intelligent Portfolio Creation & Rebalancing Engine",
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "exported_at": datetime.now(timezone.utc).isoformat(),
             "user_id": str(user_id),
         },
@@ -514,6 +539,7 @@ def export_user_account_data(db: Session, user: AppUser) -> Dict[str, Any]:
         "risk_assessments": assessments_data,
         "portfolios": portfolios_data,
         "imported_portfolios": existing_data,
+        "profile_drafts": drafts_data,
     }
 
 
@@ -663,7 +689,10 @@ def delete_user_account(
         UserVerificationCode.user_id == user_id
     ).delete(synchronize_session=False)
 
-    # 10. Delete profile versions and user profile
+    # 10. Delete profile drafts, profile versions and user profile
+    db.query(InvestorProfileDraft).filter(
+        InvestorProfileDraft.user_id == user_id
+    ).delete(synchronize_session=False)
     db.query(UserProfileVersion).filter(
         UserProfileVersion.user_id == user_id
     ).delete(synchronize_session=False)
