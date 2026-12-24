@@ -1049,13 +1049,19 @@ def extract_sectors_detailed(
     preferred = preferred - excluded - soft_limits - lifted_exclusions
     excluded = excluded - lifted_exclusions
 
+    strict_only_cue = bool(
+        re.search(
+            r"\b(?:only|exclusively|solely|strictly|nothing\s+(?:but|except)|invest\s+only\s+in|include\s+only)\b",
+            lower_active,
+        )
+    )
     has_subsector_ambig = any(c.constraint_type == "subsector_exclusion" for c in conditional_constraints)
     if has_subsector_ambig and preferred:
         mode = SectorPreferenceMode.AMBIGUOUS
     elif preferred and excluded:
         mode = SectorPreferenceMode.MIXED_INCLUDE_AND_EXCLUDE
     elif preferred:
-        mode = SectorPreferenceMode.INCLUDE_ONLY
+        mode = SectorPreferenceMode.INCLUDE_ONLY if strict_only_cue else SectorPreferenceMode.PREFER_SELECTED
     elif excluded:
         mode = SectorPreferenceMode.EXCLUDE_SELECTED
     elif has_other_sectors_only:

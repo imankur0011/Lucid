@@ -47,9 +47,10 @@ class InMemoryRateLimiterMiddleware(BaseHTTPMiddleware):
             ("GET", "/api/v1/links/verify", 30, 60),
             # Portfolio generation — expensive AI + optimization
             ("POST", "/api/v1/portfolio-generation-requests", 20, 60),
+            # Legacy alias kept in case of older clients
             ("POST", "/api/v1/portfolios/generate", 15, 60),
-            # Chat assistant — LLM backed, protect from overuse
-            # Note: /api/v1/portfolios/{id}/chat — catch by suffix pattern checked in dispatch
+            # Chat assistant — LLM backed (/api/v1/chat and /api/v1/portfolios/{id}/chat)
+            ("POST", "/api/v1/chat", 30, 60),
             ("POST", "/api/v1/portfolios", 30, 60),
             # Backtesting runs — protect expensive multi-year historical simulations
             ("POST", "/api/v1/backtests", 15, 60),
@@ -81,7 +82,14 @@ class InMemoryRateLimiterMiddleware(BaseHTTPMiddleware):
         method = request.method.upper()
 
         for rule_method, rule_path, max_req, window_sec in self.rules:
-            if method == rule_method and path.startswith(rule_path):
+            is_chat_suffix = (
+                rule_method == "POST"
+                and rule_path == "/api/v1/chat"
+                and method == "POST"
+                and path.endswith("/chat")
+                and path.startswith("/api/v1/portfolios/")
+            )
+            if is_chat_suffix or (method == rule_method and path.startswith(rule_path)):
                 client_records = self._history.setdefault(client_ip, {})
                 timestamps = client_records.setdefault(rule_path, [])
 

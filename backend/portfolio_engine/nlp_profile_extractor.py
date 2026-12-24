@@ -999,15 +999,10 @@ def _invoke_llm_for_chunk(
         from agent.prompts import get_prompt_spec, escape_untrusted_text
 
     llm_governance.sync_from_settings(settings)
-    llm = get_llm()
+    llm = get_llm(user_id=user_id)
     if not llm:
         _, reason = llm_governance.is_available(user_id=user_id)
         return None, reason or "no_api_key_configured", "deterministic_structured_extractor"
-    if user_id:
-        allowed_u, reason_u = llm_governance.is_available(user_id=user_id)
-        if not allowed_u:
-            llm_governance.record_fallback(reason_u or "user_daily_llm_limit_exceeded")
-            return None, reason_u or "user_daily_llm_limit_exceeded", "deterministic_structured_extractor"
 
     used_model = str(getattr(llm, "model", None) or getattr(settings, "llm_model", "gemini-4-hydrogen") or "gemini-4-hydrogen")
     _t0 = _time.perf_counter()
@@ -1021,13 +1016,6 @@ def _invoke_llm_for_chunk(
             SystemMessage(content=prompt_spec.system_prompt),
             HumanMessage(content=safe_user_payload),
         ])
-        llm_governance.record_success(
-            resp,
-            node_name="nlp_profile_extractor",
-            model=used_model,
-            latency_ms=(_time.perf_counter() - _t0) * 1000.0,
-            user_id=user_id,
-        )
         raw = extract_llm_response_text(resp)
         clean_json = raw.strip()
         if clean_json.startswith("```"):
@@ -1036,6 +1024,14 @@ def _invoke_llm_for_chunk(
 
         parsed_raw = json.loads(clean_json)
         validated = _LLMExtractionPayload.model_validate(parsed_raw)
+        # Record success ONLY after JSON parsing and Pydantic validation pass (avoids double-counting failures)
+        llm_governance.record_success(
+            resp,
+            node_name="nlp_profile_extractor",
+            model=used_model,
+            latency_ms=(_time.perf_counter() - _t0) * 1000.0,
+            user_id=user_id,
+        )
         return validated, None, used_model
     except (json.JSONDecodeError, ValidationError, TypeError) as parse_exc:
         reason = "invalid_model_output"
@@ -1056,6 +1052,7 @@ def extract_investor_profile_nlp(
     input_revision: int = 1,
     analysis_mode: str = "replace",
     require_llm: bool = False,
+    user_id: Optional[str] = None,
 ) -> StructuredInvestorProfile:
     """
     Main stateless extraction pipeline:
@@ -1087,7 +1084,7 @@ def extract_investor_profile_nlp(
     llm_attempted = False
 
     for chunk in chunks:
-        payload, err_reason, model_name = _invoke_llm_for_chunk(chunk)
+        payload, err_reason, model_name = _invoke_llm_for_chunk(chunk, user_id=user_id)
         if model_name != "deterministic_structured_extractor":
             llm_attempted = True
             used_model = model_name
@@ -1364,6 +1361,11 @@ def extract_investor_profile_nlp(
         det_profile.fiduciary_audit_notes = _sanitize_unsupported_claims(det_profile.fiduciary_audit_notes, det_warnings)
         det_profile.validation_warnings = det_warnings
         det_profile.extraction_method = used_model
+        try:
+            from backend.agent.prompts import get_prompt_spec as _gps
+        except ImportError:
+            from agent.prompts import get_prompt_spec as _gps
+        _nlp_spec = _gps("nlp_profile_extractor")
         det_profile.extraction_metadata.update(
             {
                 "llm_used": True,
@@ -1372,6 +1374,7 @@ def extract_investor_profile_nlp(
                 "chunks_total": len(chunks),
                 "chunks_succeeded": len(chunk_payloads),
                 "chunk_errors": chunk_errors,
+                **_nlp_spec.metadata(),
             }
         )
         evaluate_completeness_and_clarifications(det_profile)

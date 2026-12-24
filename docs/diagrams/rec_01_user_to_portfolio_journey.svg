@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="920" viewBox="0 0 1400 920">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#526277"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#142A3B" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="920" fill="#F7F6F1"/>
+  <rect x="0" y="0" width="1400" height="68" fill="#142A3B"/>
+  <text x="40" y="30" font-family="Georgia, 'Charter', serif" font-size="20" font-weight="700" fill="#FFFFFF">Diagram 1 — Complete User-to-Portfolio Recommendation Journey</text>
+  <text x="40" y="51" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#A7E6CE">End-to-end execution path verified against Lucid source code (main @ 8c7ef1f + audit fixes)</text>
+  <line x1="340" y1="145" x2="380" y2="145" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="680" y1="145" x2="720" y2="145" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1020" y1="145" x2="1060" y2="145" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1210" y1="200" x2="1210" y2="245" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1210" y1="245" x2="190" y2="245" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="190" y1="245" x2="190" y2="290" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="340" y1="348" x2="380" y2="348" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="680" y1="348" x2="720" y2="348" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1020" y1="348" x2="1060" y2="348" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1210" y1="405" x2="1210" y2="452" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1210" y1="452" x2="300" y2="452" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="300" y1="452" x2="300" y2="500" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="480" y1="560" x2="520" y2="560" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="880" y1="560" x2="920" y2="560" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1100" y1="620" x2="1100" y2="660" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1100" y1="660" x2="700" y2="660" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="700" y1="660" x2="700" y2="700" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+  
+      <g>
+        <rect x="40" y="90" width="300" height="110" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="110" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">STEP 1</text>
+        <text x="54" y="130" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">User Input</text>
+        <text x="54" y="150" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="54" dy="0">OnboardingWizard.tsx</tspan><tspan x="54" dy="16">Plain-English text OR</tspan><tspan x="54" dy="16">6-step guided form</tspan></text>
+      </g>
+
+      <g>
+        <rect x="380" y="90" width="300" height="110" rx="12" fill="#FFFFFF" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="394" y="110" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">STEP 2 · PT-07</text>
+        <text x="394" y="130" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">NLP Extraction</text>
+        <text x="394" y="150" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="394" dy="0">POST /profile/extract-from-text</tspan><tspan x="394" dy="16">Normalizers + Gemini 4 Hydrogen</tspan><tspan x="394" dy="16">(&lt;=2,400 char chunks)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="720" y="90" width="300" height="110" rx="12" fill="#FFFFFF" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="734" y="110" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">STEP 3</text>
+        <text x="734" y="130" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Investor Profile Draft</text>
+        <text x="734" y="150" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="734" dy="0">investor_profile_drafts (JSONB)</tspan><tspan x="734" dy="16">Age vs horizon, evidence spans,</tspan><tspan x="734" dy="16">undecided/conflict detection</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1060" y="90" width="300" height="110" rx="12" fill="#EDF4F1" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1074" y="110" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">STEP 4</text>
+        <text x="1074" y="130" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Deterministic Risk Score</text>
+        <text x="1074" y="150" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="1074" dy="0">risk_assessments.py / suitability</tspan><tspan x="1074" dy="16">Tolerance vs Capacity caps</tspan><tspan x="1074" dy="16">(very_conservative .. aggressive)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="40" y="290" width="300" height="115" rx="12" fill="#FFFFFF" stroke="#C7C2B4" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="310" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">STEP 5</text>
+        <text x="54" y="330" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">NSE / BSE Universe</text>
+        <text x="54" y="350" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">CandidateUniverseSelector</tspan><tspan x="54" dy="16">2,637 securities / 2,709 listings</tspan><tspan x="54" dy="16">(SQL active + batch latest price)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="380" y="290" width="300" height="115" rx="12" fill="#FFFFFF" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="394" y="310" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">STEP 6</text>
+        <text x="394" y="330" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Filtering &amp; Ranking</text>
+        <text x="394" y="350" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="394" dy="0">Exclusions + optional allowlist</tspan><tspan x="394" dy="16">Freshness &lt;=14d, ADTV &gt;=10k</tspan><tspan x="394" dy="16">Turnover &gt;=₹25L -&gt; Top 6..20</tspan></text>
+      </g>
+
+      <g>
+        <rect x="720" y="290" width="300" height="115" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="734" y="310" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">STEP 7 · PT-01..04</text>
+        <text x="734" y="330" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">4 Specialist Analysts</text>
+        <text x="734" y="350" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="734" dy="0">Sequential: Macro -&gt; Market -&gt;</tspan><tspan x="734" dy="16">Fundamental -&gt; News &amp; Filings</tspan><tspan x="734" dy="16">(DB tools + 1 Gemini call each)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1060" y="290" width="300" height="115" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1074" y="310" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">STEP 8 · PT-05..06</text>
+        <text x="1074" y="330" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">Strategist &amp; Critic</text>
+        <text x="1074" y="350" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="1074" dy="0">analyst_node -&gt; critic_node</tspan><tspan x="1074" dy="16">Bounded rework loop if needed</tspan><tspan x="1074" dy="16">(advisory prose; never sets wt%)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="120" y="500" width="360" height="120" rx="12" fill="#EEF4FA" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="134" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">STEP 9 · DETERMINISTIC</text>
+        <text x="134" y="540" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">SciPy SLSQP Optimizer</text>
+        <text x="134" y="560" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="134" dy="0">min 0.5*λ*wᵀΣw - μᵀw</tspan><tspan x="134" dy="16">Σw=1, stock/sector caps (hard&lt;=25%/40%)</tspan><tspan x="134" dy="16">Fallback: sector water-filling</tspan></text>
+      </g>
+
+      <g>
+        <rect x="520" y="500" width="360" height="120" rx="12" fill="#EDF4F1" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="534" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">STEP 10 · EXCHANGE RULE</text>
+        <text x="534" y="540" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Whole-Share Floor Sizing</text>
+        <text x="534" y="560" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="534" dy="0">shares = floor(target_amt / price)</tspan><tspan x="534" dy="16">Residual INR stays in cash reserve</tspan><tspan x="534" dy="16">Zero fractional shares</tspan></text>
+      </g>
+
+      <g>
+        <rect x="920" y="500" width="360" height="120" rx="12" fill="#FDF7EA" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="934" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">STEP 11 · DUAL GATE</text>
+        <text x="934" y="540" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Validation &amp; Moderator</text>
+        <text x="934" y="560" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="934" dy="0">PortfolioValidator +</tspan><tspan x="934" dy="16">critic_final_validation_tool (+0.05%)</tspan><tspan x="934" dy="16">moderator_explanation_node (det)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="260" y="700" width="880" height="110" rx="12" fill="#285C4D" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="274" y="720" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">STEP 12 · PERSISTENCE &amp; PRESENTATION</text>
+        <text x="274" y="740" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">PostgreSQL ACID Commit + Investor UI</text>
+        <text x="274" y="760" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="274" dy="0">Writes portfolio_versions, portfolio_version_constraints, portfolio_security_decisions (selected), validation runs/results, explanations</tspan><tspan x="274" dy="16">Rendered via REST API in HoldingsView, ExplainabilityView, StockWhyModal, BacktestingWorkspace &amp; Broker Host (:4000)</tspan></text>
+      </g>
+  <rect x="0" y="878" width="1400" height="42" fill="#EFECE4"/>
+  <text x="40" y="903" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#3F4E5F">Clarification loop returns incomplete/conflicting drafts from Step 3 -&gt; Step 2 (analysis_mode='continue'). Failures at suitability, critic, optimizer, or final validator abort safely to persistence_node (HTTP 422).</text>
+</svg>

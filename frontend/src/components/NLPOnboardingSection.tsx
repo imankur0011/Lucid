@@ -405,7 +405,9 @@ export function NLPOnboardingSection({
   const isEligible = Boolean(extractedResult?.eligible_for_portfolio_generation);
   const activeModelDisplay = extractedResult?.extraction_metadata?.llm_used
     ? `${(extractedResult.extraction_metadata.llm_model || "GEMINI 4 HYDROGEN").toUpperCase()} • AI-ASSISTED PROFILING`
-    : "GEMINI 4 HYDROGEN (XHIGH) • AI-ASSISTED INVESTOR PROFILING";
+    : extractedResult
+      ? "DETERMINISTIC RULE ENGINE • NO LLM CALL USED"
+      : "AI-ASSISTED + DETERMINISTIC • NATURAL LANGUAGE PROFILING";
 
   const openManualEditor = () => {
     if (!p) return;

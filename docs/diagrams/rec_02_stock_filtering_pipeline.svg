@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="820" viewBox="0 0 1400 820">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#526277"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#142A3B" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="820" fill="#F7F6F1"/>
+  <rect x="0" y="0" width="1400" height="68" fill="#142A3B"/>
+  <text x="40" y="30" font-family="Georgia, 'Charter', serif" font-size="20" font-weight="700" fill="#FFFFFF">Diagram 2 — Stock Filtering &amp; Screening Pipeline (Live DB Counts)</text>
+  <text x="40" y="51" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#A7E6CE">CandidateUniverseSelector.select_eligible_candidates() -&gt; rank_and_select_candidates() -&gt; Feasibility &amp; Critic Gates</text>
+  <line x1="340" y1="155" x2="380" y2="155" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="680" y1="155" x2="720" y2="155" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1020" y1="155" x2="1060" y2="155" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1210" y1="215" x2="1210" y2="250" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1210" y1="250" x2="190" y2="250" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="190" y1="250" x2="190" y2="285" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="340" y1="345" x2="380" y2="345" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="680" y1="345" x2="720" y2="345" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1020" y1="345" x2="1060" y2="345" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1210" y1="405" x2="1210" y2="450" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1210" y1="450" x2="390" y2="450" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="390" y1="450" x2="390" y2="495" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="660" y1="557" x2="740" y2="557" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+  
+      <g>
+        <rect x="40" y="95" width="300" height="120" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="115" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">INPUT (SQL)</text>
+        <text x="54" y="135" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">Active Securities</text>
+        <text x="54" y="155" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="54" dy="0">securities.security_status='active'</tspan><tspan x="54" dy="16">Live DB (2026-12-24): 2,637 equities</tspan><tspan x="54" dy="16">2,709 listings (2,603 NSE act, 72 BSE act,</tspan><tspan x="54" dy="16">34 NSE suspended)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="380" y="95" width="300" height="120" rx="12" fill="#FFFFFF" stroke="#C7C2B4" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="394" y="115" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">FILTER 1</text>
+        <text x="394" y="135" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Primary Listing</text>
+        <text x="394" y="155" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="394" dy="0">Order: active &gt; NSE &gt; non-numeric &gt; alpha</tspan><tspan x="394" dy="16">Deduplicates 72 dual-listed stocks</tspan><tspan x="394" dy="16">Reject: INACTIVE_SECURITY</tspan><tspan x="394" dy="16">(34 suspended NSE-only)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="720" y="95" width="300" height="120" rx="12" fill="#FFFFFF" stroke="#A91D1D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="734" y="115" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">FILTER 2</text>
+        <text x="734" y="135" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">User Stock Exclusions</text>
+        <text x="734" y="155" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="734" dy="0">Matches ISIN, ALL listing symbols</tspan><tspan x="734" dy="16">(NSE + BSE scrip codes), security_name,</tspan><tspan x="734" dy="16">company legal/common name</tspan><tspan x="734" dy="16">Reject: USER_EXCLUDED_SECURITY</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1060" y="95" width="300" height="120" rx="12" fill="#FFFFFF" stroke="#A91D1D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1074" y="115" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">FILTER 3</text>
+        <text x="1074" y="135" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Sector Excl / Allowlist</text>
+        <text x="1074" y="155" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="1074" dy="0">SECTOR_EXCLUSION_ALIASES (IT, Banking...)</tspan><tspan x="1074" dy="16">Optional strict INCLUDE_ONLY allowlist</tspan><tspan x="1074" dy="16">Unspecified = ZERO restriction</tspan><tspan x="1074" dy="16">Reject: USER_EXCLUDED_SECTOR / OUTSIDE</tspan></text>
+      </g>
+
+      <g>
+        <rect x="40" y="285" width="300" height="120" rx="12" fill="#FFFFFF" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="305" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">FILTER 4</text>
+        <text x="54" y="325" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Price &amp; Freshness</text>
+        <text x="54" y="345" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">price_date &lt;= as_of_date (no leak)</tspan><tspan x="54" dy="16">close_price &gt; 0 &amp; age_days &lt;= 14d</tspan><tspan x="54" dy="16">Reject: MISSING_PRICE / STALE_PRICE</tspan></text>
+      </g>
+
+      <g>
+        <rect x="380" y="285" width="300" height="120" rx="12" fill="#FFFFFF" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="394" y="305" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">FILTER 5</text>
+        <text x="394" y="325" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Liquidity Tiers</text>
+        <text x="394" y="345" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="394" dy="0">T1: &gt;=100k sh &amp; &gt;=₹1Cr | T2: &gt;=25k &amp; &gt;=₹25L</tspan><tspan x="394" dy="16">T3: &gt;=5k sh &amp; &gt;=₹5L | T4: Restricted</tspan><tspan x="394" dy="16">Default allowed: T1, T2, T3</tspan><tspan x="394" dy="16">Reject: TIER_RESTRICTED</tspan></text>
+      </g>
+
+      <g>
+        <rect x="720" y="285" width="300" height="120" rx="12" fill="#FFFFFF" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="734" y="305" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">FILTER 6</text>
+        <text x="734" y="325" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">ADTV &amp; Turnover Floors</text>
+        <text x="734" y="345" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="734" dy="0">avg_30d_vol &gt;= 10,000 shares</tspan><tspan x="734" dy="16">avg_30d_vol × close &gt;= ₹25,00,000</tspan><tspan x="734" dy="16">(Lucid internal liquidity policy)</tspan><tspan x="734" dy="16">Reject: LOW_LIQUIDITY / LOW_TURNOVER</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1060" y="285" width="300" height="120" rx="12" fill="#EDF4F1" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1074" y="305" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">RANK &amp; SLICE</text>
+        <text x="1074" y="325" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Pool Trim (6..20 Stocks)</text>
+        <text x="1074" y="345" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="1074" dy="0">0.65×goal + 0.30×prompt (word-bound.)</tspan><tspan x="1074" dy="16">+ 0.05×sentiment + 0.15×pref_sector</tspan><tspan x="1074" dy="16">Tie-break: (-alpha, symbol)</tspan><tspan x="1074" dy="16">Greedy cap: max(2, int(k*0.35))/sector</tspan></text>
+      </g>
+
+      <g>
+        <rect x="120" y="495" width="540" height="125" rx="12" fill="#EEF4FA" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="134" y="515" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">GATE 7 · feasibility.py</text>
+        <text x="134" y="535" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Portfolio Feasibility Check</text>
+        <text x="134" y="555" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="134" dy="0">capital &gt;= ₹1,000 (POL-MINCAP-01)</tspan><tspan x="134" dy="16">len(candidates) &gt;= ceil(100 / effective_max_stock_pct)</tspan><tspan x="134" dy="16">unique_sectors &gt;= max(2, ceil(100 / effective_max_sector_pct))</tspan><tspan x="134" dy="16">Fail -&gt; HTTP 422 (no fake static basket fallback!)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="740" y="495" width="540" height="125" rx="12" fill="#FDF2F2" stroke="#A91D1D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="754" y="515" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">GATE 8 · critic_fiduciary_audit_tool</text>
+        <text x="754" y="535" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Critic Hard Financial Filters</text>
+        <text x="754" y="555" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="754" dy="0">len(candidates) &gt;= 3 &amp; unique_sectors &gt;= 2</tspan><tspan x="754" dy="16">ROE &gt;= 0% (POL-ROE-01) · Non-financial D/E &lt;= 2.50 (POL-LEVERAGE-01)</tspan><tspan x="754" dy="16">Governance/news flags currently log advisory warnings</tspan><tspan x="754" dy="16">REWORK_REQUIRED drops bad tickers; BLOCKED_VIOLATION aborts</tspan></text>
+      </g>
+
+      <g>
+        <rect x="120" y="665" width="1160" height="75" rx="12" fill="#FAF9F5" stroke="#C7C2B4" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="134" y="685" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">EXCLUSION AUDIT TRAIL</text>
+        <text x="134" y="705" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#3F4E5F">Tracked in memory + JSONB sample (portfolio_versions.generation_context.universe_exclusion_audit)</text>
+        <text x="134" y="725" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="134" dy="0">Summary counts for all excluded reasons + sample[:25]. Note: rank-trimmed candidates and rejected rows are NOT inserted into portfolio_security_decisions (only 'selected' rows are written).</tspan></text>
+      </g>
+  <rect x="0" y="778" width="1400" height="42" fill="#EFECE4"/>
+  <text x="40" y="803" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#3F4E5F">Live DB note (2026-12-24): 1,892 of 2,637 companies carry sector='General' (unmapped beyond index CSVs), and fundamental_metrics covers 61 securities (remaining tickers fall back to EQUITY_FACTORS / neutral baselines).</text>
+</svg>

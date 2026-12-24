@@ -181,6 +181,7 @@ class AgentMessage(StrictModel):
 class SuitabilityOutput(AgentOutputBase):
     """Evaluates whether the proposed strategy matches investor capacity, willingness, and horizon."""
     investor_risk_profile: Literal[
+        "VERY_CONSERVATIVE",
         "CONSERVATIVE",
         "MODERATE",
         "GROWTH",

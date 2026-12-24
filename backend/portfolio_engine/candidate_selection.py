@@ -22,17 +22,55 @@ except ImportError:
     from market_data.quality import verify_listing_freshness
     from portfolio_engine.factors import get_equity_factors, determine_optimal_holding_count
 
-# Maps user-facing NLP sector labels to authoritative DB Sector names/codes
+# Maps user-facing NLP sector labels & shorthand aliases to authoritative DB Sector names/codes
 SECTOR_EXCLUSION_ALIASES: Dict[str, Set[str]] = {
     "FINANCIAL SERVICES": {"FINANCIALS", "BANKING & FINANCIAL SERVICES"},
+    "FINANCIALS": {"FINANCIALS", "BANKING & FINANCIAL SERVICES"},
     "BANKING": {"FINANCIALS", "BANKING & FINANCIAL SERVICES"},
+    "BANKS": {"FINANCIALS", "BANKING & FINANCIAL SERVICES"},
+    "BANK": {"FINANCIALS", "BANKING & FINANCIAL SERVICES"},
+    "INFORMATION TECHNOLOGY": {"TECH", "INFORMATION TECHNOLOGY"},
+    "IT": {"TECH", "INFORMATION TECHNOLOGY"},
+    "TECH": {"TECH", "INFORMATION TECHNOLOGY"},
+    "TECHNOLOGY": {"TECH", "INFORMATION TECHNOLOGY"},
+    "HEALTHCARE & PHARMACEUTICALS": {"HEALTH", "HEALTHCARE & PHARMACEUTICALS"},
+    "HEALTHCARE": {"HEALTH", "HEALTHCARE & PHARMACEUTICALS"},
+    "PHARMA": {"HEALTH", "HEALTHCARE & PHARMACEUTICALS"},
+    "PHARMACEUTICALS": {"HEALTH", "HEALTHCARE & PHARMACEUTICALS"},
+    "FAST MOVING CONSUMER GOODS": {"FMCG", "FAST MOVING CONSUMER GOODS"},
+    "FMCG": {"FMCG", "FAST MOVING CONSUMER GOODS"},
     "AUTOMOBILE & ANCILLARIES": {"AUTO", "AUTOMOTIVE"},
+    "AUTOMOTIVE": {"AUTO", "AUTOMOTIVE"},
     "AUTO": {"AUTO", "AUTOMOTIVE"},
     "ENERGY & POWER": {"ENERGY", "ENERGY & PETROCHEMICALS", "POWER", "POWER & UTILITIES"},
     "ENERGY": {"ENERGY", "ENERGY & PETROCHEMICALS", "POWER", "POWER & UTILITIES"},
+    "OIL": {"ENERGY", "ENERGY & PETROCHEMICALS"},
+    "OIL & GAS": {"ENERGY", "ENERGY & PETROCHEMICALS"},
+    "POWER": {"POWER", "POWER & UTILITIES"},
+    "UTILITIES": {"POWER", "POWER & UTILITIES"},
     "TELECOMMUNICATION": {"TELECOM", "TELECOMMUNICATIONS"},
+    "TELECOM": {"TELECOM", "TELECOMMUNICATIONS"},
     "CONSTRUCTION & INFRASTRUCTURE": {"INFRA", "INFRASTRUCTURE & CAPITAL GOODS", "REALTY", "REAL ESTATE & INFRASTRUCTURE"},
+    "INFRA": {"INFRA", "INFRASTRUCTURE & CAPITAL GOODS"},
+    "INFRASTRUCTURE": {"INFRA", "INFRASTRUCTURE & CAPITAL GOODS"},
+    "REALTY": {"REALTY", "REAL ESTATE & INFRASTRUCTURE"},
+    "REAL ESTATE": {"REALTY", "REAL ESTATE & INFRASTRUCTURE"},
+    "METALS": {"METALS", "METALS & MINING"},
+    "MINING": {"METALS", "METALS & MINING"},
+    "CHEMICALS": {"CHEMICALS", "SPECIALTY CHEMICALS"},
+    "CONSUMER DISCRETIONARY": {"CONSUMER", "CONSUMER DISCRETIONARY"},
+    "SERVICES & LOGISTICS": {"SERVICES", "SERVICES & LOGISTICS"},
 }
+
+
+def _expand_sector_terms(raw_sectors: Optional[List[str]]) -> Set[str]:
+    expanded: Set[str] = set()
+    for s in (raw_sectors or []):
+        s_up = (s or "").strip().upper()
+        if s_up:
+            expanded.add(s_up)
+            expanded.update(SECTOR_EXCLUSION_ALIASES.get(s_up, set()))
+    return expanded
 
 
 class LiquidityTier(str, Enum):
@@ -58,6 +96,9 @@ class CandidateUniverseSelector:
         self,
         excluded_sectors: Optional[List[str]] = None,
         excluded_instruments: Optional[List[str]] = None,
+        preferred_sectors: Optional[List[str]] = None,
+        included_sectors_only: Optional[List[str]] = None,
+        sector_preference_mode: Optional[str] = None,
         as_of_date: Optional[date] = None,
         min_avg_volume: int = 10000,
         min_daily_turnover: float = 2500000.0,
@@ -65,20 +106,19 @@ class CandidateUniverseSelector:
         allowed_tiers: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """
-        Queries all active securities, filters against exclusions,
-        verifies market data freshness, ADTV liquidity, and daily turnover thresholds.
-        Maintains structured audit records of every exclusion.
+        Queries all active securities, filters against exclusions (and optional strict
+        include-only sector allowlist), verifies market data freshness, ADTV liquidity,
+        and daily turnover thresholds. Unspecified sector/stock preferences apply zero
+        investor-specific restrictions. Maintains structured audit records of every exclusion.
         """
         self.exclusion_records = []
         self.exclusion_summary = {}
 
-        ex_sectors: Set[str] = set()
-        for s in (excluded_sectors or []):
-            s_up = s.strip().upper()
-            if s_up:
-                ex_sectors.add(s_up)
-                ex_sectors.update(SECTOR_EXCLUSION_ALIASES.get(s_up, set()))
-        ex_instruments: Set[str] = {i.strip().upper() for i in (excluded_instruments or [])}
+        ex_sectors: Set[str] = _expand_sector_terms(excluded_sectors)
+        allow_only_sectors: Set[str] = _expand_sector_terms(included_sectors_only)
+        if not allow_only_sectors and (sector_preference_mode or "").upper() == "INCLUDE_ONLY" and preferred_sectors:
+            allow_only_sectors = _expand_sector_terms(preferred_sectors)
+        ex_instruments: Set[str] = {i.strip().upper() for i in (excluded_instruments or []) if (i or "").strip()}
         target_tiers: Set[str] = set(
             allowed_tiers
             if allowed_tiers is not None
@@ -93,12 +133,15 @@ class CandidateUniverseSelector:
         vol_cutoff = target_date - timedelta(days=35)
         now_iso = datetime.now().isoformat()
 
-        # Grouped 30-day average trading volume
+        # Grouped 30-day average trading volume (bounded by target_date to avoid look-ahead)
         avg_vols: Dict[Any, float] = {}
         try:
             vol_rows = (
                 self.db.query(MarketPrice.listing_id, func.avg(MarketPrice.volume))
-                .filter(MarketPrice.price_date >= vol_cutoff)
+                .filter(
+                    MarketPrice.price_date >= vol_cutoff,
+                    MarketPrice.price_date <= target_date,
+                )
                 .group_by(MarketPrice.listing_id)
                 .all()
             )
@@ -109,7 +152,7 @@ class CandidateUniverseSelector:
         securities = (
             self.db.query(Security)
             .options(
-                selectinload(Security.listings),
+                selectinload(Security.listings).joinedload(InstrumentListing.exchange),
                 joinedload(Security.company)
                 .selectinload(Company.industries)
                 .joinedload(CompanyIndustry.industry)
@@ -120,7 +163,7 @@ class CandidateUniverseSelector:
         )
         self.last_initial_universe_size = len(securities)
 
-        # Batch-load latest (price_date, close_price) per listing to avoid 2,600+ N+1 queries
+        # Batch-load latest (price_date, close_price) per listing bounded by target_date
         latest_price_map: Dict[Any, Any] = {}
         try:
             max_date_subq = (
@@ -128,6 +171,7 @@ class CandidateUniverseSelector:
                     MarketPrice.listing_id,
                     func.max(MarketPrice.price_date).label("max_date"),
                 )
+                .filter(MarketPrice.price_date <= target_date)
                 .group_by(MarketPrice.listing_id)
                 .subquery()
             )
@@ -179,15 +223,28 @@ class CandidateUniverseSelector:
 
             sym = (listing.symbol or "").upper()
 
-            # Check instrument exclusions by ISIN, symbol, or name
+            # Check instrument exclusions by ISIN, ANY listing symbol (NSE or BSE scrip), security name, or company legal/common name
+            all_symbols = {(lst.symbol or "").upper() for lst in (sec.listings or []) if lst.symbol}
+            comp = sec.company
+            comp_names = {
+                n.strip().upper()
+                for n in (
+                    sec.security_name,
+                    getattr(comp, "legal_name", None) if comp else None,
+                    getattr(comp, "common_name", None) if comp else None,
+                )
+                if n
+            }
             if sec.isin and sec.isin.upper() in ex_instruments:
                 _record_exclusion(sec_id, sym, "USER_EXCLUDED_SECURITY", sec.isin, "excluded_by_investor")
                 continue
-            if sym and sym in ex_instruments:
-                _record_exclusion(sec_id, sym, "USER_EXCLUDED_SECURITY", sym, "excluded_by_investor")
+            matched_sym_excl = all_symbols & ex_instruments
+            if matched_sym_excl:
+                _record_exclusion(sec_id, sym, "USER_EXCLUDED_SECURITY", sorted(matched_sym_excl)[0], "excluded_by_investor")
                 continue
-            if sec.security_name and sec.security_name.upper() in ex_instruments:
-                _record_exclusion(sec_id, sym, "USER_EXCLUDED_SECURITY", sec.security_name, "excluded_by_investor")
+            matched_name_excl = comp_names & ex_instruments
+            if matched_name_excl:
+                _record_exclusion(sec_id, sym, "USER_EXCLUDED_SECURITY", sorted(matched_name_excl)[0], "excluded_by_investor")
                 continue
 
             # Check company sector
@@ -206,6 +263,10 @@ class CandidateUniverseSelector:
 
             if sector_code.upper() in ex_sectors or sector_name.upper() in ex_sectors:
                 _record_exclusion(sec_id, sym, "USER_EXCLUDED_SECTOR", sector_name, "excluded_by_investor_policy")
+                continue
+
+            if allow_only_sectors and (sector_code.upper() not in allow_only_sectors and sector_name.upper() not in allow_only_sectors):
+                _record_exclusion(sec_id, sym, "OUTSIDE_ALLOWED_SECTORS", sector_name, "strict_include_only_allowlist")
                 continue
 
             # Verify market price freshness and existence (use batch lookup when populated)
@@ -300,11 +361,12 @@ class CandidateUniverseSelector:
         user_prompt: str = "",
         news_sentiment: float = 0.25,
         prioritized_security_ids: Optional[Set[uuid.UUID]] = None,
+        preferred_sectors: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Scores and ranks eligible candidates based on multi-factor goal alignment,
-        natural language prompt sentiment, and SEBI sector diversification constraints.
-        Returns top `target_count` candidates.
+        natural language prompt sentiment, optional preferred sectors (soft tilt only),
+        and Lucid sector diversification constraints. Returns top `target_count` candidates.
         """
         if not candidates or len(candidates) <= target_count:
             # If candidate universe is small, return all enriched
@@ -316,6 +378,7 @@ class CandidateUniverseSelector:
         goal = (goal_type or "").lower()
         risk = (risk_category or "").lower()
         prompt_lower = (user_prompt or "").lower()
+        pref_sectors_expanded = _expand_sector_terms(preferred_sectors)
 
         scored_candidates = []
         for cand in candidates:
@@ -335,11 +398,17 @@ class CandidateUniverseSelector:
                 if len(part) > 3:
                     keywords.add(part)
 
-            prompt_matches = sum(1 for kw in keywords if kw in prompt_lower)
+            # Use word-boundary matching so short keywords ('it', 'ai', 'auto') never falsely match inside unrelated words
+            prompt_matches = sum(
+                1 for kw in keywords
+                if kw and re.search(r"\b" + re.escape(kw) + r"\b", prompt_lower)
+            )
             # If explicit ticker or primary company name in prompt, prioritize strongly
             prompt_tokens = set(re.findall(r"[a-z0-9&]+", prompt_lower))
             exact_match = (sym.lower() in prompt_tokens) or any(
-                part in prompt_lower for part in [sym.lower(), c_name] if len(part) > 4
+                bool(re.search(r"\b" + re.escape(part) + r"\b", prompt_lower))
+                for part in [sym.lower(), c_name]
+                if len(part) > 4
             )
             prompt_score = 1.0 if exact_match else min(prompt_matches * 0.35, 0.85)
 
@@ -377,14 +446,23 @@ class CandidateUniverseSelector:
                 cagr_norm = min(cagr / 0.22, 1.0)
                 goal_score = 0.40 * roe_norm + 0.30 * beta_norm + 0.30 * cagr_norm
 
-            # 3. News Sentiment adjustment (slight cyclical boost for high beta if positive news)
-            sentiment_adj = (news_sentiment * 0.05) if beta > 1.1 else 0.0
+            # 3. News Sentiment adjustment (cyclical tilt for higher-beta stocks; applied cleanly once)
+            sentiment_adj = max(-1.0, min(float(news_sentiment), 1.0)) if beta > 1.1 else 0.0
 
-            # 4. Composite Alpha Score (Range: 0.0 to 1.0; explicit prompt mentions receive priority lift)
+            # Soft preferred-sector ranking boost (never excludes other eligible sectors)
+            pref_sector_bonus = 0.0
+            if pref_sectors_expanded and (
+                cand.get("sector_code", "").upper() in pref_sectors_expanded
+                or sec_name.upper() in pref_sectors_expanded
+            ):
+                pref_sector_bonus = 0.15
+
+            # 4. Composite Alpha Score (explicit prompt mentions & rebalancing retain priority lift)
             composite_score = (
                 0.65 * goal_score
                 + 0.30 * prompt_score
                 + 0.05 * sentiment_adj
+                + pref_sector_bonus
             )
             if exact_match:
                 composite_score += 1.25
@@ -400,8 +478,8 @@ class CandidateUniverseSelector:
             cand_copy["fundamental_factors"] = factors
             scored_candidates.append(cand_copy)
 
-        # Sort candidates strictly by composite alpha score descending
-        scored_candidates.sort(key=lambda x: x["alpha_score"], reverse=True)
+        # Deterministic sort by composite alpha score descending, then symbol ascending for reproducible ties
+        scored_candidates.sort(key=lambda x: (-x["alpha_score"], x.get("symbol", "")))
 
         # 5. Greedy Selection with Fiduciary Diversification Constraints
         # Guardrail: Maximum 35% of candidates from any single sector (to comply with Lucid 40% sector risk policy)

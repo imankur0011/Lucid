@@ -1,6 +1,8 @@
 # Lucid — Complete Agent Architecture & LangGraph Multi-Agent Specification
 
-**Document Version:** 2026.11-v2.0  
+> **2026-12-24 Audit Addendum (`2026.12-v2.8`):** Verified directly against `backend/agent/graph.py`, `nodes.py`, `prompts.py`, and `tools.py`: all 13 nodes run **strictly sequentially** (zero parallel branches) using **hybrid shortlist-then-batched-LLM** execution (typically 6 batched Gemini calls, 0 per-stock calls). See [`LUCID_END_TO_END_STOCK_RECOMMENDATION_EXPLAINED.md`](LUCID_END_TO_END_STOCK_RECOMMENDATION_EXPLAINED.md), [`LUCID_COMPLETE_LLM_PROMPT_CATALOG.md`](LUCID_COMPLETE_LLM_PROMPT_CATALOG.md) (verbatim `PROMPT_REGISTRY`), and Diagrams 3–5 (`docs/diagrams/rec_03..rec_05.png`). Recent audit fixes: `critic_node` escapes `<UNTRUSTED_GOVERNANCE_FLAGS>` & passes `N/A` (bank D/E + missing ratios); `analyst_node` escapes `<UNTRUSTED_NEWS_SUMMARY>` & includes `goal_type` + fundamental AI finding; `suitability_assessment_tool` preserves `VERY_CONSERVATIVE` & reads `policy.py` caps.
+
+**Document Version:** 2026.11-v2.0 (with `2026.12-v2.8` addendum above)  
 **Authoritative Date:** 2026-11-08  
 **Target Audience:** AI/ML Engineers, Quantitative Strategists, Software Architects, Security & Fiduciary Auditors  
 **Scope:** Architectural specification, graph topology, state schema, and node execution mechanics of the Lucid Multi-Agent Portfolio Reasoning System.

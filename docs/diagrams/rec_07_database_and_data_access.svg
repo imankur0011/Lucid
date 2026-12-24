@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="820" viewBox="0 0 1400 820">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#526277"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#142A3B" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="820" fill="#F7F6F1"/>
+  <rect x="0" y="0" width="1400" height="68" fill="#142A3B"/>
+  <text x="40" y="30" font-family="Georgia, 'Charter', serif" font-size="20" font-weight="700" fill="#FFFFFF">Diagram 7 — PostgreSQL Database &amp; Agent Data Access Map (72 Tables)</text>
+  <text x="40" y="51" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#A7E6CE">Verified against portfolio_dev (2026-12-24, Alembic head d3f7a1b9e2c4) · Solid = Active Read/Write · Dashed = Dead/Unused Table</text>
+  <line x1="420" y1="160" x2="510" y2="170" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="420" y1="310" x2="510" y2="315" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="420" y1="455" x2="510" y2="465" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="420" y1="425" x2="510" y2="340" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="840" y1="170" x2="940" y2="220" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="840" y1="318" x2="940" y2="260" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="840" y1="475" x2="940" y2="305" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1145" y1="345" x2="1145" y2="400" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1145" y1="570" x2="1145" y2="610" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+  
+      <g>
+        <rect x="40" y="95" width="380" height="120" rx="12" fill="#FFFFFF" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="115" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">INVESTOR &amp; PROFILE TABLES</text>
+        <text x="54" y="135" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Identity &amp; Suitability</text>
+        <text x="54" y="155" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">app_users, user_profiles, user_profile_versions</tspan><tspan x="54" dy="16">financial_goals, risk_questions/options</tspan><tspan x="54" dy="16">risk_assessments, risk_assessment_answers</tspan><tspan x="54" dy="16">investor_profile_drafts (JSONB)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="40" y="245" width="380" height="130" rx="12" fill="#FFFFFF" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="265" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">SECURITY MASTER TABLES</text>
+        <text x="54" y="285" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">NSE / BSE Universe (2,637 / 2,709)</text>
+        <text x="54" y="305" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">companies (2,637) -&gt; securities (2,637)</tspan><tspan x="54" dy="16">-&gt; instrument_listings (2,709: NSE/BSE)</tspan><tspan x="54" dy="16">-&gt; company_industries -&gt; industries</tspan><tspan x="54" dy="16">-&gt; sectors (15; 1,892 in 'General')</tspan></text>
+      </g>
+
+      <g>
+        <rect x="40" y="405" width="380" height="120" rx="12" fill="#FFFFFF" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="425" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">MARKET &amp; FUNDAMENTAL DATA</text>
+        <text x="54" y="445" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Prices, Fundamentals &amp; Signals</text>
+        <text x="54" y="465" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">market_prices (236,333 rows, to 2026-12-24)</tspan><tspan x="54" dy="16">fundamental_metrics (8,171 rows / 61 secs)</tspan><tspan x="54" dy="16">economic_indicators/observations (+VIX/NIFTY)</tspan><tspan x="54" dy="16">market_news_articles (6 rows)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="40" y="555" width="380" height="115" rx="12" fill="#FDF2F2" stroke="#A91D1D" stroke-width="1.6" stroke-dasharray="6 4" filter="url(#shadow)"/>
+        <text x="54" y="575" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">DEAD / UNWRITTEN TABLES</text>
+        <text x="54" y="595" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Present in Schema, 0 Live Writes</text>
+        <text x="54" y="615" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">user_sector_preferences, user_security_preferences</tspan><tspan x="54" dy="16">source_instrument_mappings, agent_definitions,</tspan><tspan x="54" dy="16">agent_versions, agent_execution_runs,</tspan><tspan x="54" dy="16">evidence_items, explanation_evidence</tspan></text>
+      </g>
+
+      <g>
+        <rect x="510" y="120" width="330" height="100" rx="12" fill="#EEF4FA" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="524" y="140" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">API LAYER</text>
+        <text x="524" y="160" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">profile.py &amp; risk_assessments.py</text>
+        <text x="524" y="180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="524" dy="0">Reads/writes investor profile drafts,</tspan><tspan x="524" dy="16">confirmed goals &amp; risk scores</tspan></text>
+      </g>
+
+      <g>
+        <rect x="510" y="260" width="330" height="115" rx="12" fill="#EDF4F1" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="524" y="280" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">SCREENING SERVICE</text>
+        <text x="524" y="300" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">CandidateUniverseSelector</text>
+        <text x="524" y="320" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="524" dy="0">SQL active + eager listings/exch</tspan><tspan x="524" dy="16">Batch avg_vol &amp; latest close &lt;= as_of</tspan><tspan x="524" dy="16">Python filters &amp; ranking</tspan></text>
+      </g>
+
+      <g>
+        <rect x="510" y="415" width="330" height="120" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="524" y="435" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">RESEARCH &amp; FACTOR TOOLS</text>
+        <text x="524" y="455" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">tools.py + factors.py</text>
+        <text x="524" y="475" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="524" dy="0">macro_data_tool, market_technical_tool,</tspan><tspan x="524" dy="16">fundamental_research_tool (EQUITY_FACTORS</tspan><tspan x="524" dy="16">fallback), news_filings_audit_tool</tspan></text>
+      </g>
+
+      <g>
+        <rect x="940" y="175" width="410" height="170" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="954" y="195" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">LANGGRAPH + OPTIMIZER</text>
+        <text x="954" y="215" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">PortfolioAgentState -&gt; SLSQP</text>
+        <text x="954" y="235" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="954" dy="0">13 sequential nodes share TypedDict state.</tspan><tspan x="954" dy="16">Gemini receives bounded summaries/slices</tspan><tspan x="954" dy="16">(never raw DB dumps).</tspan><tspan x="954" dy="16">SciPy SLSQP blends DB empirical covariance</tspan><tspan x="954" dy="16">(&gt;=21 days) with factor prior.</tspan></text>
+      </g>
+
+      <g>
+        <rect x="940" y="400" width="410" height="170" rx="12" fill="#285C4D" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="954" y="420" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">PERSISTED OUTPUT TABLES</text>
+        <text x="954" y="440" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">persistence_node (ACID Commit)</text>
+        <text x="954" y="460" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="954" dy="0">portfolio_generation_requests (status)</tspan><tspan x="954" dy="16">portfolio_versions (JSONB generation_context)</tspan><tspan x="954" dy="16">portfolio_version_constraints (3 rows)</tspan><tspan x="954" dy="16">portfolio_security_decisions ('selected' only)</tspan><tspan x="954" dy="16">portfolio_validation_runs / results</tspan><tspan x="954" dy="16">recommendation_explanations</tspan></text>
+      </g>
+
+      <g>
+        <rect x="940" y="610" width="410" height="80" rx="12" fill="#FFFFFF" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="954" y="630" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">REST API -&gt; FRONTEND</text>
+        <text x="954" y="650" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">portfolios.py -&gt; React 19 UI</text>
+        <text x="954" y="670" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="954" dy="0">HoldingsView, ExplainabilityView,</tspan><tspan x="954" dy="16">StockWhyModal (reads optimizer_output.positions)</tspan></text>
+      </g>
+  <rect x="0" y="778" width="1400" height="42" fill="#EFECE4"/>
+  <text x="40" y="803" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#3F4E5F">Also active (separate modules): backtest_runs / backtest_trades / backtest_equity_points / backtest_stock_contributions / historical_fee_schedules (45 rows) / index_constituent_history (961 rows).</text>
+</svg>

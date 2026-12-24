@@ -1,0 +1,9 @@
+flowchart TD
+    U["Live DB: securities (security_status='active')\n2,637 equities / 2,709 NSE+BSE listings"] --> S1["Stage 1: Primary Listing Selection\nPrefer active > NSE > non-numeric > alpha\nReject INACTIVE_SECURITY (34 NSE suspended)"]
+    S1 --> S2["Stage 2: User Stock Exclusions\nISIN, ALL listing symbols (NSE+BSE),\nsecurity_name, legal/common name\nReject USER_EXCLUDED_SECURITY"]
+    S2 --> S3["Stage 3: User Sector Exclusion / Allowlist\nSECTOR_EXCLUSION_ALIASES (IT, Banking, Pharma...)\nOptional strict INCLUDE_ONLY allowlist\nReject USER_EXCLUDED_SECTOR / OUTSIDE_ALLOWED_SECTORS"]
+    S3 --> S4["Stage 4: Price Existence & Freshness\nprice_date <= as_of_date, close > 0\nage_days <= 14 (max_stale_days)\nReject MISSING_PRICE / STALE_PRICE"]
+    S4 --> S5["Stage 5: Liquidity Tier Classification\nT1 (>=100k, >=₹1Cr) | T2 (>=25k, >=₹25L)\nT3 (>=5k, >=₹5L) | T4 (Restricted)\nReject TIER_RESTRICTED"]
+    S5 --> S6["Stage 6: Volume & Turnover Floors\nADTV >= 10,000 shares (LOW_LIQUIDITY)\nDaily Turnover >= ₹25,00,000 (LOW_TURNOVER)"]
+    S6 --> R["Multi-Factor Ranking & Pool Trim\nrank_and_select_candidates()\n0.65*goal + 0.30*prompt + 0.05*sentiment\n+0.15 soft preferred sector | Greedy 35% cap\nSlice to target_pool_size (6..20)"]
+    R --> F["Feasibility & Critic Hard Gates\ncapital >= ₹1,000 | min stocks >= ceil(100/cap)\nunique sectors >= max(2, ceil(100/sec_cap))\nCritic: ROE >= 0%, non-fin D/E <= 2.50"]

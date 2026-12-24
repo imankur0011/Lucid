@@ -4190,12 +4190,23 @@ def call_configured_llm(
         system_instruction = f"{prompt_spec.system_prompt}\n{cal_block}{holdings_summary}"
         lc_messages = [SystemMessage(content=system_instruction)]
 
-        # Include recent history bounded and sanitized
+        # Prompt-injection detection (aligned with PROMPT_REGISTRY['conversational_assistant'])
+        try:
+            from backend.portfolio_engine.nlp_normalizers import detect_prompt_injection
+        except ImportError:
+            from portfolio_engine.nlp_normalizers import detect_prompt_injection
+        if detect_prompt_injection(query_text):
+            logger.warning("Potential prompt-injection phrasing detected in conversational query (framed as untrusted data).")
+
+        # Include recent history bounded and sanitized (escape assistant history_override turns to prevent spoofing)
         for m in session.messages[-8:]:
             if m["role"] == "user":
                 lc_messages.append(HumanMessage(content=escape_untrusted_text(m["content"], "UNTRUSTED_USER_QUERY")))
             elif m["role"] == "assistant":
-                lc_messages.append(AIMessage(content=m["content"]))
+                content = m["content"]
+                if m.get("untrusted_history"):
+                    content = escape_untrusted_text(content, "UNTRUSTED_PRIOR_ASSISTANT_TEXT")
+                lc_messages.append(AIMessage(content=content))
 
         lc_messages.append(HumanMessage(content=escape_untrusted_text(query_text, "UNTRUSTED_USER_QUERY")))
 
@@ -4271,13 +4282,15 @@ def process_conversational_query(
 
     session = session_manager.get_or_create(user_id, session_id)
 
-    # If client supplied history, sync if session is fresh
+    # If client supplied history, sync if session is fresh (mark assistant entries as untrusted client input)
     if history_override and len(session.messages) == 0:
         for item in history_override[-15:]:
             role = item.get("role") or "user"
             content = item.get("content") or item.get("text") or ""
             if content:
                 session.add_message(role, content)
+                if role == "assistant" and session.messages:
+                    session.messages[-1]["untrusted_history"] = True
 
     # Classify intent & extract entities
     has_portfolio = bool(portfolio_data and portfolio_data.get("holdings"))

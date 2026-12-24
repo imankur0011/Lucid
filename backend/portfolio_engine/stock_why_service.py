@@ -77,7 +77,8 @@ def generate_stock_why_explanation(
         if version:
             persisted_allocs = {}
             if isinstance(version.generation_context, dict):
-                for a in (version.generation_context.get("allocations") or []):
+                opt_positions = (version.generation_context.get("optimizer_output") or {}).get("positions") or []
+                for a in list(opt_positions) + list(version.generation_context.get("allocations") or []):
                     if isinstance(a, dict) and a.get("symbol"):
                         persisted_allocs[str(a["symbol"]).upper()] = a
 
@@ -540,7 +541,21 @@ def generate_stock_why_explanation(
             {
                 "agent_name": "News & Filings Analyst",
                 "role": "Regulatory filing audit & governance check",
-                "finding": f"Audited quarterly disclosures for {sym}. Clean corporate governance with zero SEBI insider trading or default flags.",
+                "finding": (
+                    (
+                        lambda matched_flags: (
+                            f"Flagged {len(matched_flags)} corporate governance/disclosure notice(s) for {sym}: "
+                            f"{matched_flags[0].get('risk_category', 'risk')} ({matched_flags[0].get('severity', 'MEDIUM')}). Review filings before investing."
+                            if matched_flags
+                            else f"No active governance flags matched {sym} in reviewed disclosures (scan is database/cached-headline based, not exhaustive legal certification)."
+                        )
+                    )(
+                        [
+                            gf for gf in ((gen_ctx.get("news_output") or {}).get("governance_flags") or [])
+                            if isinstance(gf, dict) and sym.upper() in [str(s).upper() for s in (gf.get("symbols") or [])]
+                        ]
+                    )
+                ),
             },
             {
                 "agent_name": "Strategist Agent",

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#526277"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#142A3B" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="760" fill="#F7F6F1"/>
+  <rect x="0" y="0" width="1400" height="68" fill="#142A3B"/>
+  <text x="40" y="30" font-family="Georgia, 'Charter', serif" font-size="20" font-weight="700" fill="#FFFFFF">Diagram 6 — Candidate Ranking, Stock Count, SLSQP Optimization &amp; Whole-Share Sizing</text>
+  <text x="40" y="51" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#A7E6CE">100% deterministic math from candidate score to final whole shares &amp; residual cash</text>
+  <line x1="340" y1="182" x2="380" y2="182" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="680" y1="182" x2="720" y2="182" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1020" y1="182" x2="1060" y2="182" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1210" y1="265" x2="1210" y2="312" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1210" y1="312" x2="310" y2="312" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="310" y1="312" x2="310" y2="360" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="480" y1="430" x2="530" y2="430" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="870" y1="430" x2="920" y2="430" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1090" y1="500" x2="1090" y2="538" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1090" y1="538" x2="700" y2="538" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="700" y1="538" x2="700" y2="570" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+  
+      <g>
+        <rect x="40" y="100" width="300" height="165" rx="12" fill="#FFFFFF" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">1. RANKING</text>
+        <text x="54" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Multi-Factor Alpha</text>
+        <text x="54" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">0.65×goal_score (div/def/growth/bal)</tspan><tspan x="54" dy="16">+ 0.30×prompt_score (word-boundary)</tspan><tspan x="54" dy="16">+ 0.05×news_sentiment (beta&gt;1.1)</tspan><tspan x="54" dy="16">+ 0.15×preferred_sector (soft)</tspan><tspan x="54" dy="16">Tie-break: (-alpha, symbol)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="380" y="100" width="300" height="165" rx="12" fill="#FFFFFF" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="394" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">2. STOCK COUNT</text>
+        <text x="394" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">determine_optimal_holding_count</text>
+        <text x="394" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="394" dy="0">Capital base: 4 (&lt;₹30k) .. 16 (&gt;=₹30L)</tspan><tspan x="394" dy="16">Risk adj: -2/-1 conserv, +1/+2 growth</tspan><tspan x="394" dy="16">Horizon adj: &lt;=24m -1 | &gt;=60m +1</tspan><tspan x="394" dy="16">Clamp [4,20], &gt;= ceil(100/max_stock)</tspan><tspan x="394" dy="16">&amp; &gt;= policy.min_holdings_count</tspan></text>
+      </g>
+
+      <g>
+        <rect x="720" y="100" width="300" height="165" rx="12" fill="#EEF4FA" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="734" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">3. MOMENTS</text>
+        <text x="734" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">μ &amp; Σ Inputs</text>
+        <text x="734" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="734" dy="0">alpha clamped [0,1] before μ!</tspan><tspan x="734" dy="16">Prior μ = target_ret+(α-.5)×6+(β-1)×1.5</tspan><tspan x="734" dy="16">Prior σ = clip(10+|β|×4, 9, 22)</tspan><tspan x="734" dy="16">Corr: 0.50 same sector, 0.20 diff</tspan><tspan x="734" dy="16">50/50 blend w/ DB (&gt;=21 overlap days)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1060" y="100" width="300" height="165" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1074" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">4. SOLVER</text>
+        <text x="1074" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">SciPy SLSQP Utility</text>
+        <text x="1074" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="1074" dy="0">min 0.5×λ×wᵀΣw - μᵀw</tspan><tspan x="1074" dy="16">λ: 10 (very_cons) .. 1 (aggressive)</tspan><tspan x="1074" dy="16">s.t. Σw=1, 0&lt;=wᵢ&lt;=max_stock</tspan><tspan x="1074" dy="16">     Σwₛ&lt;=max_sector</tspan><tspan x="1074" dy="16">Fallback: water-filling</tspan></text>
+      </g>
+
+      <g>
+        <rect x="140" y="360" width="340" height="140" rx="12" fill="#FFFFFF" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="154" y="380" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">5. CLEANUP</text>
+        <text x="154" y="400" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Prune &amp; Re-normalize</text>
+        <text x="154" y="420" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="154" dy="0">Drop weights &lt; 0.5%</tspan><tspan x="154" dy="16">Iteratively cap/redistribute to 100.0%</tspan><tspan x="154" dy="16">Verify sum≈100% &amp; caps respected</tspan><tspan x="154" dy="16">(maxiter=250, ftol=1e-7)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="530" y="360" width="340" height="140" rx="12" fill="#EDF4F1" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="544" y="380" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">6. WHOLE SHARES</text>
+        <text x="544" y="400" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">allocation_rounding.py</text>
+        <text x="544" y="420" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="544" dy="0">target_amt = capital × wt / 100</tspan><tspan x="544" dy="16">shares = floor(target_amt / price)</tspan><tspan x="544" dy="16">actual_amt = shares × price</tspan><tspan x="544" dy="16">unallocated_cash = capital - Σ actual</tspan></text>
+      </g>
+
+      <g>
+        <rect x="920" y="360" width="340" height="140" rx="12" fill="#FDF7EA" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="934" y="380" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">7. VALIDATE</text>
+        <text x="934" y="400" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Dual Post-Rounding Gate</text>
+        <text x="934" y="420" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="934" dy="0">PortfolioValidator + critic_final:</tspan><tspan x="934" dy="16">- Σtarget == 100 ± 0.01%</tspan><tspan x="934" dy="16">- Target &amp; realized &lt;= cap + 0.05%</tspan><tspan x="934" dy="16">- Integer shares &gt;= 0, cash &gt;= -0.01</tspan></text>
+      </g>
+
+      <g>
+        <rect x="140" y="568" width="1120" height="115" rx="12" fill="#FAF9F5" stroke="#C7C2B4" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="154" y="588" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">ILLUSTRATIVE EXAMPLE (₹3,50,000, MODERATE)</text>
+        <text x="154" y="608" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#3F4E5F">20.0% Target -&gt; ₹70,000 / ₹1,600 price = floor(43.75) = 43 whole shares -&gt; ₹68,800 invested + ₹1,200 cash</text>
+        <text x="154" y="628" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="154" dy="0">Actual weight becomes 19.66% (vs 20.00% target). Sum of uninvested remainders stays safe in liquid cash reserve.</tspan><tspan x="154" dy="16">Note: Initial portfolio generation assumes ₹0 brokerage/STT; TransactionCostEngine runs in Backtesting, Rebalancing &amp; Diagnosis.</tspan></text>
+      </g>
+  <rect x="0" y="718" width="1400" height="42" fill="#EFECE4"/>
+  <text x="40" y="743" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#3F4E5F">Risk policy ceilings (policy.py): very_conservative 15%/35%, conservative 20%/35%, moderate/growth/aggressive 25%/40%. Note: max_portfolio_beta is defined in policy.py but not yet constrained inside SLSQP.</text>
+</svg>

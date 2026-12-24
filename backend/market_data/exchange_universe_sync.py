@@ -1046,7 +1046,7 @@ def reconcile_universe_against_exchanges(db: Session) -> Dict[str, Any]:
             "justification": (
                 "Lucid maintains the complete 2,630+ listed equity master in PostgreSQL for company resolution, "
                 "demat portfolio diagnosis, and investor search. When generating recommendation portfolios, "
-                "strict SEBI RIA-compliant liquidity filters (ADTV >= 10,000 shares and daily turnover >= ₹25 Lakhs) "
+                "Lucid's internal liquidity policy filters (ADTV >= 10,000 shares and daily turnover >= ₹25 Lakhs) "
                 "safeguard retail investors from illiquid micro-caps and high bid-ask spread slippage."
             ),
             "hard_liquidity_filters": {

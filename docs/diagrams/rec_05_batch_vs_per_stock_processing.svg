@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#526277"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#142A3B" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="760" fill="#F7F6F1"/>
+  <rect x="0" y="0" width="1400" height="68" fill="#142A3B"/>
+  <text x="40" y="30" font-family="Georgia, 'Charter', serif" font-size="20" font-weight="700" fill="#FFFFFF">Diagram 5 — Stock-by-Stock vs Batched Processing (100 Eligible Stocks Example)</text>
+  <text x="40" y="51" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#A7E6CE">Proves Lucid uses a Hybrid Shortlist-Then-Batched-LLM pattern — ZERO per-stock Gemini loops!</text>
+  <line x1="380" y1="165" x2="450" y2="165" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="830" y1="165" x2="900" y2="165" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="640" y1="230" x2="640" y2="270" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="145" y1="270" x2="1270" y2="270" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="145" y1="270" x2="145" y2="310" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="373" y1="270" x2="373" y2="310" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="601" y1="270" x2="601" y2="310" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="829" y1="270" x2="829" y2="310" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1057" y1="270" x2="1057" y2="310" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1270" y1="270" x2="1270" y2="310" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="640" y1="520" x2="640" y2="585" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+  
+      <g>
+        <rect x="40" y="100" width="340" height="130" rx="12" fill="#EDF4F1" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">ILLUSTRATIVE EXAMPLE</text>
+        <text x="54" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">100 Eligible Stocks</text>
+        <text x="54" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">Suppose 100 stocks pass DB,</tspan><tspan x="54" dy="16">liquidity &amp; exclusion filters.</tspan><tspan x="54" dy="16">LLM calls used so far: 0</tspan></text>
+      </g>
+
+      <g>
+        <rect x="450" y="100" width="380" height="130" rx="12" fill="#FFFFFF" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="464" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">DETERMINISTIC SHORTLIST</text>
+        <text x="464" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">rank_and_select_candidates()</text>
+        <text x="464" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="464" dy="0">Python scores all 100 stocks.</tspan><tspan x="464" dy="16">Immediately trims to target_pool_size</tspan><tspan x="464" dy="16">= 6 to 20 stocks (based on capital/risk).</tspan><tspan x="464" dy="16">LLM calls: 0</tspan></text>
+      </g>
+
+      <g>
+        <rect x="900" y="100" width="460" height="130" rx="12" fill="#FDF2F2" stroke="#A91D1D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="914" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">DISCARDED BEFORE LLM</text>
+        <text x="914" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">80 to 94 Unselected Stocks</text>
+        <text x="914" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="914" dy="0">Dropped before macro/market/fundamental/</tspan><tspan x="914" dy="16">news/strategist/critic nodes run.</tspan><tspan x="914" dy="16">Never sent to Gemini; rework cannot</tspan><tspan x="914" dy="16">pull replacements from this slice.</tspan></text>
+      </g>
+
+      <g>
+        <rect x="40" y="310" width="210" height="210" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">PT-01 · 1 CALL</text>
+        <text x="54" y="350" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">macro_analyst</text>
+        <text x="54" y="370" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="54" dy="0">Portfolio-level</tspan><tspan x="54" dy="16">0 stocks sent</tspan><tspan x="54" dy="16">Macro indicators</tspan><tspan x="54" dy="16">+ regime + VIX</tspan></text>
+      </g>
+
+      <g>
+        <rect x="268" y="310" width="210" height="210" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="282" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">PT-02 · 1 CALL</text>
+        <text x="282" y="350" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">market_analyst</text>
+        <text x="282" y="370" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="282" dy="0">Aggregate posture</tspan><tspan x="282" dy="16">30d vol on [:12]</tspan><tspan x="282" dy="16">Top 4 sectors</tspan><tspan x="282" dy="16">Breadth + beta</tspan></text>
+      </g>
+
+      <g>
+        <rect x="496" y="310" width="210" height="210" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="510" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">PT-03 · 1 BATCH</text>
+        <text x="510" y="350" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">fundamental</text>
+        <text x="510" y="370" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="510" dy="0">Batched [:6] stocks</tspan><tspan x="510" dy="16">P/E, ROE, D/E/CAR,</tspan><tspan x="510" dy="16">div, beta, CAGR,</tspan><tspan x="510" dy="16">data_source</tspan></text>
+      </g>
+
+      <g>
+        <rect x="724" y="310" width="210" height="210" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="738" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">PT-04 · 1 BATCH</text>
+        <text x="738" y="350" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">news_analyst</text>
+        <text x="738" y="370" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="738" dy="0">Batched [:8] syms</tspan><tspan x="738" dy="16">[:5] escaped news</tspan><tspan x="738" dy="16">[:5] gov flags</tspan><tspan x="738" dy="16">sentiment score</tspan></text>
+      </g>
+
+      <g>
+        <rect x="952" y="310" width="210" height="210" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="966" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">PT-05 · 1 BATCH</text>
+        <text x="966" y="350" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">strategist</text>
+        <text x="966" y="370" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="966" dy="0">Batched [:12] stks</tspan><tspan x="966" dy="16">Upstream summaries</tspan><tspan x="966" dy="16">Goal + risk + cap</tspan><tspan x="966" dy="16">Escaped user goal</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1180" y="310" width="180" height="210" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1194" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">PT-06 · 0–3 CALLS</text>
+        <text x="1194" y="350" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">critic</text>
+        <text x="1194" y="370" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="1194" dy="0">Only if approved</tspan><tspan x="1194" dy="16">Batched [:10] stks</tspan><tspan x="1194" dy="16">N/A if missing</tspan><tspan x="1194" dy="16">[:3] escaped flags</tspan></text>
+      </g>
+
+      <g>
+        <rect x="140" y="585" width="1120" height="90" rx="12" fill="#285C4D" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="154" y="605" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">TOTAL RUNTIME CALL BUDGET</text>
+        <text x="154" y="625" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">100 Eligible Stocks -&gt; 6 Sequential Batched Gemini Calls (NOT 100 Calls!)</text>
+        <text x="154" y="645" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="154" dy="0">Normally 6 calls per generation (up to 8 if optimizer triggers rework twice; 0 when API key absent / circuit open / fallback mode). Strictly sequential — zero parallel fan-out.</tspan></text>
+      </g>
+  <rect x="0" y="718" width="1400" height="42" fill="#EFECE4"/>
+  <text x="40" y="743" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#3F4E5F">Per-stock ratios are NEVER sent 1 stock per API request. Batching slices top N candidates per node to control latency, cost, and context size.</text>
+</svg>

@@ -151,8 +151,14 @@ def suitability_assessment_tool(
     prefs = preferences or {}
     start_time = datetime.now()
     risk_u = (risk_category or "moderate").upper()
-    if risk_u not in ("CONSERVATIVE", "MODERATE", "GROWTH", "AGGRESSIVE"):
+    if risk_u not in ("VERY_CONSERVATIVE", "CONSERVATIVE", "MODERATE", "GROWTH", "AGGRESSIVE"):
         risk_u = "MODERATE"
+
+    try:
+        from backend.portfolio_engine.policy import get_risk_profile_policy
+    except ImportError:
+        from portfolio_engine.policy import get_risk_profile_policy
+    profile_policy = get_risk_profile_policy(risk_u.lower())
 
     # Evaluate Risk Capacity (objective financial ability to absorb downside)
     if capital < 25000 or horizon_months < 12:
@@ -163,7 +169,7 @@ def suitability_assessment_tool(
         risk_capacity = "MEDIUM"
 
     # Evaluate Risk Willingness (subjective psychological risk appetite)
-    if risk_u == "CONSERVATIVE":
+    if risk_u in ("VERY_CONSERVATIVE", "CONSERVATIVE"):
         risk_willingness = "LOW"
     elif risk_u in ("GROWTH", "AGGRESSIVE"):
         risk_willingness = "HIGH"
@@ -173,7 +179,14 @@ def suitability_assessment_tool(
     # Evaluate Liquidity Requirement
     liquidity_req = "HIGH" if horizon_months <= 18 else "LOW"
 
-    # Derive Hard & Soft Policy Constraints
+    # Derive Hard & Soft Policy Constraints from centralized risk-profile policy
+    stock_cap_pct = float(profile_policy.max_single_stock_pct)
+    sector_cap_pct = float(profile_policy.max_sector_pct)
+    if prefs.get("max_single_stock_weight_pct"):
+        stock_cap_pct = min(stock_cap_pct, float(prefs["max_single_stock_weight_pct"]))
+    if prefs.get("max_sector_weight_pct"):
+        sector_cap_pct = min(sector_cap_pct, float(prefs["max_sector_weight_pct"]))
+
     constraints: List[PolicyConstraint] = [
         PolicyConstraint(
             constraint_id="POL-LUCID-SINGLE-STOCK-01",
@@ -181,10 +194,10 @@ def suitability_assessment_tool(
             origin="LUCID_HOUSE_POLICY",
             scope="STOCK",
             target="ALL_EQUITIES",
-            threshold_value=25.0,
+            threshold_value=stock_cap_pct,
             unit="percent",
             is_hard_constraint=True,
-            rationale="Lucid's internal risk policy limits individual equity holdings to a maximum of 25.0% of portfolio capital to contain idiosyncratic default risk in alignment with SEBI suitability principles.",
+            rationale=f"Lucid's internal risk policy limits individual equity holdings to a maximum of {stock_cap_pct:.1f}% of portfolio capital for the {risk_u.lower()} risk tier to contain idiosyncratic default risk in alignment with SEBI suitability principles.",
         ),
         PolicyConstraint(
             constraint_id="POL-LUCID-SECTOR-01",
@@ -192,10 +205,10 @@ def suitability_assessment_tool(
             origin="LUCID_HOUSE_POLICY",
             scope="SECTOR",
             target="ANY_SECTOR",
-            threshold_value=40.0,
+            threshold_value=sector_cap_pct,
             unit="percent",
             is_hard_constraint=True,
-            rationale="Lucid's internal risk policy restricts aggregate sector exposure to a maximum of 40.0% to prevent sector contagion.",
+            rationale=f"Lucid's internal risk policy restricts aggregate sector exposure to a maximum of {sector_cap_pct:.1f}% for the {risk_u.lower()} risk tier to prevent sector contagion.",
         ),
         PolicyConstraint(
             constraint_id="POL-EXCHANGE-INTEGER-LOT-01",

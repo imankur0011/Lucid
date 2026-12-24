@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#526277"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#142A3B" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="760" fill="#F7F6F1"/>
+  <rect x="0" y="0" width="1400" height="68" fill="#142A3B"/>
+  <text x="40" y="30" font-family="Georgia, 'Charter', serif" font-size="20" font-weight="700" fill="#FFFFFF">Diagram 3 — Prompt Construction, Governance &amp; LLM Invocation</text>
+  <text x="40" y="51" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#A7E6CE">8 unique registry templates (PROMPT_REGISTRY) + 1 script prompt | Zero native response_schema; Pydantic/cross-validation enforced</text>
+  <line x1="360" y1="160" x2="430" y2="275" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="360" y1="320" x2="430" y2="315" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="360" y1="480" x2="430" y2="360" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="710" y1="275" x2="780" y2="200" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="710" y1="340" x2="780" y2="415" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="915" y1="285" x2="915" y2="340" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1050" y1="415" x2="1110" y2="220" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1050" y1="435" x2="1110" y2="435" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1050" y1="200" x2="1110" y2="395" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1235" y1="305" x2="1235" y2="355" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1235" y1="510" x2="1235" y2="585" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+  
+      <g>
+        <rect x="40" y="100" width="320" height="120" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">LAYER 1 · STATIC</text>
+        <text x="54" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">Fixed System Prompt</text>
+        <text x="54" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="54" dy="0">backend/agent/prompts.py</tspan><tspan x="54" dy="16">Role, rules, XML framing, no-fabrication</tspan><tspan x="54" dy="16">Version + SHA-256 prompt_hash (16 hex)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="40" y="260" width="320" height="120" rx="12" fill="#FFFFFF" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="280" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">LAYER 2 · DYNAMIC</text>
+        <text x="54" y="300" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Runtime Context</text>
+        <text x="54" y="320" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">Macro/market/fundamental/news dicts</tspan><tspan x="54" dy="16">Candidate pool metrics (N/A if missing)</tspan><tspan x="54" dy="16">Investor risk tier, capital, horizon, goal</tspan></text>
+      </g>
+
+      <g>
+        <rect x="40" y="420" width="320" height="120" rx="12" fill="#FDF2F2" stroke="#A91D1D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="440" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">LAYER 3 · SECURITY</text>
+        <text x="54" y="460" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Untrusted XML Escaping</text>
+        <text x="54" y="480" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">escape_untrusted_text() strips nested tags</tspan><tspan x="54" dy="16">UNTRUSTED_INVESTOR_TEXT / GOAL</tspan><tspan x="54" dy="16">NEWS_HEADLINES / NEWS_SUMMARY /</tspan><tspan x="54" dy="16">GOVERNANCE_FLAGS / USER_QUERY</tspan></text>
+      </g>
+
+      <g>
+        <rect x="430" y="215" width="280" height="195" rx="12" fill="#EDF4F1" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="444" y="235" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">ASSEMBLY</text>
+        <text x="444" y="255" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">LangChain Messages</text>
+        <text x="444" y="275" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="444" dy="0">SystemMessage(fixed)</tspan><tspan x="444" dy="16">HumanMessage(dynamic+escaped)</tspan><tspan x="444" dy="16">[Optional AIMessage history]</tspan><tspan x="444" dy="16"></tspan><tspan x="444" dy="16">Conditional logic:</tspan><tspan x="444" dy="16">- Chat adds &lt;ACTIVE_PORTFOLIO&gt;</tspan><tspan x="444" dy="16">- Critic skips LLM if blocked</tspan><tspan x="444" dy="16">- NLP splits text &lt;=2,400 chars</tspan></text>
+      </g>
+
+      <g>
+        <rect x="780" y="120" width="270" height="165" rx="12" fill="#FDF7EA" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="794" y="140" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">GOVERNANCE GATE</text>
+        <text x="794" y="160" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">LLMGovernanceManager</text>
+        <text x="794" y="180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="794" dy="0">Circuit breaker (180s cooldown)</tspan><tspan x="794" dy="16">Daily UTC USD budget ($5.00)</tspan><tspan x="794" dy="16">Per-user cap (200 req/day)</tspan><tspan x="794" dy="16">90s graph wall deadline</tspan><tspan x="794" dy="16">(IP rate limit incl. /chat)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="780" y="340" width="270" height="170" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="794" y="360" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">GEMINI INVOCATION</text>
+        <text x="794" y="380" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">ChatGoogleGenerativeAI</text>
+        <text x="794" y="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="794" dy="0">Model: gemini-4-hydrogen</tspan><tspan x="794" dy="16">Thinking: XHIGH</tspan><tspan x="794" dy="16">Temp: 0.2 (0.3 chat)</tspan><tspan x="794" dy="16">Timeout: 30s | Retries: 1</tspan><tspan x="794" dy="16">max_output_tokens: unset</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1110" y="120" width="250" height="185" rx="12" fill="#FFFFFF" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1124" y="140" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">VALIDATION</text>
+        <text x="1124" y="160" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Post-LLM Checks</text>
+        <text x="1124" y="180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="1124" dy="0">sanitize_guarantee_claims()</tspan><tspan x="1124" dy="16">Graph: min_len &gt;=20 (10 strat)</tspan><tspan x="1124" dy="16">NLP: json.loads + Pydantic</tspan><tspan x="1124" dy="16">  _LLMExtractionPayload +</tspan><tspan x="1124" dy="16">  age/horizon/sector validators</tspan><tspan x="1124" dy="16">  (record_success AFTER parse!)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1110" y="355" width="250" height="155" rx="12" fill="#FAF9F5" stroke="#C7C2B4" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1124" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">FAIL-SAFE</text>
+        <text x="1124" y="395" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">Deterministic Fallback</text>
+        <text x="1124" y="415" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="1124" dy="0">If key missing, breaker OPEN,</tspan><tspan x="1124" dy="16">timeout, error, or invalid JSON:</tspan><tspan x="1124" dy="16">Uses rule/template output +</tspan><tspan x="1124" dy="16">logs fallback_reason in trace</tspan></text>
+      </g>
+
+      <g>
+        <rect x="430" y="580" width="930" height="98" rx="12" fill="#EEF4FA" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="444" y="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">BINDING BOUNDARY</text>
+        <text x="444" y="620" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">LLM Output NEVER Sets Share Weights or Overrides Suitability</text>
+        <text x="444" y="640" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="444" dy="0">All 6 graph prompts produce non-binding plain-text rationale and audit notes.</tspan><tspan x="444" dy="16">Weights come strictly from SciPy SLSQP; risk tier comes strictly from deterministic suitability rules.</tspan></text>
+      </g>
+  <rect x="0" y="718" width="1400" height="42" fill="#EFECE4"/>
+  <text x="40" y="743" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#3F4E5F">Active SDK call sites: nodes.py:275 (PT-01..06), nlp_profile_extractor.py:1020 (PT-07), conversational_assistant.py:4202 (PT-08). Non-prod script: test_gemini_live.py:63 (PT-09).</text>
+</svg>

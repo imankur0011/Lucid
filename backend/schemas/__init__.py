@@ -285,6 +285,9 @@ class IngestionRunRead(BaseModel):
 
 class PortfolioPreferences(BaseModel):
     excluded_sectors: List[str] = Field(default_factory=list)
+    preferred_sectors: List[str] = Field(default_factory=list)
+    included_sectors_only: List[str] = Field(default_factory=list)
+    sector_preference_mode: Optional[str] = None
     excluded_instruments: List[str] = Field(default_factory=list)
     max_single_stock_weight_pct: float = Field(25.0, ge=5.0, le=50.0)
     max_sector_weight_pct: float = Field(40.0, ge=10.0, le=100.0)
@@ -303,7 +306,7 @@ class PortfolioGenerationRequestCreate(BaseModel):
     nlp_draft_id: Optional[UUID] = None
     risk_category: Optional[str] = None
     preferences: PortfolioPreferences = Field(default_factory=PortfolioPreferences)
-    user_prompt: Optional[str] = None
+    user_prompt: Optional[str] = Field(default=None, max_length=4000)
 
 
 class PortfolioGenerationRequestRead(BaseModel):

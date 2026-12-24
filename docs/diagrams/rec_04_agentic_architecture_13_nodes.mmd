@@ -1,0 +1,22 @@
+flowchart TD
+    START(["POST /api/v1/portfolio-generation-requests"]) --> M["1. manager (Det)\nInit rework=0, max=2, 90s deadline"]
+    M --> SUIT["2. suitability (Det)\nCandidateUniverseSelector + Rank\nsuitability_assessment_tool + Feasibility"]
+    SUIT -- "passed=False" --> PERS["13. persistence (Det)\nACID DB write / rollback"]
+    SUIT -- "passed=True" --> MAC["3. macro_analyst (Hybrid)\nmacro_data_tool + Gemini PT-01"]
+    MAC --> MKT["4. market_analyst (Hybrid)\nmarket_technical_tool + Gemini PT-02"]
+    MKT --> FUND["5. fundamental_analyst (Hybrid)\nfundamental_research_tool + Gemini PT-03"]
+    FUND --> NEWS["6. news_analyst (Hybrid)\nnews_filings_audit_tool + Gemini PT-04"]
+    NEWS --> ANA["7. analyst / Strategist (Hybrid)\nRole assignment + Gemini PT-05"]
+    ANA --> CRIT["8. critic (Hybrid)\ncritic_fiduciary_audit_tool\n+ Gemini PT-06 (only if approved)"]
+    CRIT -- "APPROVED" --> OPT["10. optimizer (Det)\nSciPy SLSQP + floor rounding\nPortfolioValidator"]
+    CRIT -- "REWORK_REQUIRED (iter<2)" --> RW["9. strategist_rework (Det)\nDrop removable / crowded ticker"]
+    CRIT -- "BLOCKED_VIOLATION" --> PERS
+    RW -- "status=failed (<3 or no progress)" --> PERS
+    RW -- "else" --> CRIT
+    OPT -- "validation_passed=True" --> FC["11. critic_final_validation (Det)\nCap (+0.05%), int share, cash checks"]
+    OPT -- "failed & rework<2" --> RW
+    OPT -- "failed & rework>=2" --> PERS
+    FC -- "APPROVED" --> MOD["12. moderator (Det)\nDeterministic rationale assembly"]
+    FC -- "REJECTED" --> PERS
+    MOD --> PERS
+    PERS --> DONE(["END -> HTTP 200 or 422"])

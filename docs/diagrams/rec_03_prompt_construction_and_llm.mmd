@@ -1,0 +1,15 @@
+flowchart LR
+    subgraph Inputs["Prompt Inputs"]
+        T["Fixed System Instructions\nPROMPT_REGISTRY (backend/agent/prompts.py)\nVersion + SHA-256 prompt_hash"]
+        C["Dynamic Runtime Context\nInvestor tier, capital, horizon, goal,\ncandidate ratios, macro/market/news data"]
+        S["Untrusted Text Framing\nescape_untrusted_text() XML tags:\nUNTRUSTED_INVESTOR_TEXT / NEWS / GOAL / FLAGS"]
+    end
+    T --> A["Prompt Assembly\nSystemMessage + HumanMessage\n(LangChain Core)"]
+    C --> A
+    S --> A
+    A --> G["LLMGovernanceManager Gate\nCircuit breaker, daily USD budget,\nper-user limit (200/day), 90s deadline"]
+    G -- "Available" --> M["ChatGoogleGenerativeAI\ngemini-4-hydrogen (thinking: XHIGH)\ntemp=0.2 (0.3 chat), timeout=30s, retries=1"]
+    G -- "Unavailable" --> FB["Deterministic Fallback\nTemplate / rule output\nfallback_reason logged in trace"]
+    M --> V["Post-LLM Validation\nsanitize_guarantee_claims()\nNLP: json.loads + Pydantic + cross-validators\nGraph: min_len check (10/20 chars)"]
+    V -- "Valid" --> O["Structured State / Draft / Reply\nNon-binding prose (never sets weights)"]
+    V -- "Invalid / Error" --> FB

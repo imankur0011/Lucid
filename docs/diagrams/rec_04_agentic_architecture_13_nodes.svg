@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="860" viewBox="0 0 1440 860">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#526277"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#142A3B" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1440" height="860" fill="#F7F6F1"/>
+  <rect x="0" y="0" width="1440" height="68" fill="#142A3B"/>
+  <text x="40" y="30" font-family="Georgia, 'Charter', serif" font-size="20" font-weight="700" fill="#FFFFFF">Diagram 4 — Actual 13-Node Sequential LangGraph Architecture</text>
+  <text x="40" y="51" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#A7E6CE">create_portfolio_graph(db) in backend/agent/graph.py · 6 Hybrid (LLM+Det) + 7 Purely Deterministic Nodes · Zero Parallel Branches</text>
+  <line x1="260" y1="148" x2="300" y2="148" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="540" y1="148" x2="580" y2="148" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="800" y1="148" x2="840" y2="148" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1060" y1="148" x2="1100" y2="148" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1245" y1="195" x2="1245" y2="270" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1100" y1="318" x2="1040" y2="318" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="780" y1="318" x2="720" y2="318" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="440" y1="305" x2="360" y2="305" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="360" y1="335" x2="440" y2="335" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="580" y1="365" x2="580" y2="460" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="720" y1="510" x2="780" y2="510" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1050" y1="510" x2="1110" y2="510" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1250" y1="560" x2="1250" y2="700" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="1250" y1="700" x2="980" y2="700" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="440" y1="510" x2="220" y2="510" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="220" y1="510" x2="220" y2="365" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="420" y1="195" x2="420" y2="230" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="420" y1="230" x2="45" y2="230" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="45" y1="230" x2="45" y2="700" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="45" y1="700" x2="480" y2="700" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
+  
+      <g>
+        <rect x="40" y="100" width="220" height="95" rx="12" fill="#FFFFFF" stroke="#C7C2B4" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="54" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">NODE 1 · DET</text>
+        <text x="54" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">manager</text>
+        <text x="54" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="54" dy="0">Init rework=0, max=2</tspan><tspan x="54" dy="16">90s deadline, registry</tspan></text>
+      </g>
+
+      <g>
+        <rect x="300" y="100" width="240" height="95" rx="12" fill="#EDF4F1" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="314" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">NODE 2 · DET</text>
+        <text x="314" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">suitability</text>
+        <text x="314" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="314" dy="0">Universe filter + rank</tspan><tspan x="314" dy="16">suitability_tool + feasibility</tspan></text>
+      </g>
+
+      <g>
+        <rect x="580" y="100" width="220" height="95" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="594" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">NODE 3 · HYBRID</text>
+        <text x="594" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">macro_analyst</text>
+        <text x="594" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="594" dy="0">macro_data_tool</tspan><tspan x="594" dy="16">+ Gemini PT-01</tspan></text>
+      </g>
+
+      <g>
+        <rect x="840" y="100" width="220" height="95" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="854" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">NODE 4 · HYBRID</text>
+        <text x="854" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">market_analyst</text>
+        <text x="854" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="854" dy="0">market_technical_tool</tspan><tspan x="854" dy="16">+ Gemini PT-02</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1100" y="100" width="290" height="95" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1114" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">NODE 5 · HYBRID</text>
+        <text x="1114" y="140" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">fundamental_analyst</text>
+        <text x="1114" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="1114" dy="0">fundamental_research_tool</tspan><tspan x="1114" dy="16">+ Gemini PT-03 (top 6)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1100" y="270" width="290" height="95" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1114" y="290" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">NODE 6 · HYBRID</text>
+        <text x="1114" y="310" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">news_analyst</text>
+        <text x="1114" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="1114" dy="0">news_filings_audit_tool</tspan><tspan x="1114" dy="16">+ Gemini PT-04 (escaped)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="780" y="270" width="260" height="95" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="794" y="290" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">NODE 7 · HYBRID</text>
+        <text x="794" y="310" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">analyst (Strategist)</text>
+        <text x="794" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="794" dy="0">Role assignment (det)</tspan><tspan x="794" dy="16">+ Gemini PT-05 (top 12)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="440" y="270" width="280" height="95" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="454" y="290" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">NODE 8 · HYBRID</text>
+        <text x="454" y="310" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">critic</text>
+        <text x="454" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="454" dy="0">critic_fiduciary_audit_tool</tspan><tspan x="454" dy="16">+ Gemini PT-06 (if approved)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="80" y="270" width="280" height="95" rx="12" fill="#FDF7EA" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="94" y="290" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">NODE 9 · DET</text>
+        <text x="94" y="310" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">strategist_rework</text>
+        <text x="94" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="94" dy="0">Drops removable/crowded</tspan><tspan x="94" dy="16">ticker (stops if &lt;3 or stall)</tspan></text>
+      </g>
+
+      <g>
+        <rect x="440" y="460" width="280" height="100" rx="12" fill="#EEF4FA" stroke="#1E4B7A" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="454" y="480" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">NODE 10 · DET</text>
+        <text x="454" y="500" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">optimizer</text>
+        <text x="454" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="454" dy="0">SLSQP + floor rounding</tspan><tspan x="454" dy="16">risk_metrics + PortfolioValidator</tspan></text>
+      </g>
+
+      <g>
+        <rect x="780" y="460" width="270" height="100" rx="12" fill="#FDF7EA" stroke="#8F570E" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="794" y="480" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">NODE 11 · DET</text>
+        <text x="794" y="500" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">critic_final_validation</text>
+        <text x="794" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="794" dy="0">Target/realized caps (+0.05%)</tspan><tspan x="794" dy="16">int shares &gt;=0, cash &gt;= -0.01</tspan></text>
+      </g>
+
+      <g>
+        <rect x="1110" y="460" width="280" height="100" rx="12" fill="#EDF4F1" stroke="#285C4D" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="1124" y="480" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#285C4D">NODE 12 · DET</text>
+        <text x="1124" y="500" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#142A3B">moderator</text>
+        <text x="1124" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="1124" dy="0">Deterministic explanation</tspan><tspan x="1124" dy="16">template builder</tspan></text>
+      </g>
+
+      <g>
+        <rect x="480" y="650" width="500" height="100" rx="12" fill="#285C4D" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
+        <text x="494" y="670" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">NODE 13 · DET (ACID)</text>
+        <text x="494" y="690" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">persistence -&gt; END</text>
+        <text x="494" y="710" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="494" dy="0">portfolio_versions (JSONB context), constraints,</tspan><tspan x="494" dy="16">decisions (selected), validation runs, explanations</tspan></text>
+      </g>
+  <rect x="0" y="818" width="1440" height="42" fill="#EFECE4"/>
+  <text x="40" y="843" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#3F4E5F">Shared state: PortfolioAgentState (TypedDict). Conditional exits on failure (suitability=False, Critic BLOCKED, rework stalled, optimizer exhausted, final critic REJECTED) route straight to persistence -&gt; END. recursion_limit=25.</text>
+</svg>

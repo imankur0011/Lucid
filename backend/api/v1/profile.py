@@ -418,6 +418,7 @@ def extract_profile_from_natural_language(
                 input_revision=rev,
                 analysis_mode="continue",
                 require_llm=payload.require_llm,
+                user_id=str(current_user.user_id),
             )
             _, _, _, _, _, _, lifted_excl = extract_sectors_detailed(follow_txt)
             if base_prof is not None:
@@ -441,6 +442,7 @@ def extract_profile_from_natural_language(
                 input_revision=rev,
                 analysis_mode="replace",
                 require_llm=payload.require_llm,
+                user_id=str(current_user.user_id),
             )
 
         # 3. Lock the user row and refresh transaction snapshot AFTER extraction finishes

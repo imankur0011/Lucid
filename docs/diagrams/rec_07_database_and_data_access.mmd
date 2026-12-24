@@ -1,0 +1,19 @@
+flowchart LR
+    subgraph DB["PostgreSQL (portfolio_dev — 72 tables)"]
+        U["companies (2,637) -> securities (2,637)\n-> instrument_listings (2,709: NSE/BSE)\n-> company_industries -> industries -> sectors (15)"]
+        P["market_prices (236,333 rows)\nprice_date <= as_of_date"]
+        F["fundamental_metrics (8,171 rows / 61 secs)\n+ factors.py fallback (EQUITY_FACTORS / neutral)"]
+        E["economic_indicators & observations\n+ yfinance ^INDIAVIX / ^NSEI"]
+        N["market_news_articles (6 rows)\n+ news_article_securities"]
+        I["app_users, user_profiles, financial_goals,\nrisk_assessments, investor_profile_drafts"]
+        O["portfolio_generation_requests, portfolio_versions,\nportfolio_version_constraints, portfolio_security_decisions,\nportfolio_validation_runs/results, recommendation_explanations"]
+    end
+    I --> S["profile.py / risk_assessments.py\n-> PortfolioAgentState"]
+    U & P --> CS["CandidateUniverseSelector\n(candidate_selection.py)"]
+    F --> FE["get_equity_factors()\n(factors.py)"]
+    E --> MT["macro_data_tool()"]
+    P --> MK["market_technical_tool()\n+ risk_metrics.py"]
+    N --> NT["news_filings_audit_tool()"]
+    CS & FE & MT & MK & NT --> LG["LangGraph Nodes (nodes.py)\n& SciPy SLSQP Optimizer"]
+    LG --> O
+    O --> FEUI["REST API (portfolios.py)\n-> HoldingsView / Explainability / StockWhyModal"]

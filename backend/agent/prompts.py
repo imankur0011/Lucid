@@ -92,7 +92,7 @@ PROMPT_REGISTRY: Dict[str, PromptSpec] = {
             "3. If any metric is marked unavailable/null, disclose that rather than guessing.\n"
             "4. Write exactly 2 concise, neutral sentences highlighting policy stance and broad sector implications. No emojis, no return guarantees."
         ),
-        input_schema="regime, vix, cash_buffer_pct, rbi_repo_rate, cpi_inflation, gdp_growth, gsec_10y_yield, data_is_live, data_as_of",
+        input_schema="regime, vix, cash_buffer_pct, rbi_repo_rate, cpi_inflation, gdp_growth, gsec_10y_yield, data_is_live, data_sufficiency_status, data_as_of",
         output_schema="Plain text (2 concise factual sentences, >= 20 chars)",
         validation_method="Minimum length check + deterministic fallback to MacroAnalystOutput.macro_summary + guarantee sanitization",
         techniques=("role_definition", "context_grounding", "constraint_based", "xml_delimitation", "uncertainty_disclosure", "output_sanitization"),
@@ -164,7 +164,7 @@ PROMPT_REGISTRY: Dict[str, PromptSpec] = {
             "3. Highlight how the candidate mix aligns with the investor's risk tier, horizon, and macro/market posture.\n"
             "4. Return 2-3 concise, plain-English sentences. Never promise returns or claim regulatory certification."
         ),
-        input_schema="risk_category, investment_amount_inr, horizon_months, goal_type, macro/market/news/fundamental summaries, candidates (symbol, sector, roe, beta), escaped <UNTRUSTED_INVESTOR_GOAL>",
+        input_schema="risk_category, investment_amount_inr, horizon_months, goal_type, macro/market/news/fundamental summaries (news escaped), candidates (symbol, sector, alpha, roe, beta), escaped <UNTRUSTED_INVESTOR_GOAL>",
         output_schema="Plain text (2-3 concise sentences, >= 10 chars) stored on StrategistOutput.llm_reasoning_summary",
         validation_method="Tag escaping + minimum length check + deterministic StrategistOutput fallback + guarantee sanitization",
         techniques=("role_definition", "context_grounding", "constraint_based", "xml_delimitation", "prompt_injection_defense", "deterministic_weight_separation", "output_sanitization"),
@@ -182,7 +182,7 @@ PROMPT_REGISTRY: Dict[str, PromptSpec] = {
             "3. Never fabricate missing financial ratios and never override the deterministic Critic verdict or optimizer constraints.\n"
             "4. Provide exactly 2 concise, skeptical, evidence-based risk-challenge sentences. No emojis."
         ),
-        input_schema="investment_amount_inr, risk_category, max_single_stock_pct, max_sector_pct, sector_distribution, candidate_metrics (symbol, sector, roe_pct, de, beta), governance_flags, deterministic_verdict, deterministic_findings",
+        input_schema="investment_amount_inr, risk_category, max_single_stock_pct, max_sector_pct, sector_distribution, candidate_metrics (symbol, sector, roe_pct, de, beta — N/A when missing or bank D/E), escaped <UNTRUSTED_GOVERNANCE_FLAGS>, deterministic_verdict, deterministic_findings",
         output_schema="Plain text (2 concise sentences, >= 20 chars) appended to CriticOutput.critic_summary",
         validation_method="Minimum length check + non-overriding advisory attachment (cannot flip BLOCKED -> APPROVED) + guarantee sanitization",
         techniques=("role_definition", "evidence_grounding", "constraint_based", "xml_delimitation", "uncertainty_disclosure", "deterministic_override_guard", "output_sanitization"),
@@ -270,7 +270,7 @@ PROMPT_REGISTRY: Dict[str, PromptSpec] = {
             "4. Distinguish Lucid's internal portfolio risk policies (max 25% single-stock / 40% sector for moderate-aggressive, tighter for conservative; whole shares only) from statutory SEBI mandates.\n"
             "5. Respond concisely in clean beginner-friendly markdown with no decorative emojis. For greetings reply briefly; for education explain simply."
         ),
-        input_schema="escaped <CALENDAR_CONTEXT>, optional escaped <ACTIVE_PORTFOLIO> (capital, risk, expected_return, expected_volatility, diversification_score, cash_reserve, holdings), recent 8 messages, escaped <UNTRUSTED_USER_QUERY>",
+        input_schema="escaped <CALENDAR_CONTEXT>, optional escaped <ACTIVE_PORTFOLIO> (capital, risk, expected_return, expected_volatility, diversification_score, cash_reserve, holdings), recent 8 messages (escaped user & assistant history_override turns), escaped <UNTRUSTED_USER_QUERY>",
         output_schema="Clean markdown reply (no decorative emojis, no unsupported guarantees)",
         validation_method="Tag escaping + prompt-injection detection + guarantee sanitization + deterministic bypass for 35 structured intents",
         techniques=("role_definition", "context_grounding", "constraint_based", "xml_delimitation", "prompt_injection_defense", "uncertainty_disclosure", "output_sanitization"),

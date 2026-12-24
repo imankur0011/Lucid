@@ -335,20 +335,26 @@ def _extract_stated_risk_tolerance(text: str) -> Tuple[Optional[str], RiskCatego
          RiskCategoryEnum.VERY_CONSERVATIVE, 20.0, "Very Conservative (Capital Preservation)"),
         (["conservative", "low risk", "lower volatility", "low volatility", "safety first", "defensive", "stable returns", "something safe", "safe returns", "uncomfortable with market fluctuations", "uncomfortable with volatility"],
          RiskCategoryEnum.CONSERVATIVE, 38.0, "Conservative (Low Volatility)"),
-        (["moderately aggressive", "growth", "high growth", "wealth compounding"],
+        (["moderately aggressive"],
          RiskCategoryEnum.GROWTH, 78.0, "Growth (Capital Compounding)"),
-        (["aggressive", "maximum return", "high risk", "alpha", "risk seeker", "high drawdown tolerance"],
-         RiskCategoryEnum.AGGRESSIVE, 92.0, "Aggressive (High Return Seeking)"),
         (["moderate", "balanced", "medium risk", "moderate risk"],
          RiskCategoryEnum.MODERATE, 60.0, "Moderate (Balanced Growth)"),
+        (["aggressive", "maximum return", "high risk", "alpha", "risk seeker", "high drawdown tolerance"],
+         RiskCategoryEnum.AGGRESSIVE, 92.0, "Aggressive (High Return Seeking)"),
+        (["growth", "high growth", "wealth compounding"],
+         RiskCategoryEnum.GROWTH, 78.0, "Growth (Capital Compounding)"),
     ]
-    # Note: check 'moderate' before 'growth' only if 'moderate' appears explicitly without 'high growth'; wait - keep 'moderate' explicit match prioritized cleanly over generic 'wealth'
-    for phrases, cat, score, label in [
-        patterns[0], patterns[1], patterns[4], patterns[3], patterns[2]
-    ]:
+    # Check specific compound tiers BEFORE generic substrings ('moderately aggressive' before 'moderate',
+    # 'aggressive' before 'growth' so 'aggressive growth' -> AGGRESSIVE), and guard against negations.
+    negation_guards = re.compile(
+        r"\b(?:not|no|never|avoid|don't\s+want|do\s+not\s+want|without)\s+(?:be(?:ing)?\s+|too\s+)?$"
+    )
+    for phrases, cat, score, label in patterns:
         for ph in phrases:
-            if ph in target:
-                # Guard: "wealth compounding" inside "goals" shouldn't upgrade if user also said "moderate" or "conservative"
+            for m in re.finditer(r"\b" + re.escape(ph) + r"\b", target):
+                prefix = target[max(0, m.start() - 28):m.start()]
+                if negation_guards.search(prefix):
+                    continue
                 return label, cat, score, ph
     return None, RiskCategoryEnum.UNASSESSED, None, None
 
@@ -1130,7 +1136,12 @@ def apply_continuation_update(
         if merged.preferences.preferred_sectors and merged.preferences.excluded_sectors:
             merged.preferences.sector_preference_mode = SectorPreferenceMode.MIXED_INCLUDE_AND_EXCLUDE
         elif merged.preferences.preferred_sectors:
-            merged.preferences.sector_preference_mode = SectorPreferenceMode.INCLUDE_ONLY
+            merged.preferences.sector_preference_mode = (
+                SectorPreferenceMode.INCLUDE_ONLY
+                if followup_profile.preferences.sector_preference_mode == SectorPreferenceMode.INCLUDE_ONLY
+                or base_profile.preferences.sector_preference_mode == SectorPreferenceMode.INCLUDE_ONLY
+                else SectorPreferenceMode.PREFER_SELECTED
+            )
         elif merged.preferences.excluded_sectors:
             merged.preferences.sector_preference_mode = SectorPreferenceMode.EXCLUDE_SELECTED
         elif lifted_exclusions:

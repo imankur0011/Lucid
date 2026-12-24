@@ -327,7 +327,7 @@ export function OnboardingWizard({
       if (category === "capacity") {
         capacitySum += score * weight;
         capacityWeight += weight;
-      } else {
+      } else if (category === "tolerance") {
         toleranceSum += score * weight;
         toleranceWeight += weight;
       }
@@ -342,7 +342,7 @@ export function OnboardingWizard({
     const capScore = capacityWeight > 0 ? capacitySum / capacityWeight : overallScore;
 
     const scoreToCat = (score: number): string => {
-      if (score < 35.0) return "conservative";
+      if (score < 35.0) return "very_conservative";
       if (score < 50.0) return "conservative";
       if (score < 70.0) return "moderate";
       if (score < 85.0) return "growth";
@@ -357,7 +357,7 @@ export function OnboardingWizard({
       aggressive: 5,
     };
     const RANK_TO_CAT: Record<number, string> = {
-      1: "conservative",
+      1: "very_conservative",
       2: "conservative",
       3: "moderate",
       4: "growth",

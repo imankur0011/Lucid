@@ -1,6 +1,8 @@
 # Lucid — Complete System Architecture Specification
 
-**Document Version:** 2026.11-v2.0  
+> **2026-12-24 Audit Addendum (`2026.12-v2.8`):** For the latest code-verified, plain-English walkthrough of the recommendation pipeline, exact live `portfolio_dev` counts (`2,637` equities, `2,709` listings, `236,333` price rows up to `2026-12-24`, `72` tables), `9` unique LLM prompt templates, and 7 A4-ready diagrams (`docs/diagrams/rec_01..rec_07.*`), see [`LUCID_END_TO_END_STOCK_RECOMMENDATION_EXPLAINED.md`](LUCID_END_TO_END_STOCK_RECOMMENDATION_EXPLAINED.md), [`LUCID_COMPLETE_LLM_PROMPT_CATALOG.md`](LUCID_COMPLETE_LLM_PROMPT_CATALOG.md), and [`LUCID_STOCK_RECOMMENDATION_QUICK_GUIDE.md`](LUCID_STOCK_RECOMMENDATION_QUICK_GUIDE.md). *(Note: current runtime stack uses Next.js `16.4.6`, React `19.3.0`, Python `3.14`, FastAPI, LangGraph `1.2.16`, PostgreSQL, and `gemini-4-hydrogen` (`XHIGH`) — no Redis, Celery, Neo4j, FAISS, or Ollama.)*
+
+**Document Version:** 2026.11-v2.0 (with `2026.12-v2.8` addendum above)  
 **Authoritative Date:** 2026-11-08  
 **Target Audience:** System Architects, Principal Engineers, Security Auditors, DevOps & Infrastructure Leads  
 **Scope:** Authoritative 8-layer architectural blueprint of **Lucid**, an intelligent investment portfolio creation, monitoring, and rebalancing platform for Indian retail equities listed on NSE and BSE.

@@ -1,0 +1,11 @@
+flowchart TD
+    ALL["Suppose 100 Liquid Eligible Stocks Pass DB Filters\n(0 LLM calls during screening)"] --> RANK["Deterministic Ranking & Slice\nrank_and_select_candidates() over all 100\nSelects top target_pool_size = 6 to 20 stocks"]
+    RANK --> DROP["Remaining 80 to 94 Stocks\nDiscarded before any LLM node executes"]
+    RANK --> POOL["Trimmed Shortlist Pool (6 to 20 stocks)\nStrictly Sequential — 0 Per-Stock LLM Loops"]
+    POOL --> N1["macro_analyst (PT-01): 1 portfolio-level call\nMacro indicators only (0 stocks)"]
+    POOL --> N2["market_analyst (PT-02): 1 aggregate call\nBreadth, 30d vol ([:12] DB bars), top 4 sectors"]
+    POOL --> N3["fundamental_analyst (PT-03): 1 batched call\nTop [:6] stocks with P/E, ROE, D/E/CAR, div, beta, CAGR"]
+    POOL --> N4["news_analyst (PT-04): 1 batched call\nTop [:8] symbols, [:5] escaped headlines, [:5] flags"]
+    POOL --> N5["analyst / Strategist (PT-05): 1 batched call\nTop [:12] stocks + upstream summaries + goal"]
+    POOL --> N6["critic (PT-06): 0 or 1 batched call (up to 3 if rework)\nTop [:10] stocks (N/A if missing) + [:3] escaped flags"]
+    N1 & N2 & N3 & N4 & N5 & N6 --> TOTAL["Total Gemini Calls per Portfolio Run:\nNormally 6 batched calls (0 on fallback, 0 per-stock calls)"]

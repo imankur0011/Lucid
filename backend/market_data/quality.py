@@ -64,12 +64,10 @@ def verify_listing_freshness(
     """
     reference_date = as_of_date or date.today()
 
-    latest_price = (
-        db.query(MarketPrice)
-        .filter(MarketPrice.listing_id == listing_id)
-        .order_by(desc(MarketPrice.price_date))
-        .first()
-    )
+    q = db.query(MarketPrice).filter(MarketPrice.listing_id == listing_id)
+    if as_of_date is not None:
+        q = q.filter(MarketPrice.price_date <= as_of_date)
+    latest_price = q.order_by(desc(MarketPrice.price_date)).first()
 
     if not latest_price:
         return False, None, None, "No price records exist for this security listing"

@@ -347,6 +347,9 @@ def suitability_check_node(state: PortfolioAgentState, db: Session) -> Dict[str,
         selector = CandidateUniverseSelector(db)
         eligible = selector.select_eligible_candidates(
             excluded_sectors=prefs.get("excluded_sectors", []),
+            preferred_sectors=prefs.get("preferred_sectors", []),
+            included_sectors_only=prefs.get("included_sectors_only", []),
+            sector_preference_mode=prefs.get("sector_preference_mode"),
             excluded_instruments=prefs.get("excluded_instruments", []),
         )
         exclusion_audit = {
@@ -376,6 +379,7 @@ def suitability_check_node(state: PortfolioAgentState, db: Session) -> Dict[str,
             risk_category=risk,
             horizon_months=horizon,
             user_prompt=user_prompt,
+            preferred_sectors=prefs.get("preferred_sectors", []),
         )
 
     suitability_out: SuitabilityOutput = suitability_assessment_tool(
@@ -457,6 +461,7 @@ def macro_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any
         f"- 10-Year G-Sec Yield: {res.gsec_10y_yield}%\n"
         f"- data_is_live: {res.is_live_data}\n"
         f"- data_sufficiency_status: {res.data_sufficiency_status}\n"
+        f"- data_as_of: {res.data_as_of or 'unknown'}\n"
         f"</MACRO_DATA>\n"
         f"Provide your 2-sentence macroeconomic summary strictly from the supplied metrics."
     )
@@ -583,13 +588,25 @@ def fundamental_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[st
     p_spec = get_prompt_spec("fundamental_analyst")
     top_analyzed = res.companies_analyzed[:6]
     tickers = [c.ticker for c in top_analyzed]
+    cand_factor_map = {str(item.get("symbol", "")).upper(): (item.get("fundamental_factors") or {}) for item in candidates}
     cand_fact_lines = []
     for c in top_analyzed:
         m_str = ", ".join(
             f"{m.metric_name}={m.value if m.value is not None else 'N/A'}"
             for m in c.financial_metrics
         )
-        cand_fact_lines.append(f"- {c.ticker} ({c.sector}, view={c.investment_view}): {m_str}")
+        f_extra = cand_factor_map.get(c.ticker.upper(), {})
+        div_y = f_extra.get("dividend_yield")
+        beta_v = f_extra.get("beta")
+        cagr_v = f_extra.get("three_year_cagr")
+        src_v = f_extra.get("source") or ("estimated_fallback" if f_extra.get("is_estimated") else "db_or_unknown")
+        extra_str = (
+            f"dividend_yield_pct={round(float(div_y)*100, 2) if div_y is not None else 'N/A'}, "
+            f"beta={round(float(beta_v), 2) if beta_v is not None else 'N/A'}, "
+            f"three_year_cagr_pct={round(float(cagr_v)*100, 2) if cagr_v is not None else 'N/A'}, "
+            f"data_source={src_v}"
+        )
+        cand_fact_lines.append(f"- {c.ticker} ({c.sector}, view={c.investment_view}): {m_str}, {extra_str}")
     fund_prompt = (
         "<CANDIDATE_FUNDAMENTALS>\n"
         + "\n".join(cand_fact_lines)
@@ -736,20 +753,35 @@ def analyst_node(state: PortfolioAgentState) -> Dict[str, Any]:
     except ImportError:
         from agent.prompts import get_prompt_spec, escape_untrusted_text
     p_spec = get_prompt_spec("strategist_agent")
-    cand_lines = [
-        f"{c.get('symbol')} ({c.get('sector_name', 'General')}, alpha={round(float(c.get('alpha_score', 0.5)), 2)})"
-        for c in candidates[:12]
+    cand_lines = []
+    for c in candidates[:12]:
+        fm = c.get("fundamental_factors") or {}
+        roe_txt = f"{round(float(fm['roe']) * 100, 1)}%" if fm.get("roe") is not None else "N/A"
+        beta_txt = f"{round(float(fm['beta']), 2)}" if fm.get("beta") is not None else "N/A"
+        cand_lines.append(
+            f"{c.get('symbol')} ({c.get('sector_name', 'General')}, alpha={round(float(c.get('alpha_score', 0.5)), 2)}, roe={roe_txt}, beta={beta_txt})"
+        )
+    fund_llm_notes = [
+        f.get("description", "")
+        for f in (fundamental.get("findings") or [])
+        if isinstance(f, dict) and f.get("title") == "AI Fundamental Moat Evaluation" and f.get("description")
     ]
-    fund_summary = f"Analyzed {len(fundamental.get('companies_analyzed') or [])} companies."
+    fund_summary = (
+        f"Analyzed {len(fundamental.get('companies_analyzed') or [])} companies. {fund_llm_notes[0][:240]}"
+        if fund_llm_notes
+        else f"Analyzed {len(fundamental.get('companies_analyzed') or [])} companies."
+    )
+    news_escaped = escape_untrusted_text(str(news.get("news_summary", ""))[:240] or "None", "UNTRUSTED_NEWS_SUMMARY")
+    goal_type_val = state.get("goal_type", "wealth_creation")
     strat_prompt = (
         f"<SPECIALIST_RESEARCH>\n"
         f"- Macro: {macro.get('regime', 'MODERATE')} | {str(macro.get('macro_summary', ''))[:260]}\n"
         f"- Market: {str(market.get('market_summary', ''))[:260]}\n"
         f"- Fundamental: {fund_summary}\n"
-        f"- News: {news.get('sentiment_label', 'neutral')} | {str(news.get('news_summary', ''))[:240]}\n"
+        f"- News ({news.get('sentiment_label', 'neutral')}): {news_escaped}\n"
         f"</SPECIALIST_RESEARCH>\n"
         f"<CANDIDATE_POOL>\n"
-        f"Risk Tier: {risk} | Capital: INR {amount:,.0f} | Horizon: {horizon} months\n"
+        f"Risk Tier: {risk} | Goal: {goal_type_val} | Capital: INR {amount:,.0f} | Horizon: {horizon} months\n"
         f"Candidates: {', '.join(cand_lines)}\n"
         f"</CANDIDATE_POOL>\n"
         + escape_untrusted_text(user_prompt or "No custom preference stated.", "UNTRUSTED_INVESTOR_GOAL")
@@ -939,9 +971,9 @@ def critic_node(state: PortfolioAgentState) -> Dict[str, Any]:
     critic_text = None
     critic_fb = None
     try:
-        from backend.agent.prompts import get_prompt_spec
+        from backend.agent.prompts import get_prompt_spec, escape_untrusted_text
     except ImportError:
-        from agent.prompts import get_prompt_spec
+        from agent.prompts import get_prompt_spec, escape_untrusted_text
     p_spec = get_prompt_spec("critic_agent")
 
     if critic_res.can_proceed:
@@ -958,19 +990,32 @@ def critic_node(state: PortfolioAgentState) -> Dict[str, Any]:
             s_name = c.get("sector_name", "General")
             sec_dist[s_name] = sec_dist.get(s_name, 0) + 1
             f_map = c.get("fundamental_factors") or {}
-            cand_facts.append(
-                f"{c.get('symbol')} ({s_name}, ROE={round(float(f_map.get('roe', 0.14))*100, 1)}%, "
-                f"D/E={round(float(f_map.get('debt_to_equity', 0.4)), 2)}, beta={round(float(f_map.get('beta', 1.0)), 2)})"
-            )
+            is_fin = ("bank" in s_name.lower()) or ("financial" in s_name.lower())
+            roe_s = f"{round(float(f_map['roe'])*100, 1)}%" if f_map.get("roe") is not None else "N/A"
+            if is_fin:
+                de_s = "N/A (bank/financial)"
+            else:
+                de_s = f"{round(float(f_map['debt_to_equity']), 2)}" if f_map.get("debt_to_equity") is not None else "N/A"
+            beta_s = f"{round(float(f_map['beta']), 2)}" if f_map.get("beta") is not None else "N/A"
+            cand_facts.append(f"{c.get('symbol')} ({s_name}, ROE={roe_s}, D/E={de_s}, beta={beta_s})")
+        gov_block = escape_untrusted_text(
+            "\n".join(
+                f"- {gf.get('symbols')} | {gf.get('risk_category')} ({gf.get('severity')}): {gf.get('headline')}"
+                for gf in gov_flags[:3]
+            ) or "None",
+            "UNTRUSTED_GOVERNANCE_FLAGS",
+        )
+        det_findings_txt = "; ".join(f"{f.severity}:{f.title}" for f in (critic_res.findings or [])[:6]) or "None"
         critic_prompt = (
             f"<PORTFOLIO_AUDIT_CONTEXT>\n"
             f"- Capital: INR {amount:,.0f} | Risk Tier: {risk}\n"
             f"- Lucid Internal Caps: max_single_stock={eff_c.max_single_stock_pct}%, max_sector={eff_c.max_sector_pct}%\n"
             f"- Sector Counts: {sec_dist}\n"
             f"- Candidate Metrics: {', '.join(cand_facts)}\n"
-            f"- Governance Flags: {[gf.get('headline') for gf in gov_flags[:3]] if gov_flags else 'None'}\n"
             f"- Deterministic Verdict: {critic_res.decision}\n"
+            f"- Deterministic Findings: {det_findings_txt}\n"
             f"</PORTFOLIO_AUDIT_CONTEXT>\n"
+            f"{gov_block}\n"
             f"Provide exactly 2 concise, skeptical risk-challenge sentences."
         )
         critic_text, critic_fb, critic_model = _invoke_governed_llm(

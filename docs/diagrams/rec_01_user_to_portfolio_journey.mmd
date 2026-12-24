@@ -1,0 +1,13 @@
+flowchart TD
+    A["1. User Input (OnboardingWizard.tsx)\nPlain-English text OR 6-Step Guided Form"] --> B["2. NLP Extraction\nPOST /api/v1/profile/extract-from-text\nDeterministic normalizers + Gemini (PT-07)"]
+    B --> C["3. Investor Profile Draft\ninvestor_profile_drafts (JSONB)\nEvidence spans, age vs horizon, gaps"]
+    C --> D{"4. Complete & Confirmed?\nNo conflicts, valid capital/horizon/risk"}
+    D -- "No" --> C2["Clarification / Manual Edits\nanalysis_mode=continue"] --> B
+    D -- "Yes" --> E["5. Risk Assessment\nDeterministic scoring + capacity caps\n(very_conservative .. aggressive)"]
+    E --> F["6. Universe & Screening\nPOST /api/v1/portfolio-generation-requests\nCandidateUniverseSelector (2,637 -> liquid pool)"]
+    F --> G["7. Candidate Pool Trim & Suitability\nsuitability_check_node -> 6 to 20 stocks\n(Check feasibility & caps)"]
+    G --> H["8. 4 Specialist Analysts (Sequential)\nMacro -> Market -> Fundamental -> News\n(DB tools + 1 optional Gemini call each)"]
+    H --> I["9. Strategist & Critic Audit\nanalyst_node (PT-05) -> critic_node (PT-06)\nOptional bounded rework loop"]
+    I --> J["10. SLSQP Optimization & Rounding\noptimize_portfolio_allocations (SciPy SLSQP)\nFloor whole-share rounding + Cash reserve"]
+    J --> K["11. Dual Validation & Moderator\nPortfolioValidator + critic_final_validation\nmoderator_explanation_node (deterministic)"]
+    K --> L["12. Persistence & UI Display\nportfolio_versions + decisions + validation\nHoldingsView / Explainability / StockWhyModal"]

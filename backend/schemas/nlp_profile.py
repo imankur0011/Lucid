@@ -100,6 +100,7 @@ class RiskCategoryEnum(str, Enum):
 class SectorPreferenceMode(str, Enum):
     UNRESTRICTED = "unrestricted"
     NO_PREFERENCE = "no_preference"
+    PREFER_SELECTED = "prefer_selected"
     INCLUDE_ONLY = "include_only"
     EXCLUDE_SELECTED = "exclude_selected"
     MIXED_INCLUDE_AND_EXCLUDE = "mixed_include_and_exclude"

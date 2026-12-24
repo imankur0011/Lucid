@@ -1,0 +1,8 @@
+flowchart TD
+    C["Eligible Candidates (from SQL + Filters)"] --> SC["Multi-Factor Scoring (candidate_selection.py)\n0.65 * goal_score + 0.30 * prompt_score (word-boundary)\n+ 0.05 * sentiment_adj + 0.15 * preferred_sector\nTie-break: (-alpha_score, symbol)"]
+    SC --> SEL["Greedy Sector-Diversified Shortlist\nmax_per_sector = max(2, int(target_k * 0.35))\ntarget_k from determine_optimal_holding_count (4..20)"]
+    SEL --> MOM["Inputs to Optimizer (optimizer.py)\nalpha clamped [0,1] -> prior μ = target_ret + (α-0.5)*6 + (β-1)*1.5\n50/50 shrinkage w/ DB empirical moments (>=21 overlap days)\nRisk aversion λ = 1.0 (aggressive) .. 10.0 (very_conservative)"]
+    MOM --> SL["SciPy SLSQP Quadratic Utility Solver\nmin 0.5*λ*wᵀΣw - μᵀw\ns.t. Σw=1, 0<=wᵢ<=max_stock, Σwₛ<=max_sector\n(Fallback: _sector_constrained_fallback water-fill)"]
+    SL --> PR["Drop weights < 0.5%, re-normalize under caps\nTarget % weights sum to 100.0%"]
+    PR --> WH["Whole-Share Floor Allocation (allocation_rounding.py)\ntarget_amt = capital * weight/100\nshares = floor(target_amt / price)\nunallocated_cash = capital - Σ(shares * price)"]
+    WH --> VAL["Dual Deterministic Validation\nPortfolioValidator + critic_final_validation_tool\nCheck sum=100%, caps (+0.05% tol), int>=0, cash>=-0.01"]

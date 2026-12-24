@@ -155,7 +155,8 @@ def optimize_portfolio_allocations(
     for cand in candidates:
         sym = cand.get("symbol", "")
         factors = cand.get("fundamental_factors") or get_equity_factors(sym, db=db, allow_api_fetch=False)
-        alpha = float(cand.get("alpha_score", 0.5))
+        # Clamp alpha into [0.0, 1.0] so prompt keyword/rebalance lifts never fabricate >+3% excess expected return
+        alpha = max(0.0, min(float(cand.get("alpha_score", 0.5)), 1.0))
         beta = float(factors.get("beta", 1.0) or 1.0)
         sec = cand.get("sector_name") or "General"
         sectors_list.append(sec)

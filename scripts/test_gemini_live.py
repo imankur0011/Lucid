@@ -61,7 +61,7 @@ def run_gemini_smoke_test():
 
         start_time = time.time()
         resp = llm.invoke([
-            SystemMessage(content="You are a transparent SEBI-registered portfolio strategist."),
+            SystemMessage(content="You are a non-custodial Indian equity research assistant (not SEBI-registered)."),
             HumanMessage(content=test_prompt),
         ])
         latency_ms = round((time.time() - start_time) * 1000, 2)
