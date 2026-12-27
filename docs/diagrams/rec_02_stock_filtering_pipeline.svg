@@ -30,7 +30,7 @@
         <rect x="40" y="95" width="300" height="120" rx="12" fill="#142A3B" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"  filter="url(#shadow)"/>
         <text x="54" y="115" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.06em" fill="#7FD4B5">INPUT (SQL)</text>
         <text x="54" y="135" font-family="Georgia, 'Charter', serif" font-size="14.5" font-weight="700" fill="#FFFFFF">Active Securities</text>
-        <text x="54" y="155" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="54" dy="0">securities.security_status='active'</tspan><tspan x="54" dy="16">Live DB (2026-12-24): 2,637 equities</tspan><tspan x="54" dy="16">2,709 listings (2,603 NSE act, 72 BSE act,</tspan><tspan x="54" dy="16">34 NSE suspended)</tspan></text>
+        <text x="54" y="155" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="rgba(255,255,255,0.86)"><tspan x="54" dy="0">securities.security_status='active'</tspan><tspan x="54" dy="16">Live DB (2026-12-27): 2,637 equities</tspan><tspan x="54" dy="16">2,709 listings (2,603 NSE act, 72 BSE act,</tspan><tspan x="54" dy="16">34 NSE suspended)</tspan></text>
       </g>
 
       <g>
@@ -103,5 +103,5 @@
         <text x="134" y="725" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="500" fill="#3F4E5F"><tspan x="134" dy="0">Summary counts for all excluded reasons + sample[:25]. Note: rank-trimmed candidates and rejected rows are NOT inserted into portfolio_security_decisions (only 'selected' rows are written).</tspan></text>
       </g>
   <rect x="0" y="778" width="1400" height="42" fill="#EFECE4"/>
-  <text x="40" y="803" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#3F4E5F">Live DB note (2026-12-24): 1,892 of 2,637 companies carry sector='General' (unmapped beyond index CSVs), and fundamental_metrics covers 61 securities (remaining tickers fall back to EQUITY_FACTORS / neutral baselines).</text>
+  <text x="40" y="803" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#3F4E5F">Live DB note (2026-12-27): 2,594 of 2,637 companies (98.4%) have named sectors (43 'General'), and fundamental_metrics covers 2,601 securities / 34,871 rows (100% of 2,598 fresh NSE).</text>
 </svg>

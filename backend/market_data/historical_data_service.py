@@ -569,8 +569,8 @@ def fetch_and_cache_benchmark_tri(
         else:
             earliest_cached = rows[0].index_date
             latest_cached = rows[-1].index_date
-            # Trigger incremental sync if requested boundaries fall outside cached edges by >7 calendar days
-            if earliest_cached > (start_date + timedelta(days=7)) or latest_cached < (end_date - timedelta(days=5)):
+            # Trigger incremental sync if requested boundaries fall outside cached edges (>2d lag captures Fri->Tue/Mon->Thu)
+            if earliest_cached > (start_date + timedelta(days=7)) or latest_cached < (end_date - timedelta(days=2)):
                 need_fetch = True
 
         fetch_error: Optional[str] = None

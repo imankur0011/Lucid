@@ -1,13 +1,13 @@
 # Lucid — Complete LLM Prompt Catalog (100% Verbatim From Source Code)
 
-> Auto-generated directly from `backend/agent/prompts.py` (`PROMPT_REGISTRY`) and `scripts/test_gemini_live.py` on **2026-12-24**. Zero secrets or private model chain-of-thought included.
+> Auto-generated directly from `backend/agent/prompts.py` (`PROMPT_REGISTRY`) and `scripts/test_gemini_live.py`, updated **2026-12-27**. Zero secrets or private model chain-of-thought included.
 
 ## 1. Executive Summary Counts
 
 - **Unique Prompt Templates:** **9** total (`8` active production templates in `PROMPT_REGISTRY` + `1` standalone CLI smoke-test script in `scripts/test_gemini_live.py`).
 - **Active Production Logical Invocation Sites:** **8** (`INV-01`..`INV-08`).
 - **Active Production `llm.invoke(...)` SDK Call Statements:** **3** (`backend/agent/nodes.py:275`, `backend/portfolio_engine/nlp_profile_extractor.py:1020`, `backend/portfolio_engine/conversational_assistant.py:4202`), plus **1** CLI script call (`scripts/test_gemini_live.py:63`).
-- **Zero** duplicate entries in `PROMPT_REGISTRY`; **zero** unused entries in `PROMPT_REGISTRY`; **zero** OpenAI/Anthropic/Ollama/Vertex runtime calls; **zero** native Gemini `response_schema`/`with_structured_output` calls (all JSON relies on prompt schema + `json.loads` + Pydantic validation).
+- **Zero** duplicate entries in `PROMPT_REGISTRY`; **zero** unused entries in `PROMPT_REGISTRY`; **zero** OpenAI/Anthropic/Ollama/Vertex runtime calls; `PT-07` (`nlp_profile_extractor`) uses native Gemini `with_structured_output(_LLMExtractionPayload, method="json_schema", include_raw=True)` with JSON/Pydantic validation fallback.
 - **Shared Default Model Config (`backend/config.py`, `backend/services/llm_governance.py`):** `gemini-4-hydrogen`, `thinking_config={"thinking_level": "HIGH"}` (legacy `XHIGH` normalized automatically), `timeout=30.0s`, `max_retries=1`, `temperature=0.2` (`0.3` for chat), `top_p`/`top_k`/`max_output_tokens` unset (SDK defaults).
 - **Calls Per Portfolio Generation:** Normally **6** sequential batched Gemini calls (`INV-01`..`INV-06`; `0` on full deterministic fallback; up to **8** if optimizer triggers rework twice). Never 1 call per stock.
 
@@ -19,10 +19,10 @@
 |---|---|---|---|---|---:|---|---|
 | `PT-01` | `macro_analyst` / `lucid.agent.macro_analyst` | `2.0.0` | `1d7a3c8b390fbeac` | `backend/agent/nodes.py:macro_analyst_node` | `0.2` | 1x per portfolio run | Plain text (2 sentences, >=20 chars) |
 | `PT-02` | `market_analyst` / `lucid.agent.market_analyst` | `2.0.0` | `4758fa868f8b74e2` | `backend/agent/nodes.py:market_analyst_node` | `0.2` | 1x per portfolio run | Plain text (2 sentences, >=20 chars) |
-| `PT-03` | `fundamental_analyst` / `lucid.agent.fundamental_analyst` | `2.0.0` | `c2d074bd65650207` | `backend/agent/nodes.py:fundamental_analyst_node` | `0.2` | 1x per portfolio run ([:6] batch) | Plain text (2 sentences, >=20 chars) |
+| `PT-03` | `fundamental_analyst` / `lucid.agent.fundamental_analyst` | `2.0.0` | `c2d074bd65650207` | `backend/agent/nodes.py:fundamental_analyst_node` | `0.2` | 1x per portfolio run ([:12] batch) | Plain text (2 sentences, >=20 chars) |
 | `PT-04` | `news_analyst` / `lucid.agent.news_analyst` | `2.0.0` | `2be981b48c4d3633` | `backend/agent/nodes.py:news_analyst_node` | `0.2` | 1x per portfolio run ([:8] syms, [:5] news) | Plain text (2 sentences, >=20 chars) |
 | `PT-05` | `strategist_agent` / `lucid.agent.strategist` | `2.0.0` | `5107fd5fc690d963` | `backend/agent/nodes.py:analyst_node` | `0.2` | 1x per portfolio run ([:12] batch) | Plain text (2-3 sentences, >=10 chars) |
-| `PT-06` | `critic_agent` / `lucid.agent.critic` | `2.0.0` | `3f9f85e2eff4b517` | `backend/agent/nodes.py:critic_node` | `0.2` | 0-3x per run (only if approved; [:10] batch) | Plain text (2 sentences, >=20 chars) |
+| `PT-06` | `critic_agent` / `lucid.agent.critic` | `2.0.0` | `3f9f85e2eff4b517` | `backend/agent/nodes.py:critic_node` | `0.2` | 0-3x per run (only if approved; [:12] batch) | Plain text (2 sentences, >=20 chars) |
 | `PT-07` | `nlp_profile_extractor` / `lucid.nlp.profile_extractor` | `2.1.0` | `751fdccc1cca3bd4` | `backend/portfolio_engine/nlp_profile_extractor.py:_invoke_llm_for_chunk` | `0.2` | 1-4x per NLP request (<=2,400 char chunks) | JSON -> Pydantic `_LLMExtractionPayload` |
 | `PT-08` | `conversational_assistant` / `lucid.chat.conversational_copilot` | `2.0.0` | `a03db299d6b9bda7` | `backend/portfolio_engine/conversational_assistant.py:call_configured_llm` | `0.3` | 0-1x per chat (only `GENERAL_INQUIRY`) | Clean markdown string |
 | `PT-09` | *(unregistered)* `scripts/test_gemini_live.py` | `n/a` | *(script)* | `scripts/test_gemini_live.py:run_gemini_smoke_test` | `0.2` | Manual CLI only | Plain text stdout |
@@ -66,7 +66,7 @@ RULES:
 - 10-Year G-Sec Yield: 7.04%
 - data_is_live: True
 - data_sufficiency_status: SUFFICIENT
-- data_as_of: 2026-12-24
+- data_as_of: 2026-12-27
 </MACRO_DATA>
 Provide your 2-sentence macroeconomic summary strictly from the supplied metrics.
 ```

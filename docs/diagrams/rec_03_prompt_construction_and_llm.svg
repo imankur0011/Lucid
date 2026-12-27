@@ -11,7 +11,7 @@
   <rect width="1400" height="760" fill="#F7F6F1"/>
   <rect x="0" y="0" width="1400" height="68" fill="#142A3B"/>
   <text x="40" y="30" font-family="Georgia, 'Charter', serif" font-size="20" font-weight="700" fill="#FFFFFF">Diagram 3 — Prompt Construction, Governance &amp; LLM Invocation</text>
-  <text x="40" y="51" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#A7E6CE">8 unique registry templates (PROMPT_REGISTRY) + 1 script prompt | Zero native response_schema; Pydantic/cross-validation enforced</text>
+  <text x="40" y="51" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#A7E6CE">8 unique registry templates (PROMPT_REGISTRY) + 1 script prompt | PT-07 native json_schema; Pydantic/cross-validation enforced</text>
   <line x1="360" y1="160" x2="430" y2="275" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
 <line x1="360" y1="320" x2="430" y2="315" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>
 <line x1="360" y1="480" x2="430" y2="360" stroke="#526277" stroke-width="2" marker-end="url(#arrow)"/>

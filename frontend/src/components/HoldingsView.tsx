@@ -526,7 +526,7 @@ export function HoldingsView({
                 {monitoringData?.data_freshness && (
                   <span
                     className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-white/8 text-white/80 border border-white/15"
-                    title={`${monitoringData.data_freshness.market_session_label} • ${monitoringData.data_freshness.source_label}`}
+                    title={`${monitoringData.data_freshness.market_session_label} • Checked ${monitoringData.data_freshness.ist_timestamp} • ${monitoringData.data_freshness.source_label}`}
                   >
                     {monitoringData.data_freshness.badge_label}
                   </span>

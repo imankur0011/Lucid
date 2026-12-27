@@ -91,16 +91,18 @@ def get_data_freshness_metadata(
             pass
 
     age_days = (today - latest_price_date).days if latest_price_date else None
+    is_weekend = session_info["market_session_label"].startswith("Weekend")
     if latest_price_date is None:
         freshness_tier = "CACHED_REFERENCE"
         badge_label = "Reference Model Quotes"
     elif age_days is not None and age_days <= 3:
         freshness_tier = "DELAYED_RECENT" if session_info["market_open"] else "FRESH_EOD"
-        badge_label = (
-            f"Research Quote • Delayed/EOD ({latest_price_date.isoformat()})"
-            if session_info["market_open"]
-            else f"DB Verified EOD ({latest_price_date.isoformat()})"
-        )
+        if session_info["market_open"]:
+            badge_label = f"Research Quote • Delayed/EOD ({latest_price_date.isoformat()})"
+        elif is_weekend:
+            badge_label = f"DB Verified EOD ({latest_price_date.isoformat()}) • Last Close (Weekend)"
+        else:
+            badge_label = f"DB Verified EOD ({latest_price_date.isoformat()}) • Market Closed"
     elif age_days is not None and age_days <= 14:
         freshness_tier = "DB_VERIFIED"
         badge_label = f"DB Cached ({latest_price_date.isoformat()})"

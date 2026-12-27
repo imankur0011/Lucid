@@ -274,6 +274,7 @@ def _fetch_and_ingest_live_rss_risks(
             parsed = feedparser.parse(resp.text)
             entries = parsed.entries or []
             feed_flagged = 0
+            feed_ingested = 0
             for entry in entries[:30]:
                 headline = (getattr(entry, "title", "") or "").strip()
                 summary = re.sub(r"<[^>]+>", " ", (getattr(entry, "summary", "") or "")).strip()
@@ -305,42 +306,56 @@ def _fetch_and_ingest_live_rss_risks(
                 feed_flagged += 1
 
                 prov_id = hashlib.sha256(f"{feed_name}:{headline}".encode("utf-8")).hexdigest()[:64]
+                from sqlalchemy import or_
+
+                dup_clauses = [MarketNewsArticle.provider_article_id == prov_id]
+                if link:
+                    dup_clauses.append(MarketNewsArticle.article_url == link)
                 exists = (
                     db.query(MarketNewsArticle)
                     .filter(
                         MarketNewsArticle.data_source_id == data_source.data_source_id,
-                        MarketNewsArticle.provider_article_id == prov_id,
+                        or_(*dup_clauses),
                     )
                     .first()
                 )
                 if exists:
                     continue
 
-                article = MarketNewsArticle(
-                    news_article_id=uuid.uuid4(),
-                    data_source_id=data_source.data_source_id,
-                    provider_article_id=prov_id,
-                    article_url=link,
-                    headline=headline[:500],
-                    summary=summary[:1200] if summary else headline,
-                    language_code="en",
-                    published_at=pub_dt,
-                    sentiment_score=risk_info["sentiment_score"],
-                    sentiment_label="negative",
-                    licensing_notes=f"Live RSS Monitor ({feed_name})",
-                )
-                db.add(article)
-                db.flush()
-
-                for l in matched:
-                    db.add(
-                        NewsArticleSecurity(
-                            news_article_id=article.news_article_id,
-                            security_id=l.security_id,
-                            relevance_score=0.90,
+                try:
+                    with db.begin_nested():
+                        article = MarketNewsArticle(
+                            news_article_id=uuid.uuid4(),
+                            data_source_id=data_source.data_source_id,
+                            provider_article_id=prov_id,
+                            article_url=link,
+                            headline=headline[:500],
+                            summary=summary[:1200] if summary else headline,
+                            language_code="en",
+                            published_at=pub_dt,
+                            sentiment_score=risk_info["sentiment_score"],
+                            sentiment_label="negative",
+                            licensing_notes=f"Live RSS Monitor ({feed_name})",
                         )
-                    )
-                ingested += 1
+                        db.add(article)
+                        db.flush()
+
+                        for l in matched:
+                            db.add(
+                                NewsArticleSecurity(
+                                    news_article_id=article.news_article_id,
+                                    security_id=l.security_id,
+                                    relevance_score=0.90,
+                                )
+                            )
+                        db.flush()
+                    ingested += 1
+                    feed_ingested += 1
+                except Exception:
+                    continue
+
+            if feed_ingested > 0:
+                db.commit()
 
             feed_statuses.append({
                 "feed_name": feed_name,
@@ -353,6 +368,7 @@ def _fetch_and_ingest_live_rss_risks(
                 "error": None,
             })
         except Exception as exc:
+            db.rollback()
             elapsed_ms = int((time.monotonic() - t0) * 1000)
             feed_statuses.append({
                 "feed_name": feed_name,

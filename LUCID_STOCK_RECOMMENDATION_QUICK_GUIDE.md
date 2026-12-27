@@ -1,6 +1,6 @@
 # Lucid — Stock Recommendation Quick Guide (For Project Guide Discussion)
 
-> Use this crisp, honest, jargon-free revision sheet to walk your project guide through how Lucid recommends Indian equity portfolios—verified strictly against the actual source code and live `portfolio_dev` database (`2026-12-24`).
+> Use this crisp, honest, jargon-free revision sheet to walk your project guide through how Lucid recommends Indian equity portfolios—verified strictly against the actual source code and live `portfolio_dev` database (**`2026-12-27`**, prices to latest NSE/BSE trading day `2026-12-24`).
 
 ---
 
@@ -50,7 +50,7 @@
 ## 4. 15 Likely Follow-Up Questions From Your Project Guide
 
 1. **Q: Are your stock recommendations hardcoded?**
-   *A:* No—universe selection reads all 2,637 active DB equities dynamically and fails cleanly (`HTTP 422`) if too few pass. However, we honestly note that `fundamental_metrics` only stores 61 securities in live dev, so the remaining stocks fall back to a 72-stock `EQUITY_FACTORS` dictionary or neutral baselines.
+   *A:* No—universe selection reads all 2,637 active DB equities dynamically and fails cleanly (`HTTP 422`) if too few pass. `fundamental_metrics` now covers **2,601 / 2,637** securities (**`2,598/2,598` = `100%`** fresh-price active NSE equities); any missing individual metric is flagged explicitly with `is_estimated=True` and `missing_metrics`.
 2. **Q: Does Gemini analyze every single stock individually?**
    *A:* No. Python screens and ranks the whole universe first, trims to `6–20` candidates, and runs **6 sequential batched Gemini calls** total (up to 8 if optimizer triggers rework twice).
 3. **Q: Can Gemini pick stock weights or override risk limits?**
@@ -78,4 +78,4 @@
 14. **Q: What happens with stocks listed on both NSE and BSE?**
     *A:* They share one `security_id` / ISIN. `CandidateUniverseSelector` picks the primary listing (preferring active NSE alphabetic symbols), while exclusions match **both** NSE tickers and BSE numeric scrip codes.
 15. **Q: What are the biggest honest engineering limitations left?**
-    *A:* No live BSE master CSV feed (72 verified dual-listed stocks), 61/2,637 securities with stored DB fundamentals, 1,892 companies classified as `General`, `agent_execution_runs`/`user_sector_preferences` tables defined but unwritten, and static `stockRationales.ts` ratios still shown in `ExplainabilityView.tsx`.
+    *A:* No live BSE master CSV feed (72 verified dual-listed stocks), 43 distressed/inactive `'General'` listings without Yahoo sector taxonomy, `agent_execution_runs`/`user_sector_preferences` tables defined but unwritten, live Gemini key quota (`429` cooldown during dev testing), and non-engineering SEBI/commercial licensing gates. (`stockRationales.ts` has been removed—holdings use live DB metrics.)
