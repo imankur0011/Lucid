@@ -24,6 +24,11 @@ try:
         FinancialGoal,
         RiskAssessment,
         RiskAssessmentAnswer,
+        Sector,
+        Security as SecurityModel,
+        InstrumentListing,
+        UserSectorPreference,
+        UserSecurityPreference,
     )
     from backend.auth.dependencies import get_current_user, security_bearer
     from backend.api.v1.risk_assessments import calculate_risk_scores
@@ -66,6 +71,11 @@ except ImportError:
         FinancialGoal,
         RiskAssessment,
         RiskAssessmentAnswer,
+        Sector,
+        Security as SecurityModel,
+        InstrumentListing,
+        UserSectorPreference,
+        UserSecurityPreference,
     )
     from auth.dependencies import get_current_user, security_bearer
     from api.v1.risk_assessments import calculate_risk_scores
@@ -197,6 +207,9 @@ def _build_nlp_response(
     db: Session,
     current_user: AppUser,
     extraction_status: str = "completed",
+    saved_goal_id: Optional[str] = None,
+    saved_risk_assessment_id: Optional[str] = None,
+    draft_confirmed: bool = False,
 ) -> NaturalLanguageProfileResponse:
     """Formats a canonical, non-fabricated NaturalLanguageProfileResponse from a validated draft."""
     summary_parts: List[str] = []
@@ -282,6 +295,9 @@ def _build_nlp_response(
         confidence_score=profile.confidence_score,
         extraction_method=profile.extraction_method,
         resolved_questionnaire_answers=resolved_list,
+        saved_goal_id=saved_goal_id,
+        saved_risk_assessment_id=saved_risk_assessment_id,
+        draft_confirmed=draft_confirmed,
     )
 
 
@@ -667,6 +683,25 @@ def confirm_profile_draft(
     if payload.manual_edits:
         prof = apply_continuation_update(prof, prof, structured_overrides=payload.manual_edits, db=db)
 
+    if prof.contradictions:
+        raise HTTPException(
+            status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+            detail=(
+                "Cannot confirm profile draft with unresolved contradictions: "
+                + "; ".join(c.title for c in prof.contradictions)
+            ),
+        )
+    if not prof.eligible_for_portfolio_generation and not payload.allow_incomplete_confirmation:
+        reasons = prof.eligibility_blocking_reasons or ["Required investor profile fields remain incomplete."]
+        raise HTTPException(
+            status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+            detail=(
+                "Cannot confirm an incomplete profile draft for portfolio generation. "
+                "Use /save to store a draft for later, or complete missing details: "
+                + " ".join(reasons)
+            ),
+        )
+
     if prof.eligible_for_portfolio_generation:
         prof.completion_status = ProfileCompletionStatus.ELIGIBLE_FOR_PORTFOLIO_GENERATION
     else:
@@ -688,6 +723,52 @@ def confirm_profile_draft(
             change_summary_prefix="Confirmed from NLP draft",
         )
 
+    # Persist confirmed sector & security preferences into normalized relational tables
+    try:
+        from backend.portfolio_engine.candidate_selection import _expand_sector_terms
+    except ImportError:
+        from portfolio_engine.candidate_selection import _expand_sector_terms
+
+    db.query(UserSectorPreference).filter(UserSectorPreference.user_id == current_user.user_id).delete(synchronize_session=False)
+    all_sectors = db.query(Sector).all()
+    if all_sectors:
+        excl_expanded = _expand_sector_terms(prof.preferences.excluded_sectors)
+        pref_expanded = _expand_sector_terms(prof.preferences.preferred_sectors)
+        for sec_row in all_sectors:
+            code_u = (sec_row.sector_code or "").upper()
+            name_u = (sec_row.sector_name or "").upper()
+            if code_u in excl_expanded or name_u in excl_expanded:
+                db.add(UserSectorPreference(user_id=current_user.user_id, sector_id=sec_row.sector_id, preference_type="exclude"))
+            elif code_u in pref_expanded or name_u in pref_expanded:
+                db.add(UserSectorPreference(user_id=current_user.user_id, sector_id=sec_row.sector_id, preference_type="include"))
+
+    db.query(UserSecurityPreference).filter(UserSecurityPreference.user_id == current_user.user_id).delete(synchronize_session=False)
+    seen_sec_pref_ids = set()
+    for p_sec, p_type in (
+        [(x, "exclude") for x in (prof.preferences.excluded_securities or [])]
+        + [(x, "include") for x in (prof.preferences.preferred_securities or [])]
+    ):
+        sym_up = (getattr(p_sec, "resolved_symbol", None) or "").strip().upper()
+        isin_up = (getattr(p_sec, "isin", None) or "").strip().upper()
+        matched_sec = None
+        if isin_up:
+            matched_sec = db.query(SecurityModel).filter(SecurityModel.isin == isin_up).first()
+        if not matched_sec and sym_up:
+            lst = db.query(InstrumentListing).filter(func.upper(InstrumentListing.symbol) == sym_up).first()
+            if lst:
+                matched_sec = db.query(SecurityModel).filter(SecurityModel.security_id == lst.security_id).first()
+        if matched_sec and matched_sec.security_id not in seen_sec_pref_ids:
+            seen_sec_pref_ids.add(matched_sec.security_id)
+            db.add(
+                UserSecurityPreference(
+                    user_id=current_user.user_id,
+                    security_id=matched_sec.security_id,
+                    preference_type=p_type,
+                    reason=(getattr(p_sec, "source_span", None) or "Confirmed via NLP onboarding")[:250],
+                )
+            )
+
+    saved_goal_id_str: Optional[str] = None
     if payload.save_goal and prof.goals:
         primary_g = prof.goals[0]
         target_amt = primary_g.target_amount or (
@@ -696,9 +777,10 @@ def confirm_profile_draft(
             else None
         )
         if target_amt and target_amt > 0:
+            new_goal_id = uuid.uuid4()
             db.add(
                 FinancialGoal(
-                    goal_id=uuid.uuid4(),
+                    goal_id=new_goal_id,
                     user_id=current_user.user_id,
                     goal_name=primary_g.goal_name[:120],
                     goal_type=primary_g.goal_type[:40],
@@ -708,7 +790,9 @@ def confirm_profile_draft(
                     goal_status="active",
                 )
             )
+            saved_goal_id_str = str(new_goal_id)
 
+    saved_ra_id_str: Optional[str] = None
     if payload.save_risk_assessment and len(prof.mapped_questionnaire_answers) >= 4:
         ans_objs = [
             RiskAnswerSubmit(
@@ -732,6 +816,7 @@ def confirm_profile_draft(
         )
         db.add(ra)
         db.flush()
+        saved_ra_id_str = str(ra.risk_assessment_id)
         for a_obj in ans_objs:
             db.add(
                 RiskAssessmentAnswer(
@@ -760,6 +845,9 @@ def confirm_profile_draft(
         analysis_mode=draft.analysis_mode,
         db=db,
         current_user=current_user,
+        saved_goal_id=saved_goal_id_str,
+        saved_risk_assessment_id=saved_ra_id_str,
+        draft_confirmed=True,
     )
 
 

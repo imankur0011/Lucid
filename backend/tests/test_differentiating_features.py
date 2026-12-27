@@ -65,6 +65,7 @@ def _get_or_create_test_portfolio(db, user_id):
             "investment_amount": 250000.0,
             "currency_code": "INR",
             "investment_horizon_months": 60,
+            "risk_category": "moderate",
             "preferences": {"max_single_stock_weight_pct": 25.0, "max_sector_weight_pct": 40.0},
             "user_prompt": "Build balanced equity core.",
         },
@@ -140,6 +141,7 @@ def test_fr_d03_and_d07_alternatives_adoption_and_narrated_changelog(db_and_clie
             "investment_amount": 250000.0,
             "currency_code": "INR",
             "investment_horizon_months": 60,
+            "risk_category": "moderate",
             "preferences": {
                 "excluded_sectors": [],
                 "excluded_instruments": [],

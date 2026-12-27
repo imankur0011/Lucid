@@ -379,7 +379,7 @@ export function NLPOnboardingSection({
     }
     if (extractedResult.draft_id) {
       try {
-        await confirmProfileDraft(extractedResult.draft_id, {
+        const confirmed = await confirmProfileDraft(extractedResult.draft_id, {
           input_revision:
             extractedResult.input_revision || inputRevisionRef.current,
           confirm_overwrite_existing: true,
@@ -387,6 +387,9 @@ export function NLPOnboardingSection({
           save_risk_assessment:
             (extractedResult.resolved_questionnaire_answers?.length || 0) >= 4,
         });
+        setExtractedResult(confirmed);
+        onConfirmAndGenerate(confirmed);
+        return;
       } catch (err: unknown) {
         setNlpError(
           err instanceof Error

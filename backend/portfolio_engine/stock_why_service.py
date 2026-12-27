@@ -134,25 +134,26 @@ def generate_stock_why_explanation(
 
     # Determine baseline context
     portfolio_capital = _safe_float(version.investment_amount if version else 100000.0, 100000.0)
-    risk_category = (version.risk_category if version else "moderate").upper()
+    risk_category = ((version.risk_category if version else None) or "moderate").upper()
     horizon_months = version.investment_horizon_months if version else 60
 
-    # Holding parameters
-    if holding_data:
-        company_name = holding_data["company_name"]
-        sector_name = holding_data["sector_name"]
-        target_weight_pct = _safe_float(holding_data["target_weight_pct"], 12.5)
-        target_amount = _safe_float(holding_data["target_amount"], portfolio_capital * (target_weight_pct / 100.0))
-        shares_quantity = int(holding_data["shares_quantity"] or 0)
-        current_price = _safe_float(holding_data["latest_price"], 1000.0)
-    else:
-        # Fallback factors if holding not found in DB
+    # Holding parameters (never fabricate a fake placeholder holding when symbol is absent!)
+    if not holding_data:
+        if db is not None:
+            raise ValueError(f"Security '{sym}' is not present in portfolio version {version_id}")
         company_name = sym
         sector_name = "Equities"
-        target_weight_pct = 12.5
-        target_amount = portfolio_capital * 0.125
-        shares_quantity = 1
-        current_price = 1000.0
+        target_weight_pct = 0.0
+        target_amount = 0.0
+        shares_quantity = 0
+        current_price = 0.0
+    else:
+        company_name = holding_data["company_name"]
+        sector_name = holding_data["sector_name"]
+        target_weight_pct = _safe_float(holding_data["target_weight_pct"], 0.0)
+        target_amount = _safe_float(holding_data["target_amount"], portfolio_capital * (target_weight_pct / 100.0))
+        shares_quantity = int(holding_data["shares_quantity"] or 0)
+        current_price = _safe_float(holding_data["latest_price"], 0.0)
 
     actual_allocated_amount = round(shares_quantity * current_price, 2)
     unallocated_cash_holding = max(0.0, round(target_amount - actual_allocated_amount, 2))

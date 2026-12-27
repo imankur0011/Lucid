@@ -179,6 +179,7 @@ def submit_risk_assessment(
             detail="Risk questionnaire not configured in database",
         )
 
+    seen_qids = set()
     for ans in payload.answers:
         if ans.question_id not in active_questions:
             raise HTTPException(
@@ -199,6 +200,23 @@ def submit_risk_assessment(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Option {ans.selected_option_id} does not belong to question {ans.question_id}",
                 )
+            seen_qids.add(ans.question_id)
+        elif ans.answer_text or ans.answer_numeric is not None or ans.answer_boolean is not None:
+            seen_qids.add(ans.question_id)
+
+    missing_required = [
+        q.question_code
+        for qid, q in active_questions.items()
+        if q.is_required and qid not in seen_qids
+    ]
+    if missing_required:
+        raise HTTPException(
+            status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+            detail=(
+                "Risk assessment incomplete: answer all required questionnaire items before saving "
+                f"(missing: {', '.join(sorted(missing_required))})."
+            ),
+        )
 
     # Ensure current user exists in database
     db_user = db.query(AppUser).filter(AppUser.user_id == current_user.user_id).first()

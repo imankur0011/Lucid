@@ -85,11 +85,11 @@ CANONICAL_SECTORS: Dict[str, str] = {
     "petrochemicals": "Energy & Power",
     "power": "Energy & Power",
     "utilities": "Energy & Power",
-    "renewable": "Energy & Power",
-    "renewables": "Energy & Power",
-    "renewable energy": "Energy & Power",
-    "green energy": "Energy & Power",
-    "clean energy": "Energy & Power",
+    "renewable": "Renewable & Clean Energy",
+    "renewables": "Renewable & Clean Energy",
+    "renewable energy": "Renewable & Clean Energy",
+    "green energy": "Renewable & Clean Energy",
+    "clean energy": "Renewable & Clean Energy",
     "automobile": "Automobile & Ancillaries",
     "automotive": "Automobile & Ancillaries",
     "auto": "Automobile & Ancillaries",
@@ -1466,6 +1466,48 @@ def extract_preferred_securities(text: str, excluded_symbols: Optional[Set[str]]
                     )
                 )
     return pref_list
+
+
+def extract_ambiguous_security_mentions(text: str) -> List[ConditionalConstraintItem]:
+    """Detects ambiguous group/umbrella names in exclusion clauses (e.g. 'avoid Tata', 'exclude HDFC')."""
+    clean = text.strip()
+    if not clean:
+        return []
+    excl_triggers = r"\b(?:exclude|avoid|strictly\s+avoid|do\s+not\s+buy|don\'?t\s+buy|stay\s+away\s+from|drop|ban|without)\s+([^.;\n]+)"
+    items: List[ConditionalConstraintItem] = []
+    seen_mentions: Set[str] = set()
+    for m in re.finditer(excl_triggers, clean, re.IGNORECASE):
+        span = re.split(
+            r"\b(?:but|except|include|prefer|invest\s+in|add|want|favor|favour|focus|large[- ]?cap|mid[- ]?cap|small[- ]?cap|max|target|rebalanc)\b",
+            m.group(1),
+            flags=re.IGNORECASE,
+        )[0]
+        parts = re.split(r"[,;]|\b(?:and|or|also|plus)\b", span, flags=re.IGNORECASE)
+        for raw_part in parts:
+            chunk = raw_part.strip(" .!?")
+            if not chunk or len(chunk) < 2:
+                continue
+            res = company_resolution_service.resolve_company(chunk)
+            if res.is_ambiguous and not res.matched_symbol and res.candidate_matches:
+                key = chunk.lower()
+                if key not in seen_mentions:
+                    seen_mentions.add(key)
+                    match_labels = [
+                        (getattr(cm, "symbol", None) or getattr(cm, "company_name", None) or "").strip()
+                        if not isinstance(cm, dict)
+                        else (cm.get("symbol") or cm.get("company_name") or "").strip()
+                        for cm in (res.candidate_matches or [])[:5]
+                    ]
+                    match_labels = [lbl for lbl in match_labels if lbl]
+                    items.append(
+                        ConditionalConstraintItem(
+                            condition_text=chunk,
+                            constraint_type="ambiguous_security_exclusion",
+                            target=", ".join(match_labels) or chunk,
+                            requires_confirmation=True,
+                        )
+                    )
+    return items
 
 
 def extract_excluded_securities(text: str) -> List[ExtractedSecurityPreference]:

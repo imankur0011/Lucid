@@ -85,6 +85,7 @@ def test_portfolio_version_comparison_and_explanations_endpoints():
             "investment_amount": 150000.0,
             "currency_code": "INR",
             "investment_horizon_months": 36,
+            "risk_category": "moderate",
             "preferences": {"max_single_stock_weight_pct": 25.0, "max_sector_weight_pct": 40.0},
         },
     )
@@ -101,6 +102,7 @@ def test_portfolio_version_comparison_and_explanations_endpoints():
             "investment_amount": 150000.0,
             "currency_code": "INR",
             "investment_horizon_months": 72,
+            "risk_category": "growth",
             "preferences": {"max_single_stock_weight_pct": 30.0, "max_sector_weight_pct": 45.0},
         },
     )
@@ -167,6 +169,7 @@ def test_export_portfolio_orders_json_and_csv():
             "investment_amount": 200000.0,
             "currency_code": "INR",
             "investment_horizon_months": 48,
+            "risk_category": "moderate",
             "preferences": {"max_single_stock_weight_pct": 25.0, "max_sector_weight_pct": 40.0},
         },
     )

@@ -472,7 +472,7 @@ test.describe.serial('Intelligent Portfolio Creator - User Journey & Modules', (
         risk_category: 'conservative',
       },
     });
-    expect(p1Res.ok()).toBeTruthy();
+    expect(p1Res.ok(), `p1Res ${p1Res.status()}: ${await p1Res.text()}`).toBeTruthy();
     const p1 = await p1Res.json();
 
     // Create a second version on Portfolio Alpha by adopting a defensive alternative variant or direct generation

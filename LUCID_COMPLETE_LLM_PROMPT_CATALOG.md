@@ -8,7 +8,7 @@
 - **Active Production Logical Invocation Sites:** **8** (`INV-01`..`INV-08`).
 - **Active Production `llm.invoke(...)` SDK Call Statements:** **3** (`backend/agent/nodes.py:275`, `backend/portfolio_engine/nlp_profile_extractor.py:1020`, `backend/portfolio_engine/conversational_assistant.py:4202`), plus **1** CLI script call (`scripts/test_gemini_live.py:63`).
 - **Zero** duplicate entries in `PROMPT_REGISTRY`; **zero** unused entries in `PROMPT_REGISTRY`; **zero** OpenAI/Anthropic/Ollama/Vertex runtime calls; **zero** native Gemini `response_schema`/`with_structured_output` calls (all JSON relies on prompt schema + `json.loads` + Pydantic validation).
-- **Shared Default Model Config (`backend/config.py`, `backend/services/llm_governance.py`):** `gemini-4-hydrogen`, `thinking_config={"thinking_level": "XHIGH"}`, `timeout=30.0s`, `max_retries=1`, `temperature=0.2` (`0.3` for chat), `top_p`/`top_k`/`max_output_tokens` unset (SDK defaults).
+- **Shared Default Model Config (`backend/config.py`, `backend/services/llm_governance.py`):** `gemini-4-hydrogen`, `thinking_config={"thinking_level": "HIGH"}` (legacy `XHIGH` normalized automatically), `timeout=30.0s`, `max_retries=1`, `temperature=0.2` (`0.3` for chat), `top_p`/`top_k`/`max_output_tokens` unset (SDK defaults).
 - **Calls Per Portfolio Generation:** Normally **6** sequential batched Gemini calls (`INV-01`..`INV-06`; `0` on full deterministic fallback; up to **8** if optimizer triggers rework twice). Never 1 call per stock.
 
 ---
@@ -35,7 +35,7 @@
 
 - **Purpose:** Synthesize Indian macroeconomic indicators and market regime into a factual 2-sentence summary.
 - **Component:** `backend/agent/nodes.py:macro_analyst_node`
-- **Model / Temperature:** `gemini-4-hydrogen` (`XHIGH`), `temperature=0.2`
+- **Model / Temperature:** `gemini-4-hydrogen` (`HIGH`), `temperature=0.2`
 - **Dynamic Inputs:** regime, vix, cash_buffer_pct, rbi_repo_rate, cpi_inflation, gdp_growth, gsec_10y_yield, data_is_live, data_sufficiency_status, data_as_of
 - **Output Schema:** Plain text (2 concise factual sentences, >= 20 chars)
 - **Validation & Safeguards:** Minimum length check + deterministic fallback to MacroAnalystOutput.macro_summary + guarantee sanitization
@@ -75,7 +75,7 @@ Provide your 2-sentence macroeconomic summary strictly from the supplied metrics
 
 - **Purpose:** Assess NSE/BSE candidate breadth, beta dispersion, and volatility posture relative to NIFTY 50.
 - **Component:** `backend/agent/nodes.py:market_analyst_node`
-- **Model / Temperature:** `gemini-4-hydrogen` (`XHIGH`), `temperature=0.2`
+- **Model / Temperature:** `gemini-4-hydrogen` (`HIGH`), `temperature=0.2`
 - **Dynamic Inputs:** candidates_evaluated, sectors_represented, top_sectors, market_breadth_score, avg_30d_volatility_pct, volatility_is_estimated, high_beta_ratio
 - **Output Schema:** Plain text (2 concise factual sentences, >= 20 chars)
 - **Validation & Safeguards:** Minimum length check + deterministic fallback to MarketAnalystOutput.market_summary + guarantee sanitization
@@ -111,7 +111,7 @@ Provide your 2-sentence market posture summary strictly from the supplied metric
 
 - **Purpose:** Provide a grounded qualitative audit of top candidate stocks using supplied DB/factor ratios.
 - **Component:** `backend/agent/nodes.py:fundamental_analyst_node`
-- **Model / Temperature:** `gemini-4-hydrogen` (`XHIGH`), `temperature=0.2`
+- **Model / Temperature:** `gemini-4-hydrogen` (`HIGH`), `temperature=0.2`
 - **Dynamic Inputs:** List of top candidates (up to 6): ticker, sector, pe, roe_pct, debt_to_equity, dividend_yield_pct, beta, three_year_cagr_pct, data_source
 - **Output Schema:** Plain text (2 concise factual sentences, >= 20 chars)
 - **Validation & Safeguards:** Minimum length check + appended as INFO AgentFinding (cannot alter optimizer weights) + guarantee sanitization
@@ -143,7 +143,7 @@ Provide a concise 2-sentence qualitative audit strictly citing the supplied figu
 
 - **Purpose:** Summarize corporate governance signals and recent disclosures while treating headlines as untrusted data.
 - **Component:** `backend/agent/nodes.py:news_analyst_node`
-- **Model / Temperature:** `gemini-4-hydrogen` (`XHIGH`), `temperature=0.2`
+- **Model / Temperature:** `gemini-4-hydrogen` (`HIGH`), `temperature=0.2`
 - **Dynamic Inputs:** symbols, sentiment_score, sentiment_label, disclosures_reviewed, governance_flags, data_is_live, escaped <UNTRUSTED_NEWS_HEADLINES>
 - **Output Schema:** Plain text (2 concise factual sentences, >= 20 chars)
 - **Validation & Safeguards:** Tag escaping + minimum length check + deterministic fallback to NewsAnalystOutput.news_summary + guarantee sanitization
@@ -182,7 +182,7 @@ Provide your 2-sentence corporate governance and disclosure summary.
 
 - **Purpose:** Synthesize upstream specialist reports and investor intent into concise strategic rationale (non-binding; optimizer sets final weights).
 - **Component:** `backend/agent/nodes.py:analyst_node`
-- **Model / Temperature:** `gemini-4-hydrogen` (`XHIGH`), `temperature=0.2`
+- **Model / Temperature:** `gemini-4-hydrogen` (`HIGH`), `temperature=0.2`
 - **Dynamic Inputs:** risk_category, investment_amount_inr, horizon_months, goal_type, macro/market/news/fundamental summaries (news escaped), candidates (symbol, sector, alpha, roe, beta), escaped <UNTRUSTED_INVESTOR_GOAL>
 - **Output Schema:** Plain text (2-3 concise sentences, >= 10 chars) stored on StrategistOutput.llm_reasoning_summary
 - **Validation & Safeguards:** Tag escaping + minimum length check + deterministic StrategistOutput fallback + guarantee sanitization
@@ -225,7 +225,7 @@ Return 2-3 concise strategic rationale sentences (no share weights).
 
 - **Purpose:** Provide an independent qualitative risk challenge over candidate concentration, leverage, and governance signals.
 - **Component:** `backend/agent/nodes.py:critic_node`
-- **Model / Temperature:** `gemini-4-hydrogen` (`XHIGH`), `temperature=0.2`
+- **Model / Temperature:** `gemini-4-hydrogen` (`HIGH`), `temperature=0.2`
 - **Dynamic Inputs:** investment_amount_inr, risk_category, max_single_stock_pct, max_sector_pct, sector_distribution, candidate_metrics (symbol, sector, roe_pct, de, beta — N/A when missing or bank D/E), escaped <UNTRUSTED_GOVERNANCE_FLAGS>, deterministic_verdict, deterministic_findings
 - **Output Schema:** Plain text (2 concise sentences, >= 20 chars) appended to CriticOutput.critic_summary
 - **Validation & Safeguards:** Minimum length check + non-overriding advisory attachment (cannot flip BLOCKED -> APPROVED) + guarantee sanitization
@@ -264,7 +264,7 @@ Provide exactly 2 concise, skeptical risk-challenge sentences.
 
 - **Purpose:** Extract strictly explicit investor facts from freeform onboarding text into typed JSON without inferring missing fields.
 - **Component:** `backend/portfolio_engine/nlp_profile_extractor.py:_invoke_llm_for_chunk`
-- **Model / Temperature:** `gemini-4-hydrogen` (`XHIGH`), `temperature=0.2`
+- **Model / Temperature:** `gemini-4-hydrogen` (`HIGH`), `temperature=0.2`
 - **Dynamic Inputs:** Bounded investor narrative chunk (<= 2400 chars) inside escaped <UNTRUSTED_INVESTOR_TEXT>
 - **Output Schema:** Strict JSON validated by Pydantic _LLMExtractionPayload
 - **Validation & Safeguards:** Pydantic _LLMExtractionPayload + deterministic age/horizon/currency/sector span cross-validators + deterministic suitability re-evaluation
@@ -345,7 +345,7 @@ I am a 29-year-old software architect with ₹3,50,000 to invest for 5 years. Ex
 
 - **Purpose:** Answer open-ended investor questions grounded in IST market calendar and the user's active portfolio context.
 - **Component:** `backend/portfolio_engine/conversational_assistant.py:call_configured_llm`
-- **Model / Temperature:** `gemini-4-hydrogen` (`XHIGH`), `temperature=0.3`
+- **Model / Temperature:** `gemini-4-hydrogen` (`HIGH`), `temperature=0.3`
 - **Dynamic Inputs:** escaped <CALENDAR_CONTEXT>, optional escaped <ACTIVE_PORTFOLIO> (capital, risk, expected_return, expected_volatility, diversification_score, cash_reserve, holdings), recent 8 messages (escaped user & assistant history_override turns), escaped <UNTRUSTED_USER_QUERY>
 - **Output Schema:** Clean markdown reply (no decorative emojis, no unsupported guarantees)
 - **Validation & Safeguards:** Tag escaping + prompt-injection detection + guarantee sanitization + deterministic bypass for 35 structured intents
@@ -416,4 +416,4 @@ You are an Indian equities quantitative strategist. In 2 sentences, state your s
 - **Guarantee Scrubbing (`sanitize_guarantee_claims`)**: Runs on all graph outputs (`PT-01`..`PT-06`) and chat replies (`PT-08`).
 - **Telemetry & Quota**: Per-user daily quota (`200/day`) enforced on `PT-07` (`user_id` forwarded from `profile.py`), and `record_success()` fires strictly **after** JSON parsing and Pydantic validation pass.
 - **PII Note**: Raw investor text in `PT-07` and active portfolio holdings/queries in `PT-08` are sent to Gemini without automated PAN/email/name redaction; `PT-01`..`PT-04` send only aggregate market/macro/company/news data.
-- **Remaining Honest Limitations**: `llm_governance.py` uses an estimated Gemini Flash USD tariff (`$0.075/$0.30` per 1M tokens) even when `gemini-4-hydrogen` (`XHIGH`) is configured; `agent_definitions` / `agent_versions` / `agent_execution_runs` tables remain unwritten (prompt provenance is stored in `generation_context["trace"]` JSONB and `extraction_metadata`).
+- **Remaining Honest Limitations**: `llm_governance.py` uses an estimated Gemini Flash USD tariff (`$0.075/$0.30` per 1M tokens) even when `gemini-4-hydrogen` (`HIGH`) is configured; `agent_definitions` / `agent_versions` / `agent_execution_runs` tables remain unwritten (prompt provenance is stored in `generation_context["trace"]` JSONB and `extraction_metadata`).

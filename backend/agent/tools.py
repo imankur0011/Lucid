@@ -1312,6 +1312,7 @@ def critic_fiduciary_audit_tool(
     for gf in matched_gov_flags:
         g_syms = [str(s).upper() for s in (gf.get("symbols") or []) if str(s).upper() in cand_syms]
         sev = str(gf.get("severity") or "MEDIUM").upper()
+        auto_excl = bool(gf.get("auto_exclude_recommended", False))
         findings.append(
             AgentFinding(
                 finding_id=f"FIND-CRIT-GOV-{'-'.join(g_syms[:2])}",
@@ -1322,6 +1323,21 @@ def critic_fiduciary_audit_tool(
                 affected_tickers=g_syms,
             )
         )
+        if sev == "CRITICAL" and auto_excl and g_syms:
+            for gs in g_syms:
+                objections.append(
+                    CriticObjection(
+                        objection_id=f"OBJ-GOV-CRITICAL-{gs}",
+                        category="REGULATORY",
+                        severity="CRITICAL",
+                        affected_tickers=[gs],
+                        objection=f"Critical governance alert recommends excluding {gs}: {gf.get('headline') or 'severe disclosure event'}.",
+                        required_correction=f"Remove {gs} and substitute a compliant peer pending governance resolution.",
+                    )
+                )
+                if gs not in removable_tickers:
+                    removable_tickers.append(gs)
+                    rework_instructions.append(f"Remove {gs} due to CRITICAL governance alert ({gf.get('risk_category') or 'corporate event'}).")
 
     # Determine Verdict Status
     critical_objections = [o for o in objections if o.severity == "CRITICAL"]
@@ -1405,6 +1421,7 @@ def critic_final_validation_tool(
     risk_category: str = "moderate",
     max_single_stock_pct: float = 25.0,
     max_sector_pct: float = 40.0,
+    min_holdings_count: int = 3,
 ) -> CriticOutput:
     """
     Post-Optimizer Critic Validation:
@@ -1496,6 +1513,20 @@ def critic_final_validation_tool(
                 severity="CRITICAL",
                 objection=f"Negative unallocated cash reserve detected: ₹{unallocated_cash:.2f}.",
                 required_correction="Allocated capital cannot exceed total investment capital.",
+            )
+        )
+
+    # 5. Minimum holdings breadth policy check
+    effective_min = max(1, int(min_holdings_count or 3))
+    if len(allocations) < effective_min:
+        audited_constraints["final_min_holdings"] = False
+        objections.append(
+            CriticObjection(
+                objection_id="OBJ-FINAL-MIN-HOLDINGS",
+                category="CONCENTRATION_RISK",
+                severity="HIGH",
+                objection=f"Portfolio contains {len(allocations)} holding(s), below policy target minimum of {effective_min}.",
+                required_correction="Broaden eligible candidate pool where sufficient liquid equities exist.",
             )
         )
 

@@ -2,7 +2,7 @@
 Pydantic schemas for the Intelligent Portfolio Creation Application.
 """
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing import Optional, List, Dict, Any, Literal
 from datetime import datetime, date
 from uuid import UUID
@@ -289,10 +289,23 @@ class PortfolioPreferences(BaseModel):
     included_sectors_only: List[str] = Field(default_factory=list)
     sector_preference_mode: Optional[str] = None
     excluded_instruments: List[str] = Field(default_factory=list)
+    excluded_securities: List[str] = Field(default_factory=list)
     max_single_stock_weight_pct: float = Field(25.0, ge=5.0, le=50.0)
     max_sector_weight_pct: float = Field(40.0, ge=10.0, le=100.0)
     target_stock_count: int = Field(5, ge=2, le=25)
     min_stocks_count: Optional[int] = Field(3, ge=2, le=25)
+
+    @model_validator(mode="after")
+    def _merge_security_exclusion_aliases(self) -> "PortfolioPreferences":
+        if self.excluded_securities:
+            merged = list(self.excluded_instruments)
+            seen = {s.strip().upper() for s in merged if s}
+            for s in self.excluded_securities:
+                if s and s.strip().upper() not in seen:
+                    merged.append(s.strip())
+                    seen.add(s.strip().upper())
+            self.excluded_instruments = merged
+        return self
 
 
 class PortfolioGenerationRequestCreate(BaseModel):
@@ -333,10 +346,22 @@ class PortfolioHoldingItem(BaseModel):
     security_name: str
     sector_name: str
     target_weight_pct: float
+    actual_weight_pct: Optional[float] = None
     target_amount: Decimal
     shares_quantity: int
     latest_price: Decimal
     decision_reason: str
+    data_source_code: Optional[str] = None
+    is_estimated_fundamentals: Optional[bool] = None
+    pe_ratio: Optional[float] = None
+    roe_pct: Optional[float] = None
+    beta: Optional[float] = None
+    dividend_yield_pct: Optional[float] = None
+    debt_to_equity: Optional[float] = None
+    fundamental_as_of: Optional[str] = None
+    bse_scrip_code: Optional[str] = None
+    filing_url: Optional[str] = None
+    filing_source_label: Optional[str] = None
 
 
 class PortfolioValidationItem(BaseModel):
@@ -376,6 +401,17 @@ class PortfolioVersionDetail(BaseModel):
     validation_status: str = "passed"
     validation_results: List[PortfolioValidationItem] = []
     explanations: List[RecommendationExplanationItem] = []
+    unallocated_cash: Optional[float] = None
+    total_invested: Optional[float] = None
+    estimated_buy_costs: Optional[Dict[str, Any]] = None
+    applied_constraints: Dict[str, Any] = Field(default_factory=dict)
+    agent_summary: List[Dict[str, Any]] = Field(default_factory=list)
+    macro_summary: Optional[Dict[str, Any]] = None
+    news_summary: Optional[Dict[str, Any]] = None
+    universe_exclusion_audit: Optional[Dict[str, Any]] = None
+    rejected_candidates: List[Dict[str, Any]] = Field(default_factory=list)
+    optimization_provenance: Optional[str] = None
+    beta_constraint_status: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -604,7 +604,7 @@ def parse_financial_expression(payload: TextExpressionRequest):
     parsed = financial_number_parser.parse_expression(payload.text)
     if not parsed:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Could not parse a numeric or financial value from: '{payload.text}'",
         )
     return parsed.model_dump()

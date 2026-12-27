@@ -159,9 +159,14 @@ def resolve_listing_and_price(
     if isin:
         sec_by_isin = db.query(Security).filter(Security.isin == isin.strip().upper()).first()
         if sec_by_isin and sec_by_isin.listings:
-            listing = next(
-                (l for l in sec_by_isin.listings if l.trading_status == "active"),
-                sec_by_isin.listings[0],
+            listing = min(
+                sec_by_isin.listings,
+                key=lambda l: (
+                    0 if l.trading_status == "active" else 1,
+                    0 if (getattr(l, "exchange", None) and str(getattr(l.exchange, "exchange_code", "")).upper() == "NSE") else 1,
+                    0 if (l.symbol and not l.symbol.isdigit()) else 1,
+                    (l.symbol or "").upper(),
+                ),
             )
 
     clean_sym = (raw_symbol or "").strip().upper()
@@ -448,7 +453,7 @@ def upload_cas_pdf(
         parsed_doc = parse_cas_pdf_holdings(content, password=password)
     except CasPasswordRequiredError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         )
     except ValueError as exc:

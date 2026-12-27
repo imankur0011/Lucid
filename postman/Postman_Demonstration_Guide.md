@@ -123,14 +123,23 @@ The collection uses dynamic environment variables and post-response test scripts
 
 ## 5. Automated Verification in Postman (Collection Runner)
 
-You can run the entire 96-request collection in under 3 minutes using Postman Collection Runner:
+You can run the entire 141-request collection in Postman Collection Runner (skipping destructive account/portfolio deletes and live sync/backtest calls if desired):
 
 1. Click on the collection `Intelligent Portfolio Creation & Rebalancing Engine API Collection`.
 2. Click **Run Collection**.
-3. Select all 16 folders.
-4. Ensure environment **`Intelligent Portfolio Application - Local Development`** is selected.
+3. Select the folders you want to exercise (`01`–`18`, covering **120/120** main backend OpenAPI operations + **9/9** External Broker Simulator endpoints on `http://127.0.0.1:4000`, all with saved example responses).
+4. Ensure environment **`Intelligent Portfolio Application - Local Development`** is selected (includes `brokerBaseUrl`, `draftId`, `backtestId`, `handoffId`, and `compareVersionId`).
 5. Click **Run Intelligent Portfolio...**.
-6. All tests will pass sequentially with green badges (`pm.test` assertions confirmed).
+
+### Newly Added Workflows (December 27, 2026)
+- **Folder 02 (`02.12`)**: `POST /api/v1/auth/delete-account` alias.
+- **Folder 03 (`03.6`–`03.10`)**: NLP Profile Draft lifecycle (`GET /drafts/latest`, `GET /drafts/{draft_id}`, `POST /drafts/{draft_id}/save`, `POST /drafts/{draft_id}/confirm` strict `HTTP 422` gate, `DELETE /profile`).
+- **Folder 06 (`06.10`–`06.16`)**: Live scheduler `sync-status`, `sync-prices`, `sync-pit-history`, `reconcile-universe`, `regime-context`, `risk-alerts`, and `scan-news-risks`.
+- **Folder 07 (`07.7`–`07.10`)**: Dynamic `alternatives`, `adopt-alternative`, narrated `change-log`, and `crisis-replay` (plus `07.1` updated with mandatory `risk_category`, sector/stock prefs, and live DB `PortfolioHoldingItem` fields).
+- **Folder 11 (`11.6`)**: Universal `POST /api/v1/portfolios/compare`.
+- **Folder 13 (`13.8`)**: `POST /api/v1/diagnosis/upload-cas` (multipart CAS PDF upload).
+- **Folder 17 (`17.1`–`17.17`)**: Complete Historical Backtesting & Mode B Point-in-Time suite (`IN_COST_MODEL_2026_03_01`, March 2026 NSE IPFT split, DP charges, trades, attribution, equity curve, exports).
+- **Folder 18 (`18.1`–`18.9`)**: Complete External Broker Simulator suite on `{{brokerBaseUrl}}` (`http://127.0.0.1:4000`).
 
 ---
-*Lucid Postman Demonstration Guide — Version 2026.11-v2.0*
+*Lucid Postman Demonstration Guide — Version 2026.12-v2.10*

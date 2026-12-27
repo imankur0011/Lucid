@@ -340,6 +340,7 @@ def suitability_check_node(state: PortfolioAgentState, db: Session) -> Dict[str,
     user_prompt = state.get("user_prompt", "") or ""
 
     existing_candidates = state.get("eligible_candidates")
+    reserve_candidates: List[Dict[str, Any]] = list(state.get("reserve_candidates") or [])
     exclusion_audit: Dict[str, Any] = {"summary": {}, "sample": []}
     if existing_candidates and len(existing_candidates) >= 3:
         candidates = existing_candidates
@@ -352,12 +353,21 @@ def suitability_check_node(state: PortfolioAgentState, db: Session) -> Dict[str,
             sector_preference_mode=prefs.get("sector_preference_mode"),
             excluded_instruments=prefs.get("excluded_instruments", []),
         )
+        # Prioritize user-requested exclusions at the top of the sample so they are never truncated out
+        user_excl = [
+            r for r in selector.exclusion_records
+            if r.get("exclusion_reason") in ("USER_EXCLUDED_SECURITY", "USER_EXCLUDED_SECTOR", "USER_EXCLUDED_THEME", "OUTSIDE_ALLOWED_SECTORS")
+        ]
+        other_excl = [
+            r for r in selector.exclusion_records
+            if r.get("exclusion_reason") not in ("USER_EXCLUDED_SECURITY", "USER_EXCLUDED_SECTOR", "USER_EXCLUDED_THEME", "OUTSIDE_ALLOWED_SECTORS")
+        ]
         exclusion_audit = {
             "summary": dict(selector.exclusion_summary),
             "total_evaluated": len(eligible) + len(selector.exclusion_records),
             "total_eligible": len(eligible),
             "total_excluded": len(selector.exclusion_records),
-            "sample": selector.exclusion_records[:25],
+            "sample": (user_excl + other_excl)[:50],
         }
         target_k = determine_optimal_holding_count(
             capital=amount,
@@ -381,6 +391,17 @@ def suitability_check_node(state: PortfolioAgentState, db: Session) -> Dict[str,
             user_prompt=user_prompt,
             preferred_sectors=prefs.get("preferred_sectors", []),
         )
+        selected_ids = {str(c.get("security_id")) for c in candidates if c.get("security_id")}
+        reserve_pool = [c for c in eligible if str(c.get("security_id")) not in selected_ids]
+        reserve_candidates = selector.rank_and_select_candidates(
+            candidates=reserve_pool,
+            target_count=min(40, len(reserve_pool)),
+            goal_type=goal,
+            risk_category=risk,
+            horizon_months=horizon,
+            user_prompt=user_prompt,
+            preferred_sectors=prefs.get("preferred_sectors", []),
+        ) if reserve_pool else []
 
     suitability_out: SuitabilityOutput = suitability_assessment_tool(
         capital=amount,
@@ -423,6 +444,7 @@ def suitability_check_node(state: PortfolioAgentState, db: Session) -> Dict[str,
         "suitability_output": suitability_out.model_dump(),
         "feasibility_result": feasibility.model_dump(),
         "eligible_candidates": candidates,
+        "reserve_candidates": reserve_candidates,
         "universe_exclusion_audit": exclusion_audit,
         "evidence_registry": registry,
         "current_stage": "macro_analyst" if passed else "persistence",
@@ -586,7 +608,7 @@ def fundamental_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[st
     except ImportError:
         from agent.prompts import get_prompt_spec
     p_spec = get_prompt_spec("fundamental_analyst")
-    top_analyzed = res.companies_analyzed[:6]
+    top_analyzed = res.companies_analyzed[:12]
     tickers = [c.ticker for c in top_analyzed]
     cand_factor_map = {str(item.get("symbol", "")).upper(): (item.get("fundamental_factors") or {}) for item in candidates}
     cand_fact_lines = []
@@ -963,7 +985,7 @@ def critic_node(state: PortfolioAgentState) -> Dict[str, Any]:
         risk_category=risk,
         user_prompt=user_prompt,
         iteration=iteration,
-        max_rework_count=max_rework,
+        max_rework_count=max_rework + 1,
         governance_flags=gov_flags,
     )
 
@@ -986,7 +1008,7 @@ def critic_node(state: PortfolioAgentState) -> Dict[str, Any]:
         )
         sec_dist: Dict[str, int] = {}
         cand_facts = []
-        for c in candidates[:10]:
+        for c in candidates[:12]:
             s_name = c.get("sector_name", "General")
             sec_dist[s_name] = sec_dist.get(s_name, 0) + 1
             f_map = c.get("fundamental_factors") or {}
@@ -1087,17 +1109,32 @@ def critic_node(state: PortfolioAgentState) -> Dict[str, Any]:
 # ==============================================================================
 
 def strategist_rework_node(state: PortfolioAgentState) -> Dict[str, Any]:
-    """9. Strategist Rework: Replaces defective candidates flagged by Critic or trims optimizer-congested picks."""
+    """9. Strategist Rework: Replaces defective candidates from unseen reserve_candidates pool or trims optimizer-congested picks."""
     trace = state.get("execution_trace", [])
     rework_count = state.get("rework_count", 0) + 1
     candidates = list(state.get("eligible_candidates") or [])
+    reserve = list(state.get("reserve_candidates") or [])
+    removed_history = list(state.get("removed_candidates_history") or [])
     removals = {str(r).upper() for r in (state.get("removable_tickers") or []) if r}
     err_code = state.get("error_code")
 
+    removed_objs: List[Dict[str, Any]] = []
     if removals:
-        filtered = [c for c in candidates if str(c.get("symbol", "")).upper() not in removals]
+        filtered = []
+        for c in candidates:
+            sym_u = str(c.get("symbol", "")).upper()
+            if sym_u in removals:
+                removed_objs.append(c)
+                removed_history.append({
+                    "security_id": str(c.get("security_id") or ""),
+                    "symbol": sym_u,
+                    "sector_name": c.get("sector_name", "General"),
+                    "reason": "Removed during Critic/rework pass for fiduciary defect or governance alert.",
+                })
+            else:
+                filtered.append(c)
     elif err_code in ("OPTIMIZER_FAILURE", "VALIDATION_FAILED") and len(candidates) > 4:
-        # Optimizer failed on current slice (e.g. sector clustering): drop most over-represented sector's lowest-score stock
+        # Optimizer failed on current slice (e.g. sector clustering): swap/drop most over-represented sector's lowest-score stock
         sector_counts: Dict[str, int] = {}
         for c in candidates:
             sec = c.get("sector_name") or "General"
@@ -1108,12 +1145,50 @@ def strategist_rework_node(state: PortfolioAgentState) -> Dict[str, Any]:
             key=lambda c: float(c.get("alpha_score", 0.5)),
         )
         drop_sym = str(drop_cand.get("symbol", "")).upper()
+        removed_objs.append(drop_cand)
+        removed_history.append({
+            "security_id": str(drop_cand.get("security_id") or ""),
+            "symbol": drop_sym,
+            "sector_name": crowded_sec,
+            "reason": f"Swapped out during optimizer rework to relieve sector crowding in {crowded_sec}.",
+        })
         filtered = [c for c in candidates if str(c.get("symbol", "")).upper() != drop_sym]
         removals = {drop_sym}
     else:
         filtered = candidates
 
-    no_progress = len(filtered) == len(candidates)
+    # Pull compliant replacement candidates from unseen reserve pool instead of only shrinking!
+    replacements_added: List[str] = []
+    used_syms = {str(c.get("symbol", "")).upper() for c in filtered} | removals | {
+        str(h.get("symbol", "")).upper() for h in removed_history if h.get("symbol")
+    }
+    remaining_reserve: List[Dict[str, Any]] = []
+    needed_repl = len(removed_objs)
+    preferred_secs = {r.get("sector_name") for r in removed_objs if r.get("sector_name")}
+    # Sort reserve: prefer under-represented / matching replacement sectors, then highest alpha_score
+    active_secs = {c.get("sector_name") or "General" for c in filtered}
+    reserve_sorted = sorted(
+        reserve,
+        key=lambda c: (
+            0 if (err_code in ("OPTIMIZER_FAILURE", "VALIDATION_FAILED") and (c.get("sector_name") or "General") not in active_secs) else 1,
+            0 if (c.get("sector_name") in preferred_secs and err_code not in ("OPTIMIZER_FAILURE", "VALIDATION_FAILED")) else 1,
+            -float(c.get("alpha_score", 0.5)),
+            str(c.get("symbol", "")),
+        ),
+    )
+    for rc in reserve_sorted:
+        rc_sym = str(rc.get("symbol", "")).upper()
+        if rc_sym in used_syms:
+            continue
+        if len(replacements_added) < needed_repl:
+            filtered.append(rc)
+            used_syms.add(rc_sym)
+            replacements_added.append(rc_sym)
+        else:
+            remaining_reserve.append(rc)
+
+    made_change = bool(removed_objs) or bool(replacements_added)
+    no_progress = not made_change
     insufficient_after_filter = len(filtered) < 3
     stop_rework = insufficient_after_filter or no_progress
 
@@ -1122,13 +1197,17 @@ def strategist_rework_node(state: PortfolioAgentState) -> Dict[str, Any]:
         "timestamp": datetime.now().isoformat(),
         "rework_count": rework_count,
         "removed_tickers": list(removals),
+        "replacement_tickers": replacements_added,
         "remaining_candidates": len(filtered),
+        "reserve_remaining": len(remaining_reserve),
         "no_progress": no_progress,
         "rework_exhausted": stop_rework,
     })
 
     return {
         "eligible_candidates": filtered,
+        "reserve_candidates": remaining_reserve,
+        "removed_candidates_history": removed_history,
         "removable_tickers": [],
         "rework_count": rework_count,
         "validation_passed": False,
@@ -1238,6 +1317,58 @@ def deterministic_optimizer_node(state: PortfolioAgentState, db: Optional[Sessio
     enriched, invested, unallocated = calculate_integer_shares_and_amounts(raw_allocs, amount)
     metrics = compute_portfolio_metrics(enriched, db=db)
 
+    # Estimate Day-0 statutory & brokerage buy transaction costs transparently WITHOUT altering gross whole-share math
+    estimated_buy_costs: Dict[str, Any] = {}
+    try:
+        try:
+            from backend.portfolio_engine.transaction_costs import estimate_indian_equity_transaction_costs
+        except ImportError:
+            from portfolio_engine.transaction_costs import estimate_indian_equity_transaction_costs
+        day0_trades = [
+            {
+                "symbol": h.get("symbol", ""),
+                "side": "BUY",
+                "quantity": int(h.get("shares_quantity", 0) or 0),
+                "price": float(h.get("latest_price", 0.0) or 0.0),
+                "trade_date": date.today(),
+            }
+            for h in enriched
+            if int(h.get("shares_quantity", 0) or 0) > 0 and float(h.get("latest_price", 0.0) or 0.0) > 0
+        ]
+        if day0_trades:
+            tc_res = estimate_indian_equity_transaction_costs(
+                trades=day0_trades,
+                exchange="NSE",
+                broker_profile_id=str(prefs.get("broker_profile_id") or "flat_20"),
+                as_of=date.today(),
+                include_dp_charges=False,  # DP charges apply only on delivery sells
+            )
+            tot_cost = float(tc_res.get("total_cost") or tc_res.get("total_charges") or 0.0)
+            gross_inv = float(invested)
+            estimated_buy_costs = {
+                "broker_profile_id": str(prefs.get("broker_profile_id") or "flat_20"),
+                "exchange": "NSE",
+                "total_estimated_cost_inr": round(tot_cost, 2),
+                "estimated_cost_pct_of_invested": round((tot_cost / gross_inv) * 100.0, 4) if gross_inv > 0 else 0.0,
+                "net_cash_after_estimated_costs_inr": round(float(unallocated) - tot_cost, 2),
+                "brokerage_inr": round(float(tc_res.get("brokerage") or 0.0), 2),
+                "stt_inr": round(float(tc_res.get("stt") or 0.0), 2),
+                "exchange_charges_inr": round(float(tc_res.get("exchange_charges") or tc_res.get("exchange_txn_charges") or 0.0), 2),
+                "ipft_inr": round(float(tc_res.get("ipft") or tc_res.get("ipft_charges") or 0.0), 2),
+                "sebi_inr": round(float(tc_res.get("sebi_charges") or tc_res.get("sebi_turnover_fee") or 0.0), 2),
+                "stamp_duty_inr": round(float(tc_res.get("stamp_duty") or 0.0), 2),
+                "gst_inr": round(float(tc_res.get("gst") or 0.0), 2),
+                "note": "Indicative Day-0 NSE delivery buy estimate (gross whole-share reserve does not deduct statutory fees upfront).",
+            }
+            metrics["estimated_buy_cost_inr"] = estimated_buy_costs["total_estimated_cost_inr"]
+            metrics["estimated_buy_cost_pct"] = estimated_buy_costs["estimated_cost_pct_of_invested"]
+    except Exception:
+        estimated_buy_costs = {}
+
+    if raw_allocs:
+        metrics["optimization_provenance"] = raw_allocs[0].get("optimization_provenance", "SLSQP_OPTIMAL_CONVERGED")
+        metrics["beta_constraint_status"] = raw_allocs[0].get("beta_constraint_status", "UNCONSTRAINED")
+
     validator = PortfolioValidator(constraints)
     val_out = validator.validate_portfolio(enriched, amount)
     all_passed = val_out["all_passed"]
@@ -1295,6 +1426,7 @@ def deterministic_optimizer_node(state: PortfolioAgentState, db: Optional[Sessio
         "allocations": enriched,
         "total_invested": float(invested),
         "unallocated_cash": float(unallocated),
+        "estimated_buy_costs": estimated_buy_costs,
         "risk_metrics": metrics,
         "validation_output": val_out,
         "validation_passed": all_passed,
@@ -1327,6 +1459,7 @@ def critic_final_validation_node(state: PortfolioAgentState) -> Dict[str, Any]:
         requested_max_sector_pct=prefs.get("max_sector_weight_pct"),
     )
 
+    final_policy = get_risk_profile_policy(risk)
     final_critic_res: CriticOutput = critic_final_validation_tool(
         allocations=allocations,
         total_capital=total_capital,
@@ -1334,6 +1467,7 @@ def critic_final_validation_node(state: PortfolioAgentState) -> Dict[str, Any]:
         risk_category=risk,
         max_single_stock_pct=eff_constraints.max_single_stock_pct,
         max_sector_pct=eff_constraints.max_sector_pct,
+        min_holdings_count=final_policy.min_holdings_count,
     )
 
     is_approved = final_critic_res.can_proceed and final_critic_res.decision == "APPROVED"
@@ -1699,6 +1833,15 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
                 "trace": trace,
                 "research_notes": state.get("analyst_research_notes", {}),
                 "unallocated_cash": state.get("unallocated_cash", 0.0),
+                "total_invested": state.get("total_invested", 0.0),
+                "estimated_buy_costs": state.get("estimated_buy_costs") or (
+                    {
+                        "total_estimated_cost_inr": metrics.get("estimated_buy_cost_inr"),
+                        "estimated_cost_pct_of_invested": metrics.get("estimated_buy_cost_pct"),
+                    } if metrics.get("estimated_buy_cost_inr") is not None else {}
+                ),
+                "optimization_provenance": metrics.get("optimization_provenance"),
+                "beta_constraint_status": metrics.get("beta_constraint_status"),
                 "universe_exclusion_audit": state.get("universe_exclusion_audit"),
                 "evidence_registry": state.get("evidence_registry"),
                 "suitability_output": state.get("suitability_output"),
@@ -1720,16 +1863,18 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
 
         # Persist applied PortfolioVersionConstraint rows alongside security decisions
         eff_prefs = state.get("preferences") or {}
+        eff_policy = get_risk_profile_policy(state.get("risk_category", "moderate"))
         eff_constraints = get_effective_constraints(
             risk_category=state.get("risk_category", "moderate"),
             requested_max_stock_pct=eff_prefs.get("max_single_stock_weight_pct"),
             requested_max_sector_pct=eff_prefs.get("max_sector_weight_pct"),
-            min_stocks_count=max(3, min(len(holdings), 4)),
+            min_stocks_count=eff_policy.min_holdings_count,
         )
         for c_code, op, val, unit, desc_txt in [
             ("MAX_SINGLE_STOCK_PCT", "<=", eff_constraints.max_single_stock_pct, "%", f"Enforced single-stock concentration cap <= {eff_constraints.max_single_stock_pct}%."),
             ("MAX_SECTOR_PCT", "<=", eff_constraints.max_sector_pct, "%", f"Enforced sector exposure ceiling <= {eff_constraints.max_sector_pct}%."),
-            ("MIN_HOLDINGS_COUNT", ">=", eff_constraints.min_stocks_count, "count", f"Enforced minimum portfolio breadth >= {eff_constraints.min_stocks_count} holdings."),
+            ("MIN_HOLDINGS_COUNT", ">=", eff_policy.min_holdings_count, "count", f"Policy target minimum portfolio breadth >= {eff_policy.min_holdings_count} holdings."),
+            ("MAX_PORTFOLIO_BETA", "<=", eff_policy.max_portfolio_beta, "beta", f"Policy portfolio beta ceiling <= {eff_policy.max_portfolio_beta:.2f} (status: {metrics.get('beta_constraint_status', 'UNCONSTRAINED')})."),
         ]:
             db.add(
                 PortfolioVersionConstraint(
@@ -1739,7 +1884,7 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
                     operator=op,
                     comparison_value=Decimal(str(val)),
                     unit_code=unit,
-                    is_mandatory=True,
+                    is_mandatory=(c_code != "MAX_PORTFOLIO_BETA"),
                     applied=True,
                     description=desc_txt,
                 )
@@ -1762,19 +1907,82 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
             db.flush()
             decision_map[str(sec_id)] = psd.decision_id
 
+        # Persist non-selected / rejected / excluded decisions cleanly into portfolio_security_decisions
         selected_sec_ids = set(decision_map.keys())
         rejected_snapshot = []
-        for cand in (state.get("eligible_candidates") or [])[:15]:
-            c_sec_id = str(cand.get("security_id") or "")
-            if not c_sec_id or c_sec_id in selected_sec_ids:
+        excluded_rows_written = 0
+        for rh in (state.get("removed_candidates_history") or []):
+            r_sec_id = str(rh.get("security_id") or "")
+            if not r_sec_id or r_sec_id in selected_sec_ids or excluded_rows_written >= 100:
                 continue
+            try:
+                r_uuid = uuid.UUID(r_sec_id)
+                db.add(
+                    PortfolioSecurityDecision(
+                        decision_id=uuid.uuid4(),
+                        portfolio_version_id=pv.portfolio_version_id,
+                        security_id=r_uuid,
+                        listing_id=None,
+                        decision_status="excluded",
+                        target_weight_pct=None,
+                        decision_reason=str(rh.get("reason") or "Removed during rework audit.")[:500],
+                    )
+                )
+                selected_sec_ids.add(r_sec_id)
+                excluded_rows_written += 1
+                rejected_snapshot.append(rh)
+            except Exception:
+                continue
+
+        for cand in (state.get("eligible_candidates") or [])[:25]:
+            c_sec_id = str(cand.get("security_id") or "")
+            if not c_sec_id or c_sec_id in selected_sec_ids or excluded_rows_written >= 100:
+                continue
+            reason_txt = f"Alternative candidate in {cand.get('sector_name', 'General')} excluded by constrained Sharpe optimizer."
             selected_sec_ids.add(c_sec_id)
             rejected_snapshot.append({
                 "security_id": c_sec_id,
                 "symbol": cand.get("symbol"),
                 "sector_name": cand.get("sector_name", "General"),
-                "reason": f"Alternative candidate in {cand.get('sector_name', 'General')} excluded by constrained Sharpe optimizer.",
+                "reason": reason_txt,
             })
+            try:
+                db.add(
+                    PortfolioSecurityDecision(
+                        decision_id=uuid.uuid4(),
+                        portfolio_version_id=pv.portfolio_version_id,
+                        security_id=uuid.UUID(c_sec_id),
+                        listing_id=uuid.UUID(str(cand["listing_id"])) if cand.get("listing_id") else None,
+                        decision_status="excluded",
+                        target_weight_pct=None,
+                        decision_reason=reason_txt,
+                    )
+                )
+                excluded_rows_written += 1
+            except Exception:
+                pass
+
+        for u_ex in ((state.get("universe_exclusion_audit") or {}).get("sample") or [])[:25]:
+            u_sec_id = str(u_ex.get("security_id") or "")
+            if not u_sec_id or u_sec_id in selected_sec_ids or excluded_rows_written >= 100:
+                continue
+            try:
+                db.add(
+                    PortfolioSecurityDecision(
+                        decision_id=uuid.uuid4(),
+                        portfolio_version_id=pv.portfolio_version_id,
+                        security_id=uuid.UUID(u_sec_id),
+                        listing_id=None,
+                        decision_status="excluded",
+                        target_weight_pct=None,
+                        decision_reason=f"Universe filter ({u_ex.get('exclusion_reason')}): {u_ex.get('measured_value')} vs {u_ex.get('required_threshold')}"[:500],
+                    )
+                )
+                selected_sec_ids.add(u_sec_id)
+                excluded_rows_written += 1
+            except Exception:
+                pass
+
         if rejected_snapshot and isinstance(pv.generation_context, dict):
             ctx_copy = dict(pv.generation_context)
             ctx_copy["rejected_candidates"] = rejected_snapshot
@@ -1808,6 +2016,32 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
             )
             db.add(vr)
 
+        # Persist EvidenceItem records from evidence_registry & link to RecommendationExplanation via ExplanationEvidence
+        ev_id_map: Dict[str, uuid.UUID] = {}
+        for ev_key, ev_data in list((state.get("evidence_registry") or {}).items())[:40]:
+            if not isinstance(ev_data, dict):
+                continue
+            try:
+                raw_sec_id = ev_data.get("security_id")
+                ev_sec_uuid = uuid.UUID(str(raw_sec_id)) if raw_sec_id else None
+                db_ev = DBEvidenceItem(
+                    evidence_item_id=uuid.uuid4(),
+                    security_id=ev_sec_uuid,
+                    evidence_type=str(ev_data.get("source_type") or ev_data.get("evidence_type") or "policy")[:40],
+                    title=str(ev_data.get("source_name") or ev_data.get("title") or ev_key)[:300],
+                    evidence_summary=str(ev_data.get("raw_snippet") or ev_data.get("summary") or "")[:1000] or None,
+                    source_url=str(ev_data.get("source_url")) if ev_data.get("source_url") else None,
+                    source_record_reference=str(ev_key)[:300],
+                    observed_at=now,
+                    cited_value_snapshot=_make_json_safe(ev_data),
+                )
+                db.add(db_ev)
+                db.flush()
+                ev_id_map[str(ev_key)] = db_ev.evidence_item_id
+            except Exception:
+                continue
+
+        persisted_explanations: List[tuple[RecommendationExplanation, Optional[str]]] = []
         for exp in state.get("explanations", []):
             dec_id = decision_map.get(exp.get("security_id")) if exp.get("security_id") else None
             rec_exp = RecommendationExplanation(
@@ -1820,6 +2054,69 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
                 display_order=exp["display_order"],
             )
             db.add(rec_exp)
+            db.flush()
+            persisted_explanations.append((rec_exp, exp.get("security_id")))
+
+        if ev_id_map and persisted_explanations:
+            portfolio_ev_ids = list(ev_id_map.values())[:5]
+            for rec_exp, _exp_sec_id in persisted_explanations:
+                for db_ev_uuid in portfolio_ev_ids:
+                    if rec_exp.explanation_type in ("portfolio", "risk", "diversification", "constraint"):
+                        db.add(
+                            ExplanationEvidence(
+                                explanation_id=rec_exp.explanation_id,
+                                evidence_item_id=db_ev_uuid,
+                                relationship_label="supports",
+                            )
+                        )
+
+        # Persist AgentDefinition, AgentVersion, and AgentExecutionRun rows for every executed LangGraph step
+        for step_idx, step_entry in enumerate(trace):
+            if not isinstance(step_entry, dict):
+                continue
+            node_code = str(step_entry.get("step") or f"node_{step_idx}")[:80]
+            agent_def = db.query(AgentDefinition).filter(AgentDefinition.agent_code == node_code).first()
+            if not agent_def:
+                agent_def = AgentDefinition(
+                    agent_id=uuid.uuid4(),
+                    agent_code=node_code,
+                    agent_name=node_code.replace("_", " ").title()[:160],
+                    purpose=f"Lucid LangGraph workflow node: {node_code}",
+                    is_active=True,
+                )
+                db.add(agent_def)
+                db.flush()
+            ver_label = str(step_entry.get("model") or "deterministic-v2")[:80]
+            agent_ver = (
+                db.query(AgentVersion)
+                .filter(AgentVersion.agent_id == agent_def.agent_id, AgentVersion.version_label == ver_label)
+                .first()
+            )
+            if not agent_ver:
+                agent_ver = AgentVersion(
+                    agent_version_id=uuid.uuid4(),
+                    agent_id=agent_def.agent_id,
+                    version_label=ver_label,
+                    llm_provider="google_gemini" if step_entry.get("llm_used") else "deterministic_python",
+                    model_name=str(step_entry.get("model"))[:160] if step_entry.get("model") else None,
+                    prompt_version=str(step_entry.get("prompt_version"))[:100] if step_entry.get("prompt_version") else None,
+                    is_active=True,
+                )
+                db.add(agent_ver)
+                db.flush()
+            db.add(
+                AgentExecutionRun(
+                    agent_execution_run_id=uuid.uuid4(),
+                    generation_request_id=request_id,
+                    portfolio_version_id=pv.portfolio_version_id,
+                    agent_version_id=agent_ver.agent_version_id,
+                    execution_status="succeeded" if step_entry.get("passed", True) is not False else "failed",
+                    output_summary=_make_json_safe(step_entry),
+                    latency_ms=int(step_entry["latency_ms"]) if isinstance(step_entry.get("latency_ms"), (int, float)) and step_entry["latency_ms"] >= 0 else None,
+                    started_at=now,
+                    completed_at=now,
+                )
+            )
 
         if req:
             req.request_status = "succeeded"

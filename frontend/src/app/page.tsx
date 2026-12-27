@@ -298,6 +298,16 @@ export default function Home() {
         nlp_draft_id: config.nlpDraftId,
         preferences: {
           excluded_sectors: config.excludedSectors,
+          ...(config.preferredSectors && config.preferredSectors.length > 0
+            ? { preferred_sectors: config.preferredSectors }
+            : {}),
+          ...(config.includedSectorsOnly && config.includedSectorsOnly.length > 0
+            ? { included_sectors_only: config.includedSectorsOnly }
+            : {}),
+          ...(config.sectorPreferenceMode ? { sector_preference_mode: config.sectorPreferenceMode } : {}),
+          ...(config.excludedInstruments && config.excludedInstruments.length > 0
+            ? { excluded_instruments: config.excludedInstruments }
+            : {}),
           max_single_stock_weight_pct: config.maxStockWeight,
           max_sector_weight_pct: config.maxSectorWeight,
           ...(config.minStocksCount ? { min_stocks_count: config.minStocksCount } : {}),

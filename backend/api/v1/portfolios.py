@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from typing import List, Optional, Dict, Any
 from decimal import Decimal
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import csv
 import io
 import logging
@@ -39,6 +39,9 @@ try:
         CompanyIndustry,
         Industry,
         InstrumentListing,
+        UserSectorPreference,
+        UserSecurityPreference,
+        Sector,
     )
     from backend.agent.graph import create_portfolio_graph
     from backend.schemas import (
@@ -83,6 +86,9 @@ except ImportError:
         CompanyIndustry,
         Industry,
         InstrumentListing,
+        UserSectorPreference,
+        UserSecurityPreference,
+        Sector,
     )
     from services.account_deletion_service import delete_investor_portfolio
     from portfolio_engine.stock_why_service import (
@@ -154,6 +160,7 @@ def create_portfolio_generation_request(
             detail="Portfolio generation blocked: investor risk assessment is incomplete or unassessed.",
         )
 
+    draft_payload_for_checks: Optional[Dict[str, Any]] = None
     if getattr(payload, "nlp_draft_id", None):
         draft = (
             db.query(InvestorProfileDraft)
@@ -181,9 +188,16 @@ def create_portfolio_generation_request(
                 status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
                 detail="Portfolio generation blocked: " + " ".join(reasons),
             )
+        draft_payload_for_checks = draft.structured_payload if isinstance(draft.structured_payload, dict) else {}
+        if draft_payload_for_checks.get("contradictions"):
+            raise HTTPException(
+                status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+                detail="Portfolio generation blocked: resolve contradictions in the referenced NLP draft first.",
+            )
 
-    # Determine risk category
-    risk_category = payload.risk_category or "moderate"
+    # Determine risk category without silent default assumptions (fail closed with 422 if unassessed)
+    _RISK_ORDER = {"very_conservative": 1, "conservative": 2, "moderate": 3, "growth": 4, "aggressive": 5}
+    risk_category: Optional[str] = payload.risk_category.strip().lower() if payload.risk_category else None
     valid_risk_assessment_id = None
     if payload.risk_assessment_id:
         assessment = (
@@ -197,8 +211,8 @@ def create_portfolio_generation_request(
         if assessment:
             valid_risk_assessment_id = assessment.risk_assessment_id
             if assessment.risk_category:
-                risk_category = assessment.risk_category
-    elif not payload.risk_category:
+                risk_category = assessment.risk_category.strip().lower()
+    elif not risk_category:
         # Check latest completed assessment
         latest_assessment = (
             db.query(RiskAssessment)
@@ -210,8 +224,81 @@ def create_portfolio_generation_request(
             .first()
         )
         if latest_assessment and latest_assessment.risk_category:
-            risk_category = latest_assessment.risk_category
+            risk_category = latest_assessment.risk_category.strip().lower()
             valid_risk_assessment_id = latest_assessment.risk_assessment_id
+    if not risk_category and draft_payload_for_checks:
+        d_risk_init = ((draft_payload_for_checks.get("risk") or {}).get("assessed_risk_category") or "").strip().lower()
+        if d_risk_init in _RISK_ORDER:
+            risk_category = d_risk_init
+    if not risk_category or risk_category not in _RISK_ORDER:
+        raise HTTPException(
+            status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+            detail=(
+                "Portfolio generation blocked: specify a valid risk_category or complete a "
+                "risk assessment before generating a portfolio."
+            ),
+        )
+
+    effective_prefs_dict = payload.preferences.model_dump()
+    if draft_payload_for_checks:
+        d_risk = ((draft_payload_for_checks.get("risk") or {}).get("assessed_risk_category") or "").lower()
+        if d_risk in _RISK_ORDER and risk_category.lower() in _RISK_ORDER:
+            if _RISK_ORDER[risk_category.lower()] > _RISK_ORDER[d_risk]:
+                risk_category = d_risk  # Never exceed draft's assessed suitability cap
+        # Cross-check & inherit confirmed draft preferences when omitted from request payload
+        d_cap = (draft_payload_for_checks.get("capital") or {}).get("initial_lump_sum")
+        if d_cap is not None and float(d_cap) > 0:
+            cap_drift = abs(float(payload.investment_amount) - float(d_cap)) / float(d_cap)
+            if cap_drift > 0.05:
+                logger.info(
+                    "Generation request amount ₹%s differs from draft lump sum ₹%s (%.1f%%); honoring explicit request amount.",
+                    payload.investment_amount,
+                    d_cap,
+                    cap_drift * 100.0,
+                )
+        d_prefs = draft_payload_for_checks.get("preferences") or {}
+        if not effective_prefs_dict.get("excluded_sectors") and d_prefs.get("excluded_sectors"):
+            effective_prefs_dict["excluded_sectors"] = list(d_prefs["excluded_sectors"])
+        if not effective_prefs_dict.get("preferred_sectors") and d_prefs.get("preferred_sectors"):
+            effective_prefs_dict["preferred_sectors"] = list(d_prefs["preferred_sectors"])
+        if not effective_prefs_dict.get("sector_preference_mode") and d_prefs.get("sector_preference_mode"):
+            effective_prefs_dict["sector_preference_mode"] = d_prefs["sector_preference_mode"]
+        if not effective_prefs_dict.get("excluded_instruments") and d_prefs.get("excluded_securities"):
+            effective_prefs_dict["excluded_instruments"] = [
+                str(x.get("resolved_symbol") or x.get("isin") or "")
+                for x in d_prefs["excluded_securities"]
+                if isinstance(x, dict) and (x.get("resolved_symbol") or x.get("isin"))
+            ]
+    else:
+        # Load saved relational UserSectorPreference / UserSecurityPreference ONLY as defaults when client omits them
+        if not effective_prefs_dict.get("excluded_sectors") and not effective_prefs_dict.get("preferred_sectors"):
+            saved_sec_prefs = (
+                db.query(UserSectorPreference, Sector)
+                .join(Sector, UserSectorPreference.sector_id == Sector.sector_id)
+                .filter(UserSectorPreference.user_id == current_user.user_id)
+                .all()
+            )
+            if saved_sec_prefs:
+                saved_excl = [s.sector_name for p, s in saved_sec_prefs if p.preference_type == "exclude"]
+                saved_incl = [s.sector_name for p, s in saved_sec_prefs if p.preference_type == "include"]
+                if saved_excl:
+                    effective_prefs_dict["excluded_sectors"] = saved_excl
+                if saved_incl:
+                    effective_prefs_dict["preferred_sectors"] = saved_incl
+        if not effective_prefs_dict.get("excluded_instruments"):
+            saved_stock_prefs = (
+                db.query(UserSecurityPreference, Security)
+                .join(Security, UserSecurityPreference.security_id == Security.security_id)
+                .filter(
+                    UserSecurityPreference.user_id == current_user.user_id,
+                    UserSecurityPreference.preference_type == "exclude",
+                )
+                .all()
+            )
+            if saved_stock_prefs:
+                effective_prefs_dict["excluded_instruments"] = [
+                    sec.isin or sec.security_name for _, sec in saved_stock_prefs if (sec.isin or sec.security_name)
+                ]
 
     # Verify goal ownership if provided
     valid_goal_id = None
@@ -290,7 +377,7 @@ def create_portfolio_generation_request(
         currency_code=payload.currency_code,
         investment_horizon_months=payload.investment_horizon_months,
         user_prompt=payload.user_prompt,
-        normalized_inputs=payload.preferences.model_dump(),
+        normalized_inputs=effective_prefs_dict,
         investor_snapshot={"risk_category": risk_category},
         started_at=now,
     )
@@ -309,7 +396,7 @@ def create_portfolio_generation_request(
         "investment_horizon_months": payload.investment_horizon_months,
         "risk_category": risk_category,
         "user_prompt": payload.user_prompt,
-        "preferences": payload.preferences.model_dump(),
+        "preferences": effective_prefs_dict,
         "investor_snapshot": {"risk_category": risk_category},
         "execution_trace": [],
     }
@@ -597,6 +684,95 @@ def get_portfolio_version(
             if cprice is not None and float(cprice) > 0:
                 latest_price_by_lid[lid] = float(cprice)
 
+    # Batch fetch real PostgreSQL fundamental metrics & BSE scrip codes (never invent missing ratios!)
+    sec_ids = list({d.security_id for d in decisions if d.security_id})
+    bse_code_by_sec: Dict[uuid.UUID, str] = {}
+    raw_metrics_by_sec: Dict[uuid.UUID, Dict[str, Any]] = {}
+    if sec_ids:
+        try:
+            from backend.models.market_data import FundamentalMetric, MetricDefinition
+            from backend.models import DataSource, Exchange
+            from backend.market_data.quality import data_source_priority
+        except ImportError:
+            from models.market_data import FundamentalMetric, MetricDefinition
+            from models import DataSource, Exchange
+            from market_data.quality import data_source_priority
+
+        bse_rows = (
+            db.query(InstrumentListing.security_id, InstrumentListing.symbol)
+            .join(Exchange, InstrumentListing.exchange_id == Exchange.exchange_id)
+            .filter(
+                InstrumentListing.security_id.in_(sec_ids),
+                Exchange.exchange_code == "BSE",
+                InstrumentListing.trading_status == "active",
+            )
+            .all()
+        )
+        for sid, bsym in bse_rows:
+            if sid and bsym:
+                bse_code_by_sec[sid] = str(bsym).strip()
+
+        fm_rows = (
+            db.query(
+                FundamentalMetric.security_id,
+                MetricDefinition.metric_code,
+                FundamentalMetric.metric_value,
+                FundamentalMetric.period_end_date,
+                FundamentalMetric.reported_at,
+                FundamentalMetric.retrieved_at,
+                DataSource.source_code,
+            )
+            .join(
+                MetricDefinition,
+                FundamentalMetric.metric_definition_id == MetricDefinition.metric_definition_id,
+            )
+            .outerjoin(
+                DataSource,
+                FundamentalMetric.data_source_id == DataSource.data_source_id,
+            )
+            .filter(FundamentalMetric.security_id.in_(sec_ids))
+            .all()
+        )
+        grouped_fm: Dict[uuid.UUID, List[Any]] = {}
+        for row in fm_rows:
+            if row[2] is not None:
+                grouped_fm.setdefault(row[0], []).append(row)
+
+        for sid, rows in grouped_fm.items():
+            non_sim = [r for r in rows if data_source_priority(r[6]) < 2]
+            chosen = non_sim if non_sim else rows
+            # Sort worst-priority / oldest first so last write wins cleanly
+            chosen.sort(
+                key=lambda r: (
+                    -data_source_priority(r[6]),
+                    r[3] or date.min,
+                    r[4].replace(tzinfo=None) if r[4] else datetime.min,
+                    r[5].replace(tzinfo=None) if r[5] else datetime.min,
+                )
+            )
+            cmap: Dict[str, float] = {}
+            sources_used = set()
+            max_period: Optional[date] = None
+            for _, code, val, p_end, _, _, scode in chosen:
+                cmap[str(code).upper()] = float(val)
+                if scode:
+                    sources_used.add(str(scode))
+                if p_end and (max_period is None or p_end > max_period):
+                    max_period = p_end
+            is_sim = len(non_sim) == 0
+            is_stale = bool(max_period and (date.today() - max_period).days > 540)
+            raw_metrics_by_sec[sid] = {
+                "metrics": cmap,
+                "source_code": ",".join(sorted(sources_used)) if sources_used else None,
+                "as_of": max_period.isoformat() if max_period else None,
+                "is_estimated": is_sim or is_stale,
+            }
+
+    try:
+        from backend.services.exchange_registry import resolve_stock_filings as _resolve_filings
+    except ImportError:
+        from services.exchange_registry import resolve_stock_filings as _resolve_filings
+
     ctx = version.generation_context or {}
     ctx_allocs = {
         (a.get("symbol") or a.get("ticker", "")).upper(): a
@@ -633,9 +809,35 @@ def get_portfolio_version(
 
         sector_name = "General"
         if sec and sec.company and sec.company.industries:
-            ind = sec.company.industries[0].industry
+            active_cis = sorted(
+                sec.company.industries,
+                key=lambda ci: (
+                    0 if ci.effective_to is None else 1,
+                    0 if (ci.industry and ci.industry.sector and ci.industry.sector.sector_code != "GENERAL") else 1,
+                ),
+            )
+            ind = active_cis[0].industry
             if ind and ind.sector:
                 sector_name = ind.sector.sector_name
+
+        actual_amt = float(shares) * float(latest_price) if (shares > 0 and latest_price > 0) else float(target_amt)
+        inv_total = float(version.investment_amount or 0)
+        actual_wt = round((actual_amt / inv_total) * 100.0, 2) if inv_total > 0 else weight
+
+        m_bundle = raw_metrics_by_sec.get(sec.security_id)
+        m_map = m_bundle["metrics"] if m_bundle else {}
+        h_data_src = m_bundle["source_code"] if m_bundle else None
+        h_is_est = bool(m_bundle["is_estimated"]) if m_bundle else True
+        h_as_of = m_bundle["as_of"] if m_bundle else None
+        h_pe = round(float(m_map["PE"]), 2) if "PE" in m_map else None
+        h_roe_pct = round(float(m_map["ROE"]) * 100.0, 2) if "ROE" in m_map else None
+        h_beta = round(float(m_map["BETA"]), 2) if "BETA" in m_map else None
+        h_div_pct = round(float(m_map["DIVIDEND_YIELD"]) * 100.0, 2) if "DIVIDEND_YIELD" in m_map else None
+        h_de = round(float(m_map["DEBT_TO_EQUITY"]), 2) if "DEBT_TO_EQUITY" in m_map else None
+        h_bse_code = bse_code_by_sec.get(sec.security_id)
+        h_filing_info = _resolve_filings(symbol, h_bse_code)
+        if not h_bse_code and h_filing_info.get("bse_code"):
+            h_bse_code = str(h_filing_info["bse_code"])
 
         holdings.append(
             PortfolioHoldingItem(
@@ -644,6 +846,7 @@ def get_portfolio_version(
                 security_name=sec.security_name,
                 sector_name=sector_name,
                 target_weight_pct=weight,
+                actual_weight_pct=actual_wt,
                 target_amount=target_amt,
                 shares_quantity=shares,
                 latest_price=Decimal(str(latest_price)),
@@ -659,6 +862,17 @@ def get_portfolio_version(
                         latest_price=float(latest_price),
                     )
                 ),
+                data_source_code=h_data_src,
+                is_estimated_fundamentals=h_is_est,
+                pe_ratio=h_pe,
+                roe_pct=h_roe_pct,
+                beta=h_beta,
+                dividend_yield_pct=h_div_pct,
+                debt_to_equity=h_de,
+                fundamental_as_of=h_as_of,
+                bse_scrip_code=h_bse_code,
+                filing_url=h_filing_info.get("primary_filing_url"),
+                filing_source_label=h_filing_info.get("primary_filing_label"),
             )
         )
 
@@ -719,6 +933,18 @@ def get_portfolio_version(
             )
         )
 
+    # Extract live generation_context summaries for zero-static-drift frontend rendering
+    total_inv_calc = round(sum(float(h.shares_quantity) * float(h.latest_price) for h in holdings), 2)
+    unalloc_cash_val = ctx.get("unallocated_cash")
+    if unalloc_cash_val is None:
+        unalloc_cash_val = max(0.0, round(float(version.investment_amount) - total_inv_calc, 2))
+    applied_cons: Dict[str, Any] = {}
+    for c_row in getattr(version, "constraints", []) or []:
+        applied_cons[c_row.constraint_code] = float(c_row.comparison_value) if c_row.comparison_value is not None else None
+    trace_list = ctx.get("trace") if isinstance(ctx.get("trace"), list) else []
+    macro_out = ctx.get("macro_output") if isinstance(ctx.get("macro_output"), dict) else None
+    news_out = ctx.get("news_output") if isinstance(ctx.get("news_output"), dict) else None
+
     return PortfolioVersionDetail(
         portfolio_version_id=version.portfolio_version_id,
         portfolio_id=portfolio.portfolio_id,
@@ -736,6 +962,26 @@ def get_portfolio_version(
         validation_status=val_status,
         validation_results=val_items,
         explanations=exp_items,
+        unallocated_cash=float(unalloc_cash_val),
+        total_invested=float(ctx.get("total_invested") or total_inv_calc),
+        estimated_buy_costs=ctx.get("estimated_buy_costs") if isinstance(ctx.get("estimated_buy_costs"), dict) else None,
+        applied_constraints=applied_cons,
+        agent_summary=trace_list,
+        macro_summary={
+            "regime": macro_out.get("market_regime"),
+            "macro_summary": macro_out.get("macro_summary") or macro_out.get("summary"),
+            "indicators": macro_out.get("indicators"),
+            "data_as_of": macro_out.get("data_as_of"),
+        } if macro_out else None,
+        news_summary={
+            "sentiment_score": news_out.get("sentiment_score"),
+            "summary": news_out.get("summary") or news_out.get("news_summary"),
+            "governance_flags": news_out.get("governance_flags") or [],
+        } if news_out else None,
+        universe_exclusion_audit=ctx.get("universe_exclusion_audit") if isinstance(ctx.get("universe_exclusion_audit"), dict) else None,
+        rejected_candidates=ctx.get("rejected_candidates") if isinstance(ctx.get("rejected_candidates"), list) else [],
+        optimization_provenance=ctx.get("optimization_provenance"),
+        beta_constraint_status=ctx.get("beta_constraint_status"),
     )
 
 
@@ -1045,13 +1291,16 @@ def get_stock_why(
     if not portfolio:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Portfolio not found")
 
-    explanation = generate_stock_why_explanation(
-        portfolio_id=portfolio_id,
-        version_id=version_id,
-        symbol=symbol,
-        user_id=current_user.user_id,
-        db=db,
-    )
+    try:
+        explanation = generate_stock_why_explanation(
+            portfolio_id=portfolio_id,
+            version_id=version_id,
+            symbol=symbol,
+            user_id=current_user.user_id,
+            db=db,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     return explanation
 
 

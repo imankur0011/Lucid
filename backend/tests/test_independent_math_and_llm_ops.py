@@ -243,21 +243,30 @@ def test_slow_request_observability_middleware_logs_without_error():
 
 
 def test_gemini_4_hydrogen_xhigh_builder_and_structured_response_extraction(monkeypatch):
-    """Verifies Gemini 4 Hydrogen + XHIGH thinking_config wiring and structured content-block text extraction."""
+    """Verifies Gemini 4 Hydrogen + valid HIGH thinking_config wiring (w/ XHIGH alias normalization) and text extraction."""
     from types import SimpleNamespace
     from backend.services.llm_governance import build_chat_gemini_llm, extract_llm_response_text
     from backend.portfolio_engine.nlp_profile_extractor import extract_investor_profile_nlp
 
     assert settings.llm_model == "gemini-4-hydrogen"
-    assert settings.llm_thinking_level == "XHIGH"
+    assert settings.llm_thinking_level == "HIGH"
 
     llm = build_chat_gemini_llm(settings, "AIzaSyDummyTestKeyLongEnoughForGate", temperature=0.2)
     assert llm.model == "gemini-4-hydrogen"
-    assert llm.thinking_config == {"thinking_level": "XHIGH"}
+    assert llm.thinking_config == {"thinking_level": "HIGH"}
+
+    alias_cfg = SimpleNamespace(
+        llm_model="gemini-4-hydrogen",
+        llm_thinking_level="XHIGH",
+        llm_timeout_seconds=12.0,
+        llm_max_retries=1,
+    )
+    alias_llm = build_chat_gemini_llm(alias_cfg, "AIzaSyDummyTestKeyLongEnoughForGate")
+    assert alias_llm.thinking_config == {"thinking_level": "HIGH"}
 
     legacy_cfg = SimpleNamespace(
         llm_model="gemini-2.0-flash",
-        llm_thinking_level="XHIGH",
+        llm_thinking_level="HIGH",
         llm_timeout_seconds=12.0,
         llm_max_retries=1,
     )

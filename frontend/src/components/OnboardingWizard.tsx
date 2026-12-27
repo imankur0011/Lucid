@@ -31,6 +31,10 @@ export interface OnboardingConfig {
   investmentAmount: number;
   horizonMonths: number;
   excludedSectors: string[];
+  preferredSectors?: string[];
+  includedSectorsOnly?: string[];
+  sectorPreferenceMode?: string;
+  excludedInstruments?: string[];
   maxStockWeight: number;
   maxSectorWeight: number;
   minStocksCount?: number;
@@ -99,6 +103,9 @@ export function OnboardingWizard({
 
   // Step 5: Preferences & Exclusions
   const [excludedSectors, setExcludedSectors] = useState<string[]>([]);
+  const [preferredSectors, setPreferredSectors] = useState<string[]>([]);
+  const [sectorPrefMode, setSectorPrefMode] = useState<"soft_prefer" | "include_only">("soft_prefer");
+  const [excludedSymbolsText, setExcludedSymbolsText] = useState<string>("");
   const maxStockWeight = 25.0;
   const maxSectorWeight = 40.0;
 
@@ -168,39 +175,44 @@ export function OnboardingWizard({
       ? p.knowledge_level
       : "basic";
 
-    if (p.goal_name && p.goal_type && p.target_corpus != null) {
+    const alreadyConfirmed = Boolean(extractedNLPResult.draft_confirmed);
+    let savedAssessmentId: string | undefined =
+      extractedNLPResult.saved_risk_assessment_id || undefined;
+
+    if (!alreadyConfirmed) {
+      if (p.goal_name && p.goal_type && p.target_corpus != null) {
+        try {
+          await createGoal({
+            goal_name: p.goal_name,
+            goal_type: p.goal_type,
+            target_amount: p.target_corpus,
+          });
+        } catch {
+          // Non-blocking
+        }
+      }
+
+      if (extractedNLPResult.resolved_questionnaire_answers && extractedNLPResult.resolved_questionnaire_answers.length > 0) {
+        try {
+          const payload = extractedNLPResult.resolved_questionnaire_answers.map((ra) => ({
+            question_id: ra.question_id,
+            selected_option_id: ra.selected_option_id,
+          }));
+          const newAssessment = await submitRiskAssessment(payload);
+          savedAssessmentId = newAssessment.risk_assessment_id;
+        } catch {
+          // Non-blocking
+        }
+      }
+
       try {
-        await createGoal({
-          goal_name: p.goal_name,
-          goal_type: p.goal_type,
-          target_amount: p.target_corpus,
+        await updateProfile({
+          investment_experience: safeExp,
+          investment_knowledge_level: safeKnow,
         });
       } catch {
         // Non-blocking
       }
-    }
-
-    let savedAssessmentId: string | undefined = undefined;
-    if (extractedNLPResult.resolved_questionnaire_answers && extractedNLPResult.resolved_questionnaire_answers.length > 0) {
-      try {
-        const payload = extractedNLPResult.resolved_questionnaire_answers.map((ra) => ({
-          question_id: ra.question_id,
-          selected_option_id: ra.selected_option_id,
-        }));
-        const newAssessment = await submitRiskAssessment(payload);
-        savedAssessmentId = newAssessment.risk_assessment_id;
-      } catch {
-        // Non-blocking
-      }
-    }
-
-    try {
-      await updateProfile({
-        investment_experience: safeExp,
-        investment_knowledge_level: safeKnow,
-      });
-    } catch {
-      // Non-blocking
     }
 
     const ansMap: Record<string, string> = {};
@@ -210,11 +222,21 @@ export function OnboardingWizard({
       });
     }
 
+    const prefSectors = extractedNLPResult.sector_preferences?.include_sectors || p.preferred_sectors || [];
+    const prefMode = extractedNLPResult.sector_preferences?.sector_preference_mode || undefined;
+    const rawExclSecs = ((p as unknown as { excluded_securities?: Array<{ resolved_symbol?: string; isin?: string }> }).excluded_securities || [])
+      .map((s) => s.resolved_symbol || s.isin || "")
+      .filter(Boolean);
+
     const config: OnboardingConfig = {
       portfolioName: p.portfolio_name || "Personalized Equity Portfolio",
       investmentAmount: p.investment_amount,
       horizonMonths: p.horizon_months,
       excludedSectors: p.excluded_sectors || [],
+      preferredSectors: prefMode === "include_only" ? [] : prefSectors,
+      includedSectorsOnly: prefMode === "include_only" ? prefSectors : [],
+      sectorPreferenceMode: prefMode,
+      excludedInstruments: rawExclSecs,
       maxStockWeight: maxStockWeight,
       maxSectorWeight: maxSectorWeight,
       userPrompt: p.user_prompt,
@@ -413,8 +435,27 @@ export function OnboardingWizard({
       setExcludedSectors(excludedSectors.filter((s) => s !== sector));
     } else {
       setExcludedSectors([...excludedSectors, sector]);
+      setPreferredSectors(preferredSectors.filter((s) => s !== sector));
     }
   };
+
+  const togglePreferredSector = (sector: string) => {
+    if (preferredSectors.includes(sector)) {
+      setPreferredSectors(preferredSectors.filter((s) => s !== sector));
+    } else {
+      setPreferredSectors([...preferredSectors, sector]);
+      setExcludedSectors(excludedSectors.filter((s) => s !== sector));
+    }
+  };
+
+  const parsedExcludedSymbols = useMemo(
+    () =>
+      excludedSymbolsText
+        .split(/[\s,;]+/)
+        .map((t) => t.trim().toUpperCase())
+        .filter((t) => /^[A-Z0-9&-]{1,20}$/.test(t)),
+    [excludedSymbolsText]
+  );
 
   const handleFinalSubmit = async () => {
     // Require explicit authentication before persisting or generating a portfolio
@@ -468,6 +509,10 @@ export function OnboardingWizard({
       investmentAmount: capital,
       horizonMonths: horizonMonths,
       excludedSectors: excludedSectors,
+      preferredSectors: sectorPrefMode === "soft_prefer" ? preferredSectors : [],
+      includedSectorsOnly: sectorPrefMode === "include_only" ? preferredSectors : [],
+      sectorPreferenceMode: preferredSectors.length > 0 ? sectorPrefMode : undefined,
+      excludedInstruments: parsedExcludedSymbols,
       maxStockWeight: maxStockWeight,
       maxSectorWeight: maxSectorWeight,
       userPrompt: `Disciplined Indian equity portfolio designed for ${experience} investor with ${calculatedRisk} risk profile targeting ${goalName} (${goalType}) with dynamically optimized holdings for capital ₹${capital.toLocaleString("en-IN")}.`,
@@ -1220,19 +1265,28 @@ export function OnboardingWizard({
               </p>
             </div>
 
-            {/* Sector Exclusions */}
+            {/* Sector & Activity Exclusions */}
             <div className="space-y-3">
-              <label className="block text-sm font-bold text-[#142A3B]">
-                Do you wish to exclude any industries? (Optional)
-              </label>
+              <div>
+                <label className="block text-sm font-bold text-[#142A3B]">
+                  Do you wish to exclude any industries or themes? (Optional)
+                </label>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Thematic exclusions apply company &amp; activity rules (e.g. Tobacco, Alcohol, Defense, Fossil Fuels); sector exclusions remove the entire NSE/BSE sector.
+                </p>
+              </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {[
-                  { id: "Tobacco", label: "Tobacco & Cigarettes" },
-                  { id: "Alcohol", label: "Alcohol & Liquor" },
-                  { id: "Gambling", label: "Gambling & Gaming" },
-                  { id: "Defense", label: "Defense & Weapons" },
-                  { id: "Fossil Fuels", label: "Oil & Fossil Fuels" },
+                  { id: "Tobacco", label: "Tobacco & Cigarettes", kind: "Theme" },
+                  { id: "Alcohol", label: "Alcohol & Liquor", kind: "Theme" },
+                  { id: "Gambling", label: "Gambling & Gaming", kind: "Theme" },
+                  { id: "Defense", label: "Defense & Weapons", kind: "Theme" },
+                  { id: "Fossil Fuels", label: "Oil & Fossil Fuels", kind: "Theme" },
+                  { id: "Information Technology", label: "IT & Software", kind: "Sector" },
+                  { id: "Financial Services", label: "Banking & Financials", kind: "Sector" },
+                  { id: "Metals & Mining", label: "Metals & Mining", kind: "Sector" },
+                  { id: "Power & Utilities", label: "Power & Utilities", kind: "Sector" },
                 ].map((s) => {
                   const isExcluded = excludedSectors.includes(s.id);
                   return (
@@ -1246,13 +1300,110 @@ export function OnboardingWizard({
                           : "border-[#E3E0D6] bg-white text-[#4A5568] hover:border-[#D6D3C8]"
                       }`}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span>{s.label}</span>
-                        {isExcluded ? <IconX className="w-3.5 h-3.5 text-[#B91C1C]" /> : <span className="font-bold">+</span>}
+                        {isExcluded ? <IconX className="w-3.5 h-3.5 text-[#B91C1C] shrink-0" /> : <span className="font-bold shrink-0">+</span>}
                       </div>
+                      <span className="block text-[10px] uppercase tracking-wider text-[#64748B] mt-0.5 font-semibold">
+                        {s.kind}
+                      </span>
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Preferred / Include-Only Sectors & Specific Stock Exclusions */}
+            <div className="space-y-4 pt-2 border-t border-[#EFECE4]">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div>
+                  <label className="block text-sm font-bold text-[#142A3B]">
+                    Preferred or Restrict-Only Sectors (Optional)
+                  </label>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Leave empty for zero sector bias. &ldquo;Soft Boost&rdquo; adds ranking priority; &ldquo;Restrict Only&rdquo; limits picks solely to chosen sectors.
+                  </p>
+                </div>
+                <div className="inline-flex rounded-lg border border-[#D6D3C8] bg-[#EFECE4] p-0.5 text-xs font-semibold shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSectorPrefMode("soft_prefer")}
+                    className={`px-2.5 py-1 rounded-md cursor-pointer transition-all ${
+                      sectorPrefMode === "soft_prefer"
+                        ? "bg-white text-[#142A3B] shadow-xs"
+                        : "text-[#526277]"
+                    }`}
+                  >
+                    Soft Boost
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSectorPrefMode("include_only")}
+                    className={`px-2.5 py-1 rounded-md cursor-pointer transition-all ${
+                      sectorPrefMode === "include_only"
+                        ? "bg-[#142A3B] text-white shadow-xs"
+                        : "text-[#526277]"
+                    }`}
+                  >
+                    Restrict Only
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {[
+                  "Information Technology",
+                  "Financial Services",
+                  "Healthcare & Pharma",
+                  "Consumer Staples & FMCG",
+                  "Automobile",
+                  "Capital Goods & Industrials",
+                  "Energy",
+                  "Metals & Mining",
+                  "Power & Utilities",
+                  "Telecom",
+                ].map((sec) => {
+                  const isSelected = preferredSectors.includes(sec);
+                  return (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => togglePreferredSector(sec)}
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
+                        isSelected
+                          ? sectorPrefMode === "include_only"
+                            ? "bg-[#142A3B] text-white border-[#142A3B]"
+                            : "bg-[#ECF3F0] text-[#285C4D] border-[#285C4D]"
+                          : "bg-white text-[#4A5568] border-[#E3E0D6] hover:border-[#D6D3C8]"
+                      }`}
+                    >
+                      {isSelected ? "✓ " : "+ "}
+                      {sec}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="wizard-excluded-symbols"
+                  className="block text-xs font-bold text-[#142A3B]"
+                >
+                  Exclude Specific Stock Tickers (Optional)
+                </label>
+                <input
+                  id="wizard-excluded-symbols"
+                  type="text"
+                  value={excludedSymbolsText}
+                  onChange={(e) => setExcludedSymbolsText(e.target.value)}
+                  placeholder="e.g. ITC, HDFCBANK, TCS (comma-separated NSE/BSE symbols)"
+                  className="w-full px-3.5 py-2 rounded-xl border border-[#D6D3C8] bg-white text-xs text-[#142A3B] focus:outline-none focus:ring-2 focus:ring-[#142A3B]"
+                />
+                {parsedExcludedSymbols.length > 0 && (
+                  <p className="text-[11px] text-[#B91C1C] font-medium">
+                    Excluding tickers: {parsedExcludedSymbols.join(", ")}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1405,11 +1556,23 @@ export function OnboardingWizard({
 
               <div className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-[#526277] uppercase font-bold">Sector Exclusions</div>
-                  <div className="text-base font-semibold text-[#142A3B]">
-                    {excludedSectors.length > 0
-                      ? excludedSectors.join(", ")
-                      : "None (Full NSE/BSE Universe)"}
+                  <div className="text-xs text-[#526277] uppercase font-bold">Sector &amp; Stock Rules</div>
+                  <div className="text-sm font-semibold text-[#142A3B] space-y-0.5">
+                    <div>
+                      Excluded:{" "}
+                      {excludedSectors.length > 0
+                        ? excludedSectors.join(", ")
+                        : "None"}
+                      {parsedExcludedSymbols.length > 0
+                        ? ` • Tickers: ${parsedExcludedSymbols.join(", ")}`
+                        : ""}
+                    </div>
+                    {preferredSectors.length > 0 && (
+                      <div className="text-xs text-[#285C4D]">
+                        {sectorPrefMode === "include_only" ? "Restrict only to" : "Soft boost"}:{" "}
+                        {preferredSectors.join(", ")}
+                      </div>
+                    )}
                   </div>
                 </div>
                 <button

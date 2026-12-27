@@ -5,6 +5,7 @@ creates normalized Company, Sector, Industry, Security, and Listing records,
 and populates market prices for deterministic algorithmic optimization.
 """
 
+import re
 import os
 import io
 import csv
@@ -59,35 +60,71 @@ NSE_FULL_EQUITIES_URL = "https://archives.nseindia.com/content/equities/EQUITY_L
 # Map NSE Industry classifications to primary macro economic sectors
 INDUSTRY_TO_SECTOR_MAP = {
     "Financial Services": ("FINANCIALS", "Banking & Financial Services"),
+    "Banks": ("FINANCIALS", "Banking & Financial Services"),
+    "Banking": ("FINANCIALS", "Banking & Financial Services"),
+    "NBFC": ("FINANCIALS", "Banking & Financial Services"),
+    "Insurance": ("FINANCIALS", "Banking & Financial Services"),
+    "Capital Markets": ("FINANCIALS", "Banking & Financial Services"),
     "Capital Goods": ("INFRA", "Infrastructure & Capital Goods"),
     "Construction Materials": ("INFRA", "Infrastructure & Capital Goods"),
     "Construction": ("INFRA", "Infrastructure & Capital Goods"),
+    "Cement & Cement Products": ("INFRA", "Infrastructure & Capital Goods"),
+    "Engineering": ("INFRA", "Infrastructure & Capital Goods"),
     "Power": ("POWER", "Power & Utilities"),
+    "Utilities": ("POWER", "Power & Utilities"),
+    "Renewable Energy": ("POWER", "Power & Utilities"),
     "Information Technology": ("TECH", "Information Technology"),
+    "IT - Software": ("TECH", "Information Technology"),
+    "IT - Services": ("TECH", "Information Technology"),
     "Healthcare": ("HEALTH", "Healthcare & Pharmaceuticals"),
+    "Pharmaceuticals": ("HEALTH", "Healthcare & Pharmaceuticals"),
+    "Pharmaceuticals & Biotechnology": ("HEALTH", "Healthcare & Pharmaceuticals"),
+    "Healthcare Services": ("HEALTH", "Healthcare & Pharmaceuticals"),
     "Fast Moving Consumer Goods": ("FMCG", "Fast Moving Consumer Goods"),
+    "FMCG": ("FMCG", "Fast Moving Consumer Goods"),
+    "Food & Beverages": ("FMCG", "Fast Moving Consumer Goods"),
     "Automobile and Auto Components": ("AUTO", "Automotive"),
+    "Automobiles": ("AUTO", "Automotive"),
+    "Auto Components": ("AUTO", "Automotive"),
     "Consumer Durables": ("CONSUMER", "Consumer Discretionary"),
     "Consumer Services": ("CONSUMER", "Consumer Discretionary"),
+    "Retailing": ("CONSUMER", "Consumer Discretionary"),
+    "Hospitality": ("CONSUMER", "Consumer Discretionary"),
     "Oil Gas & Consumable Fuels": ("ENERGY", "Energy & Petrochemicals"),
+    "Oil, Gas & Consumable Fuels": ("ENERGY", "Energy & Petrochemicals"),
+    "Petroleum Products": ("ENERGY", "Energy & Petrochemicals"),
     "Metals & Mining": ("METALS", "Metals & Mining"),
+    "Ferrous Metals": ("METALS", "Metals & Mining"),
+    "Non - Ferrous Metals": ("METALS", "Metals & Mining"),
     "Chemicals": ("CHEMICALS", "Specialty Chemicals"),
+    "Fertilizers": ("CHEMICALS", "Specialty Chemicals"),
+    "Agrochemicals": ("CHEMICALS", "Specialty Chemicals"),
     "Telecommunication": ("TELECOM", "Telecommunications"),
+    "Telecom": ("TELECOM", "Telecommunications"),
     "Services": ("SERVICES", "Services & Logistics"),
+    "Transport Services": ("SERVICES", "Services & Logistics"),
+    "Logistics": ("SERVICES", "Services & Logistics"),
     "Realty": ("REALTY", "Real Estate & Infrastructure"),
+    "Real Estate": ("REALTY", "Real Estate & Infrastructure"),
     "Textiles": ("CONSUMER", "Consumer Discretionary"),
+    "Apparel": ("CONSUMER", "Consumer Discretionary"),
+    "Forest Materials": ("CONSUMER", "Consumer Discretionary"),
+    "Paper & Forest Products": ("CONSUMER", "Consumer Discretionary"),
     "Media Entertainment & Publication": ("CONSUMER", "Consumer Discretionary"),
+    "Media": ("CONSUMER", "Consumer Discretionary"),
     "Diversified": ("GENERAL", "General"),
 }
 
 
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "raw")
+BSE_SCRIP_MASTER_URL = "https://api.bseindia.com/BseIndiaAPI/api/ListofScripData/w?Group=&Scripcode=&industry=&segment=Equity&status=Active"
 
 
-def fetch_csv_from_url(url: str, timeout: int = 25) -> List[Dict[str, str]]:
+def fetch_csv_from_url_with_meta(url: str, timeout: int = 25) -> tuple[List[Dict[str, str]], bool, str]:
     """
-    Fetches CSV content from official exchange archive using browser-like headers
-    with transparent local disk caching and offline fallback resilience.
+    Fetches CSV content from official exchange archive using browser-like headers.
+    Returns (rows, is_live_download, source_note) so callers never treat offline cache
+    fallbacks as authoritative live snapshots for destructive transitions like delisting.
     """
     os.makedirs(CACHE_DIR, exist_ok=True)
     parsed = urllib.parse.urlparse(url)
@@ -110,22 +147,26 @@ def fetch_csv_from_url(url: str, timeout: int = 25) -> List[Dict[str, str]]:
         )
         resp.raise_for_status()
         content = resp.content.decode("utf-8-sig", errors="replace")
-        # Write through to local disk cache
         try:
             with open(cache_path, "w", encoding="utf-8") as f:
                 f.write(content)
         except Exception:
             pass
         reader = csv.DictReader(io.StringIO(content))
-        return list(reader)
+        return list(reader), True, "live_exchange_download"
     except Exception as exc:
-        # Fall back to disk cache if available
         if os.path.exists(cache_path):
             with open(cache_path, "r", encoding="utf-8") as f:
                 content = f.read()
             reader = csv.DictReader(io.StringIO(content))
-            return list(reader)
+            return list(reader), False, f"local_cache_fallback ({type(exc).__name__})"
         raise exc
+
+
+def fetch_csv_from_url(url: str, timeout: int = 25) -> List[Dict[str, str]]:
+    """Backwards-compatible CSV loader returning only parsed row dicts."""
+    rows, _is_live, _note = fetch_csv_from_url_with_meta(url, timeout=timeout)
+    return rows
 
 
 def _populate_missing_listing_prices(
@@ -426,10 +467,11 @@ def sync_nse_equity_master(
     Performs cross-reconciliation by both Symbol and ISIN to preserve existing securities,
     historical prices, and portfolio decisions, updating split or corporate-action ISINs cleanly.
     """
-    rows = fetch_csv_from_url(NSE_FULL_EQUITIES_URL)
+    rows, is_live_download, source_note = fetch_csv_from_url_with_meta(NSE_FULL_EQUITIES_URL)
     if not rows:
         raise ValueError("Failed to fetch full equity master from NSE archive (EQUITY_L.csv)")
 
+    raw_row_count = len(rows)
     if max_records and max_records > 0:
         rows = rows[:max_records]
 
@@ -446,12 +488,27 @@ def sync_nse_equity_master(
         db.add(exchange)
         db.flush()
 
-    # 2. Pre-fetch industry taxonomy from Nifty Total Market & Microcap lists to enrich classifications
+    # 2. Pre-fetch industry taxonomy from Nifty Total Market, Microcap, and official NSE sectoral CSVs
     taxonomy_map: Dict[str, str] = {}
     for tax_url in [
         "https://archives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv",
         "https://archives.nseindia.com/content/indices/ind_nifty500list.csv",
         "https://archives.nseindia.com/content/indices/ind_niftymicrocap250_list.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftybanklist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftyitlist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftypharmalist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftyautolist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftyfmcglist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftymetallist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftyenergylist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftyrealtylist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftyinfralist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftyhealthcarelist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftypsubanklist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftyfinancelist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftyoilgaslist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftyconsumerdurableslist.csv",
+        "https://archives.nseindia.com/content/indices/ind_niftymedialist.csv",
     ]:
         try:
             tax_rows = fetch_csv_from_url(tax_url, timeout=5)
@@ -514,6 +571,11 @@ def sync_nse_equity_master(
     listings_added = 0
     existing_preserved = 0
     isins_updated = 0
+    isin_collisions_skipped = 0
+    statuses_updated = 0
+    sectors_refreshed = 0
+    delisted_marked = 0
+    seen_live_symbols: Set[str] = set()
     today = date.today()
 
     batch_counter = 0
@@ -527,6 +589,7 @@ def sync_nse_equity_master(
         if not symbol or not isin:
             continue
 
+        seen_live_symbols.add(symbol)
         listed_on = None
         if listing_date_raw:
             try:
@@ -574,11 +637,32 @@ def sync_nse_equity_master(
 
         if sec_obj:
             existing_preserved += 1
-            # Update ISIN if it evolved through stock-split / face value alteration
+            # Update ISIN safely with collision check and cache synchronization
             if isin and sec_obj.isin != isin:
-                sec_obj.isin = isin
-                isins_updated += 1
-            if not existing_listing:
+                conflicting = existing_securities_isin.get(isin)
+                if conflicting and conflicting.security_id != sec_obj.security_id:
+                    isin_collisions_skipped += 1
+                else:
+                    old_isin = sec_obj.isin
+                    sec_obj.isin = isin
+                    if old_isin and existing_securities_isin.get(old_isin) is sec_obj:
+                        existing_securities_isin.pop(old_isin, None)
+                    existing_securities_isin[isin] = sec_obj
+                    isins_updated += 1
+
+            # Refresh listing trading_status when NSE SERIES changes (e.g., EQ/BE <-> BZ)
+            if existing_listing:
+                if existing_listing.trading_status != trading_status and existing_listing.trading_status != "delisted":
+                    existing_listing.trading_status = trading_status
+                    existing_listing.delisted_on = None
+                    statuses_updated += 1
+                elif existing_listing.trading_status == "delisted" and trading_status == "active":
+                    existing_listing.trading_status = "active"
+                    existing_listing.delisted_on = None
+                    statuses_updated += 1
+                if listed_on and existing_listing.listed_on is None:
+                    existing_listing.listed_on = listed_on
+            else:
                 listing_obj = InstrumentListing(
                     listing_id=uuid.uuid4(),
                     security_id=sec_obj.security_id,
@@ -590,6 +674,35 @@ def sync_nse_equity_master(
                 db.add(listing_obj)
                 existing_listings[symbol] = listing_obj
                 listings_added += 1
+
+            # Refresh CompanyIndustry when a company previously mapped to GENERAL gets a real sector from index CSVs
+            if sec_code != "GENERAL" and sec_obj.company_id:
+                existing_ci = (
+                    db.query(CompanyIndustry)
+                    .filter(CompanyIndustry.company_id == sec_obj.company_id)
+                    .all()
+                )
+                current_sector_codes = {
+                    ci.industry.sector.sector_code
+                    for ci in existing_ci
+                    if ci.industry and ci.industry.sector
+                }
+                if not current_sector_codes or current_sector_codes == {"GENERAL"}:
+                    already_linked = any(ci.industry_id == ind_obj.industry_id for ci in existing_ci)
+                    if not already_linked:
+                        # Remove unknown GENERAL placeholder row(s) so single-row readers see the real sector immediately
+                        for ci in existing_ci:
+                            if ci.industry and ci.industry.sector and ci.industry.sector.sector_code == "GENERAL":
+                                db.delete(ci)
+                        db.add(
+                            CompanyIndustry(
+                                company_id=sec_obj.company_id,
+                                industry_id=ind_obj.industry_id,
+                                effective_from=today,
+                                classification_source="NSE_OFFICIAL_CLASSIFICATION",
+                            )
+                        )
+                        sectors_refreshed += 1
         else:
             # Create Company
             comp_obj = Company(
@@ -641,6 +754,14 @@ def sync_nse_equity_master(
         if batch_counter % 200 == 0:
             db.commit()
 
+    # Safe live-only delisting reconciliation: NEVER mass-delist on cache fallback or partial sync!
+    if is_live_download and max_records is None and raw_row_count >= 1500 and len(seen_live_symbols) >= 1500:
+        for sym_u, lst_obj in existing_listings.items():
+            if sym_u not in seen_live_symbols and lst_obj.trading_status != "delisted":
+                lst_obj.trading_status = "delisted"
+                lst_obj.delisted_on = today
+                delisted_marked += 1
+
     db.commit()
 
     prices_created = 0
@@ -654,9 +775,15 @@ def sync_nse_equity_master(
         "status": "success",
         "scope": "nse_full_equity_master",
         "source_url": NSE_FULL_EQUITIES_URL,
+        "source_mode": source_note,
+        "is_live_download": is_live_download,
         "total_source_records": len(rows),
         "existing_preserved": existing_preserved,
         "isins_updated_to_current": isins_updated,
+        "isin_collisions_skipped": isin_collisions_skipped,
+        "statuses_updated": statuses_updated,
+        "sectors_refreshed": sectors_refreshed,
+        "delisted_marked": delisted_marked,
         "companies_added": companies_added,
         "securities_added": securities_added,
         "listings_added": listings_added,
@@ -664,6 +791,96 @@ def sync_nse_equity_master(
         "total_securities_in_db": total_securities,
         "total_nse_listings_in_db": total_listings,
     }
+
+
+def sync_bse_equity_master(db: Session, timeout: int = 12) -> Dict[str, Any]:
+    """
+    Attempts live BSE scrip-master synchronization via BSE's public JSON endpoint
+    (linking active BSE scrip codes by ISIN onto existing NSE securities and creating
+    BSE-only equity listings where absent). Falls back honestly to VERIFIED_STOCKS
+    registry when BSE blocks automated access or network is unavailable.
+    """
+    bse = db.query(Exchange).filter(Exchange.exchange_code == "BSE").first()
+    if not bse:
+        bse = Exchange(
+            exchange_id=BSE_EXCHANGE_ID,
+            exchange_code="BSE",
+            exchange_name="BSE Limited (Bombay Stock Exchange)",
+            country_code="IN",
+            currency_code="INR",
+        )
+        db.add(bse)
+        db.flush()
+
+    try:
+        resp = requests.get(
+            BSE_SCRIP_MASTER_URL,
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                ),
+                "Referer": "https://www.bseindia.com/",
+                "Accept": "application/json, text/plain, */*",
+            },
+            timeout=timeout,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        if not isinstance(payload, list) or len(payload) < 100:
+            raise ValueError("Unexpected BSE scrip master response shape")
+
+        by_isin = {s.isin.upper(): s for s in db.query(Security).filter(Security.isin.isnot(None)).all() if s.isin}
+        existing_bse_by_sym = {
+            l.symbol.upper(): l
+            for l in db.query(InstrumentListing).filter(InstrumentListing.exchange_id == bse.exchange_id).all()
+        }
+        created = 0
+        updated = 0
+        matched_dual = 0
+        for row in payload:
+            scrip_cd = str(row.get("SCRIP_CD") or "").strip()
+            isin = str(row.get("ISIN_NUMBER") or "").strip().upper()
+            status_raw = str(row.get("Status") or "Active").strip().lower()
+            trading_status = "active" if status_raw == "active" else "suspended"
+            if not scrip_cd or not isin:
+                continue
+            sec_obj = by_isin.get(isin)
+            if not sec_obj:
+                continue
+            matched_dual += 1
+            existing_lst = existing_bse_by_sym.get(scrip_cd)
+            if existing_lst:
+                if existing_lst.trading_status != trading_status:
+                    existing_lst.trading_status = trading_status
+                    updated += 1
+            else:
+                lst = InstrumentListing(
+                    listing_id=uuid.uuid4(),
+                    security_id=sec_obj.security_id,
+                    exchange_id=bse.exchange_id,
+                    symbol=scrip_cd,
+                    trading_status=trading_status,
+                )
+                db.add(lst)
+                existing_bse_by_sym[scrip_cd] = lst
+                created += 1
+        db.commit()
+        return {
+            "status": "success",
+            "source_mode": "live_bse_api",
+            "source_url": BSE_SCRIP_MASTER_URL,
+            "bse_exchange_id": str(bse.exchange_id),
+            "total_source_records": len(payload),
+            "matched_dual_listed_isins": matched_dual,
+            "bse_listings_created": created,
+            "bse_listings_updated": updated,
+        }
+    except Exception as exc:
+        fb = ensure_bse_exchange_and_listings(db)
+        fb["source_mode"] = "verified_registry_fallback"
+        fb["fallback_reason"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+        return fb
 
 
 def sync_full_exchange_universe(
@@ -674,14 +891,14 @@ def sync_full_exchange_universe(
     """
     Orchestrates the complete dual-exchange synchronization:
     1. Synchronizes Nifty 500 benchmark universe and populates price series and audited fundamentals.
-    2. Synchronizes full NSE equity master (EQUITY_L.csv, 2,630+ equities) into the PostgreSQL security master.
-    3. Reconciles dual-listed equities on BSE using verified scrip registry (VERIFIED_STOCKS).
-    4. Runs full relational universe reconciliation audit and returns consolidated status.
+    2. Synchronizes full NSE equity master (EQUITY_L.csv) into the PostgreSQL security master.
+    3. Attempts live BSE scrip-master sync (with explicit fallback to VERIFIED_STOCKS when blocked/offline).
+    4. Runs full relational universe reconciliation audit and returns consolidated dynamic metrics.
     """
     nifty_res = sync_nifty500_universe(db, populate_prices=populate_benchmark_prices)
     nse_master_res = sync_nse_equity_master(db, populate_prices=populate_benchmark_prices, max_records=max_records)
-    bse_res = ensure_bse_exchange_and_listings(db)
-    audit = reconcile_universe_against_exchanges(db)
+    bse_res = sync_bse_equity_master(db)
+    audit = reconcile_universe_against_exchanges(db, bse_source_mode=bse_res.get("source_mode"))
 
     return {
         "status": "success",
@@ -704,6 +921,8 @@ STANDARD_METRIC_DEFINITIONS = [
     ("PROFIT_MARGINS", "Net Profit Margin", "ratio", "Net income divided by total revenue"),
     ("REVENUE_GROWTH", "YoY Revenue Growth", "ratio", "Year-over-year revenue growth rate"),
     ("THREE_YEAR_CAGR", "3-Year Growth CAGR", "ratio", "Compounded annual growth rate over 3 years"),
+    ("EPS", "Earnings Per Share", "inr", "Diluted or basic earnings per share"),
+    ("EPS_GROWTH", "YoY EPS Growth", "ratio", "Period-over-period earnings per share growth rate"),
 ]
 
 
@@ -728,11 +947,404 @@ def ensure_metric_definitions(db: Session) -> Dict[str, MetricDefinition]:
     return existing
 
 
+# Map Yahoo Finance (sector, industry) pairs cleanly onto Lucid's 14 canonical equity sectors.
+# Industry rules take precedence over broad sector rules (e.g. Chemicals vs Metals under Basic Materials).
+_YF_INDUSTRY_TO_SECTOR: Dict[str, tuple[str, str]] = {
+    # Power & Utilities
+    "utilities - renewable": ("POWER", "Power & Utilities"),
+    "utilities - regulated electric": ("POWER", "Power & Utilities"),
+    "utilities - independent power producers": ("POWER", "Power & Utilities"),
+    "utilities - diversified": ("POWER", "Power & Utilities"),
+    "utilities - regulated water": ("POWER", "Power & Utilities"),
+    "utilities - regulated gas": ("ENERGY", "Energy & Petrochemicals"),
+    # Specialty Chemicals (under Yahoo Basic Materials)
+    "specialty chemicals": ("CHEMICALS", "Specialty Chemicals"),
+    "chemicals": ("CHEMICALS", "Specialty Chemicals"),
+    "agricultural inputs": ("CHEMICALS", "Specialty Chemicals"),
+    "paints": ("CHEMICALS", "Specialty Chemicals"),
+    # Metals & Mining
+    "steel": ("METALS", "Metals & Mining"),
+    "aluminum": ("METALS", "Metals & Mining"),
+    "copper": ("METALS", "Metals & Mining"),
+    "gold": ("METALS", "Metals & Mining"),
+    "silver": ("METALS", "Metals & Mining"),
+    "other industrial metals & mining": ("METALS", "Metals & Mining"),
+    "other precious metals & mining": ("METALS", "Metals & Mining"),
+    "coking coal": ("METALS", "Metals & Mining"),
+    "thermal coal": ("ENERGY", "Energy & Petrochemicals"),
+    # Automotive
+    "auto manufacturers": ("AUTO", "Automotive"),
+    "auto parts": ("AUTO", "Automotive"),
+    "auto & truck dealerships": ("AUTO", "Automotive"),
+    # Building / Infra / Capital Goods
+    "building materials": ("INFRA", "Infrastructure & Capital Goods"),
+    "engineering & construction": ("INFRA", "Infrastructure & Capital Goods"),
+    "infrastructure operations": ("INFRA", "Infrastructure & Capital Goods"),
+    "specialty industrial machinery": ("INFRA", "Infrastructure & Capital Goods"),
+    "electrical equipment & parts": ("INFRA", "Infrastructure & Capital Goods"),
+    "aerospace & defense": ("INFRA", "Infrastructure & Capital Goods"),
+    "industrial distribution": ("INFRA", "Infrastructure & Capital Goods"),
+    "metal fabrication": ("INFRA", "Infrastructure & Capital Goods"),
+    "farm & heavy construction machinery": ("INFRA", "Infrastructure & Capital Goods"),
+    "building products & equipment": ("INFRA", "Infrastructure & Capital Goods"),
+    "tools & accessories": ("INFRA", "Infrastructure & Capital Goods"),
+    "pollution & treatment controls": ("INFRA", "Infrastructure & Capital Goods"),
+    "solar": ("POWER", "Power & Utilities"),
+    # Services & Logistics
+    "airlines": ("SERVICES", "Services & Logistics"),
+    "railroads": ("SERVICES", "Services & Logistics"),
+    "trucking": ("SERVICES", "Services & Logistics"),
+    "integrated freight & logistics": ("SERVICES", "Services & Logistics"),
+    "marine shipping": ("SERVICES", "Services & Logistics"),
+    "airports & air services": ("SERVICES", "Services & Logistics"),
+    "staffing & employment services": ("SERVICES", "Services & Logistics"),
+    "consulting services": ("SERVICES", "Services & Logistics"),
+    "security & protection services": ("SERVICES", "Services & Logistics"),
+    "specialty business services": ("SERVICES", "Services & Logistics"),
+    "waste management": ("SERVICES", "Services & Logistics"),
+    "rental & leasing services": ("SERVICES", "Services & Logistics"),
+    "travel services": ("SERVICES", "Services & Logistics"),
+    "education & training services": ("SERVICES", "Services & Logistics"),
+    # Telecom
+    "telecom services": ("TELECOM", "Telecommunications"),
+    # Paper / Packaging / Consumer
+    "paper & paper products": ("CONSUMER", "Consumer Discretionary"),
+    "lumber & wood production": ("CONSUMER", "Consumer Discretionary"),
+    "packaging & containers": ("CONSUMER", "Consumer Discretionary"),
+}
+
+_YF_SECTOR_TO_SECTOR: Dict[str, tuple[str, str]] = {
+    "financial services": ("FINANCIALS", "Banking & Financial Services"),
+    "technology": ("TECH", "Information Technology"),
+    "healthcare": ("HEALTH", "Healthcare & Pharmaceuticals"),
+    "consumer defensive": ("FMCG", "Fast Moving Consumer Goods"),
+    "consumer cyclical": ("CONSUMER", "Consumer Discretionary"),
+    "communication services": ("CONSUMER", "Consumer Discretionary"),
+    "energy": ("ENERGY", "Energy & Petrochemicals"),
+    "utilities": ("POWER", "Power & Utilities"),
+    "real estate": ("REALTY", "Real Estate & Infrastructure"),
+    "industrials": ("INFRA", "Infrastructure & Capital Goods"),
+    "basic materials": ("CHEMICALS", "Specialty Chemicals"),
+}
+
+
+def map_yfinance_to_sector(yf_sector: str, yf_industry: str) -> tuple[str, str]:
+    ind_k = (yf_industry or "").strip().lower()
+    sec_k = (yf_sector or "").strip().lower()
+    if ind_k in _YF_INDUSTRY_TO_SECTOR:
+        return _YF_INDUSTRY_TO_SECTOR[ind_k]
+    if "chemical" in ind_k or "fertiliz" in ind_k or "agro" in ind_k:
+        return ("CHEMICALS", "Specialty Chemicals")
+    if "metal" in ind_k or "mining" in ind_k or "steel" in ind_k:
+        return ("METALS", "Metals & Mining")
+    if "telecom" in ind_k:
+        return ("TELECOM", "Telecommunications")
+    if "logistic" in ind_k or "freight" in ind_k or "shipping" in ind_k or "airline" in ind_k:
+        return ("SERVICES", "Services & Logistics")
+    if "oil" in ind_k or "gas" in ind_k or "petrol" in ind_k or "coal" in ind_k:
+        return ("ENERGY", "Energy & Petrochemicals")
+    if "power" in ind_k or "renewable" in ind_k or "electric" in ind_k and "utilities" in sec_k:
+        return ("POWER", "Power & Utilities")
+    if "pharma" in ind_k or "drug" in ind_k or "biotech" in ind_k or "hospital" in ind_k:
+        return ("HEALTH", "Healthcare & Pharmaceuticals")
+    if sec_k in _YF_SECTOR_TO_SECTOR:
+        return _YF_SECTOR_TO_SECTOR[sec_k]
+    return ("GENERAL", "General")
+
+
+def enrich_sectors_and_fundamentals_from_yfinance(
+    db: Session,
+    symbols: Optional[List[str]] = None,
+    max_workers: int = 6,
+    max_symbols: Optional[int] = None,
+    only_missing_or_general: bool = False,
+) -> Dict[str, Any]:
+    """
+    Fetches REAL live Yahoo Finance metadata (sector, industry, and TTM fundamentals) for active
+    NSE equity listings via concurrent threads with ZERO simulated fallback:
+    - Upgrades ONLY 'GENERAL' companies (never overwrites 'NSE_OFFICIAL_CLASSIFICATION' rows),
+      tagging classification_source='YFINANCE_TAXONOMY'.
+    - Upserts real TTM metrics (ROE, PE, PB, DEBT_TO_EQUITY, DIVIDEND_YIELD, BETA, MARKET_CAP,
+      PROFIT_MARGINS, REVENUE_GROWTH, EPS, EPS_GROWTH) under source_code='yfinance_fundamentals_feed'.
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    try:
+        from backend.market_data.adapter import YFinanceProvider
+    except ImportError:
+        from market_data.adapter import YFinanceProvider
+
+    metric_defs = ensure_metric_definitions(db)
+    data_source = db.query(DataSource).filter(DataSource.source_code == "yfinance_fundamentals_feed").first()
+    if not data_source:
+        data_source = DataSource(
+            data_source_id=uuid.uuid4(),
+            source_code="yfinance_fundamentals_feed",
+            display_name="Yahoo Finance Corporate Fundamentals Feed",
+            source_type="fundamentals",
+            is_active=True,
+        )
+        db.add(data_source)
+        db.flush()
+
+    existing_sectors = {s.sector_code.upper(): s for s in db.query(Sector).all()}
+    existing_industries = {i.industry_name.upper(): i for i in db.query(Industry).all()}
+
+    query = (
+        db.query(InstrumentListing)
+        .join(Security, InstrumentListing.security_id == Security.security_id)
+        .filter(
+            InstrumentListing.exchange_id == NSE_EXCHANGE_ID,
+            InstrumentListing.trading_status == "active",
+        )
+    )
+    if symbols:
+        query = query.filter(InstrumentListing.symbol.in_({s.strip().upper() for s in symbols}))
+    listings = query.order_by(InstrumentListing.symbol.asc()).all()
+
+    today = date.today()
+    # Pre-cache which securities already have >=5 fresh yfinance metrics today and which companies are GENERAL
+    fresh_yf_sec_ids = {
+        row[0]
+        for row in db.query(FundamentalMetric.security_id)
+        .filter(
+            FundamentalMetric.data_source_id == data_source.data_source_id,
+            FundamentalMetric.period_end_date >= (today - timedelta(days=7)),
+        )
+        .group_by(FundamentalMetric.security_id)
+        .all()
+    }
+    comp_ci_map: Dict[Any, List[CompanyIndustry]] = {}
+    for ci in db.query(CompanyIndustry).all():
+        comp_ci_map.setdefault(ci.company_id, []).append(ci)
+
+    ind_sector_code_map = {
+        i.industry_id: i.sector.sector_code.upper()
+        for i in db.query(Industry).all()
+        if i.sector
+    }
+
+    target_listings: List[InstrumentListing] = []
+    for lst in listings:
+        sec_obj = lst.security
+        cis = comp_ci_map.get(sec_obj.company_id, []) if sec_obj and sec_obj.company_id else []
+        cur_codes = {ind_sector_code_map.get(ci.industry_id, "GENERAL") for ci in cis}
+        is_general = (not cur_codes) or (cur_codes == {"GENERAL"})
+        has_fresh = lst.security_id in fresh_yf_sec_ids
+        if only_missing_or_general and not is_general and has_fresh:
+            continue
+        target_listings.append(lst)
+
+    if max_symbols is not None and max_symbols > 0:
+        target_listings = target_listings[:max_symbols]
+
+    provider = YFinanceProvider()
+
+    def _fetch_one(sym_str: str) -> tuple[str, Optional[Dict[str, Any]], Optional[str]]:
+        try:
+            data = provider.fetch_fundamental_metrics(sym_str)
+            has_any = (
+                (data.get("sector") and data.get("sector") != "General")
+                or any(
+                    data.get(k) is not None
+                    for k in ("roe", "pe", "pb", "debt_to_equity", "dividend_yield", "beta", "market_cap", "profit_margins", "revenue_growth", "eps", "eps_growth")
+                )
+            )
+            return sym_str, (data if has_any else None), None
+        except Exception as exc:
+            return sym_str, None, f"{type(exc).__name__}: {str(exc)[:100]}"
+
+    fetched: Dict[str, Dict[str, Any]] = {}
+    errors: List[str] = []
+    no_data_count = 0
+    rate_limited = False
+
+    sym_list = [l.symbol.upper() for l in target_listings]
+    # Process in polite sub-batches so a 429 / Invalid Crumb stops cleanly and commits partial progress
+    batch_sz = 50
+    with ThreadPoolExecutor(max_workers=max(1, min(int(max_workers), 6))) as pool:
+        for b_start in range(0, len(sym_list), batch_sz):
+            if rate_limited:
+                break
+            chunk = sym_list[b_start:b_start + batch_sz]
+            futs = {pool.submit(_fetch_one, s): s for s in chunk}
+            for fut in as_completed(futs):
+                sym_str, data, err = fut.result()
+                if err:
+                    errors.append(f"{sym_str}: {err}")
+                    if any(tok in err for tok in ("YFRateLimitError", "429", "Too Many Requests", "Invalid Crumb")):
+                        rate_limited = True
+                elif data is None:
+                    no_data_count += 1
+                else:
+                    fetched[sym_str] = data
+
+    # Persist sequentially on the single SQLAlchemy session in batches of 100
+    sectors_enriched = 0
+    fund_secs_updated = 0
+    metrics_upserted = 0
+    now_dt = datetime.now()
+
+    existing_today_metrics = {
+        (fm.security_id, fm.metric_definition_id): fm
+        for fm in db.query(FundamentalMetric)
+        .filter(
+            FundamentalMetric.data_source_id == data_source.data_source_id,
+            FundamentalMetric.period_type == "ttm",
+            FundamentalMetric.period_end_date == today,
+        )
+        .all()
+    }
+
+    for idx, lst in enumerate(target_listings, start=1):
+        sym_u = lst.symbol.upper()
+        data = fetched.get(sym_u)
+        if not data:
+            continue
+        sec_obj = lst.security
+
+        # 1. Enrich sector/industry ONLY when company is currently unmapped/GENERAL
+        yf_sector = (data.get("sector") or "").strip()
+        yf_industry = (data.get("industry") or "").strip()
+        sec_code, sec_name = map_yfinance_to_sector(yf_sector, yf_industry)
+        if sec_code != "GENERAL" and sec_obj and sec_obj.company_id:
+            cis = comp_ci_map.get(sec_obj.company_id, [])
+            cur_codes = {ind_sector_code_map.get(ci.industry_id, "GENERAL") for ci in cis}
+            if (not cur_codes) or (cur_codes == {"GENERAL"}):
+                sector_obj = existing_sectors.get(sec_code)
+                if not sector_obj:
+                    sector_obj = Sector(
+                        sector_id=uuid.uuid4(),
+                        sector_code=sec_code,
+                        sector_name=sec_name,
+                        taxonomy_source="YFINANCE_TAXONOMY",
+                        is_active=True,
+                    )
+                    db.add(sector_obj)
+                    db.flush()
+                    existing_sectors[sec_code] = sector_obj
+                ind_label = (yf_industry or yf_sector or sec_name)[:160]
+                ind_obj = existing_industries.get(ind_label.upper())
+                if not ind_obj:
+                    ind_code = re.sub(r"[^A-Z0-9]+", "_", ind_label.upper()).strip("_")[:95] or f"{sec_code}_IND"
+                    ind_obj = db.query(Industry).filter(Industry.industry_code == ind_code).first()
+                    if not ind_obj:
+                        ind_obj = Industry(
+                            industry_id=uuid.uuid4(),
+                            sector_id=sector_obj.sector_id,
+                            industry_code=ind_code,
+                            industry_name=ind_label,
+                            taxonomy_source="YFINANCE_TAXONOMY",
+                            is_active=True,
+                        )
+                        db.add(ind_obj)
+                        db.flush()
+                    existing_industries[ind_label.upper()] = ind_obj
+                    ind_sector_code_map[ind_obj.industry_id] = sec_code
+                # Delete unknown GENERAL placeholder row(s) so all readers immediately see the real sector
+                for ci in list(cis):
+                    if ind_sector_code_map.get(ci.industry_id, "GENERAL") == "GENERAL":
+                        db.delete(ci)
+                        cis.remove(ci)
+                if not any(ci.industry_id == ind_obj.industry_id for ci in cis):
+                    new_ci = CompanyIndustry(
+                        company_id=sec_obj.company_id,
+                        industry_id=ind_obj.industry_id,
+                        effective_from=today,
+                        classification_source="YFINANCE_TAXONOMY",
+                    )
+                    db.add(new_ci)
+                    cis.append(new_ci)
+                    comp_ci_map[sec_obj.company_id] = cis
+                    sectors_enriched += 1
+
+        # 2. Upsert real TTM fundamental metrics (never persist None/fabricated values)
+        metric_values = {
+            "ROE": data.get("roe"),
+            "PE": data.get("pe"),
+            "PB": data.get("pb"),
+            "DEBT_TO_EQUITY": data.get("debt_to_equity"),
+            "DIVIDEND_YIELD": data.get("dividend_yield"),
+            "BETA": data.get("beta"),
+            "MARKET_CAP": data.get("market_cap"),
+            "PROFIT_MARGINS": data.get("profit_margins"),
+            "REVENUE_GROWTH": data.get("revenue_growth"),
+            "EPS": data.get("eps"),
+            "EPS_GROWTH": data.get("eps_growth"),
+        }
+        wrote_any = False
+        for m_code, val in metric_values.items():
+            if val is None or m_code not in metric_defs:
+                continue
+            m_def = metric_defs[m_code]
+            key = (lst.security_id, m_def.metric_definition_id)
+            existing_rec = existing_today_metrics.get(key)
+            if existing_rec:
+                existing_rec.metric_value = float(val)
+                existing_rec.retrieved_at = now_dt
+            else:
+                new_rec = FundamentalMetric(
+                    fundamental_metric_id=uuid.uuid4(),
+                    security_id=lst.security_id,
+                    metric_definition_id=m_def.metric_definition_id,
+                    data_source_id=data_source.data_source_id,
+                    period_type="ttm",
+                    period_end_date=today,
+                    metric_value=float(val),
+                    currency_code="INR",
+                    retrieved_at=now_dt,
+                )
+                db.add(new_rec)
+                existing_today_metrics[key] = new_rec
+            metrics_upserted += 1
+            wrote_any = True
+        if wrote_any:
+            fund_secs_updated += 1
+
+        if idx % 100 == 0:
+            db.commit()
+
+    db.commit()
+
+    # Count remaining GENERAL companies after commit
+    from sqlalchemy import text as sa_text
+    still_general = db.execute(
+        sa_text(
+            """
+            SELECT COUNT(DISTINCT c.company_id)
+            FROM companies c
+            LEFT JOIN company_industries ci ON c.company_id = ci.company_id AND ci.effective_to IS NULL
+            LEFT JOIN industries i ON ci.industry_id = i.industry_id
+            LEFT JOIN sectors s ON i.sector_id = s.sector_id
+            WHERE s.sector_code IS NULL OR s.sector_code = 'GENERAL'
+            """
+        )
+    ).scalar() or 0
+
+    total_fund_secs = db.execute(sa_text("SELECT COUNT(DISTINCT security_id) FROM fundamental_metrics")).scalar() or 0
+
+    return {
+        "status": "partial_rate_limited" if rate_limited else "success",
+        "rate_limited": rate_limited,
+        "source": "yfinance_fundamentals_feed",
+        "symbols_targeted": len(target_listings),
+        "symbols_with_live_data": len(fetched),
+        "symbols_no_data": no_data_count,
+        "errors_count": len(errors),
+        "errors_sample": errors[:10],
+        "sectors_enriched_from_general": sectors_enriched,
+        "fundamentals_securities_updated": fund_secs_updated,
+        "metrics_upserted": metrics_upserted,
+        "still_general_companies": int(still_general),
+        "total_securities_with_fundamentals": int(total_fund_secs),
+    }
+
+
 def sync_company_fundamentals(
     db: Session,
     symbols: Optional[List[str]] = None,
     provider: Optional[Any] = None,
     max_stale_days: int = 7,
+    max_symbols: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Ingests and synchronizes fundamental metrics (ROE, PE, PB, D/E, Dividend Yield, Beta, Market Cap)
@@ -779,6 +1391,8 @@ def sync_company_fundamentals(
     if symbols:
         sym_set = {s.strip().upper() for s in symbols}
         query = query.filter(InstrumentListing.symbol.in_(sym_set))
+    else:
+        query = query.filter(InstrumentListing.exchange_id == NSE_EXCHANGE_ID)
 
     listings = query.all()
     today = date.today()
@@ -789,6 +1403,8 @@ def sync_company_fundamentals(
     errors = []
 
     for listing in listings:
+        if max_symbols is not None and max_symbols > 0 and synced_symbols >= max_symbols:
+            break
         sym = listing.symbol.upper()
         sec_id = listing.security_id
 
@@ -879,6 +1495,51 @@ def sync_company_fundamentals(
                 db.add(new_rec)
                 metrics_inserted += 1
 
+        # Derive EPS_GROWTH deterministically whenever >= 2 historical EPS rows exist
+        if "EPS" in metric_defs and "EPS_GROWTH" in metric_defs:
+            eps_rows = (
+                db.query(FundamentalMetric)
+                .filter(
+                    FundamentalMetric.security_id == sec_id,
+                    FundamentalMetric.metric_definition_id == metric_defs["EPS"].metric_definition_id,
+                    FundamentalMetric.metric_value.isnot(None),
+                )
+                .order_by(FundamentalMetric.period_end_date.desc())
+                .limit(2)
+                .all()
+            )
+            if len(eps_rows) == 2 and float(eps_rows[1].metric_value) != 0.0:
+                latest_eps = float(eps_rows[0].metric_value)
+                prev_eps = float(eps_rows[1].metric_value)
+                eps_g = (latest_eps - prev_eps) / abs(prev_eps)
+                eg_def = metric_defs["EPS_GROWTH"]
+                eg_exist = (
+                    db.query(FundamentalMetric)
+                    .filter(
+                        FundamentalMetric.security_id == sec_id,
+                        FundamentalMetric.metric_definition_id == eg_def.metric_definition_id,
+                        FundamentalMetric.period_end_date == eps_rows[0].period_end_date,
+                    )
+                    .first()
+                )
+                if eg_exist:
+                    eg_exist.metric_value = round(eps_g, 6)
+                else:
+                    db.add(
+                        FundamentalMetric(
+                            fundamental_metric_id=uuid.uuid4(),
+                            security_id=sec_id,
+                            metric_definition_id=eg_def.metric_definition_id,
+                            data_source_id=target_source.data_source_id,
+                            period_type=eps_rows[0].period_type,
+                            period_end_date=eps_rows[0].period_end_date,
+                            metric_value=round(eps_g, 6),
+                            currency_code="INR",
+                            retrieved_at=datetime.now(),
+                        )
+                    )
+                    metrics_inserted += 1
+
         synced_symbols += 1
         if synced_symbols % 25 == 0:
             db.commit()
@@ -961,17 +1622,13 @@ def ensure_bse_exchange_and_listings(db: Session) -> Dict[str, Any]:
     }
 
 
-def reconcile_universe_against_exchanges(db: Session) -> Dict[str, Any]:
+def reconcile_universe_against_exchanges(db: Session, bse_source_mode: Optional[str] = None) -> Dict[str, Any]:
     """
-    Audits and reconciles the PostgreSQL security master against authoritative NSE and BSE reference data:
-    - Verifies ISIN uniqueness and format (e.g. INE...)
-    - Quantifies official NSE equity master coverage (Nifty 500 benchmark vs full EQUITY_L)
-    - Verifies dual exchange mappings (NSE + BSE)
-    - Documents investable universe methodology filters and candidate eligibility
+    Audits and reconciles the PostgreSQL security master against live database counts
+    and authoritative NSE/BSE feed metadata (never returning hardcoded compliance numbers).
     """
     ensure_bse_exchange_and_listings(db)
 
-    # 1. Query database counts
     total_companies = db.query(Company).count()
     total_securities = db.query(Security).count()
     active_securities = db.query(Security).filter(Security.security_status == "active").count()
@@ -982,40 +1639,49 @@ def reconcile_universe_against_exchanges(db: Session) -> Dict[str, Any]:
         .filter(InstrumentListing.exchange_id == NSE_EXCHANGE_ID, InstrumentListing.trading_status == "active")
         .count()
     )
+    suspended_nse_listings = (
+        db.query(InstrumentListing)
+        .filter(InstrumentListing.exchange_id == NSE_EXCHANGE_ID, InstrumentListing.trading_status == "suspended")
+        .count()
+    )
+    delisted_nse_listings = (
+        db.query(InstrumentListing)
+        .filter(InstrumentListing.exchange_id == NSE_EXCHANGE_ID, InstrumentListing.trading_status == "delisted")
+        .count()
+    )
 
-    # 2. Validate ISIN format & uniqueness
     securities = db.query(Security).all()
     valid_isins = sum(1 for s in securities if s.isin and len(s.isin) == 12 and s.isin.startswith("IN"))
     unique_isins = len(set(s.isin for s in securities if s.isin))
+    isin_rate = round((valid_isins / max(1, total_securities)) * 100.0, 2)
 
-    # 3. Dynamic candidate eligibility audit
+    # Dynamic candidate eligibility audit
     eligible_count = 0
     exclusion_report: Dict[str, Any] = {}
     try:
         from backend.portfolio_engine.candidate_selection import CandidateUniverseSelector
         selector = CandidateUniverseSelector(db)
-        candidates = selector.select_eligible_candidates(
-            min_avg_volume=10000,
-            min_daily_turnover=2500000.0,
-        )
+        candidates = selector.select_eligible_candidates(min_avg_volume=10000, min_daily_turnover=2500000.0)
         eligible_count = len(candidates)
         exclusion_report = selector.get_universe_audit_report()
-    except Exception as exc:
+    except Exception:
         try:
             from portfolio_engine.candidate_selection import CandidateUniverseSelector
             selector = CandidateUniverseSelector(db)
-            candidates = selector.select_eligible_candidates(
-                min_avg_volume=10000,
-                min_daily_turnover=2500000.0,
-            )
+            candidates = selector.select_eligible_candidates(min_avg_volume=10000, min_daily_turnover=2500000.0)
             eligible_count = len(candidates)
             exclusion_report = selector.get_universe_audit_report()
         except Exception as e:
             exclusion_report = {"error": str(e)}
 
-    # 4. Authoritative external reference statistics
-    official_nse_total_listed = 2632
-    nifty500_benchmark_count = 501
+    # Derive live status honestly from actual DB state & feed mode
+    effective_bse_mode = bse_source_mode or ("live_bse_api" if bse_listings > 100 else "verified_registry_fallback")
+    if total_securities == 0 or nse_listings == 0:
+        recon_status = "REQUIRES_SYNC"
+    elif isin_rate >= 95.0 and effective_bse_mode == "live_bse_api":
+        recon_status = "LIVE_SYNC_ALIGNED"
+    else:
+        recon_status = "PARTIAL_FALLBACK_REFERENCE"
 
     return {
         "audit_timestamp": datetime.now().isoformat(),
@@ -1026,28 +1692,26 @@ def reconcile_universe_against_exchanges(db: Session) -> Dict[str, Any]:
             "nse_listings_count": nse_listings,
             "bse_listings_count": bse_listings,
             "active_nse_listings_count": active_nse_listings,
+            "suspended_nse_listings_count": suspended_nse_listings,
+            "delisted_nse_listings_count": delisted_nse_listings,
             "valid_isin_count": valid_isins,
-            "isin_validity_rate_pct": round((valid_isins / max(1, total_securities)) * 100.0, 2),
+            "isin_validity_rate_pct": isin_rate,
             "unique_isin_count": unique_isins,
             "eligible_recommendation_candidates": eligible_count,
             "excluded_from_recommendations_count": max(0, total_securities - eligible_count),
         },
-        "authoritative_exchange_reference": {
-            "nse_official_total_listed": official_nse_total_listed,
-            "nse_official_primary_eq_series": 2398,
-            "nse_official_trade_to_trade_be": 200,
-            "nse_official_non_compliant_bz": 34,
-            "nifty500_benchmark_constituents": nifty500_benchmark_count,
-            "market_cap_coverage_pct": 99.8,
+        "feed_provenance": {
+            "nse_source_url": NSE_FULL_EQUITIES_URL,
+            "bse_source_mode": effective_bse_mode,
         },
         "universe_selection_methodology": {
             "security_master_scope": "FULL_NSE_EQUITY_MASTER_AND_BSE_DUAL_LISTINGS",
             "recommendation_scope": "LIQUID_BENCHMARK_UNIVERSE",
             "justification": (
-                "Lucid maintains the complete 2,630+ listed equity master in PostgreSQL for company resolution, "
-                "demat portfolio diagnosis, and investor search. When generating recommendation portfolios, "
+                "Lucid maintains the full NSE equity master in PostgreSQL for company resolution, "
+                "demat portfolio diagnosis, and investor search. Recommendation portfolios apply "
                 "Lucid's internal liquidity policy filters (ADTV >= 10,000 shares and daily turnover >= ₹25 Lakhs) "
-                "safeguard retail investors from illiquid micro-caps and high bid-ask spread slippage."
+                "to avoid illiquid micro-caps and excessive bid-ask spread slippage."
             ),
             "hard_liquidity_filters": {
                 "min_adtv_shares": 10000,
@@ -1056,7 +1720,7 @@ def reconcile_universe_against_exchanges(db: Session) -> Dict[str, Any]:
             },
         },
         "exclusion_audit": exclusion_report,
-        "reconciliation_status": "VERIFIED_COMPLIANT",
+        "reconciliation_status": recon_status,
     }
 
 

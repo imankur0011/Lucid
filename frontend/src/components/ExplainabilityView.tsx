@@ -15,7 +15,6 @@ import {
   IconNewspaper,
   IconChartBar,
 } from "./icons";
-import { getStockDetails } from "../lib/stockRationales";
 
 interface ExplainabilityViewProps {
   portfolio: PortfolioVersion | null;
@@ -107,10 +106,28 @@ export function ExplainabilityView({
   const uniqueSectors = Array.from(new Set(holdings.map((h) => h.sector_name || "Diversified")));
 
   const riskKey = (portfolio.risk_category || "moderate").toLowerCase();
+  const appliedCons = portfolio.applied_constraints || {};
   const stockCapPct =
-    riskKey === "very_conservative" ? 15 : riskKey === "conservative" ? 20 : 25;
+    appliedCons.MAX_SINGLE_STOCK_PCT ??
+    (riskKey === "very_conservative" ? 15 : riskKey === "conservative" ? 20 : 25);
   const sectorCapPct =
-    riskKey === "very_conservative" || riskKey === "conservative" ? 35 : 40;
+    appliedCons.MAX_SECTOR_PCT ??
+    (riskKey === "very_conservative" || riskKey === "conservative" ? 35 : 40);
+  const pipelineTrace = portfolio.agent_summary || [];
+  const validationPassedLabel =
+    portfolio.validation_status === "passed"
+      ? "Validation Passed"
+      : portfolio.validation_status === "passed_with_warnings"
+      ? "Passed with Warnings"
+      : (portfolio.validation_status || "unknown").toUpperCase();
+  const liveMacroText =
+    portfolio.macro_summary?.macro_summary ||
+    (portfolio.macro_summary?.regime
+      ? `Active market regime recorded at generation: ${portfolio.macro_summary.regime}.`
+      : null);
+  const liveGovFlags = portfolio.news_summary?.governance_flags || [];
+  const hasEstimatedBuyCosts =
+    typeof portfolio.estimated_buy_costs?.total_estimated_cost_inr === "number";
 
   const filteredHoldings =
     filterSector === "ALL"
@@ -163,84 +180,114 @@ export function ExplainabilityView({
           </div>
         </div>
 
-        {/* 5-Agent Collaborative AI Committee Overview */}
+        {/* 13-Node Sequential LangGraph Pipeline Overview (Live Run Metadata) */}
         <div>
-          <div className="text-xs font-bold text-[#142A3B] uppercase tracking-wider mb-3 flex items-center justify-between">
-            <span>How Your 5-Agent AI Committee Evaluated Every Stock:</span>
-            <span className="text-xs text-[#285C4D] font-medium hidden sm:inline">Unanimous Multi-Agent Consensus Required</span>
+          <div className="text-xs font-bold text-[#142A3B] uppercase tracking-wider mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {pipelineTrace.length > 0
+                ? `Live Pipeline Trace (${pipelineTrace.length} Steps Recorded — 6 Hybrid LLM + 7 Deterministic):`
+                : "13-Node Sequential Pipeline (6 Hybrid LLM + 7 Deterministic):"}
+            </span>
+            <span className="text-xs text-[#285C4D] font-medium">
+              {validationPassedLabel}
+              {portfolio.optimization_provenance ? ` • ${portfolio.optimization_provenance}` : ""}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            {/* Agent 1: Macro */}
+            {/* Stage 1: Macro */}
             <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142A3B] flex items-center gap-1.5">
                   <IconGlobe className="w-3.5 h-3.5 text-[#285C4D]" />
-                  <span>Macro Agent</span>
+                  <span>Macro Node</span>
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">Regime Active</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">
+                  {portfolio.macro_summary?.regime || "Regime Checked"}
+                </span>
               </div>
               <div className="text-xs text-[#4A5568] leading-tight">
-                Analyzes India VIX, RBI monetary policy stance, inflation, and sector demand tailwinds.
+                {liveMacroText || "Evaluates India VIX and macro observations stored in PostgreSQL."}
               </div>
             </div>
 
-            {/* Agent 2: Fundamentals */}
+            {/* Stage 2: Fundamental */}
             <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142A3B] flex items-center gap-1.5">
                   <IconChartBar className="w-3.5 h-3.5 text-[#285C4D]" />
-                  <span>Analyst Agent</span>
+                  <span>Fundamentals</span>
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">ROE &gt; 18%</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">
+                  {holdings.some((x) => x.is_estimated_fundamentals) ? "Mixed / Est." : "DB Audited"}
+                </span>
               </div>
               <div className="text-xs text-[#4A5568] leading-tight">
-                Audits balance sheet health, P/E multiples, cash generation, and competitive moats.
+                Audits ROE, P/E, D/E, dividend yield, and beta with source provenance tags.
               </div>
             </div>
 
-            {/* Agent 3: News */}
+            {/* Stage 3: News */}
             <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142A3B] flex items-center gap-1.5">
                   <IconNewspaper className="w-3.5 h-3.5 text-[#285C4D]" />
-                  <span>News Agent</span>
+                  <span>News &amp; Filings</span>
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">Clean</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">
+                  {liveGovFlags.length > 0 ? `${liveGovFlags.length} Flag(s)` : "No Flags"}
+                </span>
               </div>
               <div className="text-xs text-[#4A5568] leading-tight">
-                Inspects latest exchange filings, quarterly order books, and governance integrity.
+                Checks stored market news disclosures and flags governance risks for Critic audit.
               </div>
             </div>
 
-            {/* Agent 4: Strategist */}
+            {/* Stage 4: Strategist + SLSQP */}
             <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142A3B] flex items-center gap-1.5">
                   <IconTarget className="w-3.5 h-3.5 text-[#285C4D]" />
-                  <span>Strategist Agent</span>
+                  <span>Strategist + SLSQP</span>
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">Sharpe Max</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">
+                  {portfolio.beta_constraint_status === "ENFORCED" ? "Beta Capped" : "Deterministic"}
+                </span>
               </div>
               <div className="text-xs text-[#4A5568] leading-tight">
-                Calibrates candidate weights to your stated goal and expected return target.
+                SciPy SLSQP solves weights deterministically (LLMs never assign share weights).
               </div>
             </div>
 
-            {/* Agent 5: Critic */}
+            {/* Stage 5: Critic */}
             <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142A3B] flex items-center gap-1.5">
                   <IconShield className="w-3.5 h-3.5 text-[#285C4D]" />
-                  <span>Critic Agent</span>
+                  <span>Critic Audit</span>
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">&le;{stockCapPct}% Cap</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">&le;{stockCapPct}% / &le;{sectorCapPct}%</span>
               </div>
               <div className="text-xs text-[#4A5568] leading-tight">
-                Enforces SEBI caps, whole shares execution, and stress-tests -20% crash shocks.
+                Checks Lucid policy caps, leverage/ROE rules, and whole-share cash integrity.
               </div>
             </div>
           </div>
+
+          {hasEstimatedBuyCosts && (
+            <div className="mt-3 p-3 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] text-xs text-[#4A5568] flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong className="text-[#142A3B]">Indicative Day-0 Buy Costs (NSE):</strong>{" "}
+                ₹{Number(portfolio.estimated_buy_costs?.total_estimated_cost_inr || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {typeof portfolio.estimated_buy_costs?.estimated_cost_pct_of_invested === "number"
+                  ? ` (${portfolio.estimated_buy_costs.estimated_cost_pct_of_invested.toFixed(3)}% of gross invested)`
+                  : ""}
+              </span>
+              <span className="text-[11px] text-[#526277]">
+                Gross whole-share cash reserve: ₹{Number(portfolio.unallocated_cash || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* 3 Intuitive Primary Section Navigators */}
@@ -358,8 +405,6 @@ export function ExplainabilityView({
           {/* Stock-by-Stock Comprehensive Cards */}
           <div className="space-y-6">
             {filteredHoldings.map((h) => {
-              const details = getStockDetails(h.symbol, h.sector_name);
-              const audit = details.agentAudit;
 
               return (
                 <div
@@ -384,7 +429,7 @@ export function ExplainabilityView({
                         <div className="text-xs text-[#526277] mt-0.5 flex items-center gap-2">
                           <span>NSE: <strong className="text-[#142A3B]">{h.symbol}</strong></span>
                           <span>&bull;</span>
-                          <span>BSE Scrip: <strong className="font-mono text-[#142A3B]">{details.bseCode}</strong></span>
+                          <span>BSE Scrip: <strong className="font-mono text-[#142A3B]">{h.bse_scrip_code || "N/A"}</strong></span>
                         </div>
                       </div>
                     </div>
@@ -424,12 +469,11 @@ export function ExplainabilityView({
                         </span>
                       </div>
                       <p className="text-sm font-semibold text-[#142A3B] leading-relaxed">
-                        {details.role}
+                        {h.sector_name || "Indian Equity"} &bull; {h.target_weight_pct.toFixed(1)}% Target Allocation
                       </p>
                       <p className="text-sm text-[#4A5568] leading-relaxed">
-                        {h.decision_reason && h.decision_reason.length > 50
-                          ? h.decision_reason
-                          : details.thesis}
+                        {h.decision_reason ||
+                          `Selected by Lucid's deterministic screening and SLSQP optimizer within ${portfolio.risk_category} constraints.`}
                       </p>
                     </div>
 
@@ -482,8 +526,7 @@ export function ExplainabilityView({
                                 <IconTarget className="w-3.5 h-3.5 text-[#285C4D]" /> Strategist Agent
                               </span>
                               <p className="text-[#4A5568] leading-relaxed">
-                                {audit?.strategistNote ||
-                                  `Optimized for high Sharpe contribution and capital efficiency to support your ${portfolio.risk_category} wealth objective.`}
+                                {`Optimized for risk-adjusted return contribution to support your ${portfolio.risk_category} objective (${h.target_weight_pct.toFixed(1)}% weight).`}
                               </p>
                             </div>
 
@@ -492,8 +535,7 @@ export function ExplainabilityView({
                                 <IconChartBar className="w-3.5 h-3.5 text-[#285C4D]" /> Fundamental Analyst
                               </span>
                               <p className="text-[#4A5568] leading-relaxed">
-                                {audit?.fundamentalCheck ||
-                                  `Audited balance sheet ratios: ROE (${details.roe}), P/E valuation (${details.pe}), and debt leverage (${details.debtToEquity}) meet fiduciary criteria.`}
+                                {`Stored DB ratios: ROE (${h.roe_pct != null ? `${h.roe_pct.toFixed(1)}%` : "N/A"}), P/E (${h.pe_ratio != null ? `${h.pe_ratio.toFixed(2)}x` : "N/A"}), and D/E (${h.debt_to_equity != null ? `${h.debt_to_equity.toFixed(2)}x` : "N/A"}).`}
                               </p>
                             </div>
 
@@ -502,8 +544,7 @@ export function ExplainabilityView({
                                 <IconShield className="w-3.5 h-3.5 text-[#B45309]" /> Risk Critic &amp; Policy Safeguards
                               </span>
                               <p className="text-[#4A5568] leading-relaxed">
-                                {audit?.criticSafeguard ||
-                                  `Verified ≤25.0% single-stock ceiling adherence, integer lot execution, and evaluated resilience under -20% downside stress scenarios.`}
+                                {`Verified ≤${stockCapPct.toFixed(1)}% single-stock and ≤${sectorCapPct.toFixed(1)}% sector policy ceilings, integer lot execution, and balance-sheet quality rules.`}
                               </p>
                             </div>
 
@@ -512,8 +553,8 @@ export function ExplainabilityView({
                                 <IconGlobe className="w-3.5 h-3.5 text-[#285C4D]" /> Macro &amp; Regulatory Climate
                               </span>
                               <p className="text-[#4A5568] leading-relaxed">
-                                {audit?.macroContext ||
-                                  `India's 7.2% GDP expansion and steady RBI 6.5% interest rate stance support corporate earnings across the ${h.sector_name || "underlying"} industry.`}
+                                {liveMacroText ||
+                                  `Macro context for ${h.sector_name || "the underlying sector"} is loaded from live DB observations when available at generation time (click Ask AI Why for full filing provenance).`}
                               </p>
                             </div>
                           </div>
@@ -524,8 +565,12 @@ export function ExplainabilityView({
                     {/* Audited Valuation & Risk Parameters with Exact Provenance */}
                     <div>
                       <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider mb-2 flex items-center justify-between">
-                        <span>Audited Valuation, Quality &amp; Fiduciary Risk Parameters:</span>
-                        <span className="text-[10px] text-[#526277]">Verified Against SEBI RIA Safeguards</span>
+                        <span>Valuation, Quality &amp; Policy Parameters:</span>
+                        <span className="text-[10px] text-[#526277]">
+                          {h.is_estimated_fundamentals
+                            ? "Includes Reference / Estimated Factors (Verify Filing)"
+                            : `Source: ${h.data_source_code || "DB Fundamental Metrics"}`}
+                        </span>
                       </div>
 
                       <div className="overflow-x-auto rounded-xl border border-[#E3E0D6]">
@@ -541,8 +586,13 @@ export function ExplainabilityView({
                           <tbody className="divide-y divide-[#E3E0D6] text-[#142A3B]">
                             {/* Dynamic Valuation & Fiduciary Evaluation Table with Two-Level Deep Dive */}
                             {(() => {
-                              const deNum = parseFloat(details.debtToEquity || "0.5");
-                              const peNum = parseFloat(details.pe || "20");
+                              const deNum = h.debt_to_equity;
+                              const peNum = h.pe_ratio;
+                              const betaNum = h.beta;
+                              const divNum = h.dividend_yield_pct;
+                              const srcLabel = h.data_source_code
+                                ? `${h.data_source_code}${h.fundamental_as_of ? ` • ${h.fundamental_as_of}` : ""}`
+                                : "Not yet stored in DB";
                               const isBank = (h.sector_name || "").toLowerCase().includes("bank") || (h.sector_name || "").toLowerCase().includes("financial");
                               const isUtility = (h.sector_name || "").toLowerCase().includes("power") || (h.sector_name || "").toLowerCase().includes("utilit") || h.symbol === "ACMESOLAR" || h.symbol === "ADANIGREEN";
 
@@ -550,14 +600,16 @@ export function ExplainabilityView({
                                 {
                                   id: `${h.symbol}_pe`,
                                   name: "Price / Earnings (P/E)",
-                                  val: details.pe,
+                                  val: peNum != null ? `${peNum.toFixed(2)}x` : "N/A",
                                   valColor: "text-[#142A3B]",
-                                  corridor: peNum > 70
+                                  corridor: peNum == null
+                                    ? "Unavailable in DB (verify exchange filing)"
+                                    : peNum > 70
                                     ? "High-Growth Scaling Multiple (Capacity pipeline expansion; position strictly capped against valuation contraction)"
                                     : peNum < 15
                                     ? "< 15.0x Deep Value Multiple (High margin of safety & earnings yield)"
                                     : "< 35.0x Valuation Corridor (Fair multiple)",
-                                  source: `BSE Scrip ${details.bseCode} • TTM Disclosures`,
+                                  source: h.bse_scrip_code ? `BSE ${h.bse_scrip_code} • ${srcLabel}` : srcLabel,
                                   def: "Current Market Price divided by Diluted Trailing 12-Month Earnings Per Share.",
                                   formula: "P/E = CMP / TTM EPS",
                                   benchmark: "NIFTY 50 10-Yr Historical Median: 21.5x. Peer Group Corridor: 18x - 28x.",
@@ -567,10 +619,12 @@ export function ExplainabilityView({
                                 {
                                   id: `${h.symbol}_roe`,
                                   name: "Return on Equity (ROE)",
-                                  val: details.roe,
-                                  valColor: "text-[#285C4D]",
-                                  corridor: "> 12.0% Cost of Equity Hurdle (Capital compounding efficiency)",
-                                  source: "Audited FY25 Annual Financial Statements",
+                                  val: h.roe_pct != null ? `${h.roe_pct.toFixed(1)}%` : "N/A",
+                                  valColor: h.roe_pct != null ? "text-[#285C4D]" : "text-[#64748B]",
+                                  corridor: h.roe_pct == null
+                                    ? "Unavailable in DB (verify exchange filing)"
+                                    : "> 12.0% Cost of Equity Hurdle (Capital compounding efficiency)",
+                                  source: srcLabel,
                                   def: "Measures net profit generated as a percentage of shareholders' equity.",
                                   formula: "ROE = (PAT / Average Shareholder Net Worth) × 100",
                                   benchmark: "Corporate India Median: 14.0%. Sector Benchmark: > 16.0%.",
@@ -580,14 +634,16 @@ export function ExplainabilityView({
                                 {
                                   id: `${h.symbol}_beta`,
                                   name: "Market Beta (β)",
-                                  val: details.beta.toFixed(2),
+                                  val: betaNum != null ? betaNum.toFixed(2) : "N/A",
                                   valColor: "text-[#142A3B]",
-                                  corridor: details.beta > 1.3
+                                  corridor: betaNum == null
+                                    ? "Unavailable in DB (verify exchange filing)"
+                                    : betaNum > 1.3
                                     ? "> 1.30 High Sensitivity (Growth driver; cushioned by low-beta anchors)"
-                                    : details.beta < 0.8
+                                    : betaNum < 0.8
                                     ? "< 0.80 Defensive Buffer (Low volatility market cushion)"
                                     : "0.80 – 1.30 Balanced Band (Nifty 50 = 1.0)",
-                                  source: "NSE 3-Year Daily Closing Covariance",
+                                  source: srcLabel,
                                   def: "Measures stock return volatility relative to the broad market benchmark (NIFTY 50 = 1.0).",
                                   formula: "Beta = Covariance(Stock, NIFTY 50) / Variance(NIFTY 50)",
                                   benchmark: "NIFTY 50 = 1.00. Range: 0.65 (defensive) to 1.45 (cyclical/high-growth).",
@@ -596,38 +652,42 @@ export function ExplainabilityView({
                                 },
                                 {
                                   id: `${h.symbol}_de`,
-                                  name: isBank ? "Capital Adequacy (CRAR) / D/E" : isUtility ? "Project Debt / Equity" : "Debt to Equity (D/E)",
-                                  val: isBank ? "18.5% (D/E: N/A)" : details.debtToEquity,
+                                  name: isBank ? "Leverage (D/E) — Financial" : isUtility ? "Project Debt / Equity" : "Debt to Equity (D/E)",
+                                  val: isBank ? "N/A (bank/financial)" : (deNum != null ? `${deNum.toFixed(2)}x` : "N/A"),
                                   valColor: "text-[#142A3B]",
                                   corridor: isBank
-                                    ? "RBI Basel III Hurdle: >11.5% (Tier-1: 16.2%; Deposits are operational liabilities, D/E marked N/A)"
+                                    ? "Customer deposits are operational liabilities — D/E is not applicable. Check latest RBI Basel III Pillar III CRAR filing."
+                                    : deNum == null
+                                    ? "Unavailable in DB (verify exchange filing)"
                                     : isUtility
-                                    ? "Regulated Utility Structure (Project debt ring-fenced by 25-yr sovereign SECI PPAs)"
+                                    ? "Regulated Utility Structure (verify project debt terms in annual filing)"
                                     : deNum <= 0.05
-                                    ? "< 0.10x Pristine Balance Sheet (Zero default hazard & elite liquidity)"
-                                    : "< 1.50x Solvency Ceiling (Low default hazard)",
-                                  source: isBank ? "RBI Basel III Pillar III Disclosures" : "Balance Sheet Borrowings / Net Worth",
+                                    ? "< 0.10x Low-Debt Balance Sheet"
+                                    : "≤ 2.50x Lucid Non-Financial Leverage Policy",
+                                  source: isBank ? "RBI Basel III Pillar III Disclosures (Verify Live)" : srcLabel,
                                   def: isBank
-                                    ? "Capital Adequacy Ratio: Total regulatory capital divided by risk-weighted assets under Basel III."
+                                    ? "For banks and NBFCs, corporate Debt-to-Equity is economically invalid because customer deposits are core operating liabilities."
                                     : "Total external borrowings divided by total shareholders' equity.",
                                   formula: isBank ? "CRAR = (Tier 1 + Tier 2 Capital) / Total RWA" : "D/E = Total Debt / Net Worth",
-                                  benchmark: isBank ? "RBI Mandate: 11.5%. Indian SCB Avg: 16.8%." : "Prudent Ceiling: ≤ 1.50x. IT/FMCG: < 0.20x.",
+                                  benchmark: isBank ? "RBI Basel III minimum hurdle: 11.5% (check latest bank disclosure)." : "Lucid Critic ceiling: ≤ 2.50x.",
                                   context: isBank
-                                    ? "For banks, D/E is economically invalid because customer deposits are liabilities. A 18.5% CRAR ensures solvency against credit defaults."
+                                    ? "Evaluates regulatory capital adequacy instead of corporate leverage for financial institutions."
                                     : isUtility
-                                    ? "Project debt is non-recourse and fully serviced by long-term 25-year sovereign tariffs."
-                                    : "Ensures interest coverage is preserved during economic recessions.",
-                                  limitations: isBank ? "Sensitive to sudden spikes in bad loans or NPAs." : "Low debt may sometimes indicate under-investment.",
+                                    ? "Utility project debt is typically ring-fenced against long-term tariff contracts."
+                                    : "Ensures interest coverage is preserved during economic downturns.",
+                                  limitations: isBank ? "CRAR is not currently ingested automatically per bank; verify the latest Pillar III disclosure." : "Low debt may sometimes indicate under-investment.",
                                 },
                                 {
                                   id: `${h.symbol}_div`,
                                   name: "Dividend Yield",
-                                  val: details.dividendYield,
+                                  val: divNum != null ? `${divNum.toFixed(2)}%` : "N/A",
                                   valColor: "text-[#142A3B]",
-                                  corridor: parseFloat(details.dividendYield || "0") === 0
+                                  corridor: divNum == null
+                                    ? "Unavailable in DB (verify exchange filing)"
+                                    : divNum === 0
                                     ? "100% Cash Flow Reinvestment into operating capex"
                                     : "Cash Return Cushion & Payout Continuity",
-                                  source: "Corporate Actions Registrar (BSE/NSE)",
+                                  source: srcLabel,
                                   def: "Annual cash dividend paid per share divided by the current market share price.",
                                   formula: "Dividend Yield = (Annual DPS / CMP) × 100",
                                   benchmark: "NIFTY 50 Median: ~1.2%. High Yield Corridors: > 2.5%.",
@@ -711,16 +771,18 @@ export function ExplainabilityView({
                   <div className="p-4 sm:px-6 bg-[#F7F6F1] border-t border-[#E3E0D6] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="text-xs text-[#4A5568] flex items-center gap-2">
                       <span className="font-semibold text-[#142A3B]">Verified Citation:</span>
-                      <span className="truncate max-w-xs sm:max-w-md">{details.filingSource}</span>
+                      <span className="truncate max-w-xs sm:max-w-md">
+                        {h.filing_source_label || `NSE Corporate Disclosures (${h.symbol})`}
+                      </span>
                     </div>
 
                     <div className="flex items-center gap-2.5 w-full sm:w-auto">
                       {/* Direct External Hyperlink to Official BSE / NSE Filing */}
                       <a
-                        href={details.filingUrl}
+                        href={h.filing_url || `https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=${encodeURIComponent(h.symbol)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        title={`Open ${details.filingSource} in verified exchange portal`}
+                        title={`Open ${h.filing_source_label || "NSE Corporate Disclosures"} in verified exchange portal`}
                         className="text-xs px-3.5 py-2 rounded-xl bg-white border border-[#D6D3C8] hover:border-[#142A3B] text-[#142A3B] font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
                       >
                         <span>View Official Exchange Filing</span>
@@ -801,7 +863,7 @@ export function ExplainabilityView({
           <div className="space-y-3 pt-2">
             <div className="text-xs font-bold text-[#142A3B] uppercase tracking-wider flex items-center justify-between">
               <span>Active Guardrail Compliance Verdict:</span>
-              <span className="text-xs text-[#285C4D] font-bold">100% Guardrails Satisfied</span>
+              <span className="text-xs text-[#285C4D] font-bold">{validationPassedLabel}</span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

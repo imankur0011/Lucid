@@ -7,15 +7,18 @@ from fastapi import APIRouter, Depends, HTTPException, Security, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 from pydantic import BaseModel, Field
+import logging
 import uuid
 import secrets
 import bcrypt
 import hashlib
 import jwt
+
+logger = logging.getLogger(__name__)
 
 try:
     from backend.config import settings
@@ -86,10 +89,15 @@ def verify_password(password: str, hashed: Optional[str]) -> bool:
             if _ph:
                 try:
                     return _ph.verify(hashed, password)
-                except Exception:
+                except (ValueError, TypeError) as exc:
+                    logger.debug("Argon2 verification rejected: %s", type(exc).__name__)
+                    return False
+                except Exception as exc:
+                    logger.debug("Argon2 verification mismatch/error: %s", type(exc).__name__)
                     return False
         return bcrypt.checkpw(password.encode("utf-8"), hashed.encode("utf-8"))
-    except Exception:
+    except (ValueError, TypeError) as exc:
+        logger.debug("Password hash verification failed: %s", type(exc).__name__)
         return False
 
 
@@ -168,7 +176,8 @@ def issue_token(
                     db.add(prof)
                 db.commit()
                 db.refresh(user)
-            except Exception:
+            except SQLAlchemyError as exc:
+                logger.warning("Demo user bootstrap rolled back (%s); reusing existing record.", type(exc).__name__)
                 db.rollback()
                 user = (
                     db.query(AppUser).filter(AppUser.user_id == DEMO_USER_ID).first()
@@ -192,7 +201,8 @@ def issue_token(
                     )
                     db.add(prof)
                     db.commit()
-            except Exception:
+            except SQLAlchemyError as exc:
+                logger.debug("Demo UserProfile bootstrap skipped: %s", type(exc).__name__)
                 db.rollback()
     else:
         clean_email = payload.email.lower().strip()
@@ -230,7 +240,8 @@ def issue_token(
                     db.add(prof)
                 db.commit()
                 db.refresh(user)
-            except Exception:
+            except SQLAlchemyError as exc:
+                logger.warning("Dev auto-provision rolled back (%s); retrying lookup.", type(exc).__name__)
                 db.rollback()
                 user = db.query(AppUser).filter(func.lower(AppUser.email) == clean_email).first()
 
@@ -329,7 +340,8 @@ def register_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="An account with this email address already exists. Please log in.",
         )
-    except Exception:
+    except SQLAlchemyError as exc:
+        logger.warning("Registration failed with DB error: %s", type(exc).__name__)
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -372,8 +384,8 @@ def request_verification(
             sub = token_payload.get("sub") or token_payload.get("user_id")
             if sub:
                 user = db.query(AppUser).filter(AppUser.user_id == uuid.UUID(str(sub))).first()
-        except Exception:
-            pass
+        except (jwt.PyJWTError, ValueError, TypeError) as exc:
+            logger.debug("Optional bearer token ignored in /request-verification: %s", type(exc).__name__)
 
     is_dev = (settings.app_env or "").lower().strip() in ("development", "dev", "local")
     # 2. If unauthenticated, look up matching user by email or mobile
@@ -454,8 +466,8 @@ def verify_code(
             sub = token_payload.get("sub") or token_payload.get("user_id")
             if sub:
                 auth_user_id = uuid.UUID(str(sub))
-        except Exception:
-            pass
+        except (jwt.PyJWTError, ValueError, TypeError) as exc:
+            logger.debug("Optional bearer token ignored in /verify-code: %s", type(exc).__name__)
 
     # Look for matching active verification code
     query = (

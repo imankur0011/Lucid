@@ -87,7 +87,7 @@ Simulates historical whole-share portfolio performance across up to 5 rolling ye
 | **Database** | Core Store | PostgreSQL | `16+` | 72 database tables (71 domain tables + 1 alembic table) |
 | **Database** | ORM & Migrations | SQLAlchemy, Alembic | `2.1` / `1.20` | Relational mapping & schema revisions (`d3f7a1b9e2c4`) |
 | **Optimization**| Mathematical Solver | SciPy (SLSQP), NumPy | `1.18.1` / `2.5.4` | Convex portfolio weight optimization |
-| **AI Agents** | Agent Pipeline | LangGraph, Google Gemini | `gemini-4-hydrogen` (`XHIGH`) | Qualitative stock research & investor profiling (has deterministic rule fallback) |
+| **AI Agents** | Agent Pipeline | LangGraph, Google Gemini | `gemini-4-hydrogen` (`HIGH`) | Qualitative stock research & investor profiling (has deterministic rule fallback) |
 | **Market Data**| Market Ingestion | Yahoo Finance (`yfinance`) | Free public API | Historical OHLCV prices & ratios (no key) |
 
 ---
@@ -340,7 +340,7 @@ A `.env` file in the root directory manages runtime settings (template in `.env.
 | `JWT_SECRET_KEY` | **Yes** | *Auto-generated* | HMAC-SHA256 key for signing auth tokens (min 32 chars) |
 | `CORS_ORIGINS` | **Yes** | `http://localhost:3000` | Whitelisted frontend origin |
 | `LLM_PROVIDER` | Optional | `gemini` | AI provider (`gemini`) |
-| `LLM_MODEL` | Optional | `gemini-4-hydrogen` | Model identifier (`LLM_THINKING_LEVEL=XHIGH`) |
+| `LLM_MODEL` | Optional | `gemini-4-hydrogen` | Model identifier (`LLM_THINKING_LEVEL=HIGH`) |
 | `GEMINI_API_KEY` | Optional | *Empty* | Google AI Studio key (Lucid falls back to rule-based engine if omitted) |
 | `FRED_API_KEY` | Optional | *Empty* | Federal Reserve Economic Data API key (macro cross-ref) |
 | `NEWS_API_KEY` | Optional | *Empty* | NewsAPI key (secondary news sentiment feed) |

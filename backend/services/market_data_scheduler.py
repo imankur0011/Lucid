@@ -858,7 +858,26 @@ class BackgroundMarketDataScheduler:
     def _run_cycle_sync() -> Dict[str, Any]:
         db = SessionLocal()
         try:
-            return run_market_data_sync_cycle(db, force_run=False)
+            summary = run_market_data_sync_cycle(db, force_run=False)
+            # Incrementally refresh stale/missing fundamental metrics after EOD sync by default in live runtime
+            # (disabled automatically during pytest or when LUCID_AUTO_SYNC_FUNDAMENTALS=0).
+            auto_fund_env = os.getenv("LUCID_AUTO_SYNC_FUNDAMENTALS")
+            should_sync_fundamentals = (
+                auto_fund_env == "1"
+                if auto_fund_env is not None
+                else not bool(os.getenv("PYTEST_CURRENT_TEST"))
+            )
+            if should_sync_fundamentals and summary.get("status") in ("succeeded", "skipped"):
+                try:
+                    try:
+                        from backend.market_data.exchange_universe_sync import sync_company_fundamentals
+                    except ImportError:
+                        from market_data.exchange_universe_sync import sync_company_fundamentals
+                    fund_res = sync_company_fundamentals(db, max_symbols=25)
+                    summary["fundamentals_sync"] = fund_res
+                except Exception as f_exc:
+                    summary["fundamentals_sync"] = {"status": "skipped_error", "error": str(f_exc)[:160]}
+            return summary
         finally:
             try:
                 db.close()

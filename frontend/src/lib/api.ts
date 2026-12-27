@@ -498,6 +498,9 @@ export interface ProfileNLPExtractResponse {
     selected_option_label: string;
     score: number;
   }>;
+  saved_goal_id?: string | null;
+  saved_risk_assessment_id?: string | null;
+  draft_confirmed?: boolean;
 }
 
 export interface ExtractProfileRequestPayload {
@@ -619,6 +622,18 @@ export interface HoldingItem {
   shares_quantity: number;
   latest_price: number;
   decision_reason: string;
+  actual_weight_pct?: number | null;
+  data_source_code?: string | null;
+  is_estimated_fundamentals?: boolean | null;
+  pe_ratio?: number | null;
+  roe_pct?: number | null;
+  beta?: number | null;
+  dividend_yield_pct?: number | null;
+  debt_to_equity?: number | null;
+  fundamental_as_of?: string | null;
+  bse_scrip_code?: string | null;
+  filing_url?: string | null;
+  filing_source_label?: string | null;
 }
 
 export type HoldingAllocation = HoldingItem;
@@ -669,6 +684,47 @@ export interface PortfolioVersion {
   validation_status: string;
   validation_results: ValidationItem[];
   explanations: ExplanationItem[];
+  unallocated_cash?: number | null;
+  total_invested?: number | null;
+  estimated_buy_costs?: {
+    broker_profile_id?: string;
+    exchange?: string;
+    total_estimated_cost_inr?: number;
+    estimated_cost_pct_of_invested?: number;
+    net_cash_after_estimated_costs_inr?: number;
+    note?: string;
+  } | null;
+  applied_constraints?: Record<string, number | null>;
+  agent_summary?: Array<{
+    step?: string;
+    timestamp?: string;
+    model?: string;
+    llm_used?: boolean;
+    passed?: boolean;
+    decision?: string;
+    rework_count?: number;
+    replacement_tickers?: string[];
+  }>;
+  macro_summary?: {
+    regime?: string | null;
+    macro_summary?: string | null;
+    indicators?: Record<string, unknown> | null;
+    data_as_of?: string | null;
+  } | null;
+  news_summary?: {
+    sentiment_score?: number | null;
+    summary?: string | null;
+    governance_flags?: Array<{ headline?: string; severity?: string; symbols?: string[]; risk_category?: string }>;
+  } | null;
+  universe_exclusion_audit?: {
+    summary?: Record<string, number>;
+    total_evaluated?: number;
+    total_eligible?: number;
+    total_excluded?: number;
+  } | null;
+  rejected_candidates?: Array<{ security_id?: string; symbol?: string; sector_name?: string; reason?: string }>;
+  optimization_provenance?: string | null;
+  beta_constraint_status?: string | null;
 }
 
 export interface ScenarioResult {
@@ -972,7 +1028,11 @@ export async function generatePortfolio(payload: {
   nlp_draft_id?: string;
   preferences?: {
     excluded_sectors?: string[];
+    preferred_sectors?: string[];
+    included_sectors_only?: string[];
+    sector_preference_mode?: string;
     excluded_instruments?: string[];
+    excluded_securities?: string[];
     max_single_stock_weight_pct?: number;
     max_sector_weight_pct?: number;
     min_stocks_count?: number;

@@ -348,7 +348,7 @@ Edit `.env` using your preferred editor (VS Code, nano, or vim) and update the f
 | `JWT_SECRET_KEY` | **Yes** | *Placeholder* | JWT signing key | Generated via `secrets.token_urlsafe(32)` |
 | `CORS_ORIGINS` | **Yes** | `http://localhost:3000` | Frontend CORS whitelist | `http://localhost:3000` |
 | `LLM_PROVIDER` | Optional | `gemini` | LLM provider | `gemini` (omit key for fallback) |
-| `LLM_MODEL` | Optional | `gemini-4-hydrogen` | Model identifier (`LLM_THINKING_LEVEL=XHIGH`) | `gemini-4-hydrogen` |
+| `LLM_MODEL` | Optional | `gemini-4-hydrogen` | Model identifier (`LLM_THINKING_LEVEL=HIGH`) | `gemini-4-hydrogen` |
 | `GEMINI_API_KEY` | Optional | *Empty* | AI Studio key | [https://aistudio.google.com/](https://aistudio.google.com/) |
 | `RISK_FREE_RATE_PCT`| Optional | `7.0` | Risk-free rate benchmark | RBI 10-Yr G-Sec baseline (`7.0`) |
 | `FRED_API_KEY` | Optional | *Empty* | FRED API key | [https://fred.stlouisfed.org/](https://fred.stlouisfed.org/) |
@@ -702,12 +702,12 @@ To stop the services, press `Ctrl+C` in each terminal window, or run `powershell
   2. Sign in with your Google Account.
   3. Click **Get API key** in the left sidebar, then click **Create API key**.
   4. Copy your API key (starts with `AIza...`).
-- **Cost**: The Gemini Free Tier (or your configured Google AI Studio quota) supports the active configured model (`gemini-4-hydrogen` with `LLM_THINKING_LEVEL=XHIGH`).
+- **Cost**: The Gemini Free Tier (or your configured Google AI Studio quota) supports the active configured model (`gemini-4-hydrogen` with `LLM_THINKING_LEVEL=HIGH`).
 - **Configuration in `.env`**:
   ```ini
   LLM_PROVIDER=gemini
   LLM_MODEL=gemini-4-hydrogen
-  LLM_THINKING_LEVEL=XHIGH
+  LLM_THINKING_LEVEL=HIGH
   GEMINI_API_KEY=AIzaSyYourActualKeyHere
   ```
 - **How to Verify**: Start the backend and generate a portfolio via the UI or API. If Gemini is connected, backend logs will display `Gemini response received`.

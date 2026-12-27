@@ -672,7 +672,9 @@ export function StockWhyModal({
                         Multi-Agent Committee Deliberation Log
                       </h3>
                     </div>
-                    <span className="text-xs text-[#285C4D] font-bold">Unanimous Consensus</span>
+                    <span className="text-xs text-[#285C4D] font-bold">
+                      {data.section_8_agent_contributions.contributions.length} Stage Contribution(s)
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

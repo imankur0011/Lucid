@@ -36,6 +36,8 @@ class PortfolioAgentState(TypedDict, total=False):
     suitability_notes: List[str]
     feasibility_result: Optional[Dict[str, Any]]
     eligible_candidates: List[Dict[str, Any]]
+    reserve_candidates: List[Dict[str, Any]]
+    removed_candidates_history: List[Dict[str, Any]]
 
     # ==========================================================================
     # 2. SPECIALIST AGENT STRUCTURED OUTPUTS (Strict Pydantic Schemas)
@@ -72,7 +74,8 @@ class PortfolioAgentState(TypedDict, total=False):
     allocations: List[Dict[str, Any]]
     total_invested: float
     unallocated_cash: float
-    risk_metrics: Dict[str, float]
+    estimated_buy_costs: Optional[Dict[str, Any]]
+    risk_metrics: Dict[str, Any]
     validation_output: Dict[str, Any]
     validation_passed: bool
 

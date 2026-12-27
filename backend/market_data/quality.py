@@ -9,9 +9,24 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
 try:
-    from backend.models import MarketPrice, InstrumentListing
+    from backend.models import MarketPrice, InstrumentListing, DataSource
 except ImportError:
-    from models import MarketPrice, InstrumentListing
+    from models import MarketPrice, InstrumentListing, DataSource
+
+
+def data_source_priority(source_code: Optional[str]) -> int:
+    """
+    Deterministic feed ranking used to avoid mixing synthetic fallback rows with live feeds:
+    0 = authoritative live market / filing feed
+    1 = neutral / custom / isolated test feed
+    2 = explicitly simulated / demo fallback feed
+    """
+    code = (source_code or "").strip().lower()
+    if any(tok in code for tok in ("simulated", "demo_source", "fallback", "synthetic")):
+        return 2
+    if any(tok in code for tok in ("yfinance", "nse_xbrl", "nse_bhavcopy", "bse_bhavcopy", "nse_official", "bse_official", "nse_pit", "bse_api")):
+        return 0
+    return 1
 
 
 def validate_price_record(record: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
@@ -64,13 +79,22 @@ def verify_listing_freshness(
     """
     reference_date = as_of_date or date.today()
 
-    q = db.query(MarketPrice).filter(MarketPrice.listing_id == listing_id)
+    q = (
+        db.query(MarketPrice, DataSource.source_code)
+        .outerjoin(DataSource, MarketPrice.data_source_id == DataSource.data_source_id)
+        .filter(MarketPrice.listing_id == listing_id)
+    )
     if as_of_date is not None:
         q = q.filter(MarketPrice.price_date <= as_of_date)
-    latest_price = q.order_by(desc(MarketPrice.price_date)).first()
+    top_rows = q.order_by(desc(MarketPrice.price_date)).limit(10).all()
 
-    if not latest_price:
+    if not top_rows:
         return False, None, None, "No price records exist for this security listing"
+
+    # Prefer authoritative live source over simulated/demo rows on duplicate latest dates
+    latest_date = top_rows[0][0].price_date
+    same_date_rows = [r for r in top_rows if r[0].price_date == latest_date]
+    latest_price, _src_code = min(same_date_rows, key=lambda r: data_source_priority(r[1]))
 
     age_days = (reference_date - latest_price.price_date).days
     if age_days < 0:

@@ -255,17 +255,17 @@ def get_portfolio_policy_limits(
     prefs = preferences or {}
     profile = get_risk_profile_policy(risk_category)
 
-    # 1. Single stock ceiling: user preference > risk profile default > system default
+    # 1. Single stock ceiling: user preference > risk profile default > system default (clamped to hard policy ceiling)
     user_single = prefs.get("max_single_stock_weight_pct") or prefs.get("max_single_stock_pct")
     if user_single is not None:
-        max_single = max(10.0, min(float(user_single), 35.0))
+        max_single = max(10.0, min(float(user_single), DEFAULT_MAX_SINGLE_STOCK_PCT))
     else:
         max_single = profile.max_single_stock_pct
 
-    # 2. Sector cap: user preference > risk profile default > system default
+    # 2. Sector cap: user preference > risk profile default > system default (clamped to hard policy ceiling)
     user_sector = prefs.get("max_sector_weight_pct") or prefs.get("max_sector_pct")
     if user_sector is not None:
-        max_sector = max(20.0, min(float(user_sector), 50.0))
+        max_sector = max(20.0, min(float(user_sector), DEFAULT_MAX_SECTOR_PCT))
     else:
         max_sector = profile.max_sector_pct
 

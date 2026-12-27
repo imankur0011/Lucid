@@ -36,7 +36,6 @@ import {
   IconRefresh,
   IconTrendingUp,
 } from "./icons";
-import { getStockDetails } from "../lib/stockRationales";
 import { DeletePortfolioModal } from "./DeletePortfolioModal";
 import { RebalancePreviewModal } from "./RebalancePreviewModal";
 import {
@@ -905,7 +904,6 @@ export function HoldingsView({
             <tbody className="divide-y divide-[#E3E0D6] text-[#142A3B]">
               {portfolio.holdings.map((h) => {
                 const isExpanded = expandedSymbol === h.symbol;
-                const details = getStockDetails(h.symbol, h.sector_name);
 
                 return (
                   <React.Fragment key={h.symbol}>
@@ -1028,12 +1026,12 @@ export function HoldingsView({
                             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3.5 border-b border-[#E3E0D6]">
                               <div className="flex items-center gap-2.5">
                                 <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider bg-[#ECF3F0] px-3 py-1 rounded-md border border-[#C6D8D1]">
-                                  {details.role}
+                                  {h.sector_name || "Equity"} Allocation
                                 </span>
                                 <span className="text-sm font-semibold text-[#142A3B]">
                                   BSE:{" "}
                                   <span className="font-mono">
-                                    {details.bseCode}
+                                    {h.bse_scrip_code || "N/A"}
                                   </span>{" "}
                                   &bull; NSE:{" "}
                                   <span className="font-mono">{h.symbol}</span>
@@ -1060,86 +1058,99 @@ export function HoldingsView({
                                 </span>
                               </h4>
                               <div className="text-xs font-bold text-[#285C4D] uppercase tracking-wider">
-                                Business Model &amp; Competitive Moat
+                                Live Engine Selection Rationale
                               </div>
-                              <p className="text-sm text-[#142A3B] leading-relaxed">
-                                {details.moat}
-                              </p>
                               <p className="text-sm text-[#4A5568] leading-relaxed">
-                                {h.decision_reason &&
-                                h.decision_reason.length > 50
-                                  ? h.decision_reason
-                                  : details.thesis}
+                                {h.decision_reason ||
+                                  `Selected in ${h.sector_name || "Indian equities"} within portfolio risk and concentration guardrails (${h.target_weight_pct.toFixed(1)}% target weight).`}
                               </p>
                             </div>
 
-                            {/* Section 2: Catalysts & Headwinds */}
+                            {/* Section 2: Catalysts & Headwinds (Honest Live Guidance) */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                               <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                                 <div className="text-xs font-bold uppercase tracking-wider text-[#285C4D]">
-                                  Growth Catalysts &amp; Value Drivers
+                                  Provenance &amp; Data Freshness
                                 </div>
                                 <p className="text-xs text-[#334155] leading-relaxed">
-                                  {details.catalysts}
+                                  {h.data_source_code
+                                    ? `Metrics sourced from ${h.data_source_code}${h.fundamental_as_of ? ` (period end ${h.fundamental_as_of})` : ""}${h.is_estimated_fundamentals ? " — contains stale or partial entries; verify latest filing." : "."}`
+                                    : "Stored financial ratios are not yet ingested for this security; verify directly via the exchange disclosure link below."}
                                 </p>
                               </div>
                               <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                                 <div className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
-                                  Key Headwinds &amp; Downside Risks
+                                  Per-Stock Catalysts &amp; Risk Deep Dive
                                 </div>
                                 <p className="text-xs text-[#334155] leading-relaxed">
-                                  {details.risks}
+                                  Click &ldquo;Ask AI Why&rdquo; below to generate an on-demand breakdown grounded in this holding&apos;s live numbers, news flags, and portfolio constraints.
                                 </p>
                               </div>
                             </div>
 
-                            {/* Section 3: Audited Fundamental Financial Metrics */}
+                            {/* Section 3: Database Fundamental Financial Metrics (No Static Fallbacks) */}
                             <div className="space-y-2">
-                              <div className="text-xs font-bold text-[#526277] uppercase tracking-wider">
-                                Audited Fundamental Financial Metrics
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#526277] uppercase tracking-wider">
+                                <span>Database Fundamental Metrics</span>
+                                <span className="normal-case font-medium text-[11px] text-[#64748B]">
+                                  {h.data_source_code
+                                    ? `${h.data_source_code}${h.fundamental_as_of ? ` • as of ${h.fundamental_as_of}` : ""}${h.is_estimated_fundamentals ? " • stale/estimated" : ""}`
+                                    : "Not yet stored in DB (verify filing)"}
+                                </span>
                               </div>
-                              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
-                                  <div className="text-xs text-[#4A5568] font-medium">
-                                    Trailing P/E
+                              {(() => {
+                                const isBankOrFin =
+                                  (h.sector_name || "").toLowerCase().includes("bank") ||
+                                  (h.sector_name || "").toLowerCase().includes("financial");
+                                return (
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                                    <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                                      <div className="text-xs text-[#4A5568] font-medium">
+                                        Trailing P/E
+                                      </div>
+                                      <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
+                                        {h.pe_ratio != null ? `${h.pe_ratio.toFixed(2)}x` : "N/A"}
+                                      </div>
+                                    </div>
+                                    <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                                      <div className="text-xs text-[#4A5568] font-medium">
+                                        Return on Equity
+                                      </div>
+                                      <div className="text-base font-bold text-[#285C4D] mt-0.5 tabular-nums">
+                                        {h.roe_pct != null ? `${h.roe_pct.toFixed(1)}%` : "N/A"}
+                                      </div>
+                                    </div>
+                                    <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                                      <div className="text-xs text-[#4A5568] font-medium">
+                                        Systematic Beta
+                                      </div>
+                                      <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
+                                        {h.beta != null ? h.beta.toFixed(2) : "N/A"}
+                                      </div>
+                                    </div>
+                                    <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                                      <div className="text-xs text-[#4A5568] font-medium">
+                                        Dividend Yield
+                                      </div>
+                                      <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
+                                        {h.dividend_yield_pct != null ? `${h.dividend_yield_pct.toFixed(2)}%` : "N/A"}
+                                      </div>
+                                    </div>
+                                    <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
+                                      <div className="text-xs text-[#4A5568] font-medium">
+                                        Debt / Equity
+                                      </div>
+                                      <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
+                                        {isBankOrFin
+                                          ? "N/A (bank)"
+                                          : h.debt_to_equity != null
+                                          ? `${h.debt_to_equity.toFixed(2)}x`
+                                          : "N/A"}
+                                      </div>
+                                    </div>
                                   </div>
-                                  <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
-                                    {details.pe}
-                                  </div>
-                                </div>
-                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
-                                  <div className="text-xs text-[#4A5568] font-medium">
-                                    Return on Equity
-                                  </div>
-                                  <div className="text-base font-bold text-[#285C4D] mt-0.5 tabular-nums">
-                                    {details.roe}
-                                  </div>
-                                </div>
-                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
-                                  <div className="text-xs text-[#4A5568] font-medium">
-                                    Systematic Beta
-                                  </div>
-                                  <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
-                                    {details.beta.toFixed(2)}
-                                  </div>
-                                </div>
-                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
-                                  <div className="text-xs text-[#4A5568] font-medium">
-                                    Dividend Yield
-                                  </div>
-                                  <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
-                                    {details.dividendYield}
-                                  </div>
-                                </div>
-                                <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6]">
-                                  <div className="text-xs text-[#4A5568] font-medium">
-                                    Debt / Equity
-                                  </div>
-                                  <div className="text-base font-bold text-[#142A3B] mt-0.5 tabular-nums">
-                                    {details.debtToEquity}
-                                  </div>
-                                </div>
-                              </div>
+                                );
+                              })()}
                             </div>
 
                             {/* Section 4: Verified Filing Source & Actions */}
@@ -1149,7 +1160,7 @@ export function HoldingsView({
                                   Exchange Disclosure:
                                 </span>
                                 <span className="text-[#142A3B]">
-                                  {details.filingSource}
+                                  {h.filing_source_label || `NSE Corporate Disclosures (${h.symbol})`}
                                 </span>
                               </div>
 
@@ -1160,21 +1171,21 @@ export function HoldingsView({
                                     type="button"
                                     onClick={() => onViewReasoning(h.symbol)}
                                     className="text-xs px-3.5 py-2 rounded-lg bg-[#ECF3F0] hover:bg-[#DDF0E8] border border-[#C6D8D1] text-[#285C4D] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                                    title="View complete 5-agent deliberation and audit trail"
+                                    title="View full multi-agent pipeline trace and audit trail"
                                   >
                                     <IconShield className="w-3.5 h-3.5" />
                                     <span>
-                                      View Complete 5-Agent Deliberation &rarr;
+                                      View Full Pipeline &amp; Audit Trail &rarr;
                                     </span>
                                   </button>
                                 )}
 
                                 {/* Clickable Exchange Hyperlink */}
                                 <a
-                                  href={details.filingUrl}
+                                  href={h.filing_url || `https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=${encodeURIComponent(h.symbol)}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  title={`View verified filings: ${details.filingSource}`}
+                                  title={`View verified filings: ${h.filing_source_label || "NSE Corporate Disclosures"}`}
                                   className="text-xs px-3.5 py-2 rounded-lg bg-white border border-[#D6D3C8] hover:border-[#142A3B] text-[#142A3B] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                                 >
                                   <span>Exchange Filings</span>

@@ -42,6 +42,7 @@ def test_conflicting_constraints_handled_gracefully():
         "/api/v1/portfolio-generation-requests",
         json={
             "investment_amount": 100000.0,
+            "risk_category": "moderate",
             "preferences": {
                 "excluded_sectors": [
                     "Energy & Petrochemicals",
@@ -81,6 +82,7 @@ def test_concurrent_portfolio_generation_requests():
                 "portfolio_name": f"Concurrent Portfolio {index}",
                 "investment_amount": 100000.0 + (index * 10000),
                 "investment_horizon_months": 36,
+                "risk_category": "moderate",
                 "preferences": {"max_single_stock_weight_pct": 25.0, "max_sector_weight_pct": 40.0},
             },
         )
@@ -98,4 +100,42 @@ def test_concurrent_portfolio_generation_requests():
 
     # All generated version IDs must be distinct
     version_ids = [r.json()["portfolio_version_id"] for r in responses]
-    assert len(set(version_ids)) == 4, "Concurrent requests must produce distinct version IDs"
+    assert len(set(version_ids)) == 4
+
+
+def test_missing_risk_category_without_assessment_fails_closed():
+    """Raw API callers omitting risk_category with no completed assessment must receive HTTP 422 (no silent moderate default)."""
+    import uuid
+    from backend.auth.dependencies import get_current_user
+    from backend.database import SessionLocal
+    from backend.models import AppUser
+
+    db = SessionLocal()
+    fresh_user = AppUser(
+        user_id=uuid.uuid4(),
+        identity_provider="local",
+        identity_subject=f"norisk-{uuid.uuid4().hex[:8]}",
+        email=f"norisk-{uuid.uuid4().hex[:8]}@lucid.test",
+        account_status="active",
+    )
+    db.add(fresh_user)
+    db.commit()
+    db.refresh(fresh_user)
+
+    orig_override = app.dependency_overrides.get(get_current_user)
+    app.dependency_overrides[get_current_user] = lambda: fresh_user
+    try:
+        res = client.post(
+            "/api/v1/portfolio-generation-requests",
+            json={"investment_amount": 100000.0, "investment_horizon_months": 36},
+        )
+        assert res.status_code == 422, res.text
+        assert "risk" in res.json()["detail"].lower()
+    finally:
+        if orig_override is not None:
+            app.dependency_overrides[get_current_user] = orig_override
+        else:
+            app.dependency_overrides.pop(get_current_user, None)
+        db.delete(fresh_user)
+        db.commit()
+        db.close(), "Concurrent requests must produce distinct version IDs"

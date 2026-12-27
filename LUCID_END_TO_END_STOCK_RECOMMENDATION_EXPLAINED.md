@@ -37,12 +37,12 @@ Notice what **is** said (age 29, occupation software architect, ₹3.5 lakh, 5 y
 ### 5. Technical explanation
 - `OnboardingWizard` collects: `experience`, `knowledge`, `mobileNumber`, `goalType`, `goalName`, `targetCorpus`, `capital`, `horizonMonths`, 5 questionnaire `answers`, and `excludedSectors` (hardcoded toggle pills: `Tobacco`, `Alcohol`, `Gambling`, `Defense`, `Fossil Fuels`).
 - `handleGeneratePortfolio` (`frontend/src/app/page.tsx`) submits `POST /api/v1/portfolio-generation-requests` with `investment_amount`, `investment_horizon_months`, `risk_category`, `risk_assessment_id`, `nlp_draft_id`, `preferences`, and `user_prompt`.
-- Note a verified gap: the wizard's `handleGeneratePortfolio` currently sends `excluded_sectors` and weight caps, while `preferred_sectors`, `included_sectors_only`, and `excluded_securities` are supported by the updated backend schema (`PortfolioPreferences`) for API/future UI callers.
+- Note: `handleGeneratePortfolio` (`frontend/src/app/page.tsx`) now forwards `excluded_sectors`, `preferred_sectors`, `included_sectors_only`, `sector_preference_mode`, `excluded_instruments`, and weight caps (and backend `PortfolioPreferences` accepts `excluded_securities` as an alias for `excluded_instruments`).
 
 ### 6. What can go wrong?
 - If you edit the text box after analyzing, the UI marks the preview stale (`isStale = true`) and locks the submit buttons until you click **Re-Analyze Now**.
 - Editing or clicking "Quick Inspiration Prompts" only fills the text box—it never bypasses real extraction.
-- The 5 wizard exclusion pills (`Tobacco`, `Alcohol`, `Gambling`, `Defense`, `Fossil Fuels`) do **not** match any seeded database `sector_name` (explained honestly in Section 14).
+- The wizard's 5 thematic exclusion pills (`Tobacco`, `Alcohol`, `Gambling`, `Defense`, `Fossil Fuels`) are now backed by documented `THEMATIC_EXCLUSION_RULES` (`USER_EXCLUDED_THEME`, verified symbols + word-boundary keywords + sector codes with renewables exempt from Fossil Fuels), alongside real DB sector pills (`IT & Software`, `Banking & Financials`, `Metals & Mining`, `Power & Utilities`).
 
 ### 7. Evidence
 - `frontend/src/app/page.tsx` (`handleGeneratePortfolio`)
@@ -57,7 +57,7 @@ Notice what **is** said (age 29, occupation software architect, ₹3.5 lakh, 5 y
 ### 1. What happens?
 When you click **Analyze My Requirements**, Lucid reads your sentence twice:
 1. First with **strict Python rules** (regular expressions and financial normalizers).
-2. Then with **Google Gemini (`gemini-4-hydrogen`, thinking level `XHIGH`)** if an API key is configured and the governance breaker is healthy.
+2. Then with **Google Gemini (`gemini-4-hydrogen`, thinking level `HIGH`; legacy `XHIGH` normalized automatically)** if an API key is configured and the governance breaker is healthy.
 
 It compares both outputs carefully and throws away anything the LLM guessed without exact words backing it up in your sentence.
 
@@ -69,7 +69,7 @@ Language models are great at understanding messy human phrasing—like *"₹3.5L
 2. `deterministic_extract_investor_profile()` (`backend/portfolio_engine/nlp_profile_extractor.py`) runs first as the factual backbone.
 3. Text is split into chunks of up to `2,400` characters and wrapped in `<UNTRUSTED_INVESTOR_TEXT>...</UNTRUSTED_INVESTOR_TEXT>` via `escape_untrusted_text()` (`backend/agent/prompts.py`).
 4. Gemini is called using prompt `PT-07` (`lucid.nlp.profile_extractor`, v`2.1.0`, `temperature=0.2`). *(Full verbatim prompt is in [`LUCID_COMPLETE_LLM_PROMPT_CATALOG.md`](LUCID_COMPLETE_LLM_PROMPT_CATALOG.md).)*
-5. The model returns JSON (note: via prompt instructions + fence stripping + `json.loads` + Pydantic `_LLMExtractionPayload.model_validate`, **not** native Gemini `response_schema` mode). Telemetry `record_success()` runs **only after** JSON and Pydantic validation succeed.
+5. The model returns structured JSON via native `ChatGoogleGenerativeAI.with_structured_output(_LLMExtractionPayload, method="json_schema", include_raw=True)` (with clean fallback to prompt instructions + fence stripping + Pydantic validation if schema decoding is unavailable). Telemetry `record_success()` runs **only after** schema validation passes.
 6. Cross-validators reject any LLM number that collides with age, birth year, retirement age, salary, calendar years, or missing money/horizon cues, and verify every sector phrase appears in the source text outside occupation/FD nouns.
 7. Risk is **always re-scored deterministically**—the LLM's `risk_category` is ignored completely.
 8. A draft row is saved into PostgreSQL `investor_profile_drafts` (JSONB `structured_payload`) with concurrency locking (`WITH FOR UPDATE` on `app_users`) so slower older requests can never overwrite newer edits.
@@ -98,7 +98,8 @@ Input: *"I am 29 years old, have ₹3.5 lakh to invest and want to invest for fi
 ### 6. What can go wrong?
 - If no Gemini API key is configured, or the circuit breaker is open, or Gemini returns invalid JSON, extraction gracefully falls back to the deterministic engine (unless `require_llm=true`, which returns HTTP `503`).
 - Contradictions (e.g., *"high returns with zero risk"*, *"short 6-month horizon + aggressive"*) set `risk_assessment_status = CONFLICT_RESOLUTION_REQUIRED` and block generation.
-- Known remaining limitation: 16 fields defined in `_LLMExtractionPayload` (such as `monthly_income`, `annual_income`, `birth_year`, `existing_holdings`, `has_contradiction`) are parsed by the schema but not yet copied back into `det_profile` from the LLM reply—they currently rely on the deterministic backbone.
+- All 15 extractable `_LLMExtractionPayload` fields (`monthly_income`, `annual_income`, `age_range_label`, `birth_year`, `date_of_birth`, `target_retirement_age`, `quarterly_contribution`, `annual_contribution`, `contribution_type`, `capital_status`, `experience_years`, `company_characteristics`, `existing_holdings`, `has_contradiction`, `contradiction_notes`) are now reconciled onto `det_profile` with deterministic cross-validation (only `risk_category` remains deliberately ignored so deterministic suitability always owns risk).
+- Hardened in latest closure pass: native `json_schema` `with_structured_output` enabled on `ChatGoogleGenerativeAI`, legacy `XHIGH` normalized to SDK-valid `HIGH`, `HoldingsView.tsx`/`ExplainabilityView.tsx` wired exclusively to live DB ratios (`N/A` when absent), Wizard Step 5 pickers added for `preferred_sectors` / `included_sectors_only` / `excluded_securities`, raw API `POST /portfolio-generation-requests` fails closed with `HTTP 422` when no risk category/assessment exists, and `LUCID_AUTO_SYNC_FUNDAMENTALS` defaults ON in live runtime (off under `pytest`).
 
 ### 7. Evidence
 - `backend/api/v1/profile.py` (`extract_profile_from_text`)
@@ -124,7 +125,7 @@ Core PostgreSQL tables:
 - `investor_profile_drafts` — full versioned `StructuredInvestorProfile` JSONB draft (`status`: `draft`, `awaiting_clarification`, `awaiting_confirmation`, `confirmed`, `superseded`, `failed`).
 - `financial_goals` — saved goals (`goal_name`, `goal_type`, `target_amount`, `target_date`).
 - `risk_assessments` + `risk_assessment_answers` — completed questionnaire scores and tier.
-- *(Dead tables verified in schema: `user_sector_preferences` and `user_security_preferences` exist from the initial migration but are never read or written by live onboarding or portfolio generation.)*
+- *(Relational preference tables `user_sector_preferences` and `user_security_preferences` are now written on `confirm_profile_draft` and read as fallback defaults in `POST /portfolio-generation-requests` when the client omits explicit preferences.)*
 
 ### 4. Practical example
 Representative excerpt of a `StructuredInvestorProfile` draft:
@@ -165,8 +166,8 @@ What blocks what?
 | `sector_preferences` (`UNSPECIFIED`), `age`, `occupation`, `full_name`, `income` | **No (optional)** | **No (optional)** | **No (optional)** |
 
 ### 6. What can go wrong?
-- **Double persistence quirk**: clicking *Confirm & Generate Portfolio* from NLP mode triggers `POST /profile/drafts/{id}/confirm` followed by `OnboardingWizard` calling `POST /goals`, `POST /risk-assessments`, and `PATCH /profile` again—creating duplicate rows in dev history.
-- `confirm_profile_draft` can currently mark an incomplete/conflicting draft `"confirmed"` if called directly with `confirm_overwrite_existing=true`.
+- **Fixed in v2.9**: Clicking *Confirm & Generate Portfolio* from NLP mode sets `draft_confirmed: true` (and returns `saved_goal_id` / `saved_risk_assessment_id`) so `OnboardingWizard` no longer duplicates `POST /goals`, `POST /risk-assessments`, or `PATCH /profile`.
+- **Fixed in v2.9**: `confirm_profile_draft` now returns HTTP `422` for drafts with unresolved contradictions or incomplete eligibility (unless `allow_incomplete_confirmation=true` is passed explicitly; incomplete drafts use `/save`).
 
 ### 7. Evidence
 - `backend/models/users.py`, `backend/models/investor.py`, `backend/schemas/nlp_profile.py`
@@ -224,8 +225,9 @@ Exact policy table from `backend/portfolio_engine/policy.py` (`RISK_PROFILE_POLI
 | `aggressive` | `18.0%` | `25.0%` | `40.0%` | `1.0` | `4` | `1.65` |
 
 ### 6. What can go wrong?
-- `POST /api/v1/risk-assessments` currently allows `min_length=1` answer, meaning a partially submitted assessment can be saved as `"completed"` without firing caps on skipped questions.
-- `max_portfolio_beta` in `policy.py` is informational only today—the SLSQP optimizer does not add a beta inequality constraint.
+- **Fixed in v2.9**: `POST /api/v1/risk-assessments` now returns HTTP `422` listing missing required active question codes instead of saving a partial questionnaire as `"completed"`.
+- **Fixed in v2.9**: `PRELIMINARY_INCOMPLETE` (missing emergency reserve) now blocks `eligible_for_portfolio_generation`, and `TARGET_VOL_BY_CATEGORY` uses distinct realistic volatility corridors (`7.5 / 10.5 / 14.0 / 18.5 / 24.0%`).
+- **Fixed in v2.9**: `max_portfolio_beta` in `policy.py` is now enforced as an SLSQP inequality constraint when feasible on the candidate pool (explicitly tagging `beta_constraint_status="RELAXED_POOL_INFEASIBLE"` if infeasible).
 
 ### 7. Evidence
 - `backend/api/v1/risk_assessments.py` (`calculate_risk_scores`)
@@ -255,8 +257,8 @@ Deduplicating by `security_id` / ISIN stops Lucid from ever accidentally buying 
 - **NSE Universe Sync** (`backend/market_data/exchange_universe_sync.py`):
   - `sync_nifty500_universe()` downloads `https://archives.nseindia.com/content/indices/ind_nifty500list.csv` (cached locally in `backend/data/raw/`).
   - `sync_nse_equity_master()` downloads `https://archives.nseindia.com/content/equities/EQUITY_L.csv` (2,658 equity rows) and enriches sectors from Nifty Total Market, Nifty 500, and Nifty Microcap 250 CSVs. Unmapped symbols default to `("GENERAL", "General")`.
-- **BSE Dual Listings** (`ensure_bse_exchange_and_listings()`):
-  - **Honest limitation:** Lucid has **no live BSE master CSV/API sync** today. It creates BSE numeric scrip listings for the **72 verified stocks** listed in `backend/services/exchange_registry.py` (`VERIFIED_STOCKS`), attaching each BSE listing to the matching NSE `security_id`.
+- **BSE Dual Listings** (`sync_bse_equity_master()` + `ensure_bse_exchange_and_listings()`):
+  - Attempts live BSE scrip-master synchronization (`api.bseindia.com` `ListofScripData`), mapping active BSE scrip codes by ISIN onto NSE securities, and falls back honestly to the **72 verified stocks** in `backend/services/exchange_registry.py` (`VERIFIED_STOCKS`) when BSE blocks automated access or network is unavailable (`source_mode` reported dynamically in `reconcile_universe_against_exchanges`).
 - **Daily Price Updates** (`backend/services/market_data_scheduler.py`):
   - Downloads OHLCV price history from `yfinance` (`.NS` and `.BO` tickers) into `market_prices`. Live count: **236,333 rows** covering `2021-05-20` to **`2026-12-24`**.
 - **Is the universe hardcoded or dynamic?**
@@ -319,8 +321,9 @@ latest_rows = (
 SQL applies only `security_status = 'active'` and date bounds; all remaining filters run in Python on the batch-loaded rows.
 
 ### 6. What can go wrong?
-- Re-syncing `EQUITY_L.csv` currently does not mark delisted/absent companies as `delisted`, update `SERIES` changes on existing listings, or refresh `General` companies with newly assigned sectors.
-- `market_prices` queries do not yet filter by `data_source_id`, so synthetic baseline rows (`simulated_baseline_prices`) can coexist with `yfinance_historical` if present for a listing.
+- **Fixed in v2.9**: `sync_nse_equity_master` now updates `trading_status` on `SERIES` changes, refreshes `General` companies when index CSVs map them, guards against ISIN collisions, and marks absent listings `delisted` + `delisted_on` **only** when a full live `EQUITY_L.csv` download succeeds (`>= 1,500` rows, never on cache fallback).
+- **Fixed in v2.9**: `data_source_priority()` in `quality.py`, `candidate_selection.py`, and `factors.py` prioritizes live feeds (`yfinance_*`/`nse_*`/`bse_*`) over `simulated_*`/`demo_source`, flags stale `period_end_date` (`>540` days) and `is_estimated`, and exposes `scripts/sync_fundamentals.py` + `EPS_GROWTH` derivation (gated scheduler opt-in via `LUCID_AUTO_SYNC_FUNDAMENTALS=1`).
+- **Live `portfolio_dev` backfill (`2026-12-27`, zero simulated data, COMPLETE)**: Three live `enrich_sectors_and_fundamentals_from_yfinance()` passes (`errors_count: 0`, `rate_limited: false` on final pass) + 3 additional `archives.nseindia.com` sectoral CSV hits (`PSB`, `DBCORP`, `MPSLTD`) reduced `'General'` companies from `1,892` → **`43`** (**`2,594 / 2,637` = `98.4%`** in named sectors; `2,637` 1-to-1 `company_industries` rows) and expanded `fundamental_metrics` from `61` → **`2,601 / 2,637` distinct securities (`98.6%`, `42.6×`, `34,871` rows)** — covering **`2,598 / 2,598` (`100.0%`)** fresh-price active NSE equities! Only `43` thinly-traded/distressed/dummy listings remain `'General'` (no Yahoo taxonomy available).
 
 ### 7. Evidence
 - `backend/market_data/exchange_universe_sync.py` (`sync_full_exchange_universe`)
@@ -390,9 +393,10 @@ Passing the filters **does not guarantee** a stock enters the final portfolio—
 13. **Critic financial audit** (`critic_fiduciary_audit_tool`): rejects `ROE < 0%` (`POL-ROE-01`) or non-financial `D/E > 2.50` (`POL-LEVERAGE-01`), requires `≥3` stocks and `≥2` sectors.
 
 ### 6. What can go wrong?
-- **Live sector gap**: `1,892` of `2,637` companies (`71.7%`) sit in `'General'`, and `Tobacco` / `Alcohol` / `Defense` / `Gambling` do not exist as separate DB sectors (e.g., ITC is under `FMCG`). Excluding those 4 labels removes `0` stocks today.
-- **Ambiguous stock exclusions**: `"avoid Tata"` returns `is_ambiguous=True, matched_symbol=None`, which `extract_and_resolve_companies_from_text` drops instead of prompting clarification.
-- **Audit sample truncation**: Only up to 25 exclusion samples are kept in `generation_context.universe_exclusion_audit.sample` JSONB (summary counts are exact).
+- **Fixed in v2.9**: Thematic exclusions (`Tobacco`, `Alcohol`, `Gambling`, `Defense`, `Fossil Fuels`) now match via `THEMATIC_EXCLUSION_RULES` (`USER_EXCLUDED_THEME`, exempting renewables from `Fossil Fuels`), and `"renewable energy"` is separated from `"oil"`/`"petrochemicals"` in `nlp_normalizers.py`.
+- **Fixed in v2.9**: Ambiguous company exclusions (e.g., *"avoid Tata"*) now propagate into `ambiguous_fields=["security_preferences"]`, generate a clarification question, and block generation until resolved.
+- **Fixed in v2.9**: User-requested exclusions are placed at the front of `universe_exclusion_audit.sample` (raised to `50` entries) and non-selected/excluded rows (up to `100`) are persisted into `portfolio_security_decisions` (`decision_status='excluded'`, `target_weight_pct=NULL`).
+- **Live `portfolio_dev` progress (`2026-12-27`, COMPLETE)**: `'General'` dropped from `1,892` (`71.7%`) → **`43` (`1.6%`)** after three live `yfinance` + NSE sectoral CSV enrichment passes (**`2,594 / 2,637` = `98.4%`** in named sectors; **`2,598 / 2,598` = `100.0%`** fresh-price active NSE equities carry DB fundamentals).
 
 ### 7. Evidence
 - `backend/portfolio_engine/candidate_selection.py` (`CandidateUniverseSelector`, `SECTOR_EXCLUSION_ALIASES`)
@@ -416,13 +420,13 @@ Passing the filters **does not guarantee** a stock enters the final portfolio—
 | Latest Close Price & Date | `yfinance` / demo seed | `market_prices.close_price`, `price_date` | Batch max `price_date <= as_of_date` | **No** | Screening & whole-share sizing |
 | Daily Volume / ADTV / Turnover | `yfinance` / demo seed | `market_prices.volume` | 35-day `func.avg(volume) × close` | **No** | Liquidity filtering |
 | 30d Realized Volatility | `market_prices.close_price` (`[:12]`) | `market_prices` | Annualized std of log returns × `√252` | **Yes — aggregate only** (`market_analyst`) | Volatility posture |
-| P/E Ratio | DB `PE` → `EQUITY_FACTORS` → `22.0` | `fundamental_metrics` | Static/stored lookup (`sync_company_fundamentals` uncalled) | **Yes** (`fundamental`, top 6) | Valuation |
+| P/E Ratio | DB `PE` → `EQUITY_FACTORS` → `22.0` | `fundamental_metrics` | Lookup (`scripts/sync_fundamentals.py`, `2,601` secs / `100%` fresh NSE in DB) | **Yes** (`fundamental`, top 12) | Valuation |
 | P/B Ratio | DB `PB` → `3.0` | `fundamental_metrics` | Lookup | **No** | Stored/fallback only |
-| ROE | DB `ROE` → `EQUITY_FACTORS` → `0.14` | `fundamental_metrics` | Lookup (XBRL `4*PAT/NW` in Mode B) | **Yes** (`fundamental` top 6, `strategist` top 12, `critic` top 10 — `N/A` if missing) | Profitability |
-| Debt-to-Equity (`D/E`) | DB `DEBT_TO_EQUITY` → `EQUITY_FACTORS` → `0.40` | `fundamental_metrics` | Lookup | **Yes** (`fundamental` top 6, `critic` top 10 — `N/A (bank/financial)` for banks!) | Solvency / leverage |
-| Dividend Yield | DB `DIVIDEND_YIELD` → `EQUITY_FACTORS` → `0.010` | `fundamental_metrics` | Lookup | **Yes** (`fundamental` top 6, after audit fix) | Income alignment |
-| Beta | DB `BETA` → `EQUITY_FACTORS` → `1.00` | `fundamental_metrics` | Static lookup (not live Nifty covariance!) | **Yes** (`fundamental` top 6, `strategist` top 12, `critic` top 10; `high_beta_ratio` to `market`) | Market sensitivity |
-| 3Y CAGR | DB `THREE_YEAR_CAGR` → `EQUITY_FACTORS` → `0.120` | `fundamental_metrics` | Lookup *(note: `adapter.py` uses `0.6*ROE+0.4*rev_growth` proxy!)* | **Yes** (`fundamental` top 6, after audit fix) | Growth alignment |
+| ROE | DB `ROE` → `EQUITY_FACTORS` → `0.14` | `fundamental_metrics` | Lookup (XBRL `4*PAT/NW` in Mode B) | **Yes** (`fundamental` top 12, `strategist` top 12, `critic` top 12 — `N/A` if missing) | Profitability |
+| Debt-to-Equity (`D/E`) | DB `DEBT_TO_EQUITY` → `EQUITY_FACTORS` → `0.40` | `fundamental_metrics` | Lookup (`% -> decimal` fixed in `adapter.py`) | **Yes** (`fundamental` top 12, `critic` top 12 — `N/A (bank/financial)` for banks!) | Solvency / leverage |
+| Dividend Yield | DB `DIVIDEND_YIELD` → `EQUITY_FACTORS` → `0.010` | `fundamental_metrics` | Lookup (`% -> decimal` fixed in `adapter.py`) | **Yes** (`fundamental` top 12, after audit fix) | Income alignment |
+| Beta | DB `BETA` → `EQUITY_FACTORS` → `1.00` | `fundamental_metrics` | Stored DB/yfinance beta | **Yes** (`fundamental` top 12, `strategist` top 12, `critic` top 12; `high_beta_ratio` to `market`) | Market sensitivity |
+| 3Y CAGR | DB `THREE_YEAR_CAGR` → `EQUITY_FACTORS` → `0.120` | `fundamental_metrics` | Lookup (proxy removed from `adapter.py`) | **Yes** (`fundamental` top 12, after audit fix) | Growth alignment |
 | Alpha Score | Computed in Python | In-memory only | `0.65*goal + 0.30*prompt + 0.05*sent + 0.15*pref` | **Yes** (`strategist` top 12) | Candidate ranking |
 | Macro & India VIX | `yfinance ^INDIAVIX`/`^NSEI` + DB | `economic_indicators`, `economic_observations` | `detect_market_regime()` | **Yes** (`macro_analyst` + summary to `strategist`) | Regime context |
 | News & Governance Flags | DB `market_news_articles` (6 rows) | `market_news_articles`, `news_article_securities` | Keyword taxonomy (`scan_live_rss=False`) | **Yes** (`news` top 5 escaped, `critic` top 3 escaped) | Disclosure warnings |
@@ -463,10 +467,10 @@ Nodes communicate exclusively through a shared LangGraph `TypedDict` state (`Por
 | 2 | `suitability` | Deterministic | 0 | Universe filter, ranking trim (`6..20`), policy caps, feasibility gate |
 | 3 | `macro_analyst` | Hybrid | 1 call (0 stocks) | Regime + VIX + repo/CPI/GDP summary (`PT-01`) |
 | 4 | `market_analyst` | Hybrid | 1 call (agg, 30d vol `[:12]`) | Breadth, top 4 sectors, volatility posture (`PT-02`) |
-| 5 | `fundamental_analyst` | Hybrid | 1 call (`[:6]` stocks) | Qualitative audit INFO finding (`PT-03`) |
+| 5 | `fundamental_analyst` | Hybrid | 1 call (`[:12]` stocks) | Qualitative audit INFO finding (`PT-03`) |
 | 6 | `news_analyst` | Hybrid | 1 call (`[:8]` syms, `[:5]` news) | Disclosure & governance summary (`PT-04`) |
 | 7 | `analyst` (Strategist) | Hybrid | 1 call (`[:12]` stocks) | Candidate roles (`CORE`/`DEFENSIVE`/`GROWTH`/`DIVERSIFICATION`) + rationale (`PT-05`) |
-| 8 | `critic` | Hybrid | 0–1 call (`[:10]` stocks, if approved) | Deterministic solvency checks + optional skeptical prose (`PT-06`) |
+| 8 | `critic` | Hybrid | 0–1 call (`[:12]` stocks, if approved) | Deterministic solvency checks + optional skeptical prose (`PT-06`) |
 | 9 | `strategist_rework` | Deterministic | 0 | Drops removable/crowded stock from trimmed slice (stops if `<3` or stalled) |
 | 10 | `optimizer` | Deterministic | 0 | SciPy SLSQP weights + floor whole-share rounding + `PortfolioValidator` |
 | 11 | `critic_final_validation` | Deterministic | 0 | Target & realized caps (`+0.05%`), integer shares, cash `≥ -₹0.01` |
@@ -553,10 +557,10 @@ On **₹3,50,000** (`moderate`), suppose `HDFCBANK` gets a **20.0% target weight
 | 11 | `optimizer.py` multiplied boosted `alpha_score` (`>1.0`) by `6.0`, fabricating `+7.5%`/`+12%` expected return | **FIXED** | `backend/portfolio_engine/optimizer.py` (clamped `[0.0, 1.0]`) |
 | 12 | `stock_why_service.py` missed `optimizer_output.positions` and unconditionally claimed zero governance flags | **FIXED** | `backend/portfolio_engine/stock_why_service.py` |
 | 13 | `OnboardingWizard.tsx` risk preview diverged from backend; `NLPOnboardingSection.tsx` showed Gemini badge during deterministic fallback; `test_gemini_live.py` claimed `"SEBI-registered"` | **FIXED** | `OnboardingWizard.tsx`, `NLPOnboardingSection.tsx`, `scripts/test_gemini_live.py`, `exchange_universe_sync.py` |
-| 14 | No live BSE master CSV feed (only 72 `VERIFIED_STOCKS` dual-listed); no delisting sync on `EQUITY_L.csv` | **Known limitation** | `exchange_universe_sync.py` — documented honestly |
-| 15 | `fundamental_metrics` covers only 61/2,637 securities; `1,892` companies carry `sector='General'`; `Tobacco`/`Alcohol`/`Defense`/`Gambling` unmapped in DB | **Known limitation** | `portfolio_dev` read-only audit (`2026-12-24`) |
-| 16 | `user_sector_preferences`, `user_security_preferences`, `agent_definitions`, `agent_versions`, `agent_execution_runs`, `evidence_items`, `explanation_evidence` tables have 0 live writes | **Known limitation** | Schema exists; trace lives in `generation_context` JSONB |
-| 17 | `ExplainabilityView.tsx` / `HoldingsView.tsx` still render static `stockRationales.ts` ratios & hardcoded `"5-Agent Committee"` copy instead of `generation_context` | **Known limitation** | Requires dedicated API contract + UI pass |
-| 18 | `TransactionCostEngine` runs in Backtesting/Rebalancing/Diagnosis, not initial portfolio generation | **Known limitation** | Initial cash reserve reflects floor rounding only |
-| 19 | `strategist_rework` drops from trimmed pool only (cannot draw replacements from unseen ~490 stocks); `critic` effective rework is 1 (`iter < 2`); `max_portfolio_beta` unenforced in SLSQP | **Known limitation** | Documented transparently |
-| 20 | `PRELIMINARY_INCOMPLETE` sets `eligible=True` without emergency reserve; `risk-assessments` accepts `min_length=1` answer; NLP double-writes on Confirm+Generate | **Known limitation** | Preserved to avoid breaking existing API/E2E contracts |
+| 14 | No live BSE master CSV feed (only 72 `VERIFIED_STOCKS` dual-listed); no delisting sync on `EQUITY_L.csv` | **FIXED** *(code + fallback)* | `exchange_universe_sync.py`: `sync_bse_equity_master()` (honest fallback when BSE WAF/timeout blocks), live-only delisting, `SERIES` & `General` refresh, ISIN collision guard, dynamic `reconcile_universe_against_exchanges()` |
+| 15 | `fundamental_metrics` coverage (`61`→`2,601` secs); `'General'` companies (`1,892`→`43`); `Tobacco`/`Alcohol`/`Defense`/`Gambling` unmapped; `data_source_id` mixing | **FIXED** *(2,598/2,598 = 100% fresh NSE)* | `THEMATIC_EXCLUSION_RULES`, renewable split, `data_source_priority()`, corrected `adapter.py` `%->decimal` units (`dividendYield`/`debtToEquity`), removed proxy `three_year_cagr`, added `enrich_sectors_and_fundamentals_from_yfinance()` & `scripts/sync_fundamentals.py` (default-on safe sync in live scheduler). Live `portfolio_dev`: **`2,594` named (`98.4%`) / `43` `'General'` (`1.6%`)**, **`2,601` secs (`34,871` rows)**, **`2,598/2,598` (`100.0%`)** fresh-price active NSE equities covered |
+| 16 | `user_sector_preferences`, `user_security_preferences`, `agent_definitions`, `agent_versions`, `agent_execution_runs`, `evidence_items`, `explanation_evidence`, excluded `portfolio_security_decisions` had 0 live writes | **FIXED** | `api/v1/profile.py` (`confirm_profile_draft`), `api/v1/portfolios.py` (reads saved pref defaults), `backend/agent/nodes.py` (`persistence_node` writes all 8 tables/statuses) |
+| 17 | `ExplainabilityView.tsx` / `HoldingsView.tsx` still render static `stockRationales.ts` ratios & hardcoded `"5-Agent Committee"` copy instead of `generation_context`; fake holding fallback in `stock_why_service.py` | **FIXED** | `PortfolioVersionDetail` exposes live `unallocated_cash`, `applied_constraints`, `agent_summary`, `macro_summary`, `news_summary`, `estimated_buy_costs`, provenance flags; UI updated; missing symbol returns HTTP `404` |
+| 18 | `TransactionCostEngine` runs in Backtesting/Rebalancing/Diagnosis, not initial portfolio generation | **FIXED** *(disclosed estimate)* | `deterministic_optimizer_node` computes indicative Day-0 NSE delivery buy costs via `estimate_indian_equity_transaction_costs()` (`estimated_buy_costs` persisted & shown without altering gross whole-share math) |
+| 19 | `strategist_rework` drops from trimmed pool only; `critic` effective rework is 1 (`iter < 2`); `max_portfolio_beta` unenforced in SLSQP; `CRITICAL` `auto_exclude_recommended` governance flags INFO-only; `policy.py` clamp `35/50` vs `25/40` | **FIXED** | `reserve_candidates` replacement pool (keeping exact `target_pool_size` sector diversity cap), `critic_node` passes `max_rework + 1`, SLSQP beta constraint w/ disclosed relaxation, `CRITICAL` `auto_exclude_recommended` objection (`REGULATORY`), `policy.py` clamped to `25/40` |
+| 20 | `PRELIMINARY_INCOMPLETE` sets `eligible=True` without emergency reserve; `risk-assessments` accepts `min_length=1` answer; NLP double-writes on Confirm+Generate; `confirm_profile_draft` allows incomplete/conflicting drafts; 15 `_LLMExtractionPayload` fields ignored; ambiguous company exclusions dropped; `TARGET_VOL_BY_CATEGORY` copy-paste; BSE codes selected over NSE in CAS import | **FIXED** | `nlp_suitability_engine.py`, `api/v1/risk_assessments.py` (`422`), `api/v1/profile.py` (`422` + `draft_confirmed`), `NLPOnboardingSection.tsx`, `OnboardingWizard.tsx`, `page.tsx`, `nlp_profile_extractor.py`, `nlp_normalizers.py`, `company_resolution_service.py`, `api/v1/diagnosis.py` |

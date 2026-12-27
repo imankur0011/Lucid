@@ -195,40 +195,46 @@ class YFinanceProvider(MarketDataProvider):
         ticker = yf.Ticker(ticker_sym)
         try:
             info = ticker.info or {}
-        except Exception:
+        except Exception as exc:
+            err_msg = str(exc)
+            if "YFRateLimitError" in type(exc).__name__ or "429" in err_msg or "Too Many Requests" in err_msg or "Invalid Crumb" in err_msg:
+                raise
             info = {}
 
         missing_fields: List[str] = []
 
-        # Dividend yield: normalize percentage (e.g., 0.85 -> 0.0085 or 0.015 -> 0.015)
+        # Dividend yield: yfinance returns PERCENT (e.g., 1.94 for 1.94%, 5.4 for 5.40%).
+        # Verified directly against dividendRate / currentPrice across TCS, ITC, INFY, HDFCBANK.
         div_yield_raw = info.get("dividendYield")
         div_yield: Optional[float] = None
         if div_yield_raw is not None:
             try:
                 dy = float(div_yield_raw)
-                div_yield = round(dy / 100.0 if dy > 0.5 else dy, 4)
+                div_yield = round(dy / 100.0, 6) if dy >= 0 else None
             except (ValueError, TypeError):
                 pass
         if div_yield is None:
             missing_fields.append("dividend_yield")
 
-        # Return on Equity
+        # Return on Equity (decimal ratio from yfinance, e.g., 0.4557 = 45.57%)
         roe_raw = info.get("returnOnEquity")
         roe: Optional[float] = None
         if roe_raw is not None:
             try:
-                roe = round(float(roe_raw), 4)
+                roe = round(float(roe_raw), 6)
             except (ValueError, TypeError):
                 pass
         if roe is None:
             missing_fields.append("roe")
 
-        # P/E ratio
+        # P/E ratio (skip non-positive trailingPE)
         pe_raw = info.get("trailingPE") or info.get("forwardPE")
         pe: Optional[float] = None
         if pe_raw is not None:
             try:
-                pe = round(max(1.0, float(pe_raw)), 2)
+                pe_f = float(pe_raw)
+                if pe_f > 0:
+                    pe = round(pe_f, 4)
             except (ValueError, TypeError):
                 pass
         if pe is None:
@@ -239,52 +245,55 @@ class YFinanceProvider(MarketDataProvider):
         pb: Optional[float] = None
         if pb_raw is not None:
             try:
-                pb = round(max(0.5, float(pb_raw)), 2)
+                pb_f = float(pb_raw)
+                if pb_f > 0:
+                    pb = round(pb_f, 4)
             except (ValueError, TypeError):
                 pass
         if pb is None:
             missing_fields.append("pb")
 
-        # Debt to Equity (yfinance returns e.g. 32.4 for 0.324 or 0.16)
+        # Debt to Equity: yfinance ALWAYS reports percentage (e.g., 9.83 -> 0.0983x, 0.683 -> 0.00683x)
         de_raw = info.get("debtToEquity")
         debt_to_equity: Optional[float] = None
         if de_raw is not None:
             try:
                 de = float(de_raw)
-                debt_to_equity = round(de / 100.0 if de > 5.0 else de, 4)
+                debt_to_equity = round(de / 100.0, 6) if de >= 0 else None
             except (ValueError, TypeError):
                 pass
         if debt_to_equity is None:
             missing_fields.append("debt_to_equity")
 
-        # Beta vs benchmark
+        # Beta vs benchmark (preserve real low betas like 0.066 without clamping up to 0.2)
         beta_raw = info.get("beta")
         beta: Optional[float] = None
         if beta_raw is not None:
             try:
-                beta = round(max(0.2, min(float(beta_raw), 3.0)), 2)
+                beta = round(max(-1.0, min(float(beta_raw), 4.0)), 4)
             except (ValueError, TypeError):
                 pass
         if beta is None:
             missing_fields.append("beta")
 
-        # Market Cap, Profit Margins, Revenue Growth
+        # Market Cap, Profit Margins, Revenue Growth, EPS, EPS Growth
         market_cap = float(info["marketCap"]) if info.get("marketCap") is not None else None
         if market_cap is None:
             missing_fields.append("market_cap")
-        profit_margins = round(float(info["profitMargins"]), 4) if info.get("profitMargins") is not None else None
+        profit_margins = round(float(info["profitMargins"]), 6) if info.get("profitMargins") is not None else None
         if profit_margins is None:
             missing_fields.append("profit_margins")
-        revenue_growth = round(float(info["revenueGrowth"]), 4) if info.get("revenueGrowth") is not None else None
+        revenue_growth = round(float(info["revenueGrowth"]), 6) if info.get("revenueGrowth") is not None else None
         if revenue_growth is None:
             missing_fields.append("revenue_growth")
+        eps = round(float(info["trailingEps"]), 4) if info.get("trailingEps") is not None else None
+        eps_growth = round(float(info["earningsGrowth"]), 6) if info.get("earningsGrowth") is not None else None
 
-        sector = info.get("sector") or "General"
-        industry = info.get("industry") or "Diversified"
+        sector = (info.get("sector") or "").strip() or "General"
+        industry = (info.get("industry") or "").strip() or "Diversified"
 
+        # Never fabricate 3-year CAGR from a heuristic ROE/revenue blend; keep None unless real history exists.
         cagr: Optional[float] = None
-        if roe is not None and revenue_growth is not None:
-            cagr = round(max(0.04, min(0.35, (roe * 0.6) + (revenue_growth * 0.4))), 4)
 
         return {
             "symbol": symbol.strip().upper(),
@@ -297,6 +306,8 @@ class YFinanceProvider(MarketDataProvider):
             "market_cap": market_cap,
             "profit_margins": profit_margins,
             "revenue_growth": revenue_growth,
+            "eps": eps,
+            "eps_growth": eps_growth,
             "three_year_cagr": cagr,
             "sector": sector,
             "industry": industry,

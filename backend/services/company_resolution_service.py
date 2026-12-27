@@ -564,10 +564,11 @@ class CompanyResolutionService:
         resolved_entities: List[ResolvedCompanyEntity] = []
         seen_symbols: Set[str] = set()
 
-        # Phrases indicating security preferences or existing holdings
+        # Phrases indicating security preferences, exclusions, or existing holdings
         triggers = [
-            r'(?:include|invest in|exposure to|buy|holding|already own|already have|currently hold|portfolio of|stocks? in|shares? of)\s+([^.]+)',
-            r'(?:analyse|analyze|evaluate|check|look at)\s+([^.]+)',
+            r'(?:include|invest in|exposure to|buy|holding|already own|already have|currently hold|portfolio of|stocks? in|shares? of)\s+([^.;\n]+)',
+            r'(?:exclude|avoid|strictly avoid|do not buy|don\'?t buy|stay away from|without)\s+([^.;\n]+)',
+            r'(?:analyse|analyze|evaluate|check|look at)\s+([^.;\n]+)',
         ]
 
         # 1. Check full text against all indexed multi-word aliases and verified names first
@@ -623,6 +624,21 @@ class CompanyResolutionService:
                             candidate_matches=res.candidate_matches,
                             clarification_prompt=res.clarification_prompt,
                         ))
+                    elif res.is_ambiguous and res.candidate_matches:
+                        amb_key = f"__AMB__{chunk.upper()}"
+                        if amb_key not in seen_symbols:
+                            seen_symbols.add(amb_key)
+                            resolved_entities.append(ResolvedCompanyEntity(
+                                raw_mention=chunk,
+                                resolved_symbol=None,
+                                company_name=None,
+                                exchange=None,
+                                confidence=res.confidence,
+                                match_type=res.match_type,
+                                is_ambiguous=True,
+                                candidate_matches=res.candidate_matches,
+                                clarification_prompt=res.clarification_prompt,
+                            ))
 
         # 3. Direct uppercase symbols (e.g. "I hold 50 shares of BEL and 100 shares of TCS")
         for word in re.findall(r'\b[A-Z0-9_-]{2,12}\b', clean):

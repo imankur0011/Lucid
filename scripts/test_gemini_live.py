@@ -26,7 +26,7 @@ def run_gemini_smoke_test():
 
     api_key = os.environ.get("GEMINI_API_KEY") or getattr(settings, "gemini_api_key", None)
 
-    print(f"Configured Model : {getattr(settings, 'llm_model', 'gemini-4-hydrogen')} (thinking={getattr(settings, 'llm_thinking_level', 'XHIGH')})")
+    print(f"Configured Model : {getattr(settings, 'llm_model', 'gemini-4-hydrogen')} (thinking={getattr(settings, 'llm_thinking_level', 'HIGH')})")
     print(f"LLM Provider     : {getattr(settings, 'llm_provider', 'gemini')}")
 
     if not api_key or api_key == "your_gemini_api_key_here" or len(api_key) < 10:

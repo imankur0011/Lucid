@@ -6,7 +6,7 @@ and thematic alignment tags to drive dynamic goal-based candidate selection.
 
 import math
 from typing import Dict, Any, List, Set, Optional
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 
 EQUITY_FACTORS: Dict[str, Dict[str, Any]] = {
@@ -739,6 +739,8 @@ def get_equity_factors(
         try:
             from backend.models.security import InstrumentListing, Security
             from backend.models.market_data import FundamentalMetric, MetricDefinition
+            from backend.models import DataSource
+            from backend.market_data.quality import data_source_priority
 
             listing = (
                 db.query(InstrumentListing)
@@ -747,51 +749,93 @@ def get_equity_factors(
             )
             if listing and listing.security_id:
                 fms = (
-                    db.query(FundamentalMetric, MetricDefinition.metric_code)
+                    db.query(FundamentalMetric, MetricDefinition.metric_code, DataSource.source_code)
                     .join(
                         MetricDefinition,
                         FundamentalMetric.metric_definition_id == MetricDefinition.metric_definition_id,
                     )
-                    .filter(FundamentalMetric.security_id == listing.security_id)
-                    .order_by(
-                        FundamentalMetric.period_end_date.asc(),
-                        FundamentalMetric.reported_at.asc().nullsfirst(),
-                        FundamentalMetric.retrieved_at.asc().nullsfirst(),
+                    .outerjoin(
+                        DataSource,
+                        FundamentalMetric.data_source_id == DataSource.data_source_id,
                     )
+                    .filter(FundamentalMetric.security_id == listing.security_id)
                     .all()
                 )
-                if len(fms) >= 3:
-                    # Ordered oldest -> newest so latest observation wins deterministically
-                    metric_map = {code.upper(): float(fm.metric_value) for fm, code in fms if fm.metric_value is not None}
-                    # Build keywords from company name, sector, and industry
-                    keywords = {sym.lower()}
-                    sec = listing.security
-                    if sec and sec.company:
-                        c_name = (sec.company.legal_name or "").lower()
-                        for part in c_name.replace("&", " ").replace(".", " ").replace("-", " ").split():
-                            if len(part) > 2 and part not in ["ltd", "limited", "corp", "corporation", "the", "and", "india"]:
-                                keywords.add(part)
-                        if sec.company.industries:
-                            for ci in sec.company.industries:
-                                if ci.industry:
-                                    keywords.add(ci.industry.industry_name.lower())
-                                    if ci.industry.sector:
-                                        keywords.add(ci.industry.sector.sector_name.lower())
+                if fms:
+                    # Rank live feeds ahead of simulated/demo sources, and newer periods ahead of older ones
+                    non_sim = [row for row in fms if data_source_priority(row[2]) < 2]
+                    chosen_rows = non_sim if len(non_sim) >= 3 else fms
+                    chosen_rows.sort(
+                        key=lambda r: (
+                            -data_source_priority(r[2]),  # lower priority score applied LAST so it wins
+                            r[0].period_end_date or date.min,
+                            (r[0].reported_at.replace(tzinfo=None) if r[0].reported_at else datetime.min),
+                            (r[0].retrieved_at.replace(tzinfo=None) if r[0].retrieved_at else datetime.min),
+                        )
+                    )
+                    metric_map: Dict[str, float] = {}
+                    used_sim = len(non_sim) < 3
+                    used_sources: Set[str] = set()
+                    latest_period_end: Optional[date] = None
+                    for fm, code, scode in chosen_rows:
+                        if fm.metric_value is not None:
+                            metric_map[code.upper()] = float(fm.metric_value)
+                            if scode:
+                                used_sources.add(scode)
+                            if fm.period_end_date and (latest_period_end is None or fm.period_end_date > latest_period_end):
+                                latest_period_end = fm.period_end_date
 
-                    factors = {
-                        "dividend_yield": metric_map.get("DIVIDEND_YIELD", 0.012),
-                        "roe": metric_map.get("ROE", 0.15),
-                        "beta": metric_map.get("BETA", 1.00),
-                        "pe": metric_map.get("PE", 25.0),
-                        "pb": metric_map.get("PB", 3.0),
-                        "debt_to_equity": metric_map.get("DEBT_TO_EQUITY", 0.50),
-                        "three_year_cagr": metric_map.get("THREE_YEAR_CAGR", 0.12),
-                        "profit_margins": metric_map.get("PROFIT_MARGINS", 0.12),
-                        "revenue_growth": metric_map.get("REVENUE_GROWTH", 0.10),
-                        "market_cap": metric_map.get("MARKET_CAP", 50000000000.0),
-                        "keywords": keywords,
-                    }
-                elif allow_api_fetch:
+                    if len(metric_map) >= 3:
+                        keywords = {sym.lower()}
+                        sec = listing.security
+                        if sec and sec.company:
+                            c_name = (sec.company.legal_name or "").lower()
+                            for part in c_name.replace("&", " ").replace(".", " ").replace("-", " ").split():
+                                if len(part) > 2 and part not in ["ltd", "limited", "corp", "corporation", "the", "and", "india"]:
+                                    keywords.add(part)
+                            if sec.company.industries:
+                                for ci in sec.company.industries:
+                                    if ci.industry:
+                                        keywords.add(ci.industry.industry_name.lower())
+                                        if ci.industry.sector:
+                                            keywords.add(ci.industry.sector.sector_name.lower())
+
+                        is_stale = bool(latest_period_end and (date.today() - latest_period_end).days > 540)
+                        _core_codes = (
+                            "DIVIDEND_YIELD",
+                            "ROE",
+                            "BETA",
+                            "PE",
+                            "PB",
+                            "DEBT_TO_EQUITY",
+                            "THREE_YEAR_CAGR",
+                            "PROFIT_MARGINS",
+                            "REVENUE_GROWTH",
+                            "MARKET_CAP",
+                        )
+                        missing_metrics = [c for c in _core_codes if c not in metric_map]
+                        factors = {
+                            "dividend_yield": metric_map.get("DIVIDEND_YIELD", 0.012),
+                            "roe": metric_map.get("ROE", 0.15),
+                            "beta": metric_map.get("BETA", 1.00),
+                            "pe": metric_map.get("PE", 25.0),
+                            "pb": metric_map.get("PB", 3.0),
+                            "debt_to_equity": metric_map.get("DEBT_TO_EQUITY", 0.50),
+                            "three_year_cagr": metric_map.get("THREE_YEAR_CAGR", 0.12),
+                            "profit_margins": metric_map.get("PROFIT_MARGINS", 0.12),
+                            "revenue_growth": metric_map.get("REVENUE_GROWTH", 0.10),
+                            "eps_growth": metric_map.get("EPS_GROWTH"),
+                            "market_cap": metric_map.get("MARKET_CAP", 50000000000.0),
+                            "keywords": keywords,
+                            "provenance": "SIMULATED_DB_FALLBACK" if used_sim else "DB_FUNDAMENTAL_METRICS",
+                            "data_source_code": ",".join(sorted(used_sources)) if used_sources else "db",
+                            "as_of_period_end": latest_period_end.isoformat() if latest_period_end else None,
+                            "is_stale_fundamentals": is_stale,
+                            "missing_metrics": missing_metrics,
+                            "imputed_defaults_used": bool(missing_metrics),
+                            "is_estimated": used_sim or is_stale or bool(missing_metrics),
+                        }
+                if factors is None and allow_api_fetch:
                     # Sync fundamentals on demand for this specific symbol
                     try:
                         from backend.market_data.exchange_universe_sync import sync_company_fundamentals

@@ -31,6 +31,7 @@ def test_end_to_end_portfolio_generation_workflow():
         "investment_amount": 250000.0,
         "currency_code": "INR",
         "investment_horizon_months": 72,
+        "risk_category": "growth",
         "preferences": {
             "excluded_sectors": [],
             "excluded_instruments": [],
@@ -81,13 +82,16 @@ def test_end_to_end_portfolio_generation_workflow():
         assert ver is not None
         assert ver.version_status == "generated"
 
-        # Check Security Decisions
+        # Check Security Decisions (selected holdings match response; excluded audit rows persisted separately)
         decisions = (
             db.query(PortfolioSecurityDecision)
             .filter(PortfolioSecurityDecision.portfolio_version_id == v_uuid)
             .all()
         )
-        assert len(decisions) == len(data["holdings"])
+        selected_decisions = [d for d in decisions if d.decision_status == "selected"]
+        excluded_decisions = [d for d in decisions if d.decision_status == "excluded"]
+        assert len(selected_decisions) == len(data["holdings"])
+        assert len(excluded_decisions) >= 1
 
         # Check Validation Run
         val_run = (

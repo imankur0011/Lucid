@@ -67,6 +67,7 @@ try:
         extract_existing_holdings,
         extract_preferred_securities,
         extract_excluded_securities,
+        extract_ambiguous_security_mentions,
         extract_sector_constraints,
         extract_portfolio_constraints_and_style,
     )
@@ -131,6 +132,7 @@ except ImportError:
         extract_existing_holdings,
         extract_preferred_securities,
         extract_excluded_securities,
+        extract_ambiguous_security_mentions,
         extract_sector_constraints,
         extract_portfolio_constraints_and_style,
     )
@@ -770,6 +772,11 @@ def deterministic_extract_investor_profile(
     existing_holdings = extract_existing_holdings(clean_text)
     existing_syms = {h.symbol for h in existing_holdings}
     excluded_securities = extract_excluded_securities(clean_text)
+    ambiguous_exclusions = extract_ambiguous_security_mentions(clean_text)
+    if ambiguous_exclusions:
+        conditional_constraints.extend(ambiguous_exclusions)
+        if "security_preferences" not in ambiguous_initial:
+            ambiguous_initial.append("security_preferences")
     excl_sec_syms = {s.resolved_symbol for s in excluded_securities}
     preferred_securities = extract_preferred_securities(clean_text, excluded_symbols=existing_syms | excl_sec_syms)
     sector_constraints = extract_sector_constraints(clean_text)
@@ -1012,22 +1019,62 @@ def _invoke_llm_for_chunk(
 
         prompt_spec = get_prompt_spec("nlp_profile_extractor")
         safe_user_payload = escape_untrusted_text(chunk_text, "UNTRUSTED_INVESTOR_TEXT")
-        resp = llm.invoke([
+        messages = [
             SystemMessage(content=prompt_spec.system_prompt),
             HumanMessage(content=safe_user_payload),
-        ])
-        raw = extract_llm_response_text(resp)
-        clean_json = raw.strip()
-        if clean_json.startswith("```"):
-            clean_json = re.sub(r"^```(?:json)?\n?", "", clean_json)
-            clean_json = re.sub(r"\n?```$", "", clean_json)
+        ]
 
-        parsed_raw = json.loads(clean_json)
-        validated = _LLMExtractionPayload.model_validate(parsed_raw)
+        resp: Any = None
+        validated: Optional[_LLMExtractionPayload] = None
+        structured_mode = "prompt_json_pydantic"
+
+        # Prefer native Gemini JSON-schema structured output when available on ChatGoogleGenerativeAI
+        if type(llm).__name__ == "ChatGoogleGenerativeAI" and callable(getattr(llm, "with_structured_output", None)):
+            try:
+                structured_runner = llm.with_structured_output(
+                    _LLMExtractionPayload,
+                    method="json_schema",
+                    include_raw=True,
+                )
+                s_out = structured_runner.invoke(messages)
+                if isinstance(s_out, dict) and s_out.get("parsed") is not None and not s_out.get("parsing_error"):
+                    resp = s_out.get("raw")
+                    parsed_obj = s_out["parsed"]
+                    validated = (
+                        parsed_obj
+                        if isinstance(parsed_obj, _LLMExtractionPayload)
+                        else _LLMExtractionPayload.model_validate(parsed_obj)
+                    )
+                    structured_mode = "native_json_schema"
+            except Exception as schema_exc:
+                err_name = type(schema_exc).__name__.lower()
+                err_msg = str(schema_exc).lower()
+                # Never retry quota/rate-limit/auth/timeout errors — let governance circuit breaker open immediately
+                if any(
+                    tok in err_name or tok in err_msg
+                    for tok in ("ratelimit", "429", "quota", "resourceexhausted", "unauthenticated", "401", "403", "timeout", "deadline")
+                ):
+                    raise
+                logger.info(
+                    "Native json_schema structured output unavailable (%s); falling back to prompt JSON + Pydantic.",
+                    type(schema_exc).__name__,
+                )
+
+        if validated is None:
+            resp = llm.invoke(messages)
+            raw = extract_llm_response_text(resp)
+            clean_json = raw.strip()
+            if clean_json.startswith("```"):
+                clean_json = re.sub(r"^```(?:json)?\n?", "", clean_json)
+                clean_json = re.sub(r"\n?```$", "", clean_json)
+
+            parsed_raw = json.loads(clean_json)
+            validated = _LLMExtractionPayload.model_validate(parsed_raw)
+
         # Record success ONLY after JSON parsing and Pydantic validation pass (avoids double-counting failures)
         llm_governance.record_success(
             resp,
-            node_name="nlp_profile_extractor",
+            node_name=f"nlp_profile_extractor:{structured_mode}",
             model=used_model,
             latency_ms=(_time.perf_counter() - _t0) * 1000.0,
             user_id=user_id,
@@ -1111,27 +1158,61 @@ def extract_investor_profile_nlp(
         llm_explicit_clearance = False
         llm_lump: Optional[float] = None
         llm_monthly: Optional[float] = None
+        llm_quarterly: Optional[float] = None
+        llm_annual: Optional[float] = None
+        llm_contribution_type: Optional[str] = None
+        llm_capital_status: Optional[str] = None
+        llm_monthly_income: Optional[float] = None
+        llm_annual_income: Optional[float] = None
         llm_horizon: Optional[int] = None
         llm_horizon_span: Optional[str] = None
         llm_horizon_approx: bool = False
         llm_age: Optional[int] = None
         llm_age_span: Optional[str] = None
+        llm_age_range_label: Optional[str] = None
+        llm_birth_year: Optional[int] = None
+        llm_dob: Optional[str] = None
+        llm_target_ret_age: Optional[int] = None
         llm_occ: Optional[str] = None
         llm_emg: Optional[str] = None
         llm_exp: Optional[str] = None
         llm_know: Optional[str] = None
+        llm_exp_years: Optional[float] = None
         llm_stated_tol: Optional[str] = None
+        llm_company_chars: List[str] = []
+        llm_existing_holdings: List[Dict[str, Any]] = []
+        llm_contradiction_notes: List[str] = []
 
         for cp in chunk_payloads:
             if cp.age is not None and 18 <= cp.age <= 100:
                 llm_age = int(cp.age)
                 llm_age_span = cp.source_spans.get("age")
+            if cp.age_range_label and cp.age_range_label.strip():
+                llm_age_range_label = cp.age_range_label.strip()
+            if cp.birth_year is not None and 1920 <= cp.birth_year <= (datetime.now().year - 18):
+                llm_birth_year = int(cp.birth_year)
+            if cp.date_of_birth and cp.date_of_birth.strip():
+                llm_dob = cp.date_of_birth.strip()
+            if cp.target_retirement_age is not None and 30 <= cp.target_retirement_age <= 95:
+                llm_target_ret_age = int(cp.target_retirement_age)
             if cp.occupation:
                 llm_occ = cp.occupation.strip()
             if cp.initial_lump_sum is not None and 0 < cp.initial_lump_sum <= MAX_SUPPORTED_CAPITAL_INR:
                 llm_lump = float(cp.initial_lump_sum)
             if cp.monthly_contribution is not None and 0 < cp.monthly_contribution <= MAX_SUPPORTED_CAPITAL_INR:
                 llm_monthly = float(cp.monthly_contribution)
+            if cp.quarterly_contribution is not None and 0 < cp.quarterly_contribution <= MAX_SUPPORTED_CAPITAL_INR:
+                llm_quarterly = float(cp.quarterly_contribution)
+            if cp.annual_contribution is not None and 0 < cp.annual_contribution <= MAX_SUPPORTED_CAPITAL_INR:
+                llm_annual = float(cp.annual_contribution)
+            if cp.contribution_type and cp.contribution_type.strip():
+                llm_contribution_type = cp.contribution_type.strip().upper()
+            if cp.capital_status and cp.capital_status.strip():
+                llm_capital_status = cp.capital_status.strip().lower()
+            if cp.monthly_income is not None and 0 < cp.monthly_income <= MAX_SUPPORTED_CAPITAL_INR:
+                llm_monthly_income = float(cp.monthly_income)
+            if cp.annual_income is not None and 0 < cp.annual_income <= MAX_SUPPORTED_CAPITAL_INR:
+                llm_annual_income = float(cp.annual_income)
             if cp.horizon_months is not None and 1 <= cp.horizon_months <= 600:
                 llm_horizon = int(cp.horizon_months)
                 llm_horizon_approx = bool(cp.horizon_is_approximate)
@@ -1147,10 +1228,20 @@ def extract_investor_profile_nlp(
                 llm_exp = cp.experience_level
             if cp.knowledge_level in ("basic", "intermediate", "advanced"):
                 llm_know = cp.knowledge_level
+            if cp.experience_years is not None and 0.0 <= cp.experience_years <= 80.0:
+                llm_exp_years = float(cp.experience_years)
             if cp.stated_risk_tolerance:
                 llm_stated_tol = cp.stated_risk_tolerance
             if cp.explicit_sector_clearance:
                 llm_explicit_clearance = True
+            for ch in cp.company_characteristics:
+                if isinstance(ch, str) and ch.strip():
+                    llm_company_chars.append(ch.strip())
+            for eh in cp.existing_holdings:
+                if isinstance(eh, dict):
+                    llm_existing_holdings.append(eh)
+            if cp.has_contradiction and cp.contradiction_notes and len(cp.contradiction_notes.strip()) >= 15:
+                llm_contradiction_notes.append(cp.contradiction_notes.strip())
             for g in cp.goals:
                 if g.goal_name:
                     g_h = g.horizon_months or det_profile.horizon_months
@@ -1258,6 +1349,32 @@ def extract_investor_profile_nlp(
                 llm_horizon = None
 
         # Apply strictly validated updates without overwriting deterministic safety or undecided states
+        low_text = clean_text.lower()
+        if det_profile.personal_details.age_range_label is None and det_profile.personal_details.age is None and llm_age_range_label:
+            if any(tok in low_text for tok in ("twenties", "thirties", "forties", "fifties", "sixties", "20s", "30s", "40s", "50s", "60s")):
+                det_profile.personal_details.age_range_label = llm_age_range_label
+        if det_profile.personal_details.birth_year is None and llm_birth_year is not None and str(llm_birth_year) in clean_text:
+            det_profile.personal_details.birth_year = llm_birth_year
+            if det_profile.personal_details.age is None:
+                det_profile.personal_details.age = datetime.now().year - llm_birth_year
+        if det_profile.personal_details.date_of_birth is None and llm_dob:
+            if re.search(r"\b\d{4}-\d{2}-\d{2}\b", llm_dob) and any(part in clean_text for part in llm_dob.split("-")[:1]):
+                det_profile.personal_details.date_of_birth = llm_dob
+        if det_profile.personal_details.target_retirement_age is None and llm_target_ret_age is not None:
+            if str(llm_target_ret_age) in clean_text and re.search(r"\bretir", low_text):
+                det_profile.personal_details.target_retirement_age = llm_target_ret_age
+                if det_profile.personal_details.age is not None and llm_target_ret_age > det_profile.personal_details.age:
+                    det_profile.personal_details.potential_retirement_horizon_years = float(llm_target_ret_age - det_profile.personal_details.age)
+
+        # Income fields (strictly distinct from investable capital; require income cue)
+        has_income_cue = bool(re.search(r"\b(?:earn|salary|income|ctc|package|take[- ]?home|lpa|p\.a\.|per\s+month\s+salary)\b", low_text))
+        if det_profile.capital.monthly_income is None and llm_monthly_income is not None and has_income_cue:
+            if re.search(r"\b(?:month|monthly|p\.m\.|per\s+month)\b", low_text) and llm_monthly_income != det_profile.capital.initial_lump_sum:
+                det_profile.capital.monthly_income = llm_monthly_income
+        if det_profile.capital.annual_income is None and llm_annual_income is not None and has_income_cue:
+            if re.search(r"\b(?:year|yearly|annual|annually|lpa|ctc|package|per\s+annum|p\.a\.)\b", low_text) and llm_annual_income != det_profile.capital.initial_lump_sum:
+                det_profile.capital.annual_income = llm_annual_income
+
         cap_field_meta = det_profile.field_evidence.get("investment_amount")
         cap_is_special = bool(
             cap_field_meta
@@ -1285,6 +1402,28 @@ def extract_investor_profile_nlp(
                 det_profile.capital.contribution_type = ContributionType.MONTHLY_SIP
                 det_profile.capital.contribution_frequency = ContributionFrequency.MONTHLY
                 det_profile.capital.capital_status = CapitalAvailabilityStatus.SPECIFIED
+            if det_profile.capital.quarterly_contribution is None and llm_quarterly is not None and llm_quarterly not in disallowed_cap_vals:
+                if has_money_context and re.search(r"\b(?:quarter|quarterly|every\s+3\s+months)\b", low_text):
+                    det_profile.capital.quarterly_contribution = llm_quarterly
+                    if det_profile.capital.initial_lump_sum is None and det_profile.capital.monthly_contribution is None:
+                        det_profile.capital.contribution_type = ContributionType.QUARTERLY_SIP
+                        det_profile.capital.contribution_frequency = ContributionFrequency.QUARTERLY
+                        det_profile.capital.capital_status = CapitalAvailabilityStatus.SPECIFIED
+            if det_profile.capital.annual_contribution is None and llm_annual is not None and llm_annual not in disallowed_cap_vals:
+                if has_money_context and re.search(r"\b(?:annual|annually|yearly|every\s+year|per\s+year)\b", low_text):
+                    det_profile.capital.annual_contribution = llm_annual
+                    if det_profile.capital.initial_lump_sum is None and det_profile.capital.monthly_contribution is None and det_profile.capital.quarterly_contribution is None:
+                        det_profile.capital.contribution_type = ContributionType.ANNUAL_CONTRIBUTION
+                        det_profile.capital.contribution_frequency = ContributionFrequency.ANNUAL
+                        det_profile.capital.capital_status = CapitalAvailabilityStatus.SPECIFIED
+            if det_profile.capital.contribution_type == ContributionType.NOT_SPECIFIED and llm_contribution_type in {c.value for c in ContributionType}:
+                if det_profile.effective_investable_capital() is not None or llm_contribution_type in ("UNDECIDED", "REFUSED"):
+                    det_profile.capital.contribution_type = ContributionType(llm_contribution_type)
+            if det_profile.capital.capital_status == CapitalAvailabilityStatus.NOT_SPECIFIED and llm_capital_status in ("undecided", "refused_to_disclose"):
+                if llm_capital_status == "undecided" and re.search(r"\b(?:undecided|not\s+decided|haven'?t\s+decided|not\s+sure\s+how\s+much)\b", low_text):
+                    det_profile.capital.capital_status = CapitalAvailabilityStatus.UNDECIDED
+                elif llm_capital_status == "refused_to_disclose" and re.search(r"\b(?:prefer\s+not\s+to\s+say|don'?t\s+want\s+to\s+disclose|rather\s+not\s+share)\b", low_text):
+                    det_profile.capital.capital_status = CapitalAvailabilityStatus.REFUSED_TO_DISCLOSE
 
         if det_profile.horizon_months is None and llm_horizon is not None and not is_horizon_explicitly_undecided(clean_text):
             det_profile.horizon_months = llm_horizon
@@ -1343,6 +1482,47 @@ def extract_investor_profile_nlp(
         if unknown_llm_sectors:
             det_warnings.append(f"Ignored unrecognized sector names from model response: {', '.join(sorted(set(unknown_llm_sectors)))}.")
 
+        if det_profile.experience.experience_years is None and llm_exp_years is not None:
+            if (det_profile.personal_details.age is None or abs(llm_exp_years - det_profile.personal_details.age) > 0.05) and re.search(r"\b(?:experience|investing\s+for|trading\s+for|market\s+for)\b", low_text):
+                det_profile.experience.experience_years = llm_exp_years
+
+        if llm_company_chars:
+            existing_chars = {c.lower() for c in det_profile.preferences.company_characteristics}
+            for ch in llm_company_chars:
+                ch_tokens = [w for w in re.findall(r"[a-z]{4,}", ch.lower()) if w not in ("with", "from", "that", "have", "high", "good", "strong")]
+                if ch.lower() not in existing_chars and (not ch_tokens or any(tok in low_text for tok in ch_tokens)):
+                    det_profile.preferences.company_characteristics.append(ch)
+                    existing_chars.add(ch.lower())
+
+        if llm_existing_holdings:
+            try:
+                from backend.schemas.nlp_profile import ExtractedExistingHolding
+                from backend.services.company_resolution_service import company_resolution_service as _crs
+            except ImportError:
+                from schemas.nlp_profile import ExtractedExistingHolding
+                from services.company_resolution_service import company_resolution_service as _crs
+            existing_syms = {h.symbol.upper() for h in det_profile.existing_holdings}
+            has_hold_cue = bool(re.search(r"\b(?:hold|holding|own|already\s+have|existing\s+portfolio|shares?\s+of)\b", low_text))
+            if has_hold_cue:
+                for eh in llm_existing_holdings:
+                    raw_sym = str(eh.get("symbol") or eh.get("company_name") or "").strip()
+                    if not raw_sym or raw_sym.lower() not in low_text:
+                        continue
+                    res_c = _crs.resolve_company(raw_sym)
+                    if res_c.matched_symbol and res_c.matched_symbol.upper() not in existing_syms:
+                        qty_val = eh.get("quantity")
+                        qty_int = int(qty_val) if isinstance(qty_val, (int, float)) and qty_val > 0 else None
+                        det_profile.existing_holdings.append(
+                            ExtractedExistingHolding(
+                                symbol=res_c.matched_symbol.upper(),
+                                company_name=res_c.company_name,
+                                exchange=res_c.exchange,
+                                quantity=qty_int,
+                                source_span=raw_sym,
+                            )
+                        )
+                        existing_syms.add(res_c.matched_symbol.upper())
+
         # Re-run deterministic separated risk & completeness so LLM NEVER bypasses suitability caps!
         combined_risk_text = f"{clean_text} {llm_stated_tol or ''}".strip() if llm_stated_tol and det_profile.risk.tolerance_category == RiskCategoryEnum.UNASSESSED else clean_text
         re_risk, re_contradictions, _ = evaluate_separated_risk_assessment(
@@ -1356,6 +1536,12 @@ def extract_investor_profile_nlp(
             experience_level=det_profile.experience.experience_level,
             max_single_stock_pct=det_profile.preferences.max_single_stock_pct,
         )
+        # Note: deliberately ignore cp.risk_category (LLM must never determine risk tier).
+        # Surface grounded LLM contradiction notes as non-silent audit warnings if deterministic rules didn't already catch them.
+        if llm_contradiction_notes and not re_contradictions:
+            det_warnings.append(
+                f"AI flagged potential requirement tension for review: {llm_contradiction_notes[0][:240]}"
+            )
         det_profile.risk = re_risk
         det_profile.contradictions = re_contradictions
         det_profile.fiduciary_audit_notes = _sanitize_unsupported_claims(det_profile.fiduciary_audit_notes, det_warnings)

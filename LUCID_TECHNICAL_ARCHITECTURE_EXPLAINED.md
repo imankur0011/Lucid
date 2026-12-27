@@ -15,7 +15,7 @@ Lucid is a non-custodial Indian equity portfolio creation, diagnosis, monitoring
 | **Frontend UI** | Next.js `16.4.6` (React 19, TypeScript, Turbopack, Tailwind) | Fast responsive SPA/static rendering, strict typing, modern charts & accessible modals |
 | **Backend API** | FastAPI `0.143.3` + Pydantic v2 + Uvicorn (Python `3.14.7`) | High-speed typed REST API, automatic OpenAPI docs, strict schema validation |
 | **Agent Orchestration** | LangGraph `1.2.16` (`StateGraph`) | Explicit state machine with typed conditional routing and bounded rework loops |
-| **LLM Integration** | Google Gemini (`gemini-4-hydrogen`, `thinking_level=XHIGH`) via `langchain-google-genai` | Indian financial text extraction, grounded qualitative synthesis, open-ended Q&A |
+| **LLM Integration** | Google Gemini (`gemini-4-hydrogen`, `thinking_level=HIGH`) via `langchain-google-genai` | Indian financial text extraction, grounded qualitative synthesis, open-ended Q&A |
 | **Math & Optimization** | NumPy, Pandas, SciPy `SLSQP`, Python `Decimal` | Deterministic quadratic-utility optimization, exact whole-share rounding, tax/fee math |
 | **Database** | PostgreSQL 16 + SQLAlchemy 2.0 + Alembic (`btree_gist`) | ACID versioning, composite ownership FKs, GiST non-overlap date constraints |
 | **Market Data** | NSE CSV archives + `yfinance` + official Nifty TRI + `feedparser` RSS | Zero-cost dev/academic Indian market & benchmark coverage (non-commercial tier) |
@@ -168,7 +168,7 @@ flowchart LR
     ESC --> CTX
     SYS --> GOV["LLMGovernanceManager\n(Circuit Breaker + User Quota + 90s Deadline)"]
     CTX --> GOV
-    GOV --> LLM["ChatGoogleGenerativeAI\n(gemini-4-hydrogen / XHIGH)"]
+    GOV --> LLM["ChatGoogleGenerativeAI\n(gemini-4-hydrogen / HIGH)"]
     LLM --> PARSE["extract_llm_response_text()\n(Strip thinking blocks)"]
     PARSE --> VAL["Pydantic Schema (NLP) /\nsanitize_guarantee_claims() + min_len"]
     VAL -->|Valid| OUT["Grounded Output + prompt_hash Trace"]

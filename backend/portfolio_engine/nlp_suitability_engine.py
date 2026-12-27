@@ -84,11 +84,11 @@ CATEGORY_RANKS: Dict[RiskCategoryEnum, int] = {
 }
 RANK_TO_CATEGORY: Dict[int, RiskCategoryEnum] = {v: k for k, v in CATEGORY_RANKS.items()}
 TARGET_VOL_BY_CATEGORY: Dict[RiskCategoryEnum, float] = {
-    RiskCategoryEnum.VERY_CONSERVATIVE: 8.0,
-    RiskCategoryEnum.CONSERVATIVE: 10.0,
-    RiskCategoryEnum.MODERATE: 12.5,
-    RiskCategoryEnum.GROWTH: 15.0,
-    RiskCategoryEnum.AGGRESSIVE: 18.0,
+    RiskCategoryEnum.VERY_CONSERVATIVE: 7.5,
+    RiskCategoryEnum.CONSERVATIVE: 10.5,
+    RiskCategoryEnum.MODERATE: 14.0,
+    RiskCategoryEnum.GROWTH: 18.5,
+    RiskCategoryEnum.AGGRESSIVE: 24.0,
 }
 
 
@@ -741,7 +741,7 @@ def evaluate_completeness_and_clarifications(
             )
         )
 
-    # 7. Sector Subsector Ambiguities & Conflicts
+    # 7. Sector Subsector & Ambiguous Security Group Clarifications
     for cc in profile.preferences.conditional_constraints:
         if cc.constraint_type == "subsector_exclusion":
             if "sector_preferences" not in ambiguous_fields:
@@ -754,6 +754,22 @@ def evaluate_completeness_and_clarifications(
                     priority=4,
                     input_kind="choice",
                     options=[f"Exclude {cc.target} broadly", f"Allow broad {cc.target}"],
+                )
+            )
+        elif cc.constraint_type == "ambiguous_security_exclusion":
+            if "security_preferences" not in ambiguous_fields:
+                ambiguous_fields.append("security_preferences")
+            opts = [s.strip() for s in (cc.target or "").split(",") if s.strip()][:5]
+            if opts:
+                opts.append(f"Exclude all matching companies ({cc.condition_text})")
+            clarifications.append(
+                ClarificationQuestionItem(
+                    field_name="security_preferences",
+                    question=f"You asked to avoid/exclude '{cc.condition_text}', which matches multiple listed companies ({cc.target}). Which specific stock(s) should Lucid exclude?",
+                    reason="Ambiguous group/brand name must be clarified before applying stock exclusions.",
+                    priority=2,
+                    input_kind="choice",
+                    options=opts,
                 )
             )
 
@@ -806,12 +822,17 @@ def evaluate_completeness_and_clarifications(
         blockers.append("Risk profile assessment is incomplete; clarify risk tolerance and financial capacity.")
     if profile.contradictions:
         blockers.append(f"Resolve conflicting requirement: {profile.contradictions[0].title}.")
-    if profile.risk.emergency_fund_status == "unspecified" and profile.risk.risk_assessment_status == RiskAssessmentStatus.PENDING_INSUFFICIENT_DATA:
+    if profile.risk.emergency_fund_status == "unspecified" and profile.risk.risk_assessment_status in (
+        RiskAssessmentStatus.PENDING_INSUFFICIENT_DATA,
+        RiskAssessmentStatus.PRELIMINARY_INCOMPLETE,
+    ):
         blockers.append("Emergency reserve status required to confirm financial loss capacity.")
     if profile.experience.experience_level == "unspecified":
         blockers.append("Investor experience level is required to confirm equity suitability.")
     if "sector_preferences" in ambiguous_fields:
         blockers.append("Clarify ambiguous subsector preference before allocation.")
+    if "security_preferences" in ambiguous_fields:
+        blockers.append("Clarify ambiguous company/group exclusion before allocation.")
 
     eligible = len(blockers) == 0
     profile.eligible_for_portfolio_generation = eligible

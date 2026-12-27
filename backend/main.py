@@ -130,18 +130,20 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS middleware - allows both localhost and 127.0.0.1 on all development ports (3000, 3001, etc.)
+# CORS middleware - allows localhost/127.0.0.1 regex ONLY in dev/local/test; explicit cors_origins in staging/production
 allowed_origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
-for fallback_origin in ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:3001", "http://127.0.0.1:3001"]:
-    if fallback_origin not in allowed_origins:
-        allowed_origins.append(fallback_origin)
+_is_dev_like = settings.app_env.lower() in ("development", "dev", "local", "test")
+if _is_dev_like:
+    for fallback_origin in ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:3001", "http://127.0.0.1:3001"]:
+        if fallback_origin not in allowed_origins:
+            allowed_origins.append(fallback_origin)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_origin_regex=(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$" if _is_dev_like else None),
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
     expose_headers=["*"],
 )

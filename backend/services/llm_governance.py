@@ -20,9 +20,25 @@ from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
-# Standard Gemini Flash pricing estimate (USD per 1M tokens) used strictly for internal budget telemetry.
+# Internal USD-per-1M-token budget estimation table (NOT official billing invoices).
+# Clearly labeled in get_status() as ESTIMATED_MODEL_TARIFF_USD_NOT_INVOICE.
 _DEFAULT_INPUT_USD_PER_M = 0.075
 _DEFAULT_OUTPUT_USD_PER_M = 0.300
+_MODEL_PRICING_PER_M: Dict[str, Tuple[float, float]] = {
+    "gemini-4-hydrogen": (0.30, 1.25),
+    "gemini-2.5-pro": (1.25, 10.00),
+    "gemini-2.5-flash": (0.15, 0.60),
+    "gemini-2.0-flash": (0.10, 0.40),
+    "gemini-1.5-flash": (0.075, 0.30),
+}
+
+
+def _estimate_token_rates(model: str) -> Tuple[float, float]:
+    m = (model or "").strip().lower()
+    for prefix, rates in _MODEL_PRICING_PER_M.items():
+        if prefix in m:
+            return rates
+    return _DEFAULT_INPUT_USD_PER_M, _DEFAULT_OUTPUT_USD_PER_M
 
 
 class LLMGovernanceManager:
@@ -160,8 +176,9 @@ class LLMGovernanceManager:
         user_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         in_tok, out_tok = self._extract_tokens(response)
-        cost_usd = ((in_tok / 1_000_000.0) * _DEFAULT_INPUT_USD_PER_M) + (
-            (out_tok / 1_000_000.0) * _DEFAULT_OUTPUT_USD_PER_M
+        in_rate, out_rate = _estimate_token_rates(model)
+        cost_usd = ((in_tok / 1_000_000.0) * in_rate) + (
+            (out_tok / 1_000_000.0) * out_rate
         )
         with self._lock:
             self._roll_day_if_needed_locked()
@@ -240,7 +257,7 @@ class LLMGovernanceManager:
                 "total_tokens_today": self._input_tokens + self._output_tokens,
                 "estimated_cost_usd_today": round(self._estimated_cost_usd, 6),
                 "daily_cost_budget_usd": self.daily_cost_budget_usd,
-                "cost_estimation_basis": "ESTIMATED_FLASH_TARIFF_USD",
+                "cost_estimation_basis": "ESTIMATED_MODEL_TARIFF_USD_NOT_INVOICE",
                 "last_error_reason": self._last_error_reason,
                 "last_error_at": self._last_error_at,
             }
@@ -280,7 +297,7 @@ def build_chat_gemini_llm(settings_obj: Any, api_key: str, *, temperature: float
 
     llm_governance.sync_from_settings(settings_obj)
     model_name = (getattr(settings_obj, "llm_model", "gemini-4-hydrogen") if settings_obj else None) or "gemini-4-hydrogen"
-    thinking_level = getattr(settings_obj, "llm_thinking_level", "XHIGH") if settings_obj else "XHIGH"
+    thinking_level = getattr(settings_obj, "llm_thinking_level", "HIGH") if settings_obj else "HIGH"
     kwargs: Dict[str, Any] = {
         "model": model_name,
         "google_api_key": api_key,
@@ -290,6 +307,12 @@ def build_chat_gemini_llm(settings_obj: Any, api_key: str, *, temperature: float
     }
     if thinking_level:
         level_upper = str(thinking_level).strip().upper()
+        # Normalize legacy/alias thinking levels to valid google-genai ThinkingLevel enum values
+        if level_upper == "XHIGH":
+            level_upper = "HIGH"
+        elif level_upper not in ("THINKING_LEVEL_UNSPECIFIED", "MINIMAL", "LOW", "MEDIUM", "HIGH"):
+            logger.warning("Ignoring unsupported llm_thinking_level=%r; defaulting to HIGH.", thinking_level)
+            level_upper = "HIGH"
         lower_model = model_name.lower()
         if level_upper and ("gemini-4" in lower_model or "gemini-3" in lower_model):
             kwargs["thinking_config"] = {"thinking_level": level_upper}

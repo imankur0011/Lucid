@@ -89,7 +89,7 @@ def test_a_complete_information(db):
 
     # 3. Risk verification
     assert profile.risk.assessed_risk_category == RiskCategoryEnum.MODERATE
-    assert profile.risk.target_volatility_pct == 12.5
+    assert profile.risk.target_volatility_pct == 14.0
 
     # 4. Sector constraint verification (Soft concentration restriction recognized)
     assert profile.preferences.soft_preferences_notes is not None
@@ -252,7 +252,7 @@ def test_g_mixed_manual_and_natural_language():
     # Overridden fields reflect manual user edits
     assert merged.capital.initial_lump_sum == 350_000.0
     assert merged.risk.assessed_risk_category == RiskCategoryEnum.AGGRESSIVE
-    assert merged.risk.target_volatility_pct == 18.0
+    assert merged.risk.target_volatility_pct == 24.0
 
     # Unedited fields remain intact from natural language extraction
     assert merged.horizon_months == 60
@@ -325,6 +325,7 @@ def test_j_end_to_end_portfolio_generation(client):
         "investment_amount": profile.capital.initial_lump_sum,
         "currency_code": "INR",
         "investment_horizon_months": profile.horizon_months,
+        "risk_category": profile.risk.assessed_risk_category if profile.risk.assessed_risk_category != "unassessed" else "conservative",
         "preferences": {
             "excluded_sectors": profile.preferences.excluded_sectors,
             "excluded_instruments": profile.preferences.excluded_instruments,

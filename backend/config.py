@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     gemini_api_key: Optional[str] = None
     llm_provider: str = "gemini"
     llm_model: str = "gemini-4-hydrogen"
-    llm_thinking_level: Optional[str] = "XHIGH"
+    llm_thinking_level: Optional[str] = "HIGH"
     llm_timeout_seconds: float = 30.0
     llm_max_retries: int = 1
     llm_quota_cooldown_seconds: int = 180

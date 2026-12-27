@@ -150,6 +150,7 @@ def optimize_portfolio_allocations(
 
     returns_pct_list = []
     volatilities_pct_list = []
+    betas_list = []
     sectors_list = []
 
     for cand in candidates:
@@ -158,6 +159,7 @@ def optimize_portfolio_allocations(
         # Clamp alpha into [0.0, 1.0] so prompt keyword/rebalance lifts never fabricate >+3% excess expected return
         alpha = max(0.0, min(float(cand.get("alpha_score", 0.5)), 1.0))
         beta = float(factors.get("beta", 1.0) or 1.0)
+        betas_list.append(beta)
         sec = cand.get("sector_name") or "General"
         sectors_list.append(sec)
 
@@ -166,6 +168,8 @@ def optimize_portfolio_allocations(
 
         vol = max(9.0, min(10.0 + abs(beta) * 4.0, 22.0))
         volatilities_pct_list.append(vol)
+
+    betas_arr = np.array(betas_list, dtype=float)
 
     returns_pct = np.array(returns_pct_list, dtype=float)
     returns_dec = returns_pct / 100.0
@@ -226,6 +230,36 @@ def optimize_portfolio_allocations(
             "fun": lambda w, idxs=indices: max_sector_frac - np.sum(w[idxs]),
         })
 
+    # Enforce policy max_portfolio_beta as an SLSQP inequality constraint when feasible on candidate pool
+    max_beta_policy = float(profile_policy.max_portfolio_beta)
+    beta_constraint_active = False
+    beta_constraint_relaxed = False
+    if len(betas_arr) == n and float(np.min(betas_arr)) <= max_beta_policy + 1e-4:
+        # Check quick feasibility under current bounds (sort lowest betas up to 1.0)
+        low_beta_order = np.argsort(betas_arr)
+        rem_f = 1.0
+        min_feasible_beta = 0.0
+        sec_used: Dict[str, float] = {}
+        for idx_b in low_beta_order:
+            if rem_f <= 1e-9:
+                break
+            sb = sectors_list[idx_b]
+            take = min(rem_f, max_stock_frac, max_sector_frac - sec_used.get(sb, 0.0))
+            if take > 0:
+                min_feasible_beta += take * float(betas_arr[idx_b])
+                sec_used[sb] = sec_used.get(sb, 0.0) + take
+                rem_f -= take
+        if rem_f <= 1e-4 and min_feasible_beta <= max_beta_policy + 1e-4:
+            scipy_constraints.append({
+                "type": "ineq",
+                "fun": lambda w, b=betas_arr, lim=max_beta_policy: lim - float(np.dot(w, b)),
+            })
+            beta_constraint_active = True
+        else:
+            beta_constraint_relaxed = True
+    else:
+        beta_constraint_relaxed = True
+
     res = minimize(
         objective,
         w0,
@@ -239,22 +273,50 @@ def optimize_portfolio_allocations(
         float(np.sum(res.x[idxs])) <= (max_sector_frac + 1e-4)
         for idxs in sectors.values()
     )
+    slsqp_beta_ok = (not beta_constraint_active) or (float(np.dot(res.x, betas_arr)) <= max_beta_policy + 1e-2)
     if (
         res.success
         and np.all(res.x >= -1e-6)
         and np.all(res.x <= (max_stock_frac + 1e-4))
         and abs(float(np.sum(res.x)) - 1.0) <= 1e-4
         and slsqp_sector_ok
+        and slsqp_beta_ok
     ):
         w_res_frac = res.x
         convergence_mode = "SLSQP_OPTIMAL_CONVERGED"
     else:
-        # Constrained Fallback: Run sector-constrained water-filling
-        fallback_ok, fallback_weights = _sector_constrained_fallback(candidates, max_stock_frac, max_sector_frac)
-        if not fallback_ok:
-            return False, [], f"Optimization infeasible: constraints (max_stock={max_stock_pct}%, max_sector={max_sector_pct}%) cannot be satisfied with provided candidates."
-        w_res_frac = fallback_weights
-        convergence_mode = "SECTOR_CONSTRAINED_FALLBACK"
+        # Retry without beta constraint if beta alone blocked convergence (disclosed explicitly)
+        fallback_done = False
+        if beta_constraint_active:
+            no_beta_cons = scipy_constraints[:-1]
+            res2 = minimize(
+                objective,
+                w0,
+                method="SLSQP",
+                bounds=bounds,
+                constraints=no_beta_cons,
+                options={"maxiter": 250, "ftol": 1e-7},
+            )
+            if (
+                res2.success
+                and np.all(res2.x >= -1e-6)
+                and np.all(res2.x <= (max_stock_frac + 1e-4))
+                and abs(float(np.sum(res2.x)) - 1.0) <= 1e-4
+                and all(float(np.sum(res2.x[idxs])) <= (max_sector_frac + 1e-4) for idxs in sectors.values())
+            ):
+                w_res_frac = res2.x
+                beta_constraint_relaxed = True
+                convergence_mode = "SLSQP_OPTIMAL_BETA_RELAXED"
+                fallback_done = True
+        if not fallback_done:
+            # Constrained Fallback: Run sector-constrained water-filling
+            fallback_ok, fallback_weights = _sector_constrained_fallback(candidates, max_stock_frac, max_sector_frac)
+            if not fallback_ok:
+                return False, [], f"Optimization infeasible: constraints (max_stock={max_stock_pct}%, max_sector={max_sector_pct}%) cannot be satisfied with provided candidates."
+            w_res_frac = fallback_weights
+            if beta_constraint_active and float(np.dot(w_res_frac, betas_arr)) > max_beta_policy + 1e-2:
+                beta_constraint_relaxed = True
+            convergence_mode = "SECTOR_CONSTRAINED_FALLBACK"
 
     w_res_pct = w_res_frac * 100.0
 
@@ -340,9 +402,16 @@ def optimize_portfolio_allocations(
                     rounded[i] = round(rounded[i] - sub_amt, 4)
                     rem = round(rem + sub_amt, 4)
 
+    beta_status = (
+        "RELAXED_POOL_INFEASIBLE"
+        if beta_constraint_relaxed
+        else ("ENFORCED" if beta_constraint_active else "UNCONSTRAINED")
+    )
     for idx, a in enumerate(filtered_allocations):
         a["target_weight_pct"] = float(rounded[idx])
         a["optimization_provenance"] = convergence_mode
+        a["beta_constraint_status"] = beta_status
+        a["max_portfolio_beta_policy"] = max_beta_policy
 
     # Final post-optimization validation aligned with PortfolioConstraints.tolerance_pct
     tol = float(c.tolerance_pct)

@@ -575,6 +575,9 @@ class NaturalLanguageProfileResponse(BaseModel):
     confidence_score: Optional[float] = None
     extraction_method: str = "deterministic_structured_extractor"
     resolved_questionnaire_answers: Optional[List[Dict[str, Any]]] = None
+    saved_goal_id: Optional[str] = None
+    saved_risk_assessment_id: Optional[str] = None
+    draft_confirmed: bool = False
 
 
 class ProfileDraftConfirmRequest(BaseModel):
@@ -582,6 +585,7 @@ class ProfileDraftConfirmRequest(BaseModel):
     input_revision: int = Field(1, ge=1)
     manual_edits: Optional[Dict[str, Any]] = None
     confirm_overwrite_existing: bool = True
+    allow_incomplete_confirmation: bool = False
     save_goal: bool = True
     save_risk_assessment: bool = False
 

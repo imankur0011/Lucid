@@ -4,7 +4,7 @@
 **Branch:** `audit/e2e-production-readiness` (base commit `d7cc860` + local NLP/Mode B/audit remediations)  
 **Database Revision:** Alembic `d3f7a1b9e2c4` (`71` domain tables / `72` total PostgreSQL tables)  
 **OpenAPI Surface:** `112` unique paths / `120` HTTP operations  
-**LLM Runtime:** `gemini-4-hydrogen` (`thinking_level=XHIGH`) via `langchain_google_genai.ChatGoogleGenerativeAI`
+**LLM Runtime:** `gemini-4-hydrogen` (`thinking_level=HIGH`) via `langchain_google_genai.ChatGoogleGenerativeAI`
 
 ---
 

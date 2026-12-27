@@ -14,12 +14,12 @@ from sqlalchemy import desc, func
 from enum import Enum
 
 try:
-    from backend.models import Security, InstrumentListing, Sector, Company, CompanyIndustry, Industry, MarketPrice
-    from backend.market_data.quality import verify_listing_freshness
+    from backend.models import Security, InstrumentListing, Sector, Company, CompanyIndustry, Industry, MarketPrice, DataSource
+    from backend.market_data.quality import verify_listing_freshness, data_source_priority
     from backend.portfolio_engine.factors import get_equity_factors, determine_optimal_holding_count
 except ImportError:
-    from models import Security, InstrumentListing, Sector, Company, CompanyIndustry, Industry, MarketPrice
-    from market_data.quality import verify_listing_freshness
+    from models import Security, InstrumentListing, Sector, Company, CompanyIndustry, Industry, MarketPrice, DataSource
+    from market_data.quality import verify_listing_freshness, data_source_priority
     from portfolio_engine.factors import get_equity_factors, determine_optimal_holding_count
 
 # Maps user-facing NLP sector labels & shorthand aliases to authoritative DB Sector names/codes
@@ -60,7 +60,94 @@ SECTOR_EXCLUSION_ALIASES: Dict[str, Set[str]] = {
     "CHEMICALS": {"CHEMICALS", "SPECIALTY CHEMICALS"},
     "CONSUMER DISCRETIONARY": {"CONSUMER", "CONSUMER DISCRETIONARY"},
     "SERVICES & LOGISTICS": {"SERVICES", "SERVICES & LOGISTICS"},
+    "RENEWABLE & CLEAN ENERGY": {"RENEWABLE", "POWER", "POWER & UTILITIES"},
+    "RENEWABLE ENERGY": {"RENEWABLE", "POWER", "POWER & UTILITIES"},
+    "CLEAN ENERGY": {"RENEWABLE", "POWER", "POWER & UTILITIES"},
+    "GREEN ENERGY": {"RENEWABLE", "POWER", "POWER & UTILITIES"},
+    "RENEWABLES": {"RENEWABLE", "POWER", "POWER & UTILITIES"},
 }
+
+# Verified thematic / business-activity exclusion rules for categories that do not exist as standalone
+# NSE/BSE broad sector rows (e.g. ITC is in FMCG, HAL/BEL are in Capital Goods / INFRA).
+# Every match is recorded transparently under USER_EXCLUDED_THEME with its rule basis.
+RENEWABLE_CLEAN_ENERGY_SYMBOLS: Set[str] = {
+    "ADANIGREEN", "TATAPOWER", "ACMESOLAR", "NHPC", "SJVN", "IREDA",
+    "SUZLON", "NTPCGREEN", "JSWENERGY", "INOXWIND", "BORORENEW", "STERTOOLS",
+    "PREMIERENE", "WAAREEENER", "KPI", "KPIGREEN", "WEBELSOLAR",
+}
+
+THEMATIC_EXCLUSION_RULES: Dict[str, Dict[str, Any]] = {
+    "TOBACCO": {
+        "aliases": {"TOBACCO", "TOBACCO & CIGARETTES", "CIGARETTES"},
+        "symbols": {"ITC", "GODFRYPHLP", "VSTIND", "GOLDENTOBC"},
+        "keywords": ("tobacco", "cigarette", "pan masala", "bidi", "snuff"),
+        "sector_codes": set(),
+        "exempt_symbols": set(),
+    },
+    "ALCOHOL": {
+        "aliases": {"ALCOHOL", "ALCOHOL & DISTILLERIES", "ALCOHOL & LIQUOR", "LIQUOR", "BREWERIES"},
+        "symbols": {"UNITDSPR", "RADICO", "UBL", "SULA", "GMBREW", "TI", "GLOBUSSPR", "ASSOCALC", "PICCADIL", "SOMDIST"},
+        "keywords": ("distiller", "brewer", "liquor", "spirits", "winery", "brewery", "alcohol"),
+        "sector_codes": set(),
+        "exempt_symbols": set(),
+    },
+    "GAMBLING": {
+        "aliases": {"GAMBLING", "BETTING", "BETTING & GAMBLING", "GAMBLING & GAMING", "CASINOS"},
+        "symbols": {"DELTACORP", "NAZARA"},
+        "keywords": ("casino", "gambl", "betting", "lottery", "wagering"),
+        "sector_codes": set(),
+        "exempt_symbols": set(),
+    },
+    "DEFENSE": {
+        "aliases": {"DEFENSE", "DEFENCE", "DEFENSE & AEROSPACE", "DEFENSE & WEAPONS", "AEROSPACE", "WEAPONS"},
+        "symbols": {
+            "HAL", "BEL", "BDL", "MAZDOCK", "COCHINSHIP", "GRSE", "DATAPATTNS",
+            "PARAS", "MTARTECH", "SOLARINDS", "ASTRAMICRO", "MIDHANI", "BEML", "ZENTEC",
+        },
+        "keywords": ("defence", "defense", "aerospace", "missile", "munitions", "weapons", "shipbuilder"),
+        "sector_codes": set(),
+        "exempt_symbols": set(),
+    },
+    "FOSSIL_FUELS": {
+        "aliases": {"FOSSIL FUELS", "OIL & FOSSIL FUELS", "OIL", "OIL & GAS", "COAL", "PETROCHEMICALS"},
+        "symbols": {
+            "ONGC", "OIL", "COALINDIA", "BPCL", "HPCL", "IOC", "GAIL", "PETRONET",
+            "IGL", "MGL", "GUJGASLTD", "MRPL", "CHENNPETRO", "HINDOILEXP", "CASTROLIND", "NTPC", "RELIANCE",
+        },
+        "keywords": ("petroleum", "oil & gas", "crude oil", "refiner", "coal", "petrochemical", "drilling", "consumable fuels"),
+        "sector_codes": {"ENERGY"},
+        "exempt_symbols": RENEWABLE_CLEAN_ENERGY_SYMBOLS,
+    },
+}
+
+
+def _match_thematic_exclusions(
+    raw_terms: Optional[List[str]],
+    sym: str,
+    security_name: str,
+    industry_name: str,
+    sector_code: str,
+) -> Optional[str]:
+    """Returns matched thematic exclusion label if security falls under any requested theme."""
+    if not raw_terms:
+        return None
+    norm_terms = {(t or "").strip().upper() for t in raw_terms if (t or "").strip()}
+    sym_u = (sym or "").upper()
+    combined_txt = f"{security_name or ''} {industry_name or ''}".lower()
+    sec_u = (sector_code or "").upper()
+    for theme_key, rule in THEMATIC_EXCLUSION_RULES.items():
+        if not (norm_terms & rule["aliases"]):
+            continue
+        if sym_u in rule.get("exempt_symbols", set()):
+            continue
+        if sym_u in rule["symbols"]:
+            return f"{theme_key} (verified company rule)"
+        if sec_u in rule.get("sector_codes", set()):
+            return f"{theme_key} (sector code {sec_u})"
+        for kw in rule["keywords"]:
+            if re.search(r"\b" + re.escape(kw), combined_txt):
+                return f"{theme_key} (keyword '{kw}')"
+    return None
 
 
 def _expand_sector_terms(raw_sectors: Optional[List[str]]) -> Set[str]:
@@ -163,7 +250,8 @@ class CandidateUniverseSelector:
         )
         self.last_initial_universe_size = len(securities)
 
-        # Batch-load latest (price_date, close_price) per listing bounded by target_date
+        # Batch-load latest (price_date, close_price, source_code) per listing bounded by target_date
+        # Prioritizes authoritative live sources over simulated/demo fallback rows on duplicate max_date
         latest_price_map: Dict[Any, Any] = {}
         try:
             max_date_subq = (
@@ -176,16 +264,33 @@ class CandidateUniverseSelector:
                 .subquery()
             )
             latest_rows = (
-                self.db.query(MarketPrice.listing_id, MarketPrice.price_date, MarketPrice.close_price)
+                self.db.query(
+                    MarketPrice.listing_id,
+                    MarketPrice.price_date,
+                    MarketPrice.close_price,
+                    DataSource.source_code,
+                )
                 .join(
                     max_date_subq,
                     (MarketPrice.listing_id == max_date_subq.c.listing_id)
                     & (MarketPrice.price_date == max_date_subq.c.max_date),
                 )
+                .outerjoin(
+                    DataSource,
+                    MarketPrice.data_source_id == DataSource.data_source_id,
+                )
                 .all()
             )
-            for lid, p_date, p_close in latest_rows:
-                latest_price_map[lid] = (p_date, float(p_close) if p_close is not None else None)
+            for lid, p_date, p_close, src_code in latest_rows:
+                prio = data_source_priority(src_code)
+                prev = latest_price_map.get(lid)
+                if prev is None or prio < prev[3]:
+                    latest_price_map[lid] = (
+                        p_date,
+                        float(p_close) if p_close is not None else None,
+                        src_code or "unknown",
+                        prio,
+                    )
         except Exception:
             latest_price_map = {}
 
@@ -254,7 +359,14 @@ class CandidateUniverseSelector:
             industry_name = "Diversified"
 
             if company and company.industries:
-                ind = company.industries[0].industry
+                active_cis = sorted(
+                    company.industries,
+                    key=lambda ci: (
+                        0 if ci.effective_to is None else 1,
+                        0 if (ci.industry and ci.industry.sector and ci.industry.sector.sector_code != "GENERAL") else 1,
+                    ),
+                )
+                ind = active_cis[0].industry
                 if ind:
                     industry_name = ind.industry_name
                     if ind.sector:
@@ -265,13 +377,32 @@ class CandidateUniverseSelector:
                 _record_exclusion(sec_id, sym, "USER_EXCLUDED_SECTOR", sector_name, "excluded_by_investor_policy")
                 continue
 
-            if allow_only_sectors and (sector_code.upper() not in allow_only_sectors and sector_name.upper() not in allow_only_sectors):
-                _record_exclusion(sec_id, sym, "OUTSIDE_ALLOWED_SECTORS", sector_name, "strict_include_only_allowlist")
+            matched_theme = _match_thematic_exclusions(excluded_sectors, sym, sec.security_name, industry_name, sector_code)
+            if matched_theme:
+                _record_exclusion(sec_id, sym, "USER_EXCLUDED_THEME", matched_theme, "excluded_by_investor_policy")
                 continue
 
+            # Handle strict include-only sectors (supporting Renewable & Clean Energy separately from Oil/Gas)
+            if allow_only_sectors:
+                wants_only_renewable = (
+                    "RENEWABLE & CLEAN ENERGY" in allow_only_sectors
+                    and not (allow_only_sectors & {"ENERGY", "ENERGY & PETROCHEMICALS", "FINANCIALS", "TECH", "HEALTH", "FMCG"})
+                )
+                if wants_only_renewable and sym not in RENEWABLE_CLEAN_ENERGY_SYMBOLS and not any(
+                    k in f"{sec.security_name} {industry_name}".lower() for k in ("solar", "wind", "hydro", "renewable", "green energy")
+                ):
+                    _record_exclusion(sec_id, sym, "OUTSIDE_ALLOWED_SECTORS", sector_name, "strict_renewable_only_allowlist")
+                    continue
+                if not wants_only_renewable and (sector_code.upper() not in allow_only_sectors and sector_name.upper() not in allow_only_sectors):
+                    _record_exclusion(sec_id, sym, "OUTSIDE_ALLOWED_SECTORS", sector_name, "strict_include_only_allowlist")
+                    continue
+
             # Verify market price freshness and existence (use batch lookup when populated)
+            price_data_source = "unknown"
+            price_is_simulated = False
             if listing.listing_id in latest_price_map:
-                price_date, latest_price = latest_price_map[listing.listing_id]
+                price_date, latest_price, price_data_source, _prio = latest_price_map[listing.listing_id]
+                price_is_simulated = (_prio == 2)
                 if latest_price is None or latest_price <= 0:
                     is_fresh, reason = False, "No valid close price in DB"
                 else:
@@ -335,6 +466,8 @@ class CandidateUniverseSelector:
                 "avg_daily_volume": round(listing_vol, 0),
                 "avg_daily_turnover": round(daily_turnover, 2),
                 "liquidity_tier": liq_tier,
+                "price_data_source": price_data_source,
+                "price_is_simulated": price_is_simulated,
             })
 
         self.last_eligible_count = len(candidates)
