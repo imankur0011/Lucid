@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Multi-step configuration wizard for historical basket (Mode A) and point-in-time (Mode B) backtests.
+ * Supports importing Lucid portfolios, manual stock search, CSV upload, preflight checks, and execution.
+ */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BacktestHoldingItem,
@@ -27,6 +31,7 @@ interface BacktestConfigWizardProps {
   onCompleted: (backtestId: string) => void;
 }
 
+/** Collects holdings, dates, rebalancing, cost, and benchmark settings to validate and launch a backtest run. */
 export function BacktestConfigWizard({
   preloadPortfolio,
   duplicateConfig,
@@ -90,6 +95,7 @@ export function BacktestConfigWizard({
   const [runProgressMsg, setRunProgressMsg] = useState<string>("");
   const [runError, setRunError] = useState<string | null>(null);
 
+  // Fetches saved portfolios and backtest readiness metadata when the wizard opens.
   const loadInitialConfig = useCallback(async (isActive?: () => boolean) => {
     const withTransientRetry = async <T,>(fn: () => Promise<T>, maxRetries = 2): Promise<T> => {
       let lastErr: unknown;
@@ -206,11 +212,13 @@ export function BacktestConfigWizard({
     };
   }, [loadInitialConfig]);
 
+  // Looks up the currently selected saved portfolio from the loaded list.
   const currentSelectedPortfolio = useMemo(
     () => importSources.find((p) => p.portfolio_id === selectedPortfolioId) || null,
     [importSources, selectedPortfolioId],
   );
 
+  /** Switches the selected Lucid portfolio and loads its latest version's holdings into the wizard. */
   const handleSelectPortfolio = (pid: string) => {
     setSelectedPortfolioId(pid);
     const port = importSources.find((p) => p.portfolio_id === pid);
@@ -223,6 +231,7 @@ export function BacktestConfigWizard({
     }
   };
 
+  /** Loads holdings from the chosen historical version of the currently selected portfolio. */
   const handleSelectVersion = (vid: string) => {
     setSelectedVersionId(vid);
     const v = currentSelectedPortfolio?.versions.find((x) => x.portfolio_version_id === vid);
@@ -233,6 +242,7 @@ export function BacktestConfigWizard({
     }
   };
 
+  /** Queries NSE/BSE security master matches for the current manual stock search term. */
   const handleSearchStock = async () => {
     const q = searchQuery.trim();
     if (!q) return;
@@ -251,6 +261,7 @@ export function BacktestConfigWizard({
     }
   };
 
+  /** Validates a selected stock candidate via the backend and appends it to the basket if eligible. */
   const handleAddManualStock = async (cand: SecuritySearchCandidate) => {
     setImportError(null);
     const nextList = [
@@ -295,6 +306,7 @@ export function BacktestConfigWizard({
     }
   };
 
+  /** Uploads a holdings CSV file for server validation and adopts any valid rows into the staged basket. */
   const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -313,6 +325,7 @@ export function BacktestConfigWizard({
     }
   };
 
+  // Normalizes displayed holding weights according to Lucid, equal, or custom weighting.
   const normalizedDisplayHoldings = useMemo(() => {
     const cashNum = Math.max(0, Math.min(99, Number(cashReservePct) || 0));
     const investable = 100 - cashNum;
@@ -323,6 +336,7 @@ export function BacktestConfigWizard({
     return holdings;
   }, [holdings, allocationMethod, cashReservePct]);
 
+  // Sums the displayed holding weights so the UI can validate they total 100%.
   const totalWeightsPct = useMemo(
     () => normalizedDisplayHoldings.reduce((acc, h) => acc + Number(h.weight_pct || 0), 0),
     [normalizedDisplayHoldings],
@@ -330,6 +344,7 @@ export function BacktestConfigWizard({
   const cashNum = Math.max(0, Math.min(99, Number(cashReservePct) || 0));
   const combinedTotal = totalWeightsPct + (allocationMethod === "custom" ? cashNum : 0);
 
+  /** Runs backend coverage and TRI benchmark preflight checks for the current basket and date range. */
   const handleRunPreflight = async () => {
     if (normalizedDisplayHoldings.length === 0) return;
     setPreflightLoading(true);
@@ -361,6 +376,7 @@ export function BacktestConfigWizard({
 
   const isModeBUniverse = backtestMode === "MODE_B_POINT_IN_TIME" && pitUniverseCode !== "CUSTOM_BASKET";
 
+  /** Updates the Mode B point-in-time universe selection and refreshes eligible metadata bounds. */
   const handlePitUniverseChange = async (nextCode: string) => {
     setPitUniverseCode(nextCode);
     try {
@@ -371,6 +387,7 @@ export function BacktestConfigWizard({
     }
   };
 
+  /** Validates form inputs, submits the backtest run payload to the API, and polls until completion. */
   const handleExecuteBacktest = async () => {
     setRunError(null);
     const capNum = Number(initialCapital);

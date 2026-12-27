@@ -49,6 +49,7 @@ def build_synthetic_cas_pdf(lines):
 
 @pytest.fixture
 def client():
+    """Yields a FastAPI TestClient authenticated as the first database user."""
     db = SessionLocal()
     user = db.query(AppUser).first()
     app.dependency_overrides[get_current_user] = lambda: user
@@ -118,6 +119,7 @@ def test_upload_cas_pdf_rejects_invalid_and_password_errors(client, monkeypatch)
 
     # 2. Password-protected PDF simulation -> 422 actionable error
     def _mock_encrypted(*args, **kwargs):
+        """Simulates a password-protected CAS PDF by raising CasPasswordRequiredError."""
         raise CasPasswordRequiredError("This CAS PDF is password-protected (PAN/DOB). Please supply password.")
 
     monkeypatch.setattr("backend.api.v1.diagnosis.parse_cas_pdf_holdings", _mock_encrypted)

@@ -1,7 +1,12 @@
+/**
+ * Playwright E2E spec covering portfolio backtesting against Nifty 50 TRI and Nifty 500 TRI benchmarks.
+ * Validates preflight checks, historical simulations, charts, exports, and run management.
+ */
 import { test, expect, type Page } from '@playwright/test';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api/v1';
 
+/** Registers an isolated investor account, injects its JWT, and completes onboarding to create a portfolio. */
 async function registerFreshInvestorAndGeneratePortfolio(page: Page, emailPrefix: string): Promise<{ token: string; email: string }> {
   const uniqueEmail = `${emailPrefix}_${Date.now()}_${Math.floor(Math.random() * 10000)}@lucid.local`;
   const password = 'LucidE2EPassword!2026';
@@ -112,6 +117,7 @@ test.describe.serial('Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark
     expect(fullLucidVal).toContain('₹');
     expect(fullLucidRet).toMatch(/₹.*%/);
 
+    // Parses the starting or ending Y coordinate from an SVG path string.
     const parseSvgEndpointY = (d: string | null, which: 'start' | 'end'): number => {
       expect(d).toBeTruthy();
       const cmds = (d || '').trim().split(/\s+/);

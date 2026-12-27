@@ -1,3 +1,7 @@
+/**
+ * Playwright end-to-end test configuration for the Lucid frontend.
+ * Wires isolated DB setup/teardown hooks, Chromium project defaults, and Next.js server startup.
+ */
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({

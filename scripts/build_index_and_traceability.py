@@ -12,6 +12,7 @@ ROOT_DIR = Path('/Users/ankur/Documents/MajorProject/app')
 sys.path.insert(0, str(ROOT_DIR))
 
 def build_index_and_matrix():
+    """Write `DESIGN_DOCUMENTATION_INDEX.md` and `DESIGN_TRACEABILITY_MATRIX.md` indexing Lucid's design suite."""
     print("Building updated DESIGN_DOCUMENTATION_INDEX.md...")
     index_file = ROOT_DIR / "DESIGN_DOCUMENTATION_INDEX.md"
     matrix_file = ROOT_DIR / "DESIGN_TRACEABILITY_MATRIX.md"

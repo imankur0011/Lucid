@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Demat portfolio diagnosis view supporting manual table entry, CSV/CAS PDF upload, pasted text,
+ * and preset baskets, followed by drift scoring and AI rebalancing copilot access.
+ */
 import React, { useState, useRef, useEffect } from "react";
 import {
   DiagnosisResult,
@@ -49,6 +53,7 @@ interface DiagnosisViewProps {
 
 type ImportTab = "table" | "csv" | "paste" | "presets";
 
+/** Renders the multi-mode external holdings importer and diagnostic rebalancing summary interface. */
 export function DiagnosisView({
   holdingsInput,
   setHoldingsInput,
@@ -165,11 +170,13 @@ export function DiagnosisView({
     ]);
   };
 
+  /** Removes a row from the manual holdings entry table while keeping at least one row. */
   const handleRemoveManualRow = (id: string) => {
     if (manualRows.length <= 1) return;
     setManualRows(manualRows.filter((r) => r.id !== id));
   };
 
+  /** Updates a single field value on the matching row of the manual holdings table. */
   const handleUpdateManualRow = (id: string, field: keyof ManualRow, value: string) => {
     setManualRows(
       manualRows.map((r) => (r.id === id ? { ...r, [field]: value } : r))

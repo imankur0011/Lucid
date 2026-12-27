@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Comprehensive backtest results dashboard displaying KPIs, charts, risk ratios, transaction costs,
+ * rebalancing snapshots, trade ledger filters, and downloadable PDF/CSV exports.
+ */
 import React, { useState } from "react";
 import {
   BacktestEquityPointItem,
@@ -147,6 +151,7 @@ const METRIC_DEFINITIONS: Record<string, MetricDefinition> = {
   },
 };
 
+/** Converts a metric display label into a lowercase hyphenated slug for DOM ids and test selectors. */
 function slugMetricName(name: string): string {
   return name
     .toLowerCase()
@@ -154,17 +159,20 @@ function slugMetricName(name: string): string {
     .replace(/(^-|-$)/g, "");
 }
 
+/** Formats a nullable numeric amount as rounded Indian Rupees (or em-dash when unavailable). */
 function fmtInr(val: number | null | undefined): string {
   if (val === null || val === undefined || Number.isNaN(val)) return "—";
   return `₹${Math.round(val).toLocaleString("en-IN")}`;
 }
 
+/** Formats a nullable percentage with explicit +/- sign and two decimals (or "Unavailable"). */
 function fmtPct(val: number | null | undefined): string {
   if (val === null || val === undefined || Number.isNaN(val))
     return "Unavailable";
   return `${val >= 0 ? "+" : ""}${val.toFixed(2)}%`;
 }
 
+/** Renders full empirical backtest outputs, benchmark comparisons, interactive charts, and export actions. */
 export function BacktestResultsDashboard({
   results,
   equityPoints,

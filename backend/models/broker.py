@@ -29,6 +29,8 @@ from backend.database.base import Base
 
 
 class BrokerProvider(Base):
+    """Stores supported external brokerage provider definitions and status in the `broker_providers` table."""
+
     __tablename__ = "broker_providers"
 
     broker_provider_id: Mapped[uuid.UUID] = mapped_column(
@@ -46,6 +48,8 @@ class BrokerProvider(Base):
 
 
 class UserBrokerAccount(Base):
+    """Stores a user's linked broker account metadata, permissions, and connection status in the `user_broker_accounts` table."""
+
     __tablename__ = "user_broker_accounts"
 
     user_broker_account_id: Mapped[uuid.UUID] = mapped_column(
@@ -90,6 +94,8 @@ class UserBrokerAccount(Base):
 
 
 class BrokerOrder(Base):
+    """Stores buy/sell orders submitted through a linked broker account and their lifecycle status in the `broker_orders` table."""
+
     __tablename__ = "broker_orders"
 
     broker_order_id: Mapped[uuid.UUID] = mapped_column(
@@ -148,6 +154,8 @@ class BrokerOrder(Base):
 
 
 class BrokerOrderEvent(Base):
+    """Stores timestamped status updates and provider payloads for broker orders in the `broker_order_events` table."""
+
     __tablename__ = "broker_order_events"
 
     broker_order_event_id: Mapped[uuid.UUID] = mapped_column(
@@ -175,6 +183,8 @@ class BrokerOrderEvent(Base):
 
 
 class BrokerExecution(Base):
+    """Stores confirmed partial or full fill executions, prices, and fees for broker orders in the `broker_executions` table."""
+
     __tablename__ = "broker_executions"
 
     broker_execution_id: Mapped[uuid.UUID] = mapped_column(
@@ -202,6 +212,8 @@ class BrokerExecution(Base):
 
 
 class PortfolioPerformanceSnapshot(Base):
+    """Stores periodic valuation and return snapshots for a portfolio version in the `portfolio_performance_snapshots` table."""
+
     __tablename__ = "portfolio_performance_snapshots"
 
     performance_snapshot_id: Mapped[uuid.UUID] = mapped_column(

@@ -31,6 +31,7 @@ _ALLOWED_LOCAL_TEST_HOSTS = {"127.0.0.1", "localhost", "::1", "postgres", "db"}
 
 
 def _read_dotenv(dotenv_path: Path) -> dict[str, str]:
+    """Parses key-value pairs from a local .env file while ignoring comments and blank lines."""
     values: dict[str, str] = {}
     if not dotenv_path.is_file():
         return values
@@ -77,6 +78,7 @@ def validate_safe_test_database_url(raw_url: str, app_env: str = "development") 
 
 
 def _configure_isolated_test_environment() -> tuple[str, bool]:
+    """Points environment variables at a validated isolated test database and flags whether pytest manages it."""
     dotenv = _read_dotenv(ROOT_DIR / ".env")
     app_env = os.environ.get("APP_ENV") or dotenv.get("APP_ENV") or "development"
     explicit_url = os.environ.get("DATABASE_URL")
@@ -120,6 +122,7 @@ validate_safe_test_database_url(str(db_session_mod.engine.url), app_env=settings
 
 
 def _create_fresh_database(db_name: str) -> None:
+    """Terminates active connections and recreates a clean PostgreSQL database for isolated testing."""
     conn = psycopg2.connect(
         dbname="postgres",
         user=settings.postgres_user,
@@ -141,6 +144,7 @@ def _create_fresh_database(db_name: str) -> None:
 
 
 def _drop_database(db_name: str) -> None:
+    """Drops the managed disposable test database after closing any remaining connections."""
     if db_name != ISOLATED_TEST_DB_NAME:
         return
     conn = psycopg2.connect(
@@ -163,6 +167,7 @@ def _drop_database(db_name: str) -> None:
 
 
 def _migrate_and_seed_isolated_db() -> None:
+    """Runs Alembic migrations and seeds reference, demo user, macro, and market universe data into the test DB."""
     from alembic import command
     from alembic.config import Config
     from database.seed_reference_data import seed_development_user

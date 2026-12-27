@@ -241,7 +241,7 @@ app.include_router(api_v1_router)
 
 @app.get("/")
 def root():
-    """Root health check endpoint."""
+    """Returns a basic status payload confirming the Lucid FastAPI server is running."""
     return {
         "status": "healthy",
         "service": "Major Project API",

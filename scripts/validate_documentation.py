@@ -22,6 +22,7 @@ WARN = "⚠️  WARN"
 
 
 def check_required_documents():
+    """Verify all required root, mirrored `docs/design/`, and exported PDF design documents exist and are non-empty."""
     print("\n[1/7] Checking 7 Core Design Documents & Suite Deliverables...")
     required_docs = [
         # Root Primary Documents
@@ -82,6 +83,7 @@ def check_required_documents():
 
 
 def check_diagram_assets():
+    """Verify architecture, methodology, data-flow, and API diagram `.mmd`, `.svg`, and `.png` files exist and are non-empty."""
     print("\n[2/7] Checking Visual Architecture, Methodology & API Diagram Assets...")
     diagrams = [
         "SYSTEM_ARCHITECTURE.mmd",
@@ -122,6 +124,7 @@ def check_diagram_assets():
 
 
 def check_database_model_consistency():
+    """Assert that SQLAlchemy `Base.metadata.tables` matches the expected 71 domain application tables."""
     print("\n[3/7] Verifying Database Schema & Table Count Consistency...")
     try:
         from backend.models import Base
@@ -138,6 +141,7 @@ def check_database_model_consistency():
 
 
 def check_no_active_unused_infrastructure():
+    """Ensure retired infrastructure (Neo4j, Redis, Celery, FAISS) is absent from config, requirements, and `.env.example`."""
     print("\n[4/7] Verifying Clean Architecture (Exclusion of Unused Infrastructure)...")
     config_file = ROOT_DIR / "backend" / "config.py"
     req_file = ROOT_DIR / "backend" / "requirements.txt"
@@ -169,6 +173,7 @@ def check_no_active_unused_infrastructure():
 
 
 def check_auth_and_llm_decisions():
+    """Verify Argon2id password hashing behavior and canonical default Gemini model and thinking-level settings."""
     print("\n[5/7] Verifying Canonical Security & LLM Model Decisions...")
     try:
         from backend.api.v1.auth import hash_password, verify_password
@@ -196,6 +201,7 @@ def check_auth_and_llm_decisions():
 
 
 def check_openapi_endpoint_coverage():
+    """Verify FastAPI compiles the expected 112 OpenAPI paths and exposes all core documented routes."""
     print("\n[6/7] Verifying OpenAPI Endpoint Compilation & Documentation...")
     try:
         from backend.main import app
@@ -245,6 +251,7 @@ def check_openapi_endpoint_coverage():
 
 
 def check_relative_markdown_links():
+    """Scan top-level and `docs/` markdown files for broken relative file links, logging warnings without failing."""
     print("\n[7/7] Checking Internal Relative Markdown Links...")
     md_files = list(ROOT_DIR.glob("*.md")) + list((ROOT_DIR / "docs").glob("*.md")) + list((ROOT_DIR / "docs" / "design").glob("*.md"))
     broken_links = []
@@ -271,6 +278,7 @@ def check_relative_markdown_links():
 
 
 def check_launcher_and_lifecycle_scripts():
+    """Verify required shell, PowerShell, and DB init scripts exist and that `.sh` launchers are executable."""
     print("\n[8/8] Verifying Automated Launcher & Lifecycle Scripts...")
     required_scripts = [
         "start_lucid.sh",
@@ -304,6 +312,7 @@ def check_launcher_and_lifecycle_scripts():
 
 
 def main():
+    """Execute all documentation, schema, security, OpenAPI, link, and script checks and exit non-zero on failure."""
     print("=" * 70)
     print("  LUCID — REPOSITORY-WIDE CONSISTENCY & DOCUMENTATION VALIDATOR")
     print("=" * 70)

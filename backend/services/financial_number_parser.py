@@ -61,6 +61,7 @@ FRACTION_WORDS: Dict[str, float] = {
 }
 
 class SemanticUnit(str, Enum):
+    """Measurement units assigned to parsed numeric expressions."""
     INR = "INR"
     PERCENT = "PERCENT"
     SHARES = "SHARES"
@@ -71,6 +72,7 @@ class SemanticUnit(str, Enum):
     UNKNOWN = "UNKNOWN"
 
 class SemanticType(str, Enum):
+    """Domain categories classifying the meaning of a parsed numeric value."""
     MONETARY_AMOUNT = "MONETARY_AMOUNT"
     PERCENTAGE = "PERCENTAGE"
     SHARE_QUANTITY = "SHARE_QUANTITY"
@@ -79,6 +81,7 @@ class SemanticType(str, Enum):
     GENERIC_NUMBER = "GENERIC_NUMBER"
 
 class ComparisonOperator(str, Enum):
+    """Comparison or delta operators extracted alongside a parsed numeric constraint."""
     EQ = "EQ"               # Exact value
     LTE = "LTE"             # Not more than / at most / maximum / capped at
     GTE = "GTE"             # At least / minimum of / not less than
@@ -91,6 +94,7 @@ class ComparisonOperator(str, Enum):
 
 
 class ParsedNumericValue(BaseModel):
+    """Structured representation of a parsed financial number with unit, operator, range, and confidence."""
     raw_text: str
     normalized_value: float
     unit: SemanticUnit = SemanticUnit.UNKNOWN

@@ -1,3 +1,7 @@
+/**
+ * Next.js configuration for the Lucid frontend application.
+ * Enables cache components, partial prefetching, and Tailwind CSS processing under Turbopack.
+ */
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {

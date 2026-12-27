@@ -34,6 +34,7 @@ from backend.services.news_risk_monitor import classify_article_risk, scan_corpo
 
 @pytest.fixture
 def db_and_client():
+    """Yields a database session, the first user, and an authenticated TestClient."""
     db = SessionLocal()
     user = db.query(AppUser).first()
     app.dependency_overrides[get_current_user] = lambda: user
@@ -45,6 +46,7 @@ def db_and_client():
 
 
 def _get_or_create_test_portfolio(db, user_id):
+    """Returns an active portfolio with selected holdings for the user, creating one via the API if missing."""
     ports = (
         db.query(InvestorPortfolio)
         .filter(InvestorPortfolio.user_id == user_id, InvestorPortfolio.portfolio_status == "active")

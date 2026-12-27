@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Strategy baseline comparison view plotting the SLSQP mean-variance optimizer against 1/N equal-weight
+ * and NIFTY 50 index equity curves across risk tiers.
+ */
 import React from "react";
 import { BenchmarkComparison } from "../lib/api";
 import { IconTrendingUp, IconShield, IconCheck } from "./icons";
@@ -19,6 +23,7 @@ const RISK_OPTIONS = [
   { id: "aggressive", label: "Aggressive" },
 ];
 
+/** Displays quantitative benchmark metrics, SVG equity curves, and risk-category switcher controls. */
 export function BenchmarksView({
   benchmarkData,
   selectedRiskCategory,
@@ -49,6 +54,7 @@ export function BenchmarksView({
   const maxVal = allCurveVals.length > 0 ? Math.max(...allCurveVals) * 1.01 : 100;
   const valRange = Math.max(1, maxVal - minVal);
 
+  /** Converts a series of curve points into an SVG polyline coordinate string scaled to plot bounds. */
   const buildPolyline = (pts: Array<{ value: number }>) => {
     if (pts.length < 2) return "";
     return pts

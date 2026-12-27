@@ -153,6 +153,7 @@ def _parse_entry_published_at(entry: Any) -> datetime:
 
 
 def _normalize_company_phrase(name: str) -> str:
+    """Lowercase a company name and strip common corporate suffixes so news text matches cleanly."""
     cleaned = re.sub(
         r"\b(limited|ltd\.?|industries|ind\.?|india|corp\.?|corporation|enterprises?|services?|company|co\.?|the)\b",
         " ",
@@ -164,6 +165,7 @@ def _normalize_company_phrase(name: str) -> str:
 def _build_symbol_matcher(
     listings: List[InstrumentListing],
 ) -> Tuple[Dict[str, InstrumentListing], Dict[str, InstrumentListing]]:
+    """Build uppercase ticker and normalized company-name lookup maps (names >= 6 chars) for article matching."""
     symbol_map: Dict[str, InstrumentListing] = {}
     name_map: Dict[str, InstrumentListing] = {}
     for l in listings:

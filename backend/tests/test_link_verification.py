@@ -31,6 +31,7 @@ client = TestClient(app)
 
 
 def test_clean_equity_symbol():
+    """Verifies equity symbol cleaning strips exchange suffixes, whitespace, and lowercasing."""
     assert clean_equity_symbol("RELIANCE.NS") == "RELIANCE"
     assert clean_equity_symbol("tcs.bo") == "TCS"
     assert clean_equity_symbol("  infy  ") == "INFY"
@@ -38,12 +39,14 @@ def test_clean_equity_symbol():
 
 
 def test_canonical_nse_url_builder():
+    """Verifies the canonical NSE announcements URL matches the expected corporate-filings format."""
     url = get_canonical_nse_announcements_url("RELIANCE")
     assert url == "https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=RELIANCE"
     assert "StockPrcStk" not in url
 
 
 def test_canonical_bse_url_builder():
+    """Verifies BSE URL generation uses verified scrip codes and falls back to the general announcements page."""
     # With verified scrip code
     bse_url = get_canonical_bse_announcements_url("TCS", "532540")
     assert bse_url == "https://www.bseindia.com/stock-share-price/tcs/532540/corp-announcements/"
@@ -55,6 +58,7 @@ def test_canonical_bse_url_builder():
 
 
 def test_resolve_stock_filings_structure():
+    """Verifies filing resolution for TCS returns verified BSE metadata and canonical exchange URLs."""
     filings = resolve_stock_filings("TCS")
     assert filings["symbol"] == "TCS"
     assert filings["bse_code"] == "532540"
@@ -66,6 +70,7 @@ def test_resolve_stock_filings_structure():
 
 
 def test_resolve_stock_filings_unlisted_fallback():
+    """Verifies filing resolution falls back to NSE for symbols without a verified BSE mapping."""
     filings = resolve_stock_filings("NEWCO_UNLISTED_SYM")
     assert filings["symbol"] == "NEWCO_UNLISTED_SYM"
     assert filings["is_bse_verified"] is False
@@ -74,6 +79,7 @@ def test_resolve_stock_filings_unlisted_fallback():
 
 
 def test_all_72_verified_stocks_generate_clean_filing_descriptors():
+    """Verifies every verified stock produces an HTTPS filing URL and numeric BSE scrip code."""
     for sym in VERIFIED_STOCKS.keys():
         desc = resolve_stock_filings(sym)
         assert desc["symbol"] == sym
@@ -83,12 +89,14 @@ def test_all_72_verified_stocks_generate_clean_filing_descriptors():
 
 
 def test_link_verifier_invalid_scheme():
+    """Verifies the link verifier marks non-HTTP schemes like ftp:// as broken."""
     res = link_verifier.verify_url("ftp://example.com/file")
     assert res.status == LinkStatus.BROKEN
     assert "Invalid URL scheme" in res.error_message
 
 
 def test_link_verifier_dead_domain():
+    """Verifies the link verifier marks unreachable domains as broken."""
     res = link_verifier.verify_url("https://this-is-a-completely-non-existent-subdomain-123456.gov.in")
     assert res.status == LinkStatus.BROKEN
 
@@ -114,6 +122,7 @@ def test_rejection_rationale_has_verified_provenance_link():
 
 
 def test_api_links_filings_endpoint():
+    """Verifies the filings links endpoint returns canonical BSE URL and verification status for INFY."""
     resp = client.get("/api/v1/links/filings/INFY")
     assert resp.status_code == 200
     data = resp.json()
@@ -124,6 +133,7 @@ def test_api_links_filings_endpoint():
 
 
 def test_api_links_regulatory_endpoint():
+    """Verifies the regulatory links endpoint lists core SEBI and SMART ODR portals."""
     resp = client.get("/api/v1/links/regulatory")
     assert resp.status_code == 200
     data = resp.json()

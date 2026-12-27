@@ -348,6 +348,7 @@ def collect_active_listings_for_sync(
 
 
 def _to_clean_float(val: Any) -> Optional[float]:
+    """Convert a scalar or pandas Series element to a finite float, returning None if missing or non-finite."""
     if val is None:
         return None
     if hasattr(val, "iloc"):
@@ -364,6 +365,7 @@ def _to_clean_float(val: Any) -> Optional[float]:
 
 
 def _extract_bars_from_frame(yf_ticker: str, frame: Any) -> List[Dict[str, Any]]:
+    """Extract normalized daily OHLCV dicts from a yfinance DataFrame, enforcing OHLC check invariants after rounding."""
     if frame is None or getattr(frame, "empty", True):
         return []
     if "Close" not in frame.columns:
@@ -462,6 +464,7 @@ def _download_yahoo_batch(
 
 
 def _refresh_benchmark_tri_safe(db: Session, end_date: date) -> str:
+    """Refresh trailing 14-day Nifty 50/500 TRI series without failing the main stock price sync on errors."""
     try:
         res = fetch_and_cache_benchmark_tri(
             db,
@@ -849,6 +852,7 @@ class BackgroundMarketDataScheduler:
     """Asynchronous background cron/scheduler refreshing NSE & BSE market prices."""
 
     def __init__(self, interval_seconds: Optional[int] = None, startup_delay_seconds: float = 2.0):
+        """Configure the periodic price-sync interval and initial startup delay before the first run."""
         self.interval_seconds = interval_seconds or settings.market_data_sync_interval_seconds
         self.startup_delay_seconds = startup_delay_seconds
         self._task: Optional[asyncio.Task] = None
@@ -856,6 +860,7 @@ class BackgroundMarketDataScheduler:
 
     @staticmethod
     def _run_cycle_sync() -> Dict[str, Any]:
+        """Run one price-sync cycle inside a worker-owned DB session and optionally refresh up to 25 company fundamentals."""
         db = SessionLocal()
         try:
             summary = run_market_data_sync_cycle(db, force_run=False)
@@ -885,6 +890,7 @@ class BackgroundMarketDataScheduler:
                 logger.warning(f"Failed to close market-data scheduler DB session cleanly: {close_exc}")
 
     async def _run_loop(self):
+        """Sleep for the startup delay, then execute sync cycles in a worker thread on each interval until stopped."""
         logger.info(
             f"Background market-data sync scheduler started (interval={self.interval_seconds}s, "
             f"EOD cutoff={settings.market_data_sync_eod_hour_ist:02d}:{settings.market_data_sync_eod_minute_ist:02d} IST)."
@@ -917,6 +923,7 @@ class BackgroundMarketDataScheduler:
                 break
 
     def start(self):
+        """Start the background asyncio task if an event loop is running and the scheduler is not already active."""
         if not self._running:
             self._running = True
             try:
@@ -927,6 +934,7 @@ class BackgroundMarketDataScheduler:
             logger.info("Background market-data sync scheduler launched.")
 
     def stop(self):
+        """Mark the scheduler stopped and cancel its running asyncio background task."""
         if self._running:
             self._running = False
             if self._task:
@@ -934,4 +942,5 @@ class BackgroundMarketDataScheduler:
             logger.info("Background market-data sync scheduler stopped.")
 
     def is_running(self) -> bool:
+        """Return True while the background market-data scheduler is marked active."""
         return self._running

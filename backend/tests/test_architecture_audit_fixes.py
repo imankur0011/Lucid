@@ -64,6 +64,7 @@ from backend.services.llm_governance import llm_governance
 
 
 def _make_user_and_headers(prefix: str = "arch"):
+    """Creates an isolated test user with a default profile and returns its ID, email, and auth headers."""
     uid = uuid.uuid4()
     email = f"{prefix}_{uid.hex[:8]}@lucid.test"
     db = SessionLocal()
@@ -96,6 +97,7 @@ def _make_user_and_headers(prefix: str = "arch"):
 
 
 def test_prompt_registry_completeness_escaping_and_sanitization():
+    """Verifies all eight prompts are registered with metadata, XML tags are escaped, and guarantee claims are stripped."""
     expected_keys = {
         "macro_analyst",
         "market_analyst",
@@ -133,6 +135,7 @@ def test_prompt_registry_completeness_escaping_and_sanitization():
 
 
 def test_nlp_chunk_splitter_no_duplication_on_long_sentence():
+    """Verifies splitting text with a long trailing sentence does not duplicate the earlier prefix chunk."""
     short_prefix = "First concise sentence about goals."
     long_tail = " ".join(["and I want diversified growth across companies"] * 80)
     full = f"{short_prefix} {long_tail}"
@@ -144,6 +147,7 @@ def test_nlp_chunk_splitter_no_duplication_on_long_sentence():
 
 
 def test_llm_governance_per_user_quota_and_sync():
+    """Verifies LLM governance syncs settings and enforces daily per-user request limits independently per account."""
     llm_governance.reset()
     try:
         mock_cfg = MagicMock(
@@ -176,6 +180,7 @@ def test_llm_governance_per_user_quota_and_sync():
 
 
 def test_rate_limit_rules_and_chat_length_guards():
+    """Verifies sensitive routes are rate-limited and oversized chat payloads are rejected with HTTP 422."""
     mw = InMemoryRateLimiterMiddleware(app=app, enabled=False)
     rule_paths = {(m, p) for m, p, _, _ in mw.rules}
     assert ("POST", "/api/v1/profile/extract-from-text") in rule_paths
@@ -191,6 +196,7 @@ def test_rate_limit_rules_and_chat_length_guards():
 
 
 def test_cross_tenant_explanations_idor_blocked_and_scheduler_admin_guard():
+    """Verifies cross-tenant explanation requests return 404 and non-admin scheduler calls return 403 in production."""
     uid_a, _, hdrs_a = _make_user_and_headers("idor_a")
     uid_b, _, hdrs_b = _make_user_and_headers("idor_b")
 
@@ -219,6 +225,7 @@ def test_cross_tenant_explanations_idor_blocked_and_scheduler_admin_guard():
             db.flush()
 
         def _make_port(owner_uid):
+            """Creates a minimal owned portfolio and generation request fixture inside the test DB."""
             p = InvestorPortfolio(portfolio_id=uuid.uuid4(), user_id=owner_uid, portfolio_name="P", portfolio_status="active")
             db.add(p)
             db.flush()
@@ -285,6 +292,7 @@ def test_cross_tenant_explanations_idor_blocked_and_scheduler_admin_guard():
 
 
 def test_agent_grounding_strategist_output_critic_bounds_and_moderator_caps():
+    """Verifies agent prompts carry real data, critic bounds and rework stops work, optimizer label is accurate, and moderator reflects effective caps."""
     candidates = [
         {"security_id": str(uuid.uuid4()), "listing_id": str(uuid.uuid4()), "symbol": "TCS", "security_name": "TCS", "sector_name": "Information Technology", "latest_price": 3500.0, "alpha_score": 0.85, "fundamental_factors": {"roe": 0.45, "pe": 28.0, "debt_to_equity": 0.05, "beta": 0.78, "dividend_yield": 0.015, "three_year_cagr": 0.14}},
         {"security_id": str(uuid.uuid4()), "listing_id": str(uuid.uuid4()), "symbol": "HDFCBANK", "security_name": "HDFC Bank", "sector_name": "Financial Services", "latest_price": 1700.0, "alpha_score": 0.82, "fundamental_factors": {"roe": 0.17, "pe": 18.0, "debt_to_equity": 0.0, "beta": 1.05, "dividend_yield": 0.012, "three_year_cagr": 0.16}},
@@ -298,6 +306,7 @@ def test_agent_grounding_strategist_output_critic_bounds_and_moderator_caps():
     captured = {}
 
     def fake_invoke(sys_p, user_p, **kwargs):
+        """Captures prompt inputs passed to each agent node and returns a deterministic mock reply."""
         captured[kwargs["node_name"]] = (sys_p, user_p)
         return f"Grounded qualitative analysis for {kwargs['node_name']} based on supplied ratios.", None, "gemini-mock"
 
@@ -373,6 +382,7 @@ def test_agent_grounding_strategist_output_critic_bounds_and_moderator_caps():
 
 
 def test_mode_b_target_weight_key_fix_and_risk_knowledge_separation():
+    """Verifies Mode B uses target_weight_pct instead of equal weights and risk scoring isolates knowledge from tolerance."""
     import pandas as pd
     from backend.portfolio_engine.mode_b_strategy import compute_mode_b_weights_as_of
     from backend.api.v1.risk_assessments import calculate_risk_scores
@@ -442,6 +452,7 @@ def test_mode_b_target_weight_key_fix_and_risk_knowledge_separation():
 
 
 def test_conversational_copilot_escapes_sanitizes_and_dynamic_followup():
+    """Verifies conversational copilot escapes untrusted XML tags, strips guarantee claims, and references held symbols in follow-ups."""
     sess = ConversationSession(user_id="u-chat", session_id="s-chat")
     fake_llm = MagicMock()
     fake_resp = MagicMock()

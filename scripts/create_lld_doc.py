@@ -14,6 +14,7 @@ from backend.models import Base
 from backend.main import app
 
 def generate_lld():
+    """Write `LOW_LEVEL_DESIGN.md` from live SQLAlchemy `Base.metadata` tables and FastAPI OpenAPI paths."""
     print("Generating LOW_LEVEL_DESIGN.md...")
     output_path = ROOT_DIR / "LOW_LEVEL_DESIGN.md"
 

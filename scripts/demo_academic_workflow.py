@@ -49,12 +49,14 @@ from backend.diagnosis.service import PortfolioDiagnosisService
 
 
 def format_header(title: str, step_num: int):
+    """Print a formatted phase banner for the academic demonstration script."""
     print("\n" + "=" * 78)
     print(f"  PHASE {step_num}: {title.upper()}")
     print("=" * 78)
 
 
 def run_academic_demonstration():
+    """Run an end-to-end console walkthrough of suitability capping, SLSQP optimization, and rebalancing."""
     print("*" * 78)
     print("  INTELLIGENT PORTFOLIO CREATION APPLICATION — ACADEMIC DEMONSTRATION")
     print("  SEBI Regulatory Guardrails & Deterministic Mathematical Architecture")

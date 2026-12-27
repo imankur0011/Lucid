@@ -1029,6 +1029,7 @@ _YF_SECTOR_TO_SECTOR: Dict[str, tuple[str, str]] = {
 
 
 def map_yfinance_to_sector(yf_sector: str, yf_industry: str) -> tuple[str, str]:
+    """Map Yahoo Finance industry/sector labels to Lucid's canonical `(sector_code, sector_name)` pair."""
     ind_k = (yf_industry or "").strip().lower()
     sec_k = (yf_sector or "").strip().lower()
     if ind_k in _YF_INDUSTRY_TO_SECTOR:
@@ -1140,6 +1141,7 @@ def enrich_sectors_and_fundamentals_from_yfinance(
     provider = YFinanceProvider()
 
     def _fetch_one(sym_str: str) -> tuple[str, Optional[Dict[str, Any]], Optional[str]]:
+        """Fetches fundamental ratios for one ticker and tags whether useful data was returned."""
         try:
             data = provider.fetch_fundamental_metrics(sym_str)
             has_any = (

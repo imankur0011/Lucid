@@ -16,6 +16,7 @@ from backend.services.llm_governance import llm_governance
 
 
 def _has_live_gemini_key() -> bool:
+    """Returns True when a real non-placeholder Gemini API key is configured in settings or the environment."""
     key = getattr(settings, "gemini_api_key", None) or os.environ.get("GEMINI_API_KEY")
     return bool(key and key != "your_gemini_api_key_here" and len(key) > 15)
 

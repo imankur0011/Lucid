@@ -34,9 +34,11 @@ from backend.portfolio_engine import optimize_portfolio_allocations, PortfolioCo
 from backend.main import app
 
 def check_mark(status):
+    """Format a boolean check result as `'[PASS]'` or `'[FAIL]'`."""
     return "[PASS]" if status else "[FAIL]"
 
 def run_verification():
+    """Run end-to-end checks across runtime, DB, migrations, universe, OpenAPI, SLSQP, and Gemini config."""
     print("=" * 78)
     print("  LUCID -- COMPREHENSIVE END-TO-END VERIFICATION & HEALTH AUDIT")
     print("=" * 78)

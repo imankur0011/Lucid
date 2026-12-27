@@ -10,6 +10,7 @@ from typing import TypedDict, List, Dict, Any, Optional
 
 
 class PortfolioAgentState(TypedDict, total=False):
+    """Shared TypedDict state passed between LangGraph nodes covering investor context, specialist outputs, optimization, audit, and workflow status."""
     # ==========================================================================
     # 1. INVESTOR PROFILE & PORTFOLIO CONTEXT
     # ==========================================================================

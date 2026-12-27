@@ -1,7 +1,11 @@
 "use client";
 
+/**
+ * Reusable shimmer loading skeleton placeholders for metric cards, holdings tables, and explainability views.
+ */
 import React from "react";
 
+/** Renders an animated placeholder skeleton matching a KPI metric summary card. */
 export function MetricCardSkeleton() {
   return (
     <div
@@ -15,6 +19,7 @@ export function MetricCardSkeleton() {
   );
 }
 
+/** Renders an animated placeholder skeleton matching a five-row portfolio holdings table. */
 export function HoldingsTableSkeleton() {
   return (
     <div
@@ -47,6 +52,7 @@ export function HoldingsTableSkeleton() {
   );
 }
 
+/** Renders an animated placeholder skeleton matching the explainability dashboard layout. */
 export function ExplainabilitySkeleton() {
   return (
     <div

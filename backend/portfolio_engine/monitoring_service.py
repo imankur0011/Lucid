@@ -147,6 +147,7 @@ class PortfolioMonitoringService:
         original_investment = float(pv.investment_amount)
 
         def _resolve_security_info(ticker: str, fallback_sec_id=None, fallback_name=None):
+            """Looks up a holding's security ID and display name in the DB, falling back safely."""
             sec = None
             if fallback_sec_id:
                 try:

@@ -45,11 +45,13 @@ from backend.portfolio_engine.nlp_profile_extractor import (
 
 @pytest.fixture
 def client():
+    """Returns a FastAPI TestClient for onboarding API tests."""
     return TestClient(app)
 
 
 @pytest.fixture
 def db():
+    """Yields a database session and closes it after the test finishes."""
     session = SessionLocal()
     try:
         yield session

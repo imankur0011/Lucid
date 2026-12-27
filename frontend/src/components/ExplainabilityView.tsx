@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Explainability dashboard detailing per-stock rationale, safety constraints, and rebalancing rules
+ * for the active generated portfolio version.
+ */
 import React, { useState } from "react";
 import { PortfolioVersion } from "../lib/api";
 import {
@@ -25,6 +29,7 @@ interface ExplainabilityViewProps {
   onOpenStockWhy?: (symbol: string, companyName?: string) => void;
 }
 
+/** Renders expandable stock investment theses, deterministic safety checks, and rebalancing explanations. */
 export function ExplainabilityView({
   portfolio,
   onGoToGenerator,
@@ -62,10 +67,12 @@ export function ExplainabilityView({
     }
   }
 
+  /** Toggles visibility of the detailed multi-agent notes drawer for a given stock symbol. */
   const toggleAgentNotes = (symbol: string) => {
     setExpandedNotes((prev) => ({ ...prev, [symbol]: !prev[symbol] }));
   };
 
+  /** Toggles an individual fundamental metric's expanded explanation row by key. */
   const toggleMetric = (key: string) => {
     setExpandedMetrics((prev) => ({ ...prev, [key]: !prev[key] }));
   };

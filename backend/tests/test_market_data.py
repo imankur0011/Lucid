@@ -237,6 +237,7 @@ def test_market_data_scheduler_listings_bse_mapping_and_idempotent_sync():
         inject_bad_bar = True
 
         def mock_batch_fetcher(tickers, start_dt, end_dt):
+            """Generates deterministic OHLCV bars (and optional bad bar) for scheduler sync tests."""
             nonlocal inject_bad_bar
             out = {}
             for idx, yf_t in enumerate(tickers):

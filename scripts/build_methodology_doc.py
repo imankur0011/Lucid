@@ -12,6 +12,7 @@ ROOT_DIR = Path('/Users/ankur/Documents/MajorProject/app')
 sys.path.insert(0, str(ROOT_DIR))
 
 def build_methodology():
+    """Write `METHODOLOGY.md` covering Lucid's 22-step lifecycle and functional Flows A through H."""
     print("Building enhanced METHODOLOGY.md...")
     out_file = ROOT_DIR / "METHODOLOGY.md"
 

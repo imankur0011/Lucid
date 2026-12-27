@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backend.config import settings
 
 def run_gemini_smoke_test():
+    """Run a single live Gemini prompt check if a valid API key is configured, otherwise report fallback mode."""
     print("=" * 65)
     print("  GOOGLE GEMINI LIVE INTEGRATION AUDIT & SMOKE TEST")
     print("=" * 65)

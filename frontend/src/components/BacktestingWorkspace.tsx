@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Top-level backtesting workspace coordinating run history, new backtest setup, detailed results,
+ * strategy baseline comparisons, and external broker host launch controls.
+ */
 import React, { useCallback, useEffect, useState } from "react";
 import {
   BacktestEquityPointItem,
@@ -32,6 +36,7 @@ interface BacktestingWorkspaceProps {
   onChangeRiskCategory?: (riskCategory: string) => void;
 }
 
+/** Manages navigation between saved backtest runs, configuration wizard, results dashboard, and baselines. */
 export function BacktestingWorkspace({
   preloadPortfolio,
   onClearPreload,
@@ -77,6 +82,7 @@ export function BacktestingWorkspace({
     }
   }
 
+  // Loads the user's saved historical backtest runs from the backend API.
   const loadRuns = useCallback(() => {
     setLoadingList(true);
     listBacktestRuns()
@@ -101,6 +107,7 @@ export function BacktestingWorkspace({
     };
   }, []);
 
+  /** Fetches results, equity curve, trades, and contributions for a run in parallel and opens results view. */
   const handleOpenResults = async (backtestId: string) => {
     setLoadingResults(true);
     setErrorMsg(null);
@@ -124,6 +131,7 @@ export function BacktestingWorkspace({
     }
   };
 
+  /** Fetches an existing run's configuration and pre-populates the wizard to duplicate or change rebalance frequency. */
   const handleDuplicateFromId = async (backtestId: string, overrideRebalanceFreq?: string) => {
     setErrorMsg(null);
     try {
@@ -148,6 +156,7 @@ export function BacktestingWorkspace({
     }
   };
 
+  /** Deletes a saved backtest run, clears it if currently open, and refreshes the run history list. */
   const handleDeleteBacktest = async (backtestId: string) => {
     setErrorMsg(null);
     try {

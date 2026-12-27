@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 
 class RuleCategory(str, Enum):
+    """Classification of policy rules by enforcement severity and role in portfolio construction."""
     HARD_CONSTRAINT = "HARD_CONSTRAINT"               # Blocks generation / fails validation if violated
     CRITIC_FIDUCIARY_DEFECT = "CRITIC_FIDUCIARY_DEFECT" # Requires candidate replacement or bounded rework
     SOFT_DISCLOSURE_WARNING = "SOFT_DISCLOSURE_WARNING" # Informational disclosure presented to investor
@@ -21,6 +22,7 @@ class RuleCategory(str, Enum):
 
 @dataclass(frozen=True)
 class PolicyRule:
+    """Immutable definition of a versioned internal policy rule with threshold and regulatory rationale."""
     rule_id: str
     name: str
     category: RuleCategory
@@ -168,6 +170,7 @@ POLICY_RULES: Dict[str, PolicyRule] = {
 
 @dataclass(frozen=True)
 class RiskProfileBenchmark:
+    """Immutable target return, concentration limits, beta ceiling, and minimum breadth for a risk profile."""
     risk_category: str
     target_return_pct: float
     max_single_stock_pct: float

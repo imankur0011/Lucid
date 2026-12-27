@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Dismissible welcome walkthrough card introducing new users to Lucid's guided onboarding workflow.
+ */
 import React from "react";
 import { BRAND } from "../lib/brand";
 import { IconSliders, IconTarget, IconLightbulb, IconX } from "./icons";
@@ -9,6 +12,7 @@ interface WelcomeWalkthroughProps {
   onGoToOnboarding: () => void;
 }
 
+/** Renders an introductory guide card with dismissal and onboarding launch controls. */
 export function WelcomeWalkthrough({
   onDismiss,
   onGoToOnboarding,

@@ -28,6 +28,7 @@ BACKEND_PID=""
 FRONTEND_PID=""
 BROKER_PID=""
 
+# Signal trap handler that stops launched broker, frontend, and backend processes and removes PID files.
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Shutting down Lucid services gracefully...${NC}"
@@ -92,6 +93,7 @@ echo -e "   Project Root     : ${BLUE}$ROOT_DIR${NC}"
 # ==============================================================================
 echo -e "\n${BOLD}[2/10] Checking Required System Tools...${NC}"
 
+# Checks whether a required CLI command exists in PATH and prints an installed/missing status line.
 check_cmd() {
     local cmd="$1"
     local name="$2"
@@ -514,6 +516,7 @@ PYTHONPATH="$ROOT_DIR" "$VENV_DIR/bin/python" "$ROOT_DIR/scripts/init_database.p
 # ==============================================================================
 echo -e "\n${BOLD}[8/10] Checking Port Availability (8000, 3000 & 4000)...${NC}"
 
+# Releases a service port by stopping stale PID-file or Lucid-owned processes; aborts on unrelated listeners.
 kill_stale_process() {
     local port="$1"
     local name="$2"

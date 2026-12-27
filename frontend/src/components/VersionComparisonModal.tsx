@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Side-by-side portfolio version comparison modal displaying allocation deltas, added/removed stocks,
+ * risk metric changes, and quick links to activate or backtest a selected version.
+ */
 import React, { useState, useEffect, useMemo } from "react";
 import {
   PortfolioSummary,
@@ -37,6 +41,7 @@ export interface ComparisonOption {
   label: string;
 }
 
+/** Compares any two portfolio versions across holdings, weights, capital, and projected metrics. */
 export function VersionComparisonModal({
   isOpen,
   onClose,
@@ -105,6 +110,7 @@ export function VersionComparisonModal({
   // Fetch all historical versions for each portfolio to uncover past versions (v1, v2, etc.)
   useEffect(() => {
     let isMounted = true;
+    // Fetches all saved portfolios and versions to populate comparison dropdowns.
     async function loadAllVersions() {
       if (!allPortfolios || allPortfolios.length === 0) return;
       try {
@@ -166,6 +172,7 @@ export function VersionComparisonModal({
     };
   }, [allPortfolios, isOpen]);
 
+  // Resolves the active baseline version ID selected for comparison slot A.
   const versionAId = useMemo(() => {
     if (selectedVersionAId && options.some((o) => o.version_id === selectedVersionAId)) {
       return selectedVersionAId;
@@ -173,6 +180,7 @@ export function VersionComparisonModal({
     return options[0]?.version_id ?? "";
   }, [options, selectedVersionAId]);
 
+  // Resolves the active comparison version ID selected for comparison slot B.
   const versionBId = useMemo(() => {
     if (selectedVersionBId && options.some((o) => o.version_id === selectedVersionBId)) {
       return selectedVersionBId;
@@ -211,6 +219,7 @@ export function VersionComparisonModal({
     };
   }, [isOpen, versionAId, versionBId, options]);
 
+    // Opens the selected portfolio and version in the main dashboard view.
     const handleOpenInDashboard = async (pid?: string, vid?: string) => {
       if (!pid || !vid || !onSelectVersion) return;
       setOpeningVersionId(vid);

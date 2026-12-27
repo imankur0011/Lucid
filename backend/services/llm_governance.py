@@ -34,6 +34,7 @@ _MODEL_PRICING_PER_M: Dict[str, Tuple[float, float]] = {
 
 
 def _estimate_token_rates(model: str) -> Tuple[float, float]:
+    """Return estimated `(input_usd_per_1m, output_usd_per_1m)` token tariffs for a model name."""
     m = (model or "").strip().lower()
     for prefix, rates in _MODEL_PRICING_PER_M.items():
         if prefix in m:
@@ -50,6 +51,7 @@ class LLMGovernanceManager:
         daily_cost_budget_usd: float = 5.0,
         daily_user_request_limit: int = 200,
     ) -> None:
+        """Initialize circuit-breaker cooldown, daily budget/user caps, and zeroed usage counters."""
         self._lock = threading.Lock()
         self.cooldown_seconds = cooldown_seconds
         self.daily_cost_budget_usd = daily_cost_budget_usd
@@ -57,6 +59,7 @@ class LLMGovernanceManager:
         self._reset_locked()
 
     def _reset_locked(self) -> None:
+        """Clear circuit-breaker state and daily telemetry counters (caller must hold `self._lock`)."""
         self._usage_date: date = datetime.now(timezone.utc).date()
         self._circuit_open_until: float = 0.0
         self._circuit_reason: Optional[str] = None
@@ -80,6 +83,7 @@ class LLMGovernanceManager:
             self.daily_user_request_limit = int(getattr(settings_obj, "llm_daily_user_limit", self.daily_user_request_limit))
 
     def _roll_day_if_needed_locked(self) -> None:
+        """Reset daily counters and budget/quota breakers when the UTC date advances (caller must hold `self._lock`)."""
         today = datetime.now(timezone.utc).date()
         if today != self._usage_date:
             self._usage_date = today
@@ -159,6 +163,7 @@ class LLMGovernanceManager:
         return max(0, in_tok), max(0, out_tok)
 
     def record_attempt(self, user_id: Optional[str] = None) -> None:
+        """Increment daily attempted request counters globally and for `user_id` if provided."""
         with self._lock:
             self._roll_day_if_needed_locked()
             self._requests_attempted += 1
@@ -175,6 +180,7 @@ class LLMGovernanceManager:
         latency_ms: float = 0.0,
         user_id: Optional[str] = None,
     ) -> Dict[str, Any]:
+        """Record token usage and estimated USD cost for a successful LLM call, closing the circuit breaker."""
         in_tok, out_tok = self._extract_tokens(response)
         in_rate, out_rate = _estimate_token_rates(model)
         cost_usd = ((in_tok / 1_000_000.0) * in_rate) + (
@@ -205,6 +211,7 @@ class LLMGovernanceManager:
         node_name: str,
         latency_ms: float = 0.0,
     ) -> str:
+        """Classify an LLM exception, open the circuit breaker on quota/auth/rate/outage errors, and return the reason code."""
         reason = self.classify_error(exc)
         msg = str(exc)
         cooldown = 0
@@ -233,6 +240,7 @@ class LLMGovernanceManager:
         return reason
 
     def record_fallback(self, reason: str) -> None:
+        """Increment the daily fallback counter and record the reason and UTC timestamp."""
         with self._lock:
             self._roll_day_if_needed_locked()
             self._requests_fallback += 1
@@ -240,6 +248,7 @@ class LLMGovernanceManager:
             self._last_error_at = datetime.now(timezone.utc).isoformat()
 
     def get_status(self) -> Dict[str, Any]:
+        """Return a thread-safe snapshot of circuit-breaker state, remaining cooldown, and daily token/cost telemetry."""
         with self._lock:
             self._roll_day_if_needed_locked()
             now = time.monotonic()

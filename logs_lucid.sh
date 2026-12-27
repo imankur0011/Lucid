@@ -27,6 +27,7 @@ if [[ "$TARGET" =~ ^[0-9]+$ ]]; then
     TARGET="all"
 fi
 
+# Prints usage instructions and available log target arguments, then exits.
 show_help() {
     echo -e "${CYAN}${BOLD}Lucid Log Inspector${NC}"
     echo "Usage: ./logs_lucid.sh [target] [lines]"

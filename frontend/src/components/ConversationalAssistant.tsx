@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Interactive AI Fiduciary Copilot chat panel for portfolio Q&A, education, and what-if stress tests.
+ * Supports Markdown formatting, inline simulation cards, follow-up prompts, copy, and session resets.
+ */
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   PortfolioVersion,
@@ -188,6 +192,7 @@ function renderFormattedInline(raw: string) {
   });
 }
 
+/** Renders the multi-turn conversational AI copilot with portfolio context and quick-prompt suggestions. */
 export function ConversationalAssistant({ portfolio, initialQuery, existingPortfolioId }: ConversationalAssistantProps) {
   const stock1 = portfolio?.holdings?.[0]?.symbol || "Reliance";
   const instanceId = React.useId();
@@ -257,6 +262,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
     setShowScrollBottom(!isNearBottom);
   };
 
+  // Sends the user's chat question to the copilot API and appends the grounded reply.
   const handleSend = useCallback(
     async (queryToSend?: string) => {
       const q = (queryToSend || inputQuery).trim();
@@ -346,6 +352,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
     }
   }, [initialQuery, handleSend]);
 
+  /** Copies an assistant message text to the system clipboard and briefly marks it as copied. */
   const handleCopyText = (id: string, text: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(text);
@@ -354,6 +361,7 @@ export function ConversationalAssistant({ portfolio, initialQuery, existingPortf
     }
   };
 
+  /** Generates a fresh session ID, clears the input box, and resets the chat back to its welcome prompt. */
   const handleResetChat = () => {
     const newSess = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     setSessionId(newSess);

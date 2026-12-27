@@ -23,6 +23,7 @@ from backend.services.market_data_scheduler import run_market_data_sync_cycle
 
 
 def main() -> int:
+    """Parse CLI flags, run one market-price sync cycle, print JSON telemetry, and exit 0 on success or skip."""
     parser = argparse.ArgumentParser(description="Lucid NSE/BSE Market-Data Sync Cron Runner")
     parser.add_argument("--force", action="store_true", help="Force sync even if already up to date")
     parser.add_argument("--priority-only", action="store_true", help="Sync only active portfolio/diagnosed holdings")

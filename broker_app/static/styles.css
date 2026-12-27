@@ -1,3 +1,6 @@
+/* Stylesheet for the standalone external Broker Backtest Host web UI.
+   Defines design tokens, import dropzone, KPI grids, charts, and responsive table layouts. */
+
 :root {
   --bg: #f1f5f9;
   --surface: #ffffff;

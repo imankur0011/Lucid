@@ -151,6 +151,7 @@ def _match_thematic_exclusions(
 
 
 def _expand_sector_terms(raw_sectors: Optional[List[str]]) -> Set[str]:
+    """Uppercase sector terms and expand each with known aliases from `SECTOR_EXCLUSION_ALIASES`."""
     expanded: Set[str] = set()
     for s in (raw_sectors or []):
         s_up = (s or "").strip().upper()
@@ -172,6 +173,7 @@ class CandidateUniverseSelector:
     """Selects eligible securities based on status, exclusions, and market data freshness."""
 
     def __init__(self, db: Session, max_stale_days: int = 14):
+        """Initialize the candidate selector with a DB session, staleness threshold, and empty exclusion logs."""
         self.db = db
         self.max_stale_days = max_stale_days
         self.exclusion_records: List[Dict[str, Any]] = []
@@ -295,6 +297,7 @@ class CandidateUniverseSelector:
             latest_price_map = {}
 
         def _record_exclusion(sec_id: Any, sym: str, reason: str, measured: Any, threshold: Any):
+            """Records why a stock was filtered out along with its measured value and threshold."""
             self.exclusion_records.append({
                 "security_id": str(sec_id),
                 "symbol": sym,

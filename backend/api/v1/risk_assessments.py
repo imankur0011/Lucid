@@ -102,6 +102,7 @@ def calculate_risk_scores(db: Session, answers: list) -> tuple[float, float, str
 
     # Deterministic mapping to canonical 5-tier classification
     def _score_to_category(score: float) -> str:
+        """Maps a numeric risk score to a risk tier from very_conservative to aggressive."""
         if score < 35.0:
             return "very_conservative"
         elif score < 50.0:

@@ -51,17 +51,20 @@ COST_MODEL_VERSION = "IN_COST_MODEL_2026_03_01"
 
 
 class ExchangeCode(str, Enum):
+    """Indian stock exchange codes supported by the transaction cost model."""
     NSE = "NSE"
     BSE = "BSE"
 
 
 class TransactionSide(str, Enum):
+    """Order direction values used when evaluating trade costs and DP charges."""
     BUY = "BUY"
     SELL = "SELL"
     HOLD = "HOLD"
 
 
 class BrokerageModel(str, Enum):
+    """Pricing structures used to calculate per-order equity delivery brokerage."""
     ZERO_DELIVERY = "ZERO_DELIVERY"
     FLAT_PER_ORDER = "FLAT_PER_ORDER"
     DISCOUNT_CAPPED = "DISCOUNT_CAPPED"
@@ -69,6 +72,7 @@ class BrokerageModel(str, Enum):
 
 
 class BrokerProfile(BaseModel):
+    """Brokerage and default DP fee configuration for a named retail broker tariff profile."""
     broker_id: str
     broker_name: str
     model: BrokerageModel
@@ -338,6 +342,7 @@ _HISTORICAL_DP_DEFINITIONS: List[
 
 
 def _make_dp_schedule(row: Tuple[str, str, str, date, Optional[date], str, str, str, Optional[date], str, str]) -> DPFeeSchedule:
+    """Construct a `DPFeeSchedule` model from a seed tuple, computing base fee, 18% GST, and total charge."""
     dp_id, brk, acct, f_dt, u_dt, dep_s, brk_s, ev, pub_dt, src, notes = row
     dep = Decimal(dep_s)
     brok = Decimal(brk_s)
@@ -773,6 +778,7 @@ GST_RATE = ACTIVE_STATUTORY_SCHEDULE.gst_rate
 
 
 class ItemizedTradeCost(BaseModel):
+    """Per-trade breakdown of statutory taxes, exchange fees, brokerage, DP charges, GST, and slippage."""
     symbol: str
     isin: Optional[str] = None
     settlement_id: Optional[str] = None
@@ -802,6 +808,7 @@ class ItemizedTradeCost(BaseModel):
 
 
 class TransactionCostBreakdown(BaseModel):
+    """Aggregated turnover, statutory, exchange, broker, DP, GST, slippage, and net cash impact summary."""
     buy_turnover: float
     sell_turnover: float
     total_turnover: float
@@ -870,6 +877,7 @@ class TransactionCostEngine:
         trade_val: Decimal,
         sebi_max_pct: Decimal,
     ) -> Decimal:
+        """Compute order brokerage from the broker's pricing model, capped by any per-order limit and SEBI ceiling."""
         if profile.model == BrokerageModel.ZERO_DELIVERY:
             return Decimal("0.00")
         if profile.model == BrokerageModel.FLAT_PER_ORDER:

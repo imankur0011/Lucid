@@ -1,3 +1,7 @@
+/**
+ * Playwright E2E spec validating Demat portfolio diagnosis and the AI Diagnosis Copilot modal.
+ * Confirms 7-section audit output and stock-specific rebalancing follow-up chat responses.
+ */
 import { test, expect, type Page } from '@playwright/test';
 
 // Helper to ensure user is authenticated and viewing the dashboard

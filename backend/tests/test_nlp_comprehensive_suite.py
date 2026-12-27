@@ -42,6 +42,7 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def _offline_deterministic_llm():
+    """Disables live LLM calls and resets governance state before and after each test."""
     llm_governance.reset()
     with patch("backend.portfolio_engine.nlp_profile_extractor.get_llm", return_value=None):
         yield
@@ -49,6 +50,7 @@ def _offline_deterministic_llm():
 
 
 def _create_isolated_user(label: str) -> tuple[AppUser, dict[str, str]]:
+    """Creates an isolated beginner test user and returns the user row with Bearer auth headers."""
     db = SessionLocal()
     try:
         uid = uuid.uuid4()
@@ -103,6 +105,7 @@ def _create_isolated_user(label: str) -> tuple[AppUser, dict[str, str]]:
     ],
 )
 def test_16a_minimal_inputs_no_fabrication_and_blocked(case_id, text, expected_cap, expected_hor, expected_risk):
+    """Verifies minimal, empty, undecided, or declined prompts do not fabricate missing values and stay blocked from generation."""
     prof = deterministic_extract_investor_profile(text)
     assert prof.effective_investable_capital() == expected_cap, f"Case {case_id} cap mismatch"
     assert prof.horizon_months == expected_hor, f"Case {case_id} horizon mismatch"
@@ -133,6 +136,7 @@ def test_16a_minimal_inputs_no_fabrication_and_blocked(case_id, text, expected_c
 
 
 def test_16b_beginner_cases_and_safety_guardrails():
+    """Verifies beginner prompts apply safety guardrails, horizon-risk conflict checks, and emergency-reserve caps."""
     # 14. Inexperienced investor with small savings
     p14 = deterministic_extract_investor_profile("I have ₹15,000 savings and have never invested in stocks.")
     assert p14.experience.experience_level == "beginner"
@@ -187,6 +191,7 @@ def test_16b_beginner_cases_and_safety_guardrails():
 
 
 def test_16c_experienced_constraints_and_long_chunking():
+    """Verifies complex multi-constraint briefs, long chunked text, and conflicting risk statements are extracted accurately."""
     # 22-31 Combined detailed brief
     pro_text = (
         "I am an experienced investor with ₹10 lakh upfront and ₹30,000 every month to invest over 8 years "
@@ -241,6 +246,7 @@ def test_16c_experienced_constraints_and_long_chunking():
 
 
 def test_16d_numeric_income_frequency_range_and_bounds():
+    """Verifies numeric extraction separates income, savings, ranges, multi-goal targets, and rejects invalid amounts."""
     assert deterministic_extract_investor_profile("Invest ₹50,000").capital.initial_lump_sum == 50_000.0
     assert deterministic_extract_investor_profile("Invest ₹1,50,000").capital.initial_lump_sum == 150_000.0
     assert deterministic_extract_investor_profile("Invest ₹3.5 lakh").capital.initial_lump_sum == 350_000.0
@@ -300,6 +306,7 @@ def test_16d_numeric_income_frequency_range_and_bounds():
 
 
 def test_16e_sector_preferences_conditionals_and_negations():
+    """Verifies sector extraction handles inclusions, exclusions, unrestricted phrases, conditionals, ambiguity, and corrections."""
     assert deterministic_extract_investor_profile("Include IT.").preferences.preferred_sectors == ["Information Technology"]
     assert deterministic_extract_investor_profile("Exclude IT.").preferences.excluded_sectors == ["Information Technology"]
 
@@ -338,6 +345,7 @@ def test_16e_sector_preferences_conditionals_and_negations():
 
 
 def test_16f_all_ten_stale_state_regressions():
+    """Verifies draft replacement, clearing, concurrent revision ordering, failed-analysis cleanup, and explicit confirm isolation."""
     _, headers = _create_isolated_user("stale_test_user")
 
     # Test 1: Sector replacement + Screenshot 4 false-positive regression
@@ -473,11 +481,13 @@ def test_16f_all_ten_stale_state_regressions():
 
     # Test 8: Concurrent requests (Request A rev 17 slower than Request B rev 18 -> B wins)
     def _concurrent_extract_dispatch(text_val: str, *args, **kwargs):
+        """Delays Request A longer than Request B to simulate out-of-order LLM responses."""
         delay_s = 0.18 if "Include IT" in text_val else 0.01
         time.sleep(delay_s)
         return deterministic_extract_investor_profile(text_val)
 
     def _run_concurrent_a():
+        """Submits the earlier slower NLP extraction request (revision 17)."""
         return client.post(
             "/api/v1/profile/extract-from-text",
             headers=headers,
@@ -485,6 +495,7 @@ def test_16f_all_ten_stale_state_regressions():
         )
 
     def _run_concurrent_b():
+        """Submits the newer faster NLP extraction request shortly after Request A."""
         time.sleep(0.02)
         return client.post(
             "/api/v1/profile/extract-from-text",
@@ -551,6 +562,7 @@ def test_16f_all_ten_stale_state_regressions():
 
 
 def test_16g_security_malformed_llm_isolation_and_gates():
+    """Verifies malformed LLM fallbacks, prompt-injection defense, length limits, tenant isolation, and generation blocking gates."""
     # 56-58 & 61-63 & 70: Invalid LLM JSON / wrong types / unsupported claims
     bad_llm = MagicMock()
     bad_llm.model = "gemini-4-hydrogen"

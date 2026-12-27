@@ -434,6 +434,7 @@ foreach ($ln in $envRawLines) {
     if ($ln -match "^\s*POSTGRES_HOST\s*=\s*([^\s#]+)") { $ConfiguredPgHost = $matches[1] }
 }
 
+# Checks via a 1-second TCP connect probe whether PostgreSQL is listening on the given host and port.
 function Test-PostgresPortOpen {
     param([int]$port, [string]$targetHost = "127.0.0.1")
     try {

@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Stress-testing workspace combining preset market crash simulations, historical crisis replay,
+ * and the embedded AI Fiduciary Copilot chat assistant.
+ */
 import React, { useState, useEffect } from "react";
 import {
   PortfolioVersion,
@@ -20,6 +24,7 @@ interface StressScenariosViewProps {
   existingPortfolioId?: string | null;
 }
 
+/** Renders macro stress-test triggers, historical crisis replay results, and the conversational AI copilot. */
 export function StressScenariosView({
   portfolio,
   scenarioResult,

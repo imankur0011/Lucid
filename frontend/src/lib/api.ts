@@ -34,6 +34,7 @@ let authToken: string | null = null;
 let cachedDemoAuth: DemoAuthResponse | null = null;
 let inFlightDemoLogin: Promise<DemoAuthResponse> | null = null;
 
+/** Stores or clears the active JWT token in memory and localStorage while removing any legacy key. */
 export function setAuthToken(token: string | null) {
   authToken = token;
   if (!token) {
@@ -48,6 +49,7 @@ export function setAuthToken(token: string | null) {
   }
 }
 
+/** Reads the cached JWT token from memory or localStorage (migrating the legacy key if present). */
 export function getAuthToken(): string | null {
   if (authToken) return authToken;
   if (typeof window !== "undefined") {
@@ -66,6 +68,7 @@ export function getAuthToken(): string | null {
   return authToken;
 }
 
+/** Builds request headers with optional JSON content type and Bearer JWT authorization. */
 function getHeaders(contentType: boolean = true): HeadersInit {
   const headers: Record<string, string> = {};
   if (contentType) headers["Content-Type"] = "application/json";
@@ -74,6 +77,7 @@ function getHeaders(contentType: boolean = true): HeadersInit {
   return headers;
 }
 
+/** Authenticates the demo investor (deduplicating in-flight requests) and caches the resulting JWT. */
 export async function loginDemoUser(email?: string): Promise<DemoAuthResponse> {
   const cleanEmail = email ? email.trim().toLowerCase() : undefined;
   if (!cleanEmail) {
@@ -86,6 +90,7 @@ export async function loginDemoUser(email?: string): Promise<DemoAuthResponse> {
     }
   }
 
+  /** Executes the demo login POST against /auth/login with fallback retry to /auth/token. */
   const run = async (): Promise<DemoAuthResponse> => {
     const payload = JSON.stringify({
       email: cleanEmail,
@@ -131,6 +136,7 @@ export async function loginDemoUser(email?: string): Promise<DemoAuthResponse> {
   return run();
 }
 
+/** Registers a new investor account with email, optional password, and mobile number, storing its JWT. */
 export async function registerUser(
   email: string,
   password?: string,
@@ -157,6 +163,7 @@ export async function registerUser(
   return data;
 }
 
+/** Logs in with email/password credentials via /auth/login (retrying /auth/token) and persists the JWT. */
 export async function loginWithCredentials(
   email: string,
   password?: string,
@@ -219,6 +226,7 @@ export interface AppUser {
   updated_at: string;
 }
 
+/** Fetches the currently authenticated user's account record from /auth/me, or null if unauthorized. */
 export async function fetchCurrentUser(): Promise<AppUser | null> {
   const res = await fetch(`${API_BASE}/auth/me`, {
     headers: getHeaders(),
@@ -227,6 +235,7 @@ export async function fetchCurrentUser(): Promise<AppUser | null> {
   return res.json();
 }
 
+/** Validates the stored JWT against /auth/me and clears it when rejected with 401, 403, or 404. */
 export async function verifyAuthSession(): Promise<boolean> {
   const token = getAuthToken();
   if (!token) return false;
@@ -244,6 +253,7 @@ export async function verifyAuthSession(): Promise<boolean> {
   }
 }
 
+/** Submits a password change request for the authenticated investor account. */
 export async function changePassword(
   newPassword: string,
   currentPassword?: string,
@@ -515,6 +525,7 @@ export interface ExtractProfileRequestPayload {
   force_refresh?: boolean;
 }
 
+/** Sends free-text investor input (or structured update payload) to the NLP profile extraction endpoint. */
 export async function extractProfileFromText(
   textOrPayload: string | ExtractProfileRequestPayload,
   signal?: AbortSignal,
@@ -538,6 +549,7 @@ export async function extractProfileFromText(
   return res.json();
 }
 
+/** Persists an incomplete NLP-extracted profile draft server-side with optional user notes. */
 export async function saveProfileDraft(
   draftId: string,
   notes?: string,
@@ -554,6 +566,7 @@ export async function saveProfileDraft(
   return res.json();
 }
 
+/** Confirms an NLP profile draft at the given input revision, optionally saving goal and risk assessment. */
 export async function confirmProfileDraft(
   draftId: string,
   payload: {
@@ -957,6 +970,7 @@ export async function fetchProfile(): Promise<UserProfile> {
   return res.json();
 }
 
+/** Patches the authenticated investor's profile preferences and personal metadata. */
 export async function updateProfile(
   data: Partial<UserProfile>,
 ): Promise<UserProfile> {
@@ -969,6 +983,7 @@ export async function updateProfile(
   return res.json();
 }
 
+/** Retrieves the list of active suitability risk-profiling questions and weighted options. */
 export async function fetchRiskQuestions(): Promise<RiskQuestion[]> {
   const res = await fetch(`${API_BASE}/risk-questions`, {
     headers: getHeaders(),
@@ -977,6 +992,7 @@ export async function fetchRiskQuestions(): Promise<RiskQuestion[]> {
   return res.json();
 }
 
+/** Submits selected risk-question answers and returns the computed SEBI-aligned risk assessment. */
 export async function submitRiskAssessment(
   answers: Array<{ question_id: string; selected_option_id: string }>,
 ): Promise<RiskAssessment> {
@@ -989,6 +1005,7 @@ export async function submitRiskAssessment(
   return res.json();
 }
 
+/** Loads the investor's most recent risk assessment, returning null on HTTP 404. */
 export async function fetchLatestAssessment(): Promise<RiskAssessment | null> {
   const res = await fetch(`${API_BASE}/risk-assessments/latest`, {
     headers: getHeaders(),
@@ -998,12 +1015,14 @@ export async function fetchLatestAssessment(): Promise<RiskAssessment | null> {
   return res.json();
 }
 
+/** Fetches all financial goals saved under the authenticated investor account. */
 export async function fetchGoals(): Promise<FinancialGoal[]> {
   const res = await fetch(`${API_BASE}/goals`, { headers: getHeaders() });
   if (!res.ok) throw new Error("Failed to fetch goals");
   return res.json();
 }
 
+/** Creates a new financial goal with name, goal type, and target corpus amount. */
 export async function createGoal(data: {
   goal_name: string;
   goal_type: string;
@@ -1051,12 +1070,14 @@ export async function generatePortfolio(payload: {
   return res.json();
 }
 
+/** Retrieves summaries and version histories of all portfolios owned by the investor. */
 export async function fetchPortfolios(): Promise<PortfolioSummary[]> {
   const res = await fetch(`${API_BASE}/portfolios`, { headers: getHeaders() });
   if (!res.ok) throw new Error("Failed to fetch portfolios");
   return res.json();
 }
 
+/** Fetches structured explanation entries for a specific generated portfolio version. */
 export async function fetchExplanations(
   portfolioId: string,
   versionId: string,
@@ -1071,6 +1092,7 @@ export async function fetchExplanations(
   return res.json();
 }
 
+/** Lists all versions for a given portfolio ID, returning an empty array on failure. */
 export async function fetchPortfolioVersions(
   portfolioId: string,
 ): Promise<PortfolioVersion[]> {
@@ -1081,6 +1103,7 @@ export async function fetchPortfolioVersions(
   return res.json();
 }
 
+/** Loads the full holdings and metadata payload for a specific portfolio version ID. */
 export async function fetchPortfolioVersion(
   portfolioId: string,
   versionId: string,
@@ -1095,6 +1118,7 @@ export async function fetchPortfolioVersion(
   return res.json();
 }
 
+/** Compares two portfolio versions side by side (within one portfolio or across portfolios). */
 export async function comparePortfolioVersions(
   portfolioId: string | null | undefined,
   versionAId: string,
@@ -1118,6 +1142,7 @@ export async function comparePortfolioVersions(
   return res.json();
 }
 
+/** Executes a macro shock or sector drawdown stress test against the specified portfolio. */
 export async function runScenarioStressTest(
   portfolioId: string,
   payload: {
@@ -1150,6 +1175,7 @@ export async function downloadCsvTemplate(): Promise<string> {
   return res.text();
 }
 
+/** Uploads an external broker holdings CSV file for server-side parsing and preview validation. */
 export async function uploadHoldingsCsv(
   file: File,
 ): Promise<PortfolioImportPreviewResponse> {
@@ -1171,6 +1197,7 @@ export async function uploadHoldingsCsv(
   return res.json();
 }
 
+/** Uploads an optionally password-protected CAS PDF statement for holdings extraction and preview. */
 export async function uploadCasPdf(
   file: File,
   password?: string,
@@ -1195,6 +1222,7 @@ export async function uploadCasPdf(
   return res.json();
 }
 
+/** Parses pasted holdings text (ticker/quantity lines) into a validated import preview. */
 export async function parseHoldingsText(
   text: string,
   sourceType: string = "copy_paste",
@@ -1211,6 +1239,7 @@ export async function parseHoldingsText(
   return res.json();
 }
 
+/** Saves an external Demat portfolio snapshot so it can be diagnosed against target allocations. */
 export async function createExistingPortfolio(payload: {
   portfolio_name: string;
   holdings: Array<{
@@ -1228,6 +1257,7 @@ export async function createExistingPortfolio(payload: {
   return res.json();
 }
 
+/** Lists all saved external Demat portfolios belonging to the authenticated investor. */
 export async function listExistingPortfolios(): Promise<
   ExistingPortfolioItem[]
 > {
@@ -1238,6 +1268,7 @@ export async function listExistingPortfolios(): Promise<
   return res.json();
 }
 
+/** Runs diagnostic scoring and rebalancing gap analysis on a saved external Demat portfolio. */
 export async function analyzeExistingPortfolio(
   existingPortfolioId: string,
   riskCategory: string = "moderate",
@@ -1307,6 +1338,7 @@ export interface PortfolioChatResponse {
   session_id?: string | null;
 }
 
+/** Sends a question and optional chat history to the portfolio-scoped AI Fiduciary Copilot endpoint. */
 export async function chatWithPortfolioAssistant(
   portfolioId: string,
   message: string,
@@ -1327,6 +1359,7 @@ export async function chatWithPortfolioAssistant(
   return res.json();
 }
 
+/** Sends a general or contextual investment question to the top-level /chat assistant endpoint. */
 export async function chatWithGeneralAssistant(
   message: string,
   history?: ChatHistoryMessage[],
@@ -1506,6 +1539,7 @@ export interface StockWhyChatResponse {
   suggested_followups: string[];
 }
 
+/** Retrieves the 10-section equity research rationale for a single holding in a portfolio version. */
 export async function fetchStockWhyExplanation(
   portfolioId: string,
   versionId: string,
@@ -1524,6 +1558,7 @@ export async function fetchStockWhyExplanation(
   return res.json();
 }
 
+/** Posts a follow-up question scoped to one stock within a specific portfolio version. */
 export async function sendStockWhyChat(
   portfolioId: string,
   versionId: string,
@@ -1566,6 +1601,7 @@ export async function requestVerification(
   return res.json();
 }
 
+/** Submits an email or mobile OTP verification code to verify the investor's contact method. */
 export async function verifyCode(
   recipient: string,
   code: string,
@@ -1583,6 +1619,7 @@ export async function verifyCode(
   return res.json();
 }
 
+/** Requests password-reset instructions for the specified investor email address. */
 export async function forgotPassword(email: string) {
   const res = await fetch(`${API_BASE}/auth/forgot-password`, {
     method: "POST",
@@ -1596,6 +1633,7 @@ export async function forgotPassword(email: string) {
   return res.json();
 }
 
+/** Resets the investor's password using the emailed verification code and new password. */
 export async function resetPassword(
   email: string,
   code: string,
@@ -1613,6 +1651,7 @@ export async function resetPassword(
   return res.json();
 }
 
+/** Calls the server logout endpoint best-effort and clears the local JWT token state. */
 export async function logoutUser() {
   try {
     await fetch(`${API_BASE}/auth/logout`, {
@@ -1642,6 +1681,7 @@ export interface UserProfileVersion {
   created_at: string;
 }
 
+/** Fetches historical investor profile revision snapshots, returning an empty list on error. */
 export async function getProfileVersions(): Promise<UserProfileVersion[]> {
   const res = await fetch(`${API_BASE}/profile/versions`, {
     headers: getHeaders(),
@@ -1662,6 +1702,7 @@ export interface MarketRegimeData {
   as_of: string;
 }
 
+/** Fetches the active India VIX market volatility regime (optionally evaluated at a custom VIX level). */
 export async function getMarketRegime(vix?: number): Promise<MarketRegimeData> {
   const url = vix
     ? `${API_BASE}/market-data/regime?vix=${vix}`
@@ -1671,12 +1712,14 @@ export async function getMarketRegime(vix?: number): Promise<MarketRegimeData> {
   return res.json();
 }
 
+/** Retrieves latest domestic and global macroeconomic indicators from the market-data API. */
 export async function getMacroIndicators() {
   const res = await fetch(`${API_BASE}/market-data/macro-indicators`);
   if (!res.ok) throw new Error("Failed to fetch macro indicators");
   return res.json();
 }
 
+/** Fetches market news items globally or filtered to an optional stock symbol. */
 export async function getMarketNews(symbol?: string) {
   const url = symbol
     ? `${API_BASE}/market-data/news?symbol=${symbol}`
@@ -1712,6 +1755,7 @@ export interface TradeBasketExport {
   generated_at: string;
 }
 
+/** Exports execution orders for a portfolio version as JSON, standard CSV, or Zerodha basket CSV. */
 export async function exportPortfolioOrders(
   portfolioId: string,
   versionId: string,
@@ -1957,6 +2001,7 @@ export interface AppNotification {
   metadata?: Record<string, unknown>;
 }
 
+/** Retrieves investor notifications (optionally filtered to unread items), returning [] on error. */
 export async function fetchNotifications(
   unreadOnly = false,
 ): Promise<AppNotification[]> {
@@ -1970,6 +2015,7 @@ export async function fetchNotifications(
   return res.json();
 }
 
+/** Fetches the count of unread investor notifications, returning 0 on request failure. */
 export async function fetchUnreadNotificationCount(): Promise<number> {
   const res = await fetch(`${API_BASE}/notifications/unread-count`, {
     headers: getHeaders(),
@@ -1979,6 +2025,7 @@ export async function fetchUnreadNotificationCount(): Promise<number> {
   return data.unread_count || 0;
 }
 
+/** Marks a single notification read via PUT and returns whether the request succeeded. */
 export async function markNotificationRead(
   notificationId: string,
 ): Promise<boolean> {
@@ -1989,6 +2036,7 @@ export async function markNotificationRead(
   return res.ok;
 }
 
+/** Marks every notification for the current investor as read via PUT. */
 export async function markAllNotificationsRead(): Promise<boolean> {
   const res = await fetch(`${API_BASE}/notifications/mark-all-read`, {
     method: "PUT",
@@ -1997,6 +2045,7 @@ export async function markAllNotificationsRead(): Promise<boolean> {
   return res.ok;
 }
 
+/** Deletes/dismisses a single notification record and returns whether the request succeeded. */
 export async function dismissNotification(
   notificationId: string,
 ): Promise<boolean> {
@@ -2137,6 +2186,7 @@ export interface RebalancePreviewResponse {
   non_custodial_disclosure?: string;
 }
 
+/** Fetches live drift, freshness, and monitoring metrics for a portfolio, or null on failure. */
 export async function fetchPortfolioMonitoring(
   portfolioId: string,
 ): Promise<PortfolioMonitoringResponse | null> {
@@ -2147,6 +2197,7 @@ export async function fetchPortfolioMonitoring(
   return res.json();
 }
 
+/** Evaluates portfolio drift thresholds server-side and returns a rebalance preview if triggered. */
 export async function checkPortfolioDriftAndTrigger(
   portfolioId: string,
 ): Promise<RebalancePreviewResponse | null> {
@@ -2161,6 +2212,7 @@ export async function checkPortfolioDriftAndTrigger(
   return res.json();
 }
 
+/** Retrieves the current proposed rebalancing trades without persisting a new portfolio version. */
 export async function fetchRebalancePreview(
   portfolioId: string,
 ): Promise<RebalancePreviewResponse | null> {
@@ -2174,6 +2226,7 @@ export async function fetchRebalancePreview(
   return res.json();
 }
 
+/** Executes a rebalance for the given portfolio and drift thresholds, returning the new PortfolioVersion. */
 export async function applyPortfolioRebalance(
   portfolioId: string,
   stockDriftThreshold?: number,
@@ -2387,6 +2440,7 @@ export interface CorporateRiskScanResponse {
   market_wide_alerts?: CorporateRiskAlertItem[];
 }
 
+/** Checks market-data service health and freshness metadata, returning null if unreachable. */
 export async function fetchMarketDataHealth(): Promise<{
   status: string;
   data_freshness?: DataFreshnessMetadata;
@@ -2402,6 +2456,7 @@ export async function fetchMarketDataHealth(): Promise<{
   }
 }
 
+/** Retrieves historical crisis replay drawdown and recovery simulations for a portfolio. */
 export async function fetchPortfolioCrisisReplay(
   portfolioId: string,
 ): Promise<PortfolioCrisisReplayResponse | null> {
@@ -2413,6 +2468,7 @@ export async function fetchPortfolioCrisisReplay(
   return res.json();
 }
 
+/** Requests alternative strategy portfolio variants with optional refresh round and symbol exclusions. */
 export async function fetchPortfolioAlternatives(
   portfolioId: string,
   options?: {
@@ -2444,6 +2500,7 @@ export async function fetchPortfolioAlternatives(
   return res.json();
 }
 
+/** Adopts a chosen alternative strategy variant as a new persisted version of the portfolio. */
 export async function adoptPortfolioAlternative(
   portfolioId: string,
   strategyKey: string,
@@ -2473,6 +2530,7 @@ export async function adoptPortfolioAlternative(
   return res.json();
 }
 
+/** Fetches the narrated change log explaining edits between successive portfolio versions. */
 export async function fetchPortfolioChangeLog(
   portfolioId: string,
 ): Promise<PortfolioChangeLogResponse | null> {
@@ -2483,6 +2541,7 @@ export async function fetchPortfolioChangeLog(
   return res.json();
 }
 
+/** Fetches cached or live-scanned corporate news risk alerts for optional ticker symbols. */
 export async function fetchCorporateRiskAlerts(
   symbols?: string[],
   scanLive = false,
@@ -2499,6 +2558,7 @@ export async function fetchCorporateRiskAlerts(
   return res.json();
 }
 
+/** Triggers an active corporate news risk scan for the supplied symbols and returns updated alerts. */
 export async function triggerCorporateNewsRiskScan(
   scanLive = true,
   symbols?: string[],
@@ -3028,6 +3088,7 @@ export interface SecuritySearchCandidate {
   score: number;
 }
 
+/** Searches NSE/BSE securities matching a ticker or company-name query string. */
 export async function searchMarketSecurities(
   query: string,
   limit = 8,
@@ -3046,6 +3107,7 @@ export async function searchMarketSecurities(
   return res.json();
 }
 
+/** Fetches backtest date bounds, broker profiles, universes, and config metadata from the API. */
 export async function fetchBacktestMetadata(
   pitUniverseCode?: string,
 ): Promise<BacktestMetadataResponse> {
@@ -3060,6 +3122,7 @@ export async function fetchBacktestMetadata(
   return res.json();
 }
 
+/** Loads the user's saved portfolios and versions eligible for import into the backtest wizard. */
 export async function fetchBacktestImportSources(): Promise<{
   portfolios: BacktestImportPortfolio[];
 }> {
@@ -3071,6 +3134,7 @@ export async function fetchBacktestImportSources(): Promise<{
   return res.json();
 }
 
+/** Downloads the sample backtest holdings CSV template file directly in the browser. */
 export async function downloadBacktestCsvTemplate(): Promise<void> {
   const res = await fetch(`${API_BASE}/backtests/csv-template`, {
     headers: getHeaders(false),
@@ -3088,6 +3152,7 @@ export async function downloadBacktestCsvTemplate(): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
+/** Validates manually supplied backtest holdings against the exchange security master. */
 export async function validateBacktestImport(
   holdings: Array<{
     symbol: string;
@@ -3108,6 +3173,7 @@ export async function validateBacktestImport(
   return res.json();
 }
 
+/** Uploads a CSV basket file for server-side ticker and weight validation prior to backtesting. */
 export async function uploadBacktestCsv(
   file: File,
 ): Promise<BacktestImportValidationResult> {
@@ -3125,6 +3191,7 @@ export async function uploadBacktestCsv(
   return res.json();
 }
 
+/** Checks historical price coverage and TRI benchmark availability for a proposed backtest run. */
 export async function runBacktestPreflight(payload: {
   holdings: Array<{
     symbol: string;
@@ -3154,6 +3221,7 @@ export async function runBacktestPreflight(payload: {
   return res.json();
 }
 
+/** Submits a new Mode A or Mode B backtest configuration to start or deduplicate a simulation job. */
 export async function createBacktestRun(
   payload: Record<string, unknown>,
 ): Promise<{
@@ -3181,6 +3249,7 @@ export async function createBacktestRun(
   return res.json();
 }
 
+/** Lists summary metadata for all backtest runs belonging to the authenticated investor. */
 export async function listBacktestRuns(): Promise<{
   backtests: BacktestRunSummary[];
 }> {
@@ -3189,6 +3258,7 @@ export async function listBacktestRuns(): Promise<{
   return res.json();
 }
 
+/** Retrieves current execution status and configuration snapshot for a single backtest run. */
 export async function fetchBacktestStatus(
   backtestId: string,
 ): Promise<Record<string, unknown>> {
@@ -3199,6 +3269,7 @@ export async function fetchBacktestStatus(
   return res.json();
 }
 
+/** Fetches aggregated summary metrics, costs, and disclosures for a completed backtest run. */
 export async function fetchBacktestResults(
   backtestId: string,
 ): Promise<BacktestResultsResponse> {
@@ -3212,6 +3283,7 @@ export async function fetchBacktestResults(
   return res.json();
 }
 
+/** Retrieves daily equity curve points comparing the simulated basket against benchmark series. */
 export async function fetchBacktestEquityCurve(backtestId: string): Promise<{
   backtest_id: string;
   initial_capital: number;
@@ -3224,6 +3296,7 @@ export async function fetchBacktestEquityCurve(backtestId: string): Promise<{
   return res.json();
 }
 
+/** Fetches the chronological trade execution ledger recorded during a backtest run. */
 export async function fetchBacktestTrades(backtestId: string): Promise<{
   backtest_id: string;
   trades: BacktestTradeItem[];
@@ -3235,6 +3308,7 @@ export async function fetchBacktestTrades(backtestId: string): Promise<{
   return res.json();
 }
 
+/** Fetches per-stock and per-sector return and PnL attribution breakdowns for a backtest run. */
 export async function fetchBacktestContributions(backtestId: string): Promise<{
   backtest_id: string;
   contributions: BacktestStockContributionItem[];
@@ -3253,6 +3327,7 @@ export async function fetchBacktestContributions(backtestId: string): Promise<{
   return res.json();
 }
 
+/** Requests cancellation of an in-progress backtest simulation job. */
 export async function cancelBacktestRun(
   backtestId: string,
 ): Promise<{ backtest_id: string; status: string }> {
@@ -3264,6 +3339,7 @@ export async function cancelBacktestRun(
   return res.json();
 }
 
+/** Permanently deletes a saved backtest run and its stored results. */
 export async function deleteBacktestRun(
   backtestId: string,
 ): Promise<{ deleted: boolean }> {
@@ -3275,6 +3351,7 @@ export async function deleteBacktestRun(
   return res.json();
 }
 
+/** Downloads a backtest export artifact (PDF report or performance/trades/contributions CSV). */
 export async function exportBacktestFile(
   backtestId: string,
   format: "pdf" | "performance_csv" | "trades_csv" | "contributions_csv",

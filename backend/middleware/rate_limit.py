@@ -24,6 +24,7 @@ class InMemoryRateLimiterMiddleware(BaseHTTPMiddleware):
     _instance = None
 
     def __init__(self, app, enabled: bool = True):
+        """Initialize per-IP sliding-window request buckets and endpoint rate-limit rules."""
         super().__init__(app)
         self.enabled = enabled
         # ip -> path -> list of request timestamps
@@ -66,6 +67,7 @@ class InMemoryRateLimiterMiddleware(BaseHTTPMiddleware):
             cls._instance._history.clear()
 
     async def dispatch(self, request: Request, call_next) -> Response:
+        """Enforce matching sliding-window limits per client IP and return HTTP 429 with `Retry-After` when exceeded."""
         if not self.enabled:
             return await call_next(request)
 

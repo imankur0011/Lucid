@@ -1,3 +1,5 @@
+# What this file is for: Web API routes for reading/updating a user's profile,
+# turning plain-English text into a profile draft, confirming it, and exporting or deleting data.
 """
 Investor Profile API endpoints (GET, PATCH, versioning, stateless NLP extraction drafts,
 explicit continuation, saved-profile diff preview, confirmation, export, and deletion).
@@ -113,6 +115,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/profile", tags=["Investor Profile"])
 
 
+# Saves a profile change as a brand-new version so older profile history is never lost.
 def _apply_profile_versioned_update(
     db: Session,
     current_user: AppUser,
@@ -196,6 +199,7 @@ def _apply_profile_versioned_update(
     return profile
 
 
+# Packs the extracted profile draft, warnings, and missing questions into one clean JSON reply.
 def _build_nlp_response(
     *,
     profile: StructuredInvestorProfile,
@@ -301,6 +305,7 @@ def _build_nlp_response(
     )
 
 
+# Returns the logged-in user's currently saved investor profile (creates an empty one if missing).
 @router.get("", response_model=UserProfileRead)
 def get_profile(
     current_user: AppUser = Depends(get_current_user),
@@ -324,6 +329,7 @@ def get_profile(
     return profile
 
 
+# Updates basic profile details sent from a form and records a new profile version.
 @router.patch("", response_model=UserProfileRead)
 def update_profile(
     payload: UserProfileUpdate,
@@ -338,6 +344,7 @@ def update_profile(
     return _apply_profile_versioned_update(db, current_user, update_data)
 
 
+# Lists every past version of the user's saved profile from newest to oldest.
 @router.get("/versions", response_model=List[UserProfileVersionRead])
 def get_profile_version_history(
     current_user: AppUser = Depends(get_current_user),
@@ -352,6 +359,8 @@ def get_profile_version_history(
     )
 
 
+# Main NLP endpoint: reads the user's plain-English text, extracts facts (replace or continue mode),
+# and saves the result as a draft while blocking older slow requests from overwriting newer edits.
 @router.post("/extract-from-text", response_model=NaturalLanguageProfileResponse)
 def extract_profile_from_natural_language(
     payload: NaturalLanguageProfileRequest,
@@ -552,6 +561,7 @@ def extract_profile_from_natural_language(
         )
 
 
+# Fetches the user's most recent active NLP profile draft so they can pick up where they left off.
 @router.get("/drafts/latest", response_model=NaturalLanguageProfileResponse)
 def get_latest_profile_draft(
     current_user: AppUser = Depends(get_current_user),
@@ -582,6 +592,7 @@ def get_latest_profile_draft(
     )
 
 
+# Loads one specific NLP profile draft (only if it belongs to the logged-in user).
 @router.get("/drafts/{draft_id}", response_model=NaturalLanguageProfileResponse)
 def get_profile_draft_by_id(
     draft_id: uuid.UUID,
@@ -612,6 +623,7 @@ def get_profile_draft_by_id(
     )
 
 
+# Lets the user save a half-finished NLP draft and finish answering questions later.
 @router.post("/drafts/{draft_id}/save", response_model=NaturalLanguageProfileResponse)
 def save_incomplete_profile_draft(
     draft_id: uuid.UUID,
@@ -651,6 +663,8 @@ def save_incomplete_profile_draft(
     )
 
 
+# Saves the user's approved NLP draft into real profile, goal, and risk-assessment tables
+# (refuses to confirm if mandatory facts or conflicts are still unresolved).
 @router.post("/drafts/{draft_id}/confirm", response_model=NaturalLanguageProfileResponse)
 def confirm_profile_draft(
     draft_id: uuid.UUID,
@@ -852,10 +866,12 @@ def confirm_profile_draft(
 
 
 class DeleteAccountRequest(BaseModel):
+    """Request payload requiring confirmation phrase and optional password to delete a profile account."""
     password: Optional[str] = Field(None, description="Current password for verification (required for password accounts)")
     confirmation_phrase: str = Field(..., description="Must exactly match 'DELETE MY ACCOUNT'")
 
 
+# Downloads a copy of all personal data stored for the logged-in user.
 @router.get("/export")
 def export_investor_data(
     current_user: AppUser = Depends(get_current_user),
@@ -868,6 +884,7 @@ def export_investor_data(
     return export_user_account_data(db=db, user=current_user)
 
 
+# Permanently deletes the logged-in user's account and associated personal records.
 @router.post("/delete-account")
 @router.delete("")
 def delete_account(

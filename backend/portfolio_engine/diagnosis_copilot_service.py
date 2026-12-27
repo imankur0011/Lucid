@@ -27,6 +27,7 @@ from backend.portfolio_engine.factors import get_equity_factors
 
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
+    """Convert `val` to float safely, returning `default` for None or unparseable values."""
     if val is None:
         return default
     try:

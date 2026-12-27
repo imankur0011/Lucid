@@ -33,6 +33,7 @@ from backend.services.llm_governance import LLMGovernanceManager, llm_governance
 
 
 def _q2(val: Decimal) -> Decimal:
+    """Rounds a Decimal value to two decimal places using half-up rounding."""
     return val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 

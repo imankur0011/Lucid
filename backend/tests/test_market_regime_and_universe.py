@@ -21,6 +21,7 @@ from backend.portfolio_engine.candidate_selection import CandidateUniverseSelect
 
 
 def test_market_regime_classification():
+    """Verifies India VIX retrieval, Nifty 50 trend analysis, and overall market regime classification."""
     db = SessionLocal()
     try:
         # 1. Test live India VIX fetch
@@ -53,6 +54,7 @@ def test_market_regime_classification():
 
 
 def test_candidate_universe_liquidity_and_exclusions():
+    """Verifies liquidity filtering, exclusion audit counts, and sector exclusions in CandidateUniverseSelector."""
     db = SessionLocal()
     try:
         selector = CandidateUniverseSelector(db)

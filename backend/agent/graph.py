@@ -102,6 +102,7 @@ def create_portfolio_graph(db: Session):
 
     # Critic decision routing:
     def route_critic(state: PortfolioAgentState) -> str:
+        """Decides after Critic audit whether to optimize, rework, or stop and report."""
         verdict = state.get("critic_verdict_status")
         approved = state.get("critic_approved", False)
         rework_count = state.get("rework_count", 0)
@@ -131,6 +132,7 @@ def create_portfolio_graph(db: Session):
 
     # Mathematical optimizer routes to post-optimizer Critic Final Validation, rework, or persistence
     def route_optimizer(state: PortfolioAgentState) -> str:
+        """Routes to final Critic validation when valid, rework if retries remain, or persistence."""
         val_passed = state.get("validation_passed", False)
         rework_count = state.get("rework_count", 0)
         max_rework = state.get("max_rework_count", 2)
@@ -149,6 +151,7 @@ def create_portfolio_graph(db: Session):
 
     # Post-Optimizer Critic Final Validation routes to Moderator or persistence (Stop and Report)
     def route_final_critic(state: PortfolioAgentState) -> str:
+        """Sends approved final allocations to Moderator explanations, or aborts to persistence."""
         critic_final = state.get("critic_final_output", {})
         decision = critic_final.get("decision", "BLOCKED_VIOLATION")
         can_proceed = critic_final.get("can_proceed", False)

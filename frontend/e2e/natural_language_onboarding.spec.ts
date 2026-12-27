@@ -1,5 +1,10 @@
+/**
+ * Playwright E2E spec testing the natural-language investor onboarding flow and draft confirmations.
+ * Covers extraction states, ambiguity handling, manual corrections, and handoff to the guided wizard.
+ */
 import { test, expect, type Page } from "@playwright/test";
 
+/** Signs in via demo if needed and navigates to the onboarding mode chooser screen. */
 async function ensureOnboardingChooser(page: Page) {
   test.setTimeout(60000);
   await page.goto("/");

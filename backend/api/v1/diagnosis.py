@@ -1,6 +1,6 @@
 """
-Portfolio Diagnosis, Multi-Source Import (CSV, Manual, Paste), and Rebalancing Preview API Router.
-Accepts existing investor investments, diagnoses concentration risks, and provides buy/sell/hold previews.
+What this file is for: API routes that let users bring in an existing Demat portfolio
+(via CSV, CAS PDF, manual entry, or copy-paste), spot concentration risks, and preview rebalance trades.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status, File, Form, UploadFile, Response
@@ -52,18 +52,21 @@ router = APIRouter(prefix="/diagnosis", tags=["Portfolio Diagnosis & Rebalancing
 
 
 class HoldingInput(BaseModel):
+    """Single equity holding entry with symbol, quantity, and optional average purchase price."""
     symbol: str
     quantity: float = Field(..., gt=0)
     average_purchase_price: Optional[float] = Field(None, ge=0)
 
 
 class ExistingPortfolioCreate(BaseModel):
+    """Request payload for saving an existing investor portfolio and its holdings."""
     portfolio_name: str = Field(..., min_length=1, max_length=160)
     source_type: str = Field("manual", pattern="^(manual|file_import|broker_import|copy_paste)$")
     holdings: List[HoldingInput] = Field(..., min_length=1)
 
 
 class ParsedHoldingPreview(BaseModel):
+    """Preview record for a valid parsed holding row with market valuation and optional P&L."""
     row_number: int
     symbol: str
     security_name: str
@@ -78,12 +81,14 @@ class ParsedHoldingPreview(BaseModel):
 
 
 class InvalidRowError(BaseModel):
+    """Validation error detail for an imported portfolio row that could not be parsed."""
     row_number: int
     raw_symbol: Optional[str] = None
     error: str
 
 
 class PortfolioImportPreviewResponse(BaseModel):
+    """Summary response returned after parsing an imported portfolio prior to commit."""
     status: str
     source_type: str
     filename: Optional[str] = None
@@ -97,11 +102,13 @@ class PortfolioImportPreviewResponse(BaseModel):
 
 
 class ParseTextRequest(BaseModel):
+    """Request payload containing pasted or raw text to parse into portfolio holdings."""
     text: str = Field(..., min_length=1)
     source_type: str = Field("copy_paste", pattern="^(manual|copy_paste|file_import|broker_import)$")
 
 
 class RebalanceSuggestionRead(BaseModel):
+    """Recommended share trade moving a holding from its current position toward its target weight."""
     security_id: uuid.UUID
     symbol: str
     action: str
@@ -118,6 +125,7 @@ class RebalanceSuggestionRead(BaseModel):
 
 
 class CurrentHoldingDetail(BaseModel):
+    """Valuation, weight, and optional cost-basis details for a holding in a diagnosed portfolio."""
     symbol: str
     security_name: str
     sector_name: str
@@ -132,6 +140,7 @@ class CurrentHoldingDetail(BaseModel):
 
 
 class DiagnosisDetailRead(BaseModel):
+    """Full diagnostic report with current and target metrics, warnings, and rebalance suggestions."""
     portfolio_diagnosis_id: uuid.UUID
     existing_portfolio_id: uuid.UUID
     portfolio_name: str
@@ -627,7 +636,7 @@ def create_existing_portfolio(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Register an existing portfolio and its current holdings."""
+    """Saves a user's existing brokerage portfolio and its current stock holdings to PostgreSQL."""
     # Create existing portfolio record
     port = ExistingPortfolio(
         existing_portfolio_id=uuid.uuid4(),
@@ -676,7 +685,7 @@ def list_existing_portfolios(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """List existing registered portfolios for the authenticated investor."""
+    """Returns all imported existing portfolios belonging to the logged-in user."""
     ports = (
         db.query(ExistingPortfolio)
         .filter(ExistingPortfolio.user_id == current_user.user_id)
@@ -739,6 +748,7 @@ def analyze_and_rebalance_portfolio(
 
 
 class DiagnosisChatRequest(BaseModel):
+    """Request payload for sending a user message and optional history to the diagnosis assistant."""
     message: str = Field(..., min_length=1)
     history: Optional[List[Dict[str, str]]] = None
 

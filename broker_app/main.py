@@ -120,6 +120,7 @@ async def _no_cache_broker_ui(request, call_next):
 
 
 class BrokerHoldingInput(BaseModel):
+    """Input holding specification with symbol, optional exchange, ISIN, weight, and BSE metadata."""
     symbol: str
     exchange: Optional[str] = None
     isin: Optional[str] = None
@@ -129,11 +130,13 @@ class BrokerHoldingInput(BaseModel):
 
 
 class ParseImportRequest(BaseModel):
+    """Request payload containing raw CSV, JSON, or text content to parse into broker holdings."""
     mode: str = Field("auto", pattern="^(auto|csv|json|text)$")
     content: str = Field(..., min_length=1, max_length=2_000_000)
 
 
 class HandoffCreateRequest(BaseModel):
+    """Request payload for storing a temporary portfolio handoff basket from Lucid or another source."""
     title: Optional[str] = Field(None, max_length=180)
     source: str = Field("lucid", max_length=40)
     portfolio_name: Optional[str] = None
@@ -148,6 +151,7 @@ class HandoffCreateRequest(BaseModel):
 
 
 class BrokerBacktestRequest(BaseModel):
+    """Request payload configuring a standalone broker backtest over an imported holdings basket."""
     title: Optional[str] = Field(None, max_length=180)
     source_format: str = Field("imported_basket", max_length=40)
     holdings: List[BrokerHoldingInput] = Field(..., min_length=1, max_length=100)
@@ -173,6 +177,7 @@ class BrokerBacktestRequest(BaseModel):
 
 
 def _store_handoff_payload(payload_dict: Dict[str, Any]) -> str:
+    """Store a timestamped broker handoff basket in memory, evicting expired or oldest entries, and return its UUID."""
     handoff_id = str(uuid.uuid4())
     now_ts = time.time()
     with _STORE_LOCK:
@@ -189,6 +194,7 @@ def _store_handoff_payload(payload_dict: Dict[str, Any]) -> str:
 
 
 def _store_broker_run(run_record: Dict[str, Any]) -> None:
+    """Cache a broker backtest run record in memory, evicting oldest runs once `MAX_STORED_RUNS` is reached."""
     run_id = run_record["backtest_id"]
     with _STORE_LOCK:
         while len(_BROKER_RUNS) >= MAX_STORED_RUNS:
@@ -201,6 +207,7 @@ def _resolve_dates(
     start_date: Optional[date],
     end_date: Optional[date],
 ) -> tuple[date, date]:
+    """Resolve a preset or custom date bounds into a validated backtest range, raising HTTP 422 on invalid input."""
     if date_preset and date_preset.strip().upper() != "CUSTOM":
         s_dt, e_dt = resolve_date_preset(date_preset)
     else:

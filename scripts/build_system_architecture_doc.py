@@ -11,6 +11,7 @@ ROOT_DIR = Path('/Users/ankur/Documents/MajorProject/app')
 sys.path.insert(0, str(ROOT_DIR))
 
 def build_system_architecture():
+    """Write `SYSTEM_ARCHITECTURE.md` documenting Lucid's 8-layer runtime architecture and Mermaid blueprint."""
     print("Building enhanced SYSTEM_ARCHITECTURE.md...")
     out_file = ROOT_DIR / "SYSTEM_ARCHITECTURE.md"
 

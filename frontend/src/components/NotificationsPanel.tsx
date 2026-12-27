@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Bell dropdown panel polling backend notifications for drift, rebalance, regime, and risk alerts.
+ * Supports marking individual or all items read, dismissing alerts, and deep-linking to dashboard tabs.
+ */
 import React, { useState, useEffect, useRef } from "react";
 import {
   AppNotification,
@@ -25,6 +29,7 @@ interface NotificationsPanelProps {
   onNavigateTab?: (tab: NavigationTab) => void;
 }
 
+/** Renders the notification bell trigger and polling alert popover with read/dismiss controls. */
 export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -35,6 +40,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
 
   useEffect(() => {
     let active = true;
+    // Polls the backend for unread notifications and updates panel state.
     const poll = async () => {
       try {
         const [count, notifs] = await Promise.all([
@@ -65,6 +71,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
 
   // Close on outside click
   useEffect(() => {
+    // Closes the notifications dropdown when the user clicks outside it.
     function handleClickOutside(e: MouseEvent) {
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
         setIsOpen(false);
@@ -76,6 +83,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
+  /** Marks a single notification read on the server and decrements the local unread counter. */
   const handleMarkRead = async (notifId: string) => {
     await markNotificationRead(notifId);
     setNotifications((prev) =>
@@ -84,6 +92,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
     setUnreadCount((prev) => Math.max(0, prev - 1));
   };
 
+  /** Marks every notification read via the API and zeroes the local unread badge. */
   const handleMarkAllRead = async () => {
     setLoading(true);
     await markAllNotificationsRead();
@@ -93,6 +102,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
     setLoading(false);
   };
 
+  /** Dismisses a notification via DELETE and updates the local list and unread counter. */
   const handleDismiss = async (e: React.MouseEvent, notifId: string) => {
     e.stopPropagation();
     await dismissNotification(notifId);
@@ -103,6 +113,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
     setNotifications((prev) => prev.filter((n) => n.notification_id !== notifId));
   };
 
+  /** Marks the clicked notification read and routes the user to its corresponding dashboard tab. */
   const handleNotificationClick = (notif: AppNotification) => {
     if (!notif.read_at) {
       handleMarkRead(notif.notification_id);
@@ -120,6 +131,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
     }
   };
 
+  /** Formats an ISO timestamp as a compact relative duration (e.g., "Just now", "12m ago", "3d ago"). */
   const formatTimeAgo = (isoString: string) => {
     if (!isoString || !nowMs) return "";
     try {
@@ -136,6 +148,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
     }
   };
 
+  /** Selects an appropriate status icon based on notification type (drift, risk, agent, or info). */
   const getNotifIcon = (type: string) => {
     if (type.includes("drift") || type.includes("rebalance")) {
       return <IconRefresh className="w-4 h-4 text-[#D97706]" />;

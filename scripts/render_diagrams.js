@@ -1,3 +1,7 @@
+/**
+ * Converts project Mermaid (.mmd) source diagrams into SVG, tight-cropped PDF, and 2x PNG assets.
+ * Copies rendered outputs into report/images/ for inclusion in documentation and reports.
+ */
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
@@ -13,6 +17,7 @@ const files = [
   '00_master_er_diagram'
 ];
 
+/** Generates an SVG via mermaid-cli, renders tight PDF and 2x PNG via Puppeteer, and copies them to report/images/. */
 async function renderDiagram(name) {
   const mmdPath = path.join(ROOT_DIR, `${name}.mmd`);
   const svgPath = path.join(ROOT_DIR, `${name}.svg`);
@@ -94,6 +99,7 @@ async function renderDiagram(name) {
   console.log(`✅ Successfully updated ${name} in root and report/images/!`);
 }
 
+/** Iterates through all configured Mermaid diagram names and renders each into SVG, PDF, and PNG. */
 async function main() {
   for (const f of files) {
     try {

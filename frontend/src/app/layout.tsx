@@ -1,3 +1,7 @@
+/**
+ * Root Next.js App Router layout for the Lucid web application.
+ * Configures Google Fonts (Geist, Geist Mono, Newsreader), document metadata, and base canvas styling.
+ */
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
@@ -35,6 +39,7 @@ export const metadata: Metadata = {
   authors: [{ name: BRAND.legalName }],
 };
 
+/** Wraps every page with configured font variables, metadata lang attribute, and base canvas classes. */
 export default function RootLayout({
   children,
 }: Readonly<{

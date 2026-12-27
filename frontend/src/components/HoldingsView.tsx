@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Primary portfolio holdings dashboard displaying allocation charts, KPI summary, version switcher,
+ * drift monitoring, alternative strategies, corporate risk alerts, order exports, and broker handoff.
+ */
 import React, { useState, useRef, useEffect } from "react";
 import {
   PortfolioVersion,
@@ -57,6 +61,7 @@ interface HoldingsViewProps {
   onViewBenchmarks?: () => void;
 }
 
+/** Renders the active portfolio overview, interactive holdings table, monitoring widgets, and action modals. */
 export function HoldingsView({
   portfolio,
   allPortfolios,
@@ -218,6 +223,7 @@ export function HoldingsView({
     }
   };
 
+  /** Persists a chosen alternative strategy variant as a new portfolio version and resets cached alternatives. */
   const handleAdoptAlternative = async (alt: AlternativeScenarioVariant) => {
     if (!portfolio?.portfolio_id || adoptingKey) return;
     setAdoptingKey(alt.strategy_key);
@@ -246,6 +252,7 @@ export function HoldingsView({
     }
   };
 
+  /** Triggers an on-demand live corporate news risk scan for the active portfolio's stock symbols. */
   const handleTriggerLiveRiskScan = async () => {
     setScanningRisks(true);
     try {
@@ -262,6 +269,7 @@ export function HoldingsView({
     }
   };
 
+  /** Evaluates portfolio drift, opens the rebalance preview modal, and refreshes monitoring telemetry. */
   const handleCheckDriftAndRebalance = async () => {
     if (!portfolio?.portfolio_id) return;
     setRebalanceChecking(true);
@@ -279,6 +287,7 @@ export function HoldingsView({
   };
 
   useEffect(() => {
+    // Closes the portfolio switcher dropdown when the user clicks outside it.
     function handleClickOutside(event: MouseEvent) {
       if (
         exportMenuRef.current &&
@@ -334,10 +343,12 @@ export function HoldingsView({
     (portfolio.expected_volatility_pct || 1)
   ).toFixed(2);
 
+  /** Expands or collapses the inline detail drawer for the clicked holding symbol. */
   const toggleExpand = (symbol: string) => {
     setExpandedSymbol((prev) => (prev === symbol ? null : symbol));
   };
 
+  /** Exports portfolio trade orders as a standard or Zerodha-formatted CSV file download. */
   const handleDownloadCSV = async (format: "csv" | "zerodha_csv") => {
     if (!portfolio) return;
     setExporting(true);
@@ -369,6 +380,7 @@ export function HoldingsView({
     }
   };
 
+  /** Formats the active portfolio's whole-share buy orders as plain text and copies them to the clipboard. */
   const handleCopyOrderSlip = () => {
     if (!portfolio) return;
     const lines = [
@@ -396,6 +408,7 @@ export function HoldingsView({
   );
   const versionHistory = activePortfolioSummary?.version_history || [];
 
+  /** Fetches the full payload for a selected historical portfolio version and activates it in view. */
   const handleVersionChange = async (versionId: string) => {
     if (!portfolio?.portfolio_id || versionId === portfolio.portfolio_version_id) return;
     setSwitchingVersion(true);

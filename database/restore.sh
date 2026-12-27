@@ -2,8 +2,8 @@
 # ==============================================================================
 # Lucid — Development Database Restore Utility
 # ==============================================================================
-# Restores a gzipped SQL dump into the 'portfolio_dev' database.
-# Requires explicit confirmation before overwriting development data.
+# Restores a gzipped SQL dump into the 'portfolio_dev' database (DESTRUCTIVE: overwrites existing DB data).
+# Prompts for explicit confirmation unless '--yes' or '-y' is passed.
 # ==============================================================================
 
 set -euo pipefail

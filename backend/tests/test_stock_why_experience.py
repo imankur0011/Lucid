@@ -16,6 +16,7 @@ client = TestClient(app)
 
 
 def _get_demo_portfolio_version(db):
+    """Returns an existing portfolio version for the demo user, generating one via the API if none exists."""
     pv = (
         db.query(PortfolioVersion)
         .join(InvestorPortfolio, PortfolioVersion.portfolio_id == InvestorPortfolio.portfolio_id)

@@ -17,6 +17,7 @@ from backend.portfolio_engine import optimize_portfolio_allocations, PortfolioCo
 from backend.main import app
 
 def main():
+    """Run quick assertions against security master counts, FastAPI OpenAPI routes, and SLSQP optimization."""
     print("=================================================================")
     print("🧪 Running Lucid End-to-End Setup Verification")
     print("=================================================================")

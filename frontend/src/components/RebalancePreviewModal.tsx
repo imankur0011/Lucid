@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Modal previewing drift-triggered portfolio rebalancing trades and projected post-rebalance holdings.
+ * Allows filtering BUY/SELL/HOLD orders, copying an order slip, and applying the rebalance as a new version.
+ */
 import React, { useState } from "react";
 import {
   RebalancePreviewResponse,
@@ -28,6 +32,7 @@ interface RebalancePreviewModalProps {
   onPortfolioUpdated?: (newVersion: PortfolioVersion) => void;
 }
 
+/** Renders the rebalancing trade preview, post-trade allocation view, copy slip, and apply controls. */
 export function RebalancePreviewModal({
   isOpen,
   onClose,
@@ -45,6 +50,7 @@ export function RebalancePreviewModal({
 
   if (!isOpen) return null;
 
+  /** Formats the proposed rebalancing trades and turnover summary and copies them to the clipboard. */
   const handleCopy = () => {
     if (!previewData) return;
     const lines = [
@@ -70,6 +76,7 @@ export function RebalancePreviewModal({
     setTimeout(() => setCopied(false), 2500);
   };
 
+  /** Applies the rebalancing proposal via API, switches to preview tab, and notifies parent of the new version. */
   const handleApply = async () => {
     if (!previewData || !previewData.portfolio_id) return;
     setIsApplying(true);

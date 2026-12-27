@@ -209,6 +209,7 @@ class SuitabilityOutput(AgentOutputBase):
 # --- B. MACRO ANALYST ---
 
 class MacroIndicatorAssessment(StrictModel):
+    """Structured assessment of one macroeconomic indicator with trend, rationale, and affected sectors."""
     indicator: str
     current_value: Optional[float] = None
     unit: str
@@ -222,6 +223,7 @@ class MacroIndicatorAssessment(StrictModel):
 
 
 class SectorMacroImpact(StrictModel):
+    """Expected directional impact of macroeconomic conditions on a specific market sector over a time horizon."""
     sector: str
     expected_direction: Literal["POSITIVE", "NEGATIVE", "NEUTRAL", "MIXED", "UNCERTAIN"]
     impact_horizon: Literal["SHORT_TERM", "MEDIUM_TERM", "LONG_TERM"]
@@ -253,6 +255,7 @@ class MacroAnalystOutput(AgentOutputBase):
 # --- C. MARKET ANALYST ---
 
 class MarketIndicatorAssessment(StrictModel):
+    """Evaluation of one market breadth, volatility, or technical indicator against a benchmark."""
     indicator: str
     value: Optional[float] = None
     unit: str
@@ -264,6 +267,7 @@ class MarketIndicatorAssessment(StrictModel):
 
 
 class SectorMarketAssessment(StrictModel):
+    """Sector-level relative performance, trend, and volatility summary produced by the Market Analyst."""
     sector: str
     relative_performance: Optional[float] = None
     relative_performance_unit: Optional[str] = None
@@ -321,6 +325,7 @@ class FundamentalAnalystOutput(AgentOutputBase):
 # --- E. NEWS AND SENTIMENT ANALYST ---
 
 class NewsEventAssessment(StrictModel):
+    """Categorized market news or corporate disclosure event with sentiment, relevance, and affected tickers."""
     event_id: str
     headline: str
     publisher: str
@@ -402,6 +407,7 @@ class StrategistOutput(AgentOutputBase):
 # --- G. CRITIC AGENT ---
 
 class CriticObjection(StrictModel):
+    """Specific risk, data-quality, suitability, or policy objection raised by the Risk Critic against a proposal."""
     objection_id: str
     category: Literal[
         "UNSUPPORTED_RECOMMENDATION",
@@ -424,6 +430,7 @@ class CriticObjection(StrictModel):
 
 
 class ReworkRequest(StrictModel):
+    """Bounded revision directive from the Risk Critic instructing an upstream agent to update or replace tickers."""
     target_agent: Literal[
         "STRATEGIST",
         "MACRO_ANALYST",
@@ -458,16 +465,19 @@ class CriticOutput(AgentOutputBase):
 
     @property
     def verdict_status(self) -> str:
+        """Expose the critic verdict `decision` under the legacy `verdict_status` alias."""
         return self.decision
 
     @property
     def approved(self) -> bool:
+        """Expose `can_proceed` as a boolean alias indicating whether the proposal passed audit."""
         return self.can_proceed
 
 
 # --- H. OPTIMIZER / PORTFOLIO OPTIMIZATION COMPONENT ---
 
 class ConstraintValidation(StrictModel):
+    """Pass/fail result for a single regulatory, exchange, broker, house-policy, or optimizer constraint check."""
     constraint_id: str
     constraint_name: str
     origin: Literal[
@@ -588,6 +598,7 @@ class ModeratorOutput(AgentOutputBase):
 # ==============================================================================
 
 class CriticVerdictStatus(str, Enum):
+    """Legacy enum of Risk Critic audit outcomes (approved, rework required, blocked violation, or insufficient data)."""
     APPROVED = "APPROVED"
     REWORK_REQUIRED = "REWORK_REQUIRED"
     BLOCKED_VIOLATION = "BLOCKED_VIOLATION"
@@ -595,6 +606,7 @@ class CriticVerdictStatus(str, Enum):
 
 
 class DataQualityStatus(str, Enum):
+    """Enum classifying provenance and reliability of a reported, calculated, estimated, or unavailable financial metric."""
     AUDITED_REPORTED = "AUDITED_REPORTED"
     CALCULATED_RATIO = "CALCULATED_RATIO"
     STATISTICAL_ESTIMATE = "STATISTICAL_ESTIMATE"
@@ -605,6 +617,7 @@ class DataQualityStatus(str, Enum):
 
 
 class ReportingBasis(str, Enum):
+    """Enum distinguishing consolidated versus standalone financial statement reporting bases."""
     CONSOLIDATED = "CONSOLIDATED"
     STANDALONE = "STANDALONE"
 

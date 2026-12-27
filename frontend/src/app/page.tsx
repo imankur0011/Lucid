@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Main client-side entry page orchestrating Lucid's landing, auth, onboarding, and dashboard views.
+ * Manages session hydration, active portfolio state, stress scenarios, diagnosis, and backtest preloads.
+ */
 import React, { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import {
   loginDemoUser,
@@ -44,6 +48,7 @@ import { IconAlertTriangle, IconX } from "../components/icons";
 
 export type AppView = "landing" | "auth" | "onboarding" | "dashboard";
 
+/** Coordinates top-level app navigation, authentication state, and data flows across all dashboard tabs. */
 export default function Home() {
   // Primary application view state machine
   const [appView, setAppView] = useState<AppView>("landing");
@@ -62,6 +67,7 @@ export default function Home() {
   const [stockWhySymbol, setStockWhySymbol] = useState<string | null>(null);
   const [stockWhyCompanyName, setStockWhyCompanyName] = useState<string | undefined>(undefined);
 
+  /** Opens the stock-level "Ask AI Why?" modal for the selected symbol and optional company name. */
   const handleOpenStockWhy = (symbol: string, companyName?: string) => {
     setStockWhySymbol(symbol);
     setStockWhyCompanyName(companyName);
@@ -101,6 +107,7 @@ export default function Home() {
     versionId?: string;
   } | null>(null);
 
+  /** Refreshes empirical benchmark comparison metrics when the investor switches risk category. */
   const handleBenchmarkRiskChange = async (riskCat: string) => {
     setBenchmarkLoading(true);
     try {
@@ -145,6 +152,7 @@ export default function Home() {
     return { hasPortfolio };
   }, []);
 
+  // Loads the default benchmark comparison series for the active portfolio version.
   const hydrateDefaultBenchmark = useCallback(() => {
     fetchBenchmarkEvaluation("moderate", 250000)
       .then((b) => setBenchmarkData(b))
@@ -179,6 +187,7 @@ export default function Home() {
     };
   }, [loadUserData, hydrateDefaultBenchmark]);
 
+  /** Transitions the app shell to the authentication screen in either registration or login mode. */
   const openAuthView = (mode: "register" | "login") => {
     setAuthInitialMode(mode);
     setAppView("auth");
@@ -401,11 +410,13 @@ export default function Home() {
     }
   };
 
+  /** Clears the current Demat diagnosis output and restores the default sample holdings text. */
   const handleResetDiagnosis = () => {
     setDiagnosisResult(null);
     setNewHoldingsInput("RELIANCE: 40\nTCS: 25\nHDFCBANK: 60\nINFY: 30");
   };
 
+  /** Routes a stock symbol or natural-language question to the AI Copilot tab and scrolls to it. */
   const handleAskAboutStock = (queryOrSymbol: string) => {
     if (
       queryOrSymbol.toLowerCase().startsWith("why") ||
@@ -427,6 +438,7 @@ export default function Home() {
     }
   };
 
+  /** Switches to the Explainability tab, optionally pre-filtering to a chosen stock symbol. */
   const handleViewReasoningInExplainability = (symbol?: string) => {
     if (symbol) {
       setExplainabilityInitialSymbol(symbol);

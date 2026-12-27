@@ -12,6 +12,7 @@ ROOT_DIR = Path('/Users/ankur/Documents/MajorProject/app')
 sys.path.insert(0, str(ROOT_DIR))
 
 def build_agent_architecture():
+    """Write `AGENT_ARCHITECTURE.md` documenting Lucid's LangGraph StateGraph, shared state fields, and 13 nodes."""
     print("Building AGENT_ARCHITECTURE.md...")
     out_file = ROOT_DIR / "AGENT_ARCHITECTURE.md"
 

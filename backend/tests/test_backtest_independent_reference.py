@@ -60,6 +60,7 @@ _REF_SCHEDULE_TABLE: List[Tuple[date, str, Decimal, Decimal, Decimal]] = [
 
 
 def _d2(val: Decimal) -> Decimal:
+    """Rounds a Decimal value to two decimal places using half-up rounding."""
     return val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
@@ -287,6 +288,7 @@ def ref_simulate_buy_and_hold(
 
 
 def _gen_bdays(start: date, count: int) -> List[date]:
+    """Generates a list of weekday business dates starting from the given date."""
     out: List[date] = []
     cur = start
     while len(out) < count:
@@ -297,6 +299,7 @@ def _gen_bdays(start: date, count: int) -> List[date]:
 
 
 def _df_from(dates_seq: List[date], closes: List[float], divs: Optional[Dict[int, float]] = None, splits: Optional[Dict[int, float]] = None, vols: Optional[List[int]] = None) -> pd.DataFrame:
+    """Builds a synthetic OHLCV price DataFrame indexed by trade_date with optional dividends, splits, and volumes."""
     rows = []
     for i, dt in enumerate(dates_seq):
         c = closes[i]

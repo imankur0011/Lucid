@@ -131,6 +131,7 @@ diagrams = {
 }
 
 def main():
+    """Write Mermaid `.mmd` API workflow sources under `docs/diagrams/api/` and render SVG/PNG assets via mermaid-cli."""
     print("Writing Mermaid diagram sources to docs/diagrams/api/...")
     for name, content in diagrams.items():
         mmd_path = API_DIAGRAMS_DIR / f"{name}.mmd"

@@ -1306,6 +1306,7 @@ class ConversationSession:
     """Represents an isolated multi-turn conversation session with entity extraction."""
 
     def __init__(self, user_id: str, session_id: str):
+        """Initialize an empty conversation history, extracted context slots, and activity timestamps."""
         self.user_id: str = user_id
         self.session_id: str = session_id
         self.messages: List[Dict[str, str]] = []  # [{role: "user"|"assistant", content: "...", timestamp: "..."}]
@@ -1322,6 +1323,7 @@ class ConversationSession:
         self.last_active_at: datetime = datetime.now(timezone.utc)
 
     def add_message(self, role: str, content: str) -> None:
+        """Append a timestamped turn to session history and trim older turns beyond 30 messages."""
         self.messages.append({
             "role": role,
             "content": content,
@@ -1333,6 +1335,7 @@ class ConversationSession:
             self.messages = self.messages[-25:]
 
     def update_context(self, key: str, value: Any) -> None:
+        """Store an extracted conversation slot value and refresh the session's `last_active_at` timestamp."""
         self.context[key] = value
         self.last_active_at = datetime.now(timezone.utc)
 
@@ -1341,13 +1344,16 @@ class ConversationSessionManager:
     """Thread-safe manager for user conversation sessions."""
 
     def __init__(self):
+        """Initialize the in-memory session dictionary and guarding mutex."""
         self._sessions: Dict[str, ConversationSession] = {}
         self._lock = threading.Lock()
 
     def _make_key(self, user_id: str, session_id: str) -> str:
+        """Build the composite dictionary key isolating sessions per `(user_id, session_id)`."""
         return f"{user_id}::{session_id}"
 
     def get_or_create(self, user_id: str, session_id: Optional[str] = None) -> ConversationSession:
+        """Return the existing session for `(user_id, session_id)` or create one thread-safely."""
         sid = session_id or "default"
         key = self._make_key(user_id, sid)
         with self._lock:
@@ -1356,6 +1362,7 @@ class ConversationSessionManager:
             return self._sessions[key]
 
     def clear_session(self, user_id: str, session_id: Optional[str] = None) -> None:
+        """Delete a single user session from memory if it exists."""
         sid = session_id or "default"
         key = self._make_key(user_id, sid)
         with self._lock:
@@ -1375,6 +1382,7 @@ class ConversationSessionManager:
             return len(keys_to_delete)
 
     def prune_idle_sessions(self, max_idle_seconds: int = 7200) -> int:
+        """Evict sessions idle longer than `max_idle_seconds` and return the number removed."""
         now = datetime.now(timezone.utc)
         pruned = 0
         with self._lock:

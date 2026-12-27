@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Six-step guided investor onboarding wizard plus optional natural-language profiling mode.
+ * Computes SEBI-aligned fiduciary risk scores, gathers sector preferences, and emits final generation config.
+ */
 import React, { useState, useMemo } from "react";
 import { BRAND, formatINR } from "../lib/brand";
 import {
@@ -62,6 +66,7 @@ interface OnboardingWizardProps {
   generationStage: string;
 }
 
+/** Walks investors through goals, capital, horizon, risk profiling, and sector exclusions before portfolio creation. */
 export function OnboardingWizard({
   questions,
   existingAssessment,
@@ -112,6 +117,7 @@ export function OnboardingWizard({
   // Natural Language AI Mode State
   const [wizardMode, setWizardMode] = useState<"guided" | "natural_language">("guided");
 
+  /** Copies validated fields from an NLP extraction response into the guided wizard's form state. */
   const handleApplyNLPToWizard = (extractedNLPResult: ProfileNLPExtractResponse) => {
     const p = extractedNLPResult.extracted_profile;
     if (p.investment_amount != null && p.investment_amount > 0) {
@@ -282,6 +288,7 @@ export function OnboardingWizard({
     }
   };
 
+  /** Navigates to the previous wizard step and smoothly scrolls back to the top of the viewport. */
   const handleBack = () => {
     if (currentStep > 1) {
       setCurrentStep(currentStep - 1);
@@ -363,6 +370,7 @@ export function OnboardingWizard({
     const tolScore = toleranceWeight > 0 ? toleranceSum / toleranceWeight : overallScore;
     const capScore = capacityWeight > 0 ? capacitySum / capacityWeight : overallScore;
 
+    // Converts the questionnaire score into its corresponding SEBI-aligned risk category.
     const scoreToCat = (score: number): string => {
       if (score < 35.0) return "very_conservative";
       if (score < 50.0) return "conservative";
@@ -407,6 +415,7 @@ export function OnboardingWizard({
     return RANK_TO_CAT[finalRank] || "moderate";
   };
 
+  /** Records a questionnaire option choice, syncs knowledge level if applicable, and recalculates risk tier. */
   const handleSelectAnswer = (questionId: string, optionId: string) => {
     const updated = { ...resolvedAnswers, [questionId]: optionId };
     setAnswers(updated);
@@ -430,6 +439,7 @@ export function OnboardingWizard({
     setCalculatedRisk(newRisk);
   };
 
+  /** Toggles a sector in the exclusion list and removes it from preferred sectors if newly excluded. */
   const toggleSectorExclusion = (sector: string) => {
     if (excludedSectors.includes(sector)) {
       setExcludedSectors(excludedSectors.filter((s) => s !== sector));
@@ -439,6 +449,7 @@ export function OnboardingWizard({
     }
   };
 
+  /** Toggles a sector in the preferred list and removes it from excluded sectors if newly preferred. */
   const togglePreferredSector = (sector: string) => {
     if (preferredSectors.includes(sector)) {
       setPreferredSectors(preferredSectors.filter((s) => s !== sector));
@@ -448,6 +459,7 @@ export function OnboardingWizard({
     }
   };
 
+  // Parses comma-separated excluded stock tickers entered by the user in Step 5.
   const parsedExcludedSymbols = useMemo(
     () =>
       excludedSymbolsText
@@ -457,6 +469,7 @@ export function OnboardingWizard({
     [excludedSymbolsText]
   );
 
+  /** Verifies authentication, persists profile/goal/risk updates best-effort, and launches portfolio generation. */
   const handleFinalSubmit = async () => {
     // Require explicit authentication before persisting or generating a portfolio
     if (!getAuthToken()) {

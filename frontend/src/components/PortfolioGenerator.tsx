@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Form panel for configuring portfolio name, capital, horizon, sector exclusions, and optional prompt
+ * before invoking the multi-agent portfolio generator.
+ */
 import React from "react";
 import { IconSliders, IconShield, IconCheck, IconX } from "./icons";
 
@@ -21,6 +25,7 @@ interface PortfolioGeneratorProps {
   onGenerate: () => void;
 }
 
+/** Renders portfolio creation parameter inputs, capital presets, sector toggles, and generation progress. */
 export function PortfolioGenerator({
   portfolioName,
   setPortfolioName,

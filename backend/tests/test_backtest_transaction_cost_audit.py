@@ -46,6 +46,7 @@ client = TestClient(app)
 
 
 def _q2(val: Decimal) -> Decimal:
+    """Rounds a Decimal value to two decimal places using half-up rounding."""
     return val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
@@ -152,6 +153,7 @@ def _independent_decimal_cost_calculator(
 
 
 def _gen_bdays(start_d: date, count: int) -> list[date]:
+    """Generates a list of weekday business dates starting from the given date."""
     days = []
     cur = start_d
     while len(days) < count:

@@ -27,6 +27,8 @@ from backend.database.base import Base
 
 
 class Company(Base):
+    """Stores issuer company legal names, common names, countries, and websites in the `companies` table."""
+
     __tablename__ = "companies"
 
     company_id: Mapped[uuid.UUID] = mapped_column(
@@ -51,6 +53,8 @@ class Company(Base):
 
 
 class Exchange(Base):
+    """Stores stock exchange codes, names, countries, and trading currencies in the `exchanges` table."""
+
     __tablename__ = "exchanges"
 
     exchange_id: Mapped[uuid.UUID] = mapped_column(
@@ -66,6 +70,8 @@ class Exchange(Base):
 
 
 class Sector(Base):
+    """Stores top-level market sector taxonomy records in the `sectors` table."""
+
     __tablename__ = "sectors"
 
     sector_id: Mapped[uuid.UUID] = mapped_column(
@@ -81,6 +87,8 @@ class Sector(Base):
 
 
 class Industry(Base):
+    """Stores industry sub-classifications belonging to a parent sector in the `industries` table."""
+
     __tablename__ = "industries"
 
     industry_id: Mapped[uuid.UUID] = mapped_column(
@@ -101,6 +109,8 @@ class Industry(Base):
 
 
 class CompanyIndustry(Base):
+    """Maps companies to industries with effective date ranges in the `company_industries` table."""
+
     __tablename__ = "company_industries"
 
     company_id: Mapped[uuid.UUID] = mapped_column(
@@ -125,6 +135,8 @@ class CompanyIndustry(Base):
 
 
 class Security(Base):
+    """Stores financial securities (stocks, ETFs, indices, funds, bonds) and ISIN metadata in the `securities` table."""
+
     __tablename__ = "securities"
 
     security_id: Mapped[uuid.UUID] = mapped_column(
@@ -169,6 +181,8 @@ class Security(Base):
 
 
 class InstrumentListing(Base):
+    """Stores exchange-specific trading symbols and listing statuses for securities in the `instrument_listings` table."""
+
     __tablename__ = "instrument_listings"
 
     listing_id: Mapped[uuid.UUID] = mapped_column(
@@ -215,6 +229,8 @@ class InstrumentListing(Base):
 
 
 class UserSectorPreference(Base):
+    """Stores user-level sector include/exclude preferences in the `user_sector_preferences` table."""
+
     __tablename__ = "user_sector_preferences"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -237,6 +253,8 @@ class UserSectorPreference(Base):
 
 
 class UserSecurityPreference(Base):
+    """Stores user-level security include/exclude preferences and reasons in the `user_security_preferences` table."""
+
     __tablename__ = "user_security_preferences"
 
     user_id: Mapped[uuid.UUID] = mapped_column(

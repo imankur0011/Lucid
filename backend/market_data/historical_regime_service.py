@@ -37,6 +37,7 @@ NIFTY_REGIME_BENCHMARK_CODE = "NIFTY_50_PRI"
 
 
 def _ensure_india_vix_indicator(db: Session) -> EconomicIndicator:
+    """Fetch or create the `INDIA_VIX` row in `economic_indicators` and return it."""
     ind = (
         db.query(EconomicIndicator)
         .filter(EconomicIndicator.indicator_code == INDIA_VIX_INDICATOR_CODE)
@@ -59,6 +60,7 @@ def _ensure_india_vix_indicator(db: Session) -> EconomicIndicator:
 
 
 def _download_yf_close_series(ticker: str, start_dt: date, end_dt: date) -> List[Tuple[date, float]]:
+    """Download valid positive daily close values from yfinance within `[start_dt, end_dt]`."""
     import yfinance as yf
 
     df = yf.download(

@@ -17,6 +17,7 @@ except ImportError:
 
 @dataclass
 class PortfolioConstraints:
+    """Allocation limits and holding-count bounds clamped to hard single-stock and sector ceilings."""
     max_single_stock_pct: float = 25.0
     min_single_stock_pct: float = 5.0
     max_sector_pct: float = 40.0
@@ -26,6 +27,7 @@ class PortfolioConstraints:
     tolerance_pct: float = 0.01  # tolerance for floating point sum
 
     def __post_init__(self):
+        """Clamp stock and sector limits down to hard systemic ceilings after initialization."""
         # Strict hard policy clamp: under no circumstance can constraints exceed hard systemic ceilings
         if self.max_single_stock_pct > HARD_POLICY_MAX_STOCK_PCT:
             self.max_single_stock_pct = HARD_POLICY_MAX_STOCK_PCT

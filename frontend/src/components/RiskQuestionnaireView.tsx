@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Standalone risk assessment questionnaire view displaying progress tracking and canonical 5-tier options.
+ */
 import React from "react";
 import { RiskQuestion } from "../lib/api";
 import { IconTarget, IconCheck } from "./icons";
@@ -12,6 +15,7 @@ interface RiskQuestionnaireViewProps {
   onSubmit: () => void;
 }
 
+/** Renders the investor suitability questionnaire with completion progress and submit control. */
 export function RiskQuestionnaireView({
   questions,
   selectedAnswers,

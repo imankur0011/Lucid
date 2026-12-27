@@ -50,6 +50,7 @@ class PortfolioDiagnosisService:
     """Service analyzing existing portfolios and generating deterministic rebalancing plans."""
 
     def __init__(self, db: Session):
+        """Store the SQLAlchemy session used to load holdings and persist diagnosis and rebalance records."""
         self.db = db
 
     def diagnose_and_rebalance(

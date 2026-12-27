@@ -17,6 +17,7 @@ from backend.agent.state import PortfolioAgentState
 
 
 def _make_dummy_state():
+    """Builds a minimal portfolio agent state with five sample equities for fallback tests."""
     return {
         "investment_amount": 100000.0,
         "risk_category": "moderate",

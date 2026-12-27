@@ -27,6 +27,7 @@ from backend.market_data.exchange_universe_sync import (
 
 
 def main() -> int:
+    """Parse CLI flags and sync company fundamentals (and optional yfinance sector taxonomy) into PostgreSQL."""
     parser = argparse.ArgumentParser(description="Sync fundamental metrics & sector taxonomy into PostgreSQL")
     parser.add_argument("--symbols", type=str, default="", help="Comma-separated NSE symbols")
     parser.add_argument("--limit", type=int, default=100, help="Max symbols to process when --all and --symbols omitted")

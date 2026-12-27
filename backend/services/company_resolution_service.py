@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 class MatchType(str, Enum):
+    """Match confidence categories describing how a query resolved to a security master entity."""
     EXACT_SYMBOL = "EXACT_SYMBOL"
     EXACT_ISIN = "EXACT_ISIN"
     EXACT_NAME = "EXACT_NAME"
@@ -39,6 +40,7 @@ class MatchType(str, Enum):
 
 
 class CandidateMatch(BaseModel):
+    """Potential matching equity listing returned during company lookup or ambiguity resolution."""
     symbol: str
     company_name: str
     exchange: str = "NSE"
@@ -49,6 +51,7 @@ class CandidateMatch(BaseModel):
 
 
 class CompanyResolutionResult(BaseModel):
+    """Resolution outcome for a company query, including confidence, match type, and ambiguity details."""
     query: str
     matched_symbol: Optional[str] = None
     company_name: Optional[str] = None
@@ -64,6 +67,7 @@ class CompanyResolutionResult(BaseModel):
 
 
 class ResolvedCompanyEntity(BaseModel):
+    """Company entity mention resolved from free text with optional character span offsets."""
     raw_mention: str
     resolved_symbol: Optional[str] = None
     company_name: Optional[str] = None
@@ -197,6 +201,7 @@ class SecurityMasterRepository:
     """
 
     def __init__(self):
+        """Initialize empty symbol, ISIN, and normalized-name lookup indexes."""
         self._by_symbol: Dict[str, Dict[str, Any]] = {}
         self._by_isin: Dict[str, str] = {}
         self._by_normalized_name: Dict[str, str] = {}
@@ -204,6 +209,7 @@ class SecurityMasterRepository:
         self._is_initialized = False
 
     def ensure_initialized(self):
+        """Lazily populate the in-memory security indexes from PostgreSQL on first lookup."""
         if self._is_initialized:
             return
         self.refresh_index()
@@ -316,10 +322,12 @@ class SecurityMasterRepository:
             db.close()
 
     def get_by_symbol(self, symbol: str) -> Optional[Dict[str, Any]]:
+        """Look up security metadata by ticker symbol (case-insensitive), initializing indexes if needed."""
         self.ensure_initialized()
         return self._by_symbol.get(symbol.upper())
 
     def get_by_isin(self, isin: str) -> Optional[Dict[str, Any]]:
+        """Look up security metadata by ISIN (case-insensitive), preferring NSE alphabetic tickers over numeric BSE codes."""
         self.ensure_initialized()
         sym = self._by_isin.get(isin.upper())
         return self._by_symbol.get(sym) if sym else None
@@ -375,6 +383,7 @@ class CompanyResolutionService:
     """
 
     def __init__(self, repo: SecurityMasterRepository = security_master_repo):
+        """Bind the resolver to a `SecurityMasterRepository` instance (defaulting to the shared singleton)."""
         self.repo = repo
 
     def resolve_company(self, query: str, fuzzy_threshold: float = 0.75) -> CompanyResolutionResult:

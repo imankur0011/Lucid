@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional
 
 @dataclass(frozen=True)
 class PromptSpec:
+    """Immutable registry entry defining a versioned LLM prompt template, its schemas, validation method, and technique tags."""
     prompt_id: str
     version: str
     component: str
@@ -33,9 +34,11 @@ class PromptSpec:
 
     @property
     def prompt_hash(self) -> str:
+        """Return a 16-char SHA-256 prefix of the system prompt for audit traceability."""
         return hashlib.sha256(self.system_prompt.encode("utf-8")).hexdigest()[:16]
 
     def metadata(self) -> Dict[str, Any]:
+        """Return prompt identity, version, hash, component, and technique tags for logging."""
         return {
             "prompt_id": self.prompt_id,
             "prompt_version": self.version,
@@ -279,10 +282,12 @@ PROMPT_REGISTRY: Dict[str, PromptSpec] = {
 
 
 def get_prompt_spec(prompt_key: str) -> PromptSpec:
+    """Look up a registered versioned prompt spec by key, raising KeyError if unknown."""
     if prompt_key not in PROMPT_REGISTRY:
         raise KeyError(f"Unknown prompt_key '{prompt_key}' in PROMPT_REGISTRY")
     return PROMPT_REGISTRY[prompt_key]
 
 
 def list_prompt_metadata() -> List[Dict[str, Any]]:
+    """Return metadata and schema documentation for every prompt in PROMPT_REGISTRY."""
     return [spec.metadata() | {"purpose": spec.purpose, "input_schema": spec.input_schema, "output_schema": spec.output_schema, "validation_method": spec.validation_method} for spec in PROMPT_REGISTRY.values()]

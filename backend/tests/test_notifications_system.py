@@ -23,6 +23,7 @@ DEMO_USER_ID = uuid.UUID("10000000-0000-4000-8000-000000000001")
 
 
 def test_notification_service_crud_and_isolation():
+    """Verifies notification creation, unread count isolation, mark-as-read, and soft dismissal."""
     db = SessionLocal()
     try:
         user = db.query(AppUser).filter(AppUser.user_id == DEMO_USER_ID).first()
@@ -76,6 +77,7 @@ def test_notification_service_crud_and_isolation():
 
 
 def test_notification_api_endpoints():
+    """Verifies list, unread-count, mark-read, mark-all-read, and delete notification API endpoints."""
     db = SessionLocal()
     try:
         user = db.query(AppUser).filter(AppUser.user_id == DEMO_USER_ID).first()

@@ -17,6 +17,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """Create backtesting tables and indexes for benchmarks, corporate actions, runs, equity curves, trades, and contributions."""
     op.create_table(
         "benchmark_index_observations",
         sa.Column("benchmark_index_obs_id", postgresql.UUID(as_uuid=True), server_default=sa.text("gen_random_uuid()"), nullable=False),
@@ -198,6 +199,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Drop the six backtesting tables and their associated indexes in reverse dependency order."""
     op.drop_index("ix_backtest_contrib_run", table_name="backtest_stock_contributions")
     op.drop_table("backtest_stock_contributions")
     op.drop_index("ix_backtest_trades_run_date", table_name="backtest_trades")

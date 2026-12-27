@@ -336,6 +336,7 @@ class BackgroundMonitoringScheduler:
     """Asynchronous background scheduler for unattended portfolio monitoring."""
 
     def __init__(self, interval_seconds: int = 300):
+        """Configure the monitoring sweep interval in seconds (default 5 minutes)."""
         self.interval_seconds = interval_seconds
         self._task: Optional[asyncio.Task] = None
         self._running: bool = False
@@ -353,6 +354,7 @@ class BackgroundMonitoringScheduler:
                 logger.warning(f"Failed to close scheduler DB session cleanly: {close_exc}")
 
     async def _run_loop(self):
+        """Run unattended portfolio monitoring sweeps in a worker thread every `interval_seconds` until stopped."""
         logger.info(f"Background monitoring scheduler loop started (interval={self.interval_seconds}s).")
         while self._running:
             try:
@@ -375,6 +377,7 @@ class BackgroundMonitoringScheduler:
                 break
 
     def start(self):
+        """Start the background monitoring task if an event loop is running and it is not already active."""
         if not self._running:
             self._running = True
             try:
@@ -386,6 +389,7 @@ class BackgroundMonitoringScheduler:
             logger.info("Background monitoring scheduler launched.")
 
     def stop(self):
+        """Mark the monitoring scheduler stopped and cancel its background asyncio task."""
         if self._running:
             self._running = False
             if self._task:
@@ -393,4 +397,5 @@ class BackgroundMonitoringScheduler:
             logger.info("Background monitoring scheduler stopped.")
 
     def is_running(self) -> bool:
+        """Return True while the background monitoring scheduler is marked active."""
         return self._running

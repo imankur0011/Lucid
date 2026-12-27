@@ -80,6 +80,7 @@ class Settings(BaseSettings):
 
     @property
     def postgres_url(self) -> str:
+        """Build the SQLAlchemy psycopg2 URL, preferring explicit `DATABASE_URL` over individual host/db fields."""
         # Canonical Precedence: Explicit database_url or DATABASE_URL overrides component settings
         raw_url = self.database_url or os.environ.get("DATABASE_URL")
         if raw_url:

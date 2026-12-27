@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Interactive SVG donut and sector-weight breakdown visualizer for a portfolio's holdings.
+ * Highlights individual stock slices on hover alongside allocated capital totals.
+ */
 import React, { useState } from "react";
 import { HoldingAllocation } from "../lib/api";
 
@@ -21,6 +25,7 @@ const PALETTE = [
   "#526277", // Warm Slate
 ];
 
+/** Renders an interactive donut chart and sorted sector distribution bar for the supplied holdings. */
 export function AllocationVisualizer({ holdings, totalCapital }: AllocationVisualizerProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 

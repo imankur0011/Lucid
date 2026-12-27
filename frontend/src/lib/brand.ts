@@ -48,10 +48,12 @@ export const PERCENT_FORMATTER = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 2,
 });
 
+/** Formats a numeric value as a rounded Indian Rupee currency string using en-IN grouping. */
 export function formatINR(amount: number): string {
   return CURRENCY_FORMATTER.format(amount);
 }
 
+/** Formats a numeric percentage with one decimal place and a trailing percent sign. */
 export function formatPercent(value: number): string {
   return `${value.toFixed(1)}%`;
 }

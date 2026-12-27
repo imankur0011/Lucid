@@ -18,6 +18,7 @@ FAIL = "❌ FAIL"
 WARN = "⚠️  WARN"
 
 def check_python_version():
+    """Check that the active Python interpreter is version 3.12 or newer."""
     v = sys.version_info
     print(f"\n[1/5] Checking Python Runtime...")
     if v.major == 3 and v.minor >= 12:
@@ -28,6 +29,7 @@ def check_python_version():
         return False
 
 def check_python_dependencies():
+    """Verify all core backend Python packages can be imported."""
     print(f"\n[2/5] Checking Core Python Dependencies...")
     required = [
         ("fastapi", "FastAPI"),
@@ -54,6 +56,7 @@ def check_python_dependencies():
     return all_ok
 
 def check_environment_file():
+    """Check for a `.env` file and confirm `backend.config.settings` loads without errors."""
     print(f"\n[3/5] Checking Configuration & .env File...")
     env_path = ROOT_DIR / ".env"
     if env_path.exists():
@@ -74,6 +77,7 @@ def check_environment_file():
         return False
 
 def check_postgresql_connectivity():
+    """Connect to PostgreSQL and report the count of public base tables (warning if fewer than 72)."""
     print(f"\n[4/5] Checking PostgreSQL Connectivity...")
     try:
         from sqlalchemy import text
@@ -92,6 +96,7 @@ def check_postgresql_connectivity():
         return False
 
 def check_security_master():
+    """Confirm PostgreSQL has populated `Security` and `RiskQuestion` reference rows."""
     print(f"\n[5/5] Checking Security Master & Reference Data...")
     try:
         from backend.database.session import SessionLocal
@@ -119,6 +124,7 @@ def check_security_master():
         return False
 
 def main():
+    """Run all five developer environment checks and exit 0 only if every check passes."""
     print("=================================================================")
     print("🔍 Lucid — Developer Environment & Dependency Validator")
     print("=================================================================")

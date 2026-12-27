@@ -1,3 +1,7 @@
+"""Alembic migration environment runner for Lucid.
+Wires SQLAlchemy metadata and database URLs for both offline SQL generation and online migrations.
+"""
+
 import sys
 from pathlib import Path
 from logging.config import fileConfig

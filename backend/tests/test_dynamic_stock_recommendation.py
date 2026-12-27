@@ -32,6 +32,7 @@ from backend.agent.graph import create_portfolio_graph
 
 @pytest.fixture
 def db_session():
+    """Yields a database session and closes it after each test."""
     db = SessionLocal()
     try:
         yield db
@@ -43,6 +44,7 @@ class TestDynamicMarketDataAdapter:
     """Verifies that market data providers return complete fundamental metrics dynamically."""
 
     def test_simulated_provider_fundamental_metrics(self):
+        """Verifies the simulated market provider returns valid fundamental ratios for BEL."""
         prov = SimulatedMarketProvider()
         metrics = prov.fetch_fundamental_metrics("BEL")
 
@@ -56,6 +58,7 @@ class TestDynamicMarketDataAdapter:
         assert metrics["market_cap"] > 100000000.0
 
     def test_simulated_provider_arbitrary_stocks(self):
+        """Verifies the simulated market provider generates fundamental metrics for arbitrary tickers."""
         prov = SimulatedMarketProvider()
         stocks = ["HAL", "TRENT", "DIVISLAB", "ZOMATO", "NEWCOMPANY"]
         for s in stocks:
@@ -66,6 +69,7 @@ class TestDynamicMarketDataAdapter:
             assert "beta" in m
 
     def test_yfinance_normalization_and_keys(self):
+        """Verifies Yahoo Finance appends .NS to bare symbols while keeping already-suffixed tickers intact."""
         prov = YFinanceProvider()
         assert prov._normalize_symbol("BEL") == "BEL.NS"
         assert prov._normalize_symbol("TCS.NS") == "TCS.NS"
@@ -76,6 +80,7 @@ class TestDatabaseFundamentalsSync:
     """Verifies normalization and persistence of fundamental metrics in PostgreSQL."""
 
     def test_ensure_metric_definitions(self, db_session):
+        """Verifies standard fundamental metric definitions are present in the database."""
         defs = ensure_metric_definitions(db_session)
         assert len(defs) >= len(STANDARD_METRIC_DEFINITIONS)
         assert "ROE" in defs
@@ -85,6 +90,7 @@ class TestDatabaseFundamentalsSync:
         assert "BETA" in defs
 
     def test_sync_company_fundamentals_idempotent(self, db_session):
+        """Verifies syncing company fundamentals succeeds without errors and persists metric rows."""
         prov = SimulatedMarketProvider()
         res = sync_company_fundamentals(db_session, symbols=["BEL", "HAL"], provider=prov)
         assert res["status"] == "success"
@@ -105,6 +111,7 @@ class TestDynamicEquityFactors:
     """Verifies that factor retrieval is dynamic and not restricted to a fixed list."""
 
     def test_get_equity_factors_returns_metrics_for_any_stock(self, db_session):
+        """Verifies equity factor lookup returns core ratios and keywords for any ticker symbol."""
         stocks = ["BEL", "HAL", "TRENT", "DIVISLAB", "ARBITRARY_TICKER"]
         for s in stocks:
             factors = get_equity_factors(s, db=db_session)
@@ -117,6 +124,7 @@ class TestDynamicEquityFactors:
             assert isinstance(factors["keywords"], set)
 
     def test_dynamic_keyword_extraction(self, db_session):
+        """Verifies extracted factor keywords include the stock's lowercase ticker symbol."""
         factors = get_equity_factors("BEL", db=db_session)
         # Should include dynamically extracted keywords from company legal name / industry
         assert "bel" in factors["keywords"]
@@ -126,6 +134,7 @@ class TestCandidateUniverseDiscoveryAndLiquidity:
     """Verifies candidate selection with liquidity and freshness filtering."""
 
     def test_select_eligible_candidates_filters_liquidity(self, db_session):
+        """Verifies candidate selection returns liquid equities with positive prices and sector metadata."""
         selector = CandidateUniverseSelector(db_session, max_stale_days=14)
         eligible = selector.select_eligible_candidates(min_avg_volume=10000)
         assert len(eligible) > 0
@@ -137,6 +146,7 @@ class TestCandidateUniverseDiscoveryAndLiquidity:
             assert "avg_daily_volume" in cand
 
     def test_sector_exclusion_filter(self, db_session):
+        """Verifies excluded sectors are omitted from the eligible candidate list."""
         selector = CandidateUniverseSelector(db_session)
         eligible_no_tech = selector.select_eligible_candidates(
             excluded_sectors=["Information Technology", "TECH"]
@@ -146,6 +156,7 @@ class TestCandidateUniverseDiscoveryAndLiquidity:
             assert c["sector_code"] != "TECH"
 
     def test_rank_and_select_candidates_dynamic_prompt_alignment(self, db_session):
+        """Verifies ranking selects prompt-aligned stocks like BEL while preserving sector diversity."""
         selector = CandidateUniverseSelector(db_session)
         eligible = selector.select_eligible_candidates(min_avg_volume=10000)
 
@@ -172,6 +183,7 @@ class TestEndToEndDynamicRecommendationWorkflow:
     """Verifies the complete LangGraph agentic workflow with dynamically discovered stocks."""
 
     def test_full_graph_recommendation_with_bel(self, db_session):
+        """Verifies the full LangGraph workflow selects BEL with whole shares and obeys the 25% stock cap."""
         u = db_session.query(AppUser).first()
         if not u:
             u = AppUser(

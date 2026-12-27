@@ -28,6 +28,8 @@ from backend.database.base import Base
 
 
 class ExistingPortfolio(Base):
+    """Stores a user's manually entered or imported existing portfolio snapshot metadata in the `existing_portfolios` table."""
+
     __tablename__ = "existing_portfolios"
 
     existing_portfolio_id: Mapped[uuid.UUID] = mapped_column(
@@ -74,6 +76,8 @@ class ExistingPortfolio(Base):
 
 
 class ExistingPortfolioHolding(Base):
+    """Stores security-level quantities, average costs, and market values for an existing portfolio in the `existing_portfolio_holdings` table."""
+
     __tablename__ = "existing_portfolio_holdings"
 
     existing_portfolio_holding_id: Mapped[uuid.UUID] = mapped_column(
@@ -124,6 +128,8 @@ class ExistingPortfolioHolding(Base):
 
 
 class PortfolioDiagnosis(Base):
+    """Stores diagnostic run status, narrative summary, and computed metrics for an existing portfolio in the `portfolio_diagnoses` table."""
+
     __tablename__ = "portfolio_diagnoses"
 
     portfolio_diagnosis_id: Mapped[uuid.UUID] = mapped_column(
@@ -159,6 +165,8 @@ class PortfolioDiagnosis(Base):
 
 
 class RebalanceSuggestion(Base):
+    """Stores per-security buy, sell, or hold rebalancing targets and explanations for a diagnosis in the `rebalance_suggestions` table."""
+
     __tablename__ = "rebalance_suggestions"
 
     rebalance_suggestion_id: Mapped[uuid.UUID] = mapped_column(

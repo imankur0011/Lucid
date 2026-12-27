@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Modal hosting the 7-section AI Diagnosis Copilot audit and interactive follow-up chat
+ * for an uploaded external Demat portfolio.
+ */
 import React, { useState, useEffect, useRef } from "react";
 import {
   fetchDiagnosisExplanation,
@@ -32,6 +36,7 @@ interface ChatMessage {
   timestamp: string;
 }
 
+/** Displays structured Demat portfolio diagnosis findings alongside a context-aware rebalancing chat tab. */
 export function DiagnosisCopilotModal({
   isOpen,
   onClose,
@@ -125,6 +130,7 @@ export function DiagnosisCopilotModal({
     }
   }, [messages, activeTab]);
 
+  /** Appends a user prompt, calls the diagnosis chat endpoint with prior history, and updates follow-ups. */
   const handleSendMessage = async (textToSend: string) => {
     const q = textToSend.trim();
     if (!q || isSending) return;
@@ -174,6 +180,7 @@ export function DiagnosisCopilotModal({
 
   if (!isOpen) return null;
 
+  /** Formats a numeric value as a rounded Indian Rupee currency string. */
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",

@@ -1,5 +1,10 @@
+/**
+ * Library of lightweight inline SVG icon components styled via Tailwind className props.
+ * Used across Lucid navigation, holdings, explainability, diagnosis, modals, and backtesting UIs.
+ */
 import React from "react";
 
+/** Renders a shield-with-check icon indicating security, compliance, or fiduciary safety checks. */
 export function IconShield({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -8,6 +13,7 @@ export function IconShield({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a vertical bar chart icon representing portfolio analytics and quantitative metrics. */
 export function IconChartBar({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -16,6 +22,7 @@ export function IconChartBar({ className = "w-4 h-4" }: { className?: string }) 
   );
 }
 
+/** Renders a lightbulb icon indicating explanations, rationale, and investment insights. */
 export function IconLightbulb({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -24,6 +31,7 @@ export function IconLightbulb({ className = "w-4 h-4" }: { className?: string })
   );
 }
 
+/** Renders a circular refresh arrow icon for rebalancing, syncing, or reloading state. */
 export function IconRefresh({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -32,6 +40,7 @@ export function IconRefresh({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a lightning bolt icon highlighting stress tests, triggers, or quick AI actions. */
 export function IconBolt({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -40,6 +49,7 @@ export function IconBolt({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders an upward-trending line icon representing positive returns, growth, or backtesting. */
 export function IconTrendingUp({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -48,6 +58,7 @@ export function IconTrendingUp({ className = "w-4 h-4" }: { className?: string }
   );
 }
 
+/** Renders a downward-trending line icon representing negative returns or portfolio drawdowns. */
 export function IconTrendingDown({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -56,6 +67,7 @@ export function IconTrendingDown({ className = "w-4 h-4" }: { className?: string
   );
 }
 
+/** Renders a concentric bullseye target icon representing financial goals and risk profiling. */
 export function IconTarget({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -64,6 +76,7 @@ export function IconTarget({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders horizontal/vertical sliders icon for configuration parameters and constraint controls. */
 export function IconSliders({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -72,6 +85,7 @@ export function IconSliders({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a padlock icon indicating authentication, security, or protected account settings. */
 export function IconLock({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -80,6 +94,7 @@ export function IconLock({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a checkmark icon confirming completed steps, valid checks, or copied states. */
 export function IconCheck({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -88,6 +103,7 @@ export function IconCheck({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a warning triangle icon flagging risk alerts, drift notices, or validation caveats. */
 export function IconAlertTriangle({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -96,6 +112,7 @@ export function IconAlertTriangle({ className = "w-4 h-4" }: { className?: strin
   );
 }
 
+/** Renders a circled information icon marking neutral guidance or explanatory tooltips. */
 export function IconInfo({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -104,6 +121,7 @@ export function IconInfo({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a diagonal up-right arrow icon indicating external links or positive deltas. */
 export function IconArrowUpRight({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -112,6 +130,7 @@ export function IconArrowUpRight({ className = "w-4 h-4" }: { className?: string
   );
 }
 
+/** Renders a diagonal down-right arrow icon indicating downward shifts or negative deltas. */
 export function IconArrowDownRight({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -120,6 +139,7 @@ export function IconArrowDownRight({ className = "w-4 h-4" }: { className?: stri
   );
 }
 
+/** Renders a user silhouette icon representing investor profile and account actions. */
 export function IconUser({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -128,6 +148,7 @@ export function IconUser({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a close cross icon for dismissing modals, drawers, alerts, and tags. */
 export function IconX({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -136,6 +157,7 @@ export function IconX({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a three-line hamburger menu icon for mobile navigation drawers. */
 export function IconMenu({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -144,6 +166,7 @@ export function IconMenu({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders stacked layers icon representing portfolio versions, allocations, or asset groups. */
 export function IconLayers({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -152,6 +175,7 @@ export function IconLayers({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a sparkles icon denoting AI-assisted analysis, copilot chat, or NLP profiling. */
 export function IconSparkles({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -160,6 +184,7 @@ export function IconSparkles({ className = "w-4 h-4" }: { className?: string }) 
   );
 }
 
+/** Renders a downward chevron icon for collapsed dropdowns and expandable detail rows. */
 export function IconChevronDown({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -168,6 +193,7 @@ export function IconChevronDown({ className = "w-4 h-4" }: { className?: string 
   );
 }
 
+/** Renders an upward chevron icon for expanded dropdowns and collapsible detail sections. */
 export function IconChevronUp({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -176,6 +202,7 @@ export function IconChevronUp({ className = "w-4 h-4" }: { className?: string })
   );
 }
 
+/** Renders opposing horizontal arrows representing side-by-side portfolio version comparison. */
 export function IconCompare({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -184,6 +211,7 @@ export function IconCompare({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a right-pointing arrow icon indicating forward navigation or action continuation. */
 export function IconArrowRight({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -192,6 +220,7 @@ export function IconArrowRight({ className = "w-4 h-4" }: { className?: string }
   );
 }
 
+/** Renders a circled question mark icon for inline metric help and contextual documentation. */
 export function IconHelpCircle({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -200,6 +229,7 @@ export function IconHelpCircle({ className = "w-4 h-4" }: { className?: string }
   );
 }
 
+/** Renders a downward tray arrow icon for CSV, JSON, and PDF file downloads. */
 export function IconDownload({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -208,6 +238,7 @@ export function IconDownload({ className = "w-4 h-4" }: { className?: string }) 
   );
 }
 
+/** Renders a clipboard icon representing copy-to-clipboard actions for order slips and replies. */
 export function IconClipboard({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -216,6 +247,7 @@ export function IconClipboard({ className = "w-4 h-4" }: { className?: string })
   );
 }
 
+/** Renders an envelope icon representing email addresses and email verification flows. */
 export function IconMail({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -224,6 +256,7 @@ export function IconMail({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a telephone icon representing mobile numbers and SMS verification flows. */
 export function IconPhone({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -232,6 +265,7 @@ export function IconPhone({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a pencil-in-box icon for editing profile fields or extracted draft parameters. */
 export function IconEdit({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -240,6 +274,7 @@ export function IconEdit({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a globe icon representing macro-economic context and market-wide indicators. */
 export function IconGlobe({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -248,6 +283,7 @@ export function IconGlobe({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a newspaper icon representing corporate news feeds and sentiment scanning. */
 export function IconNewspaper({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -256,6 +292,7 @@ export function IconNewspaper({ className = "w-4 h-4" }: { className?: string })
   );
 }
 
+/** Renders a text document icon representing reports, disclosures, or uploaded statements. */
 export function IconFileText({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -264,6 +301,7 @@ export function IconFileText({ className = "w-4 h-4" }: { className?: string }) 
   );
 }
 
+/** Renders a briefcase icon representing investor holdings, goals, or professional profiles. */
 export function IconBriefcase({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -272,6 +310,7 @@ export function IconBriefcase({ className = "w-4 h-4" }: { className?: string })
   );
 }
 
+/** Renders an academic cap icon indicating beginner learning resources and educational notes. */
 export function IconAcademicCap({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -280,6 +319,7 @@ export function IconAcademicCap({ className = "w-4 h-4" }: { className?: string 
   );
 }
 
+/** Renders a sun icon symbolizing calm market regimes or long-term wealth clarity. */
 export function IconSun({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -288,6 +328,7 @@ export function IconSun({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a balance scale icon representing risk-return trade-offs and fiduciary weighting. */
 export function IconScale({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -296,6 +337,7 @@ export function IconScale({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a rocket icon symbolizing growth-oriented goals or launching portfolio creation. */
 export function IconRocket({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -304,6 +346,7 @@ export function IconRocket({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a magnifying glass icon for NSE/BSE security search inputs. */
 export function IconSearch({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -312,6 +355,7 @@ export function IconSearch({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a building icon representing corporate issuers, sectors, or brokerage institutions. */
 export function IconBuilding({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -320,6 +364,7 @@ export function IconBuilding({ className = "w-4 h-4" }: { className?: string }) 
   );
 }
 
+/** Renders a box-with-arrow icon indicating actions that open a separate external origin tab. */
 export function IconExternalLink({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -328,6 +373,7 @@ export function IconExternalLink({ className = "w-4 h-4" }: { className?: string
   );
 }
 
+/** Renders a trash can icon for destructive delete portfolio, backtest, or account controls. */
 export function IconTrash({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -336,6 +382,7 @@ export function IconTrash({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a cloud-download icon for DPDP personal data archive exports. */
 export function IconDownloadCloud({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -344,6 +391,7 @@ export function IconDownloadCloud({ className = "w-4 h-4" }: { className?: strin
   );
 }
 
+/** Renders an alert glyph icon warning of errors, irreversible actions, or critical states. */
 export function IconAlertCircle({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -352,6 +400,7 @@ export function IconAlertCircle({ className = "w-4 h-4" }: { className?: string 
   );
 }
 
+/** Renders a paper-plane send icon for submitting copilot chat messages. */
 export function IconSend({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -360,6 +409,7 @@ export function IconSend({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a notification bell icon toggling the drift, regime, and risk alerts dropdown. */
 export function IconBell({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -368,6 +418,7 @@ export function IconBell({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders a plus sign icon for adding holdings or creating a new backtest/portfolio. */
 export function IconPlus({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -376,6 +427,7 @@ export function IconPlus({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+/** Renders an upward tray arrow icon for CSV and CAS PDF file uploads. */
 export function IconUpload({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

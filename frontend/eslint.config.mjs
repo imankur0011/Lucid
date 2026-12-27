@@ -1,3 +1,7 @@
+/**
+ * ESLint flat configuration for the Lucid Next.js frontend.
+ * Combines Next.js Core Web Vitals and TypeScript rules while ignoring generated build outputs.
+ */
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";

@@ -1,3 +1,5 @@
+# What this file is for: Main NLP extraction coordinator. It runs strict Python rules first,
+# asks Gemini for help inside safe XML tags, cross-checks every number, and re-scores risk safely.
 """
 Lucid Comprehensive NLP Investor Information Extraction & Evidence Engine.
 Strictly separates natural-language extraction (explicitly stated facts + provenance)
@@ -165,11 +167,13 @@ class LLMExtractionUnavailableError(RuntimeError):
     """Raised when strict LLM extraction is required and the provider fails or returns invalid output."""
 
     def __init__(self, reason: str, detail: str) -> None:
+        """Store the structured failure `reason` code alongside the human-readable error `detail`."""
         self.reason = reason
         super().__init__(detail)
 
 
 class _LLMGoalPayload(BaseModel):
+    """Validated schema for a single financial goal object extracted by the LLM."""
     model_config = ConfigDict(extra="ignore")
     goal_name: str
     goal_type: Optional[str] = "wealth_creation"
@@ -214,6 +218,7 @@ class _LLMExtractionPayload(BaseModel):
     contradiction_notes: Optional[str] = None
 
 
+# Creates a short SHA-256 fingerprint of the user's text and mode so identical retries skip Gemini.
 def compute_input_fingerprint(
     text: str,
     analysis_mode: str = "replace",
@@ -231,6 +236,7 @@ def compute_input_fingerprint(
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+# Splits very long user paragraphs into smaller pieces so each Gemini call stays within safe limits.
 def _split_text_for_chunked_extraction(text: str, max_chars: int = _CHUNK_MAX_CHARS) -> List[str]:
     """Splits long investor inputs at sentence/paragraph boundaries without cutting numbers/constraints."""
     clean = text.strip()
@@ -266,7 +272,9 @@ def _split_text_for_chunked_extraction(text: str, max_chars: int = _CHUNK_MAX_CH
     return chunks or [clean]
 
 
+# Converts everyday sector words (like 'IT' or 'banks') into Lucid's official database sector names.
 def _normalize_canonical_sector(raw_sector: str, unknown_sink: Optional[List[str]] = None) -> Optional[str]:
+    """Map an informal sector term to Lucid's canonical sector name, recording unrecognized values in `unknown_sink`."""
     s_low = (raw_sector or "").lower().strip()
     if not s_low:
         return None
@@ -281,6 +289,8 @@ def _normalize_canonical_sector(raw_sector: str, unknown_sink: Optional[List[str
     return None
 
 
+# Runs all pure-Python regex and normalizer rules to pull out only clearly stated facts with proof,
+# leaving anything unmentioned blank instead of guessing.
 def deterministic_extract_investor_profile(
     text: str,
     *,
@@ -958,6 +968,7 @@ def deterministic_extract_investor_profile(
     return evaluate_completeness_and_clarifications(profile)
 
 
+# Cleans out notes that make unsupported guarantees or risky claims before returning them to the UI.
 def _sanitize_unsupported_claims(notes: List[str], warnings: List[str]) -> List[str]:
     """Strips unverified financial guarantees or compliance overclaims injected by LLM."""
     cleaned: List[str] = []
@@ -970,6 +981,7 @@ def _sanitize_unsupported_claims(notes: List[str], warnings: List[str]) -> List[
     return cleaned
 
 
+# Double-checks that a sector suggested by Gemini actually appears in the user's own words.
 def _verify_sector_span_present(sector_name: str, source_spans: Dict[str, str], text: str, det_allowed: List[str]) -> bool:
     """
     Prevents hallucinated sector preferences (e.g. 'software architect' -> IT or 'bank FDs' -> Financial Services)
@@ -992,6 +1004,8 @@ def _verify_sector_span_present(sector_name: str, source_spans: Dict[str, str], 
     return False
 
 
+# Sends one text chunk to Gemini inside <UNTRUSTED_INVESTOR_TEXT> tags and validates the JSON reply
+# using native json_schema (or JSON + Pydantic fallback). Returns None on error so rules take over.
 def _invoke_llm_for_chunk(
     chunk_text: str,
     *,
@@ -1091,6 +1105,8 @@ def _invoke_llm_for_chunk(
         return None, reason, used_model
 
 
+# Complete extraction pipeline: checks text length, runs Python rules, calls Gemini per chunk,
+# rejects unbacked LLM numbers (like age mistaken for horizon), and recomputes risk in Python.
 def extract_investor_profile_nlp(
     text: str,
     db: Optional[Session] = None,

@@ -1,3 +1,7 @@
+/**
+ * Playwright E2E spec verifying explicit authentication without automatic demo login.
+ * Confirms fresh visits stay logged out, manual auth CTAs work, and invalid JWTs are cleared.
+ */
 import { test, expect } from '@playwright/test';
 
 test.describe('Explicit Authentication & No Auto-Login Flow', () => {

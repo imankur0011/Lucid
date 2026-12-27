@@ -95,6 +95,7 @@ def seed_development_user(db):
 
 
 def main():
+    """Seed risk questions, the local dev user, macro/news baselines, and the full NSE/BSE security master."""
     print("=================================================================")
     print("🚀 Seeding Lucid Reference Data & Full Security Master")
     print("=================================================================")

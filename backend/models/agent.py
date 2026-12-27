@@ -27,6 +27,8 @@ from backend.database.base import Base
 
 
 class AgentDefinition(Base):
+    """Stores catalog definitions of AI agents (code, name, purpose, and active flag) in the `agent_definitions` table."""
+
     __tablename__ = "agent_definitions"
 
     agent_id: Mapped[uuid.UUID] = mapped_column(
@@ -44,6 +46,8 @@ class AgentDefinition(Base):
 
 
 class AgentVersion(Base):
+    """Stores versioned LLM provider, model, prompt hash, schema version, and config snapshots in the `agent_versions` table."""
+
     __tablename__ = "agent_versions"
 
     agent_version_id: Mapped[uuid.UUID] = mapped_column(
@@ -75,6 +79,8 @@ class AgentVersion(Base):
 
 
 class AgentExecutionRun(Base):
+    """Tracks individual agent execution runs, status, token counts, latency, and errors in the `agent_execution_runs` table."""
+
     __tablename__ = "agent_execution_runs"
 
     agent_execution_run_id: Mapped[uuid.UUID] = mapped_column(
@@ -124,6 +130,8 @@ class AgentExecutionRun(Base):
 
 
 class KnowledgeDocument(Base):
+    """Stores indexed external or internal knowledge documents and embedding metadata in the `knowledge_documents` table."""
+
     __tablename__ = "knowledge_documents"
 
     knowledge_document_id: Mapped[uuid.UUID] = mapped_column(
@@ -160,6 +168,8 @@ class KnowledgeDocument(Base):
 
 
 class UserFeedback(Base):
+    """Stores user ratings and text feedback on recommendations, explanations, or the app in the `user_feedback` table."""
+
     __tablename__ = "user_feedback"
 
     user_feedback_id: Mapped[uuid.UUID] = mapped_column(
@@ -192,6 +202,8 @@ class UserFeedback(Base):
 
 
 class Notification(Base):
+    """Stores user notification messages, delivery channels, delivery status, and read/dismiss timestamps in the `notifications` table."""
+
     __tablename__ = "notifications"
 
     notification_id: Mapped[uuid.UUID] = mapped_column(
@@ -230,6 +242,8 @@ class Notification(Base):
 
 
 class AuditEvent(Base):
+    """Stores immutable audit trail records for user actions, resources, outcomes, and request context in the `audit_events` table."""
+
     __tablename__ = "audit_events"
 
     audit_event_id: Mapped[uuid.UUID] = mapped_column(

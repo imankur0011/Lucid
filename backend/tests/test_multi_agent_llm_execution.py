@@ -127,16 +127,19 @@ def base_test_state():
 class MockLLMResponse:
     """Mock LangChain AIMessage response."""
     def __init__(self, content: str):
+        """Stores the mocked message text returned by the fake chat model."""
         self.content = content
 
 
 class MockLangChainLLM:
     """Mock LangChain chat model implementing invoke."""
     def __init__(self, model_name: str = "gemini-3.8-flash"):
+        """Initializes the mock model identifier and an empty invocation log."""
         self.model = model_name
         self.invocations = []
 
     def invoke(self, messages):
+        """Records the prompt messages and returns a canned specialist response matching the system role."""
         self.invocations.append(messages)
         # Inspect system role prompt (messages[0]) so untrusted news headlines never spoof role detection
         prompt_str = messages[0].content if messages and hasattr(messages[0], "content") else " ".join([m.content for m in messages if hasattr(m, "content")])
@@ -159,6 +162,7 @@ class TestSpecialistAgentExecution:
     """Validates individual agent execution in both deterministic and LLM-enriched modes."""
 
     def test_macro_analyst_deterministic_mode(self, db_session, base_test_state):
+        """Verifies the macro analyst returns valid regime, VIX, repo rate, and evidence without an LLM."""
         with patch("backend.agent.nodes.get_llm", return_value=None):
             out = macro_analyst_node(base_test_state, db_session)
             assert "macro_output" in out
@@ -170,6 +174,7 @@ class TestSpecialistAgentExecution:
             assert "evidence_registry" in out
 
     def test_macro_analyst_llm_mode(self, db_session, base_test_state):
+        """Verifies the macro analyst invokes the configured LLM and records its model name and summary."""
         mock_llm = MockLangChainLLM("gemini-3.8-flash")
         with patch("backend.agent.nodes.get_llm", return_value=mock_llm):
             out = macro_analyst_node(base_test_state, db_session)
@@ -179,6 +184,7 @@ class TestSpecialistAgentExecution:
             assert "resilient domestic GDP growth" in macro.macro_summary
 
     def test_market_analyst_deterministic_and_llm(self, db_session, base_test_state):
+        """Verifies the market analyst produces valid breadth metrics in both deterministic and LLM modes."""
         # 1. Deterministic
         with patch("backend.agent.nodes.get_llm", return_value=None):
             out_det = market_analyst_node(base_test_state, db_session)
@@ -196,6 +202,7 @@ class TestSpecialistAgentExecution:
             assert "Market breadth exhibits" in market_llm.market_summary
 
     def test_fundamental_analyst_execution(self, db_session, base_test_state):
+        """Verifies the fundamental analyst evaluates candidates with the LLM and outputs quality findings."""
         mock_llm = MockLangChainLLM("gemini-3.8-flash")
         with patch("backend.agent.nodes.get_llm", return_value=mock_llm):
             out = fundamental_analyst_node(base_test_state, db_session)
@@ -206,6 +213,7 @@ class TestSpecialistAgentExecution:
             assert any(f.category == "QUALITY" for f in fund.findings)
 
     def test_news_analyst_execution(self, db_session, base_test_state):
+        """Verifies the news analyst invokes the LLM and populates sentiment score and summary fields."""
         mock_llm = MockLangChainLLM("gemini-3.8-flash")
         with patch("backend.agent.nodes.get_llm", return_value=mock_llm):
             out = news_analyst_node(base_test_state, db_session)
@@ -215,6 +223,7 @@ class TestSpecialistAgentExecution:
             assert "auditor certifications" in news.news_summary
 
     def test_lead_strategist_execution(self, base_test_state):
+        """Verifies the lead strategist synthesizes specialist outputs and proposes candidate allocations via the LLM."""
         # Provide previous specialist outputs in state
         state = dict(base_test_state)
         state["macro_output"] = {"regime": "BULL", "vix": 14.5}
@@ -233,6 +242,7 @@ class TestSpecialistAgentExecution:
             assert len(mock_llm.invocations) == 1
 
     def test_critic_fiduciary_audit_execution(self, base_test_state):
+        """Verifies the critic agent returns a schema-valid verdict, approval flag, and audit messages."""
         mock_llm = MockLangChainLLM("gemini-3.8-flash")
         with patch("backend.agent.nodes.get_llm", return_value=mock_llm):
             out = critic_node(base_test_state)
@@ -248,6 +258,7 @@ class TestFullAgentWorkflowAndDecoupling:
     """Verifies end-to-end LangGraph pipeline execution, deterministic constraint validation, and non-custodial separation."""
 
     def test_end_to_end_graph_execution(self, db_session, base_test_state):
+        """Verifies the full LangGraph pipeline runs all agents, enforces whole-share and weight limits, and generates explanations."""
         from backend.models.users import AppUser
         from backend.models.portfolio import InvestorPortfolio, PortfolioGenerationRequest
         from backend.models.security import Security, InstrumentListing

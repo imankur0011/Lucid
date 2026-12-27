@@ -14,7 +14,7 @@
 [![SciPy](https://img.shields.io/badge/SciPy-1.18.1-8CAAE6.svg?logo=scipy&logoColor=white)](https://scipy.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-[Quick Start](#one-command-automated-setup) • [Features](#key-features) • [Screenshots](#application-screenshots) • [Tech Stack](#technology-stack) • [Manual Setup](SETUP_AND_INSTALLATION.md) • [Lifecycle Commands](#lifecycle-management) • [Uninstall & Reset](#clean-slate-reset--teardown-one-command) • [Postman](#postman-api-testing) • [Documentation](SETUP_AND_INSTALLATION.md)
+[Quick Start](#one-command-automated-setup) • [Features](#key-features) • [Screenshots](#application-screenshots) • [Tech Stack](#technology-stack) • [Manual Setup](SETUP_AND_INSTALLATION.md) • [Codebase Guide](docs/CODEBASE_GUIDE.md) • [Lifecycle Commands](#lifecycle-management) • [Uninstall & Reset](#clean-slate-reset--teardown-one-command) • [Postman](#postman-api-testing) • [Documentation](SETUP_AND_INSTALLATION.md)
 
 </div>
 

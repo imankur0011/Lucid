@@ -58,6 +58,7 @@ from backend.services.llm_governance import llm_governance
 
 @pytest.fixture
 def db_session():
+    """Yields a database session and rolls back changes before closing."""
     session = SessionLocal()
     try:
         yield session
@@ -71,6 +72,7 @@ def db_session():
 # ==============================================================================
 
 def test_sector_prefer_vs_include_only_vs_unspecified():
+    """Verifies sector extraction distinguishes soft preferences, strict include-only lists, unspecified, and unrestricted modes."""
     pref, excl, _, mode, clearance, _, _ = extract_sectors_detailed(
         "I prefer banking and pharma stocks for my portfolio."
     )
@@ -103,6 +105,7 @@ def test_sector_prefer_vs_include_only_vs_unspecified():
 # ==============================================================================
 
 def test_moderately_aggressive_and_negation_guards():
+    """Verifies 'moderately aggressive' maps to growth and negated risk phrases do not trigger aggressive tolerance."""
     _, cat, _, _ = _extract_stated_risk_tolerance("I have a moderately aggressive risk appetite.")
     assert cat == RiskCategoryEnum.GROWTH
 
@@ -118,6 +121,7 @@ def test_moderately_aggressive_and_negation_guards():
 # ==============================================================================
 
 def test_suitability_tool_preserves_very_conservative_and_policy_caps():
+    """Verifies suitability assessment retains very_conservative risk and applies policy.py single-stock and sector caps."""
     res = suitability_assessment_tool(
         capital=200000,
         risk_category="very_conservative",
@@ -135,6 +139,7 @@ def test_suitability_tool_preserves_very_conservative_and_policy_caps():
 # ==============================================================================
 
 def _seed_mini_universe(db_session):
+    """Seeds four synthetic NSE/BSE test stocks including one future-priced stock for look-ahead testing."""
     ex_nse = db_session.query(Exchange).filter_by(exchange_code="NSE").first()
     if not ex_nse:
         ex_nse = Exchange(exchange_code="NSE", exchange_name="National Stock Exchange", country_code="IN", timezone="Asia/Kolkata")
@@ -150,6 +155,7 @@ def _seed_mini_universe(db_session):
     db_session.flush()
 
     def _mk_sector(code, name):
+        """Returns an existing test sector row or creates it if missing."""
         s = db_session.query(Sector).filter_by(sector_code=code).first()
         if not s:
             s = Sector(sector_code=code, sector_name=name, taxonomy_source="NSE")
@@ -203,6 +209,7 @@ def _seed_mini_universe(db_session):
 
 
 def test_candidate_selector_aliases_bse_exclusion_allowlist_and_lookahead(db_session):
+    """Verifies candidate selection handles look-ahead cutoffs, sector aliases, BSE/name exclusions, and include-only allowlists."""
     _seed_mini_universe(db_session)
     selector = CandidateUniverseSelector(db_session)
     today = date.today()
@@ -238,6 +245,7 @@ def test_candidate_selector_aliases_bse_exclusion_allowlist_and_lookahead(db_ses
 
 
 def test_word_boundary_prompt_matching_and_tie_breaker():
+    """Verifies prompt keyword matching respects word boundaries and breaks equal-score ties alphabetically."""
     selector = CandidateUniverseSelector(db=None)
     cands = [
         {"security_id": uuid.uuid4(), "symbol": "ZED", "security_name": "Zed Corp", "sector_name": "General", "industry_name": "Diversified", "fundamental_factors": {"roe": 0.15, "beta": 1.0, "debt_to_equity": 0.4, "three_year_cagr": 0.12, "keywords": {"it"}}},
@@ -259,6 +267,7 @@ def test_word_boundary_prompt_matching_and_tie_breaker():
 # ==============================================================================
 
 def test_optimizer_clamps_alpha_score_boost():
+    """Verifies alpha scores above 1.0 are clamped so boosted scores produce identical optimizer weights."""
     cands_normal = [
         {"symbol": "AAA", "sector_name": "Information Technology", "alpha_score": 1.0, "fundamental_factors": {"beta": 1.0, "roe": 0.2}},
         {"symbol": "BBB", "sector_name": "Banking & Financial Services", "alpha_score": 0.5, "fundamental_factors": {"beta": 1.0, "roe": 0.2}},
@@ -280,9 +289,11 @@ def test_optimizer_clamps_alpha_score_boost():
 # ==============================================================================
 
 def test_critic_prompt_escapes_headlines_and_avoids_fabricated_defaults():
+    """Verifies critic prompts escape untrusted headlines and report N/A instead of fabricated ratios or bank D/E."""
     captured = {}
 
     def fake_invoke(sys_p, user_p, **kwargs):
+        """Captures Critic prompt text and returns a mock two-sentence audit reply."""
         captured["user_prompt"] = user_p
         return "Two concise skeptical sentences about concentration and disclosures.", None, "mock-gemini"
 
@@ -329,6 +340,7 @@ def test_critic_prompt_escapes_headlines_and_avoids_fabricated_defaults():
 # ==============================================================================
 
 def test_nlp_malformed_json_does_not_record_success():
+    """Verifies malformed JSON from the LLM returns an error without incrementing successful request telemetry."""
     fake_llm = MagicMock()
     fake_llm.model = "mock-gemini"
     fake_llm.invoke.return_value = MagicMock(content="not valid json {{{")
@@ -344,6 +356,7 @@ def test_nlp_malformed_json_does_not_record_success():
 
 
 def test_nlp_success_attaches_prompt_metadata():
+    """Verifies successful NLP extraction attaches prompt_id, version, and hash to extraction metadata."""
     fake_llm = MagicMock()
     fake_llm.model = "mock-gemini"
     fake_llm.invoke.return_value = MagicMock(content=json.dumps({
@@ -365,6 +378,7 @@ def test_nlp_success_attaches_prompt_metadata():
 # ==============================================================================
 
 def test_schema_user_prompt_max_length_and_preferences_fields():
+    """Verifies PortfolioPreferences exposes sector lists and user_prompt rejects strings over 4,000 characters."""
     prefs = PortfolioPreferences()
     assert prefs.preferred_sectors == [] and prefs.included_sectors_only == []
     with pytest.raises(ValidationError):
@@ -372,6 +386,7 @@ def test_schema_user_prompt_max_length_and_preferences_fields():
 
 
 def test_rate_limit_rules_include_chat():
+    """Verifies the rate limiter middleware includes a rule for /api/v1/chat."""
     prev_instance = InMemoryRateLimiterMiddleware._instance
     try:
         mw = InMemoryRateLimiterMiddleware(app=MagicMock(), enabled=False)
@@ -382,9 +397,11 @@ def test_rate_limit_rules_include_chat():
 
 
 def test_analyst_node_escapes_news_summary_and_includes_goal_and_fund_note():
+    """Verifies strategist prompts escape untrusted news summaries and include the goal and fundamental summary."""
     captured = {}
 
     def fake_invoke(sys_p, user_p, **kwargs):
+        """Captures Strategist prompt text and returns a mock rationale reply."""
         captured["user_prompt"] = user_p
         return "Balanced core equity thesis aligned with moderate growth.", None, "mock-gemini"
 
@@ -421,6 +438,7 @@ def test_analyst_node_escapes_news_summary_and_includes_goal_and_fund_note():
 
 
 def test_stock_why_reads_optimizer_positions_and_governance_flags(db_session):
+    """Verifies Stock-Why reads share counts from optimizer positions and reports news governance flags."""
     from backend.models import AppUser
 
     created = _seed_mini_universe(db_session)

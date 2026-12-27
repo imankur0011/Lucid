@@ -75,6 +75,7 @@ def test_conflicting_constraints_handled_gracefully():
 def test_concurrent_portfolio_generation_requests():
     """Verify that concurrent portfolio generation requests execute atomically and produce unique versions."""
     def send_request(index):
+        """Posts a portfolio generation request from a worker thread to test concurrency."""
         c = TestClient(app)
         return c.post(
             "/api/v1/portfolio-generation-requests",

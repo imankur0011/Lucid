@@ -1,9 +1,14 @@
+/**
+ * Captures landing and portfolio allocation screenshots of the running Lucid frontend via Puppeteer.
+ * Outputs PNG images to report/images/ for project report documentation.
+ */
 const puppeteer = require('/Users/ankur/.npm/_npx/23232c69e5d221f3/node_modules/puppeteer');
 const path = require('path');
 const fs = require('fs');
 
 const OUT_DIR = '/Users/ankur/Documents/MajorProject/app/report/images';
 
+/** Launches headless Chromium, captures viewport and scrolled screenshots of localhost:3000, and saves PNGs. */
 async function capture() {
   const browser = await puppeteer.launch({
     headless: "new",

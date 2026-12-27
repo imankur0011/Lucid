@@ -90,10 +90,12 @@ MIN_ANNUALIZATION_TRADING_DAYS = 60
 
 
 def _round2(val: float) -> float:
+    """Round a numeric value to 2 decimal places for INR currency and percentage outputs."""
     return round(float(val), 2)
 
 
 def _round4(val: float) -> float:
+    """Round a numeric value to 4 decimal places for weights, ratios, and prices."""
     return round(float(val), 4)
 
 
@@ -728,6 +730,7 @@ def simulate_backtest(
     }
 
     def _compute_trade_costs(trade_list: List[Dict[str, Any]], exch: str, exec_dt: date) -> Dict[str, Any]:
+        """Calculates brokerage, STT, exchange fees, GST, and DP costs for a rebalance trade list."""
         if not include_transaction_costs or not trade_list:
             return {
                 "total": 0.0,
@@ -922,6 +925,7 @@ def simulate_backtest(
         reason_label: str,
     ) -> Optional[Dict[str, Any]]:
         # Total valuation strictly prior to trades at exec_dt prices
+        """Applies sell and buy rebalance orders to holdings, cash, and trade history."""
         before_shares = {s: int(shares.get(s, 0)) for s in shares}
         cash_before = float(cash_balance)
         equity_val = sum(shares[s] * prices_today.get(s, last_known_price.get(s, 0.0)) for s in shares)
@@ -2062,6 +2066,7 @@ def run_persisted_backtest_job(
             base_cash = float(run.cash_reserve_pct)
 
             def _resolve_mode_b(sig_dt: date, _px: Dict[str, float]) -> Tuple[Dict[str, float], float, Dict[str, Any]]:
+                """Computes point-in-time Mode B weights strictly from data known on the signal date."""
                 reg_state = regime_series_map.get(sig_dt) if regime_series_map else None
                 return compute_mode_b_weights_as_of(
                     db=db,

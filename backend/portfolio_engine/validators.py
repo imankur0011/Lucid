@@ -21,6 +21,7 @@ class PortfolioValidator:
     CALCULATION_ENGINE_VERSION = "scipy-slsqp-v1.0"
 
     def __init__(self, constraints: Optional[PortfolioConstraints] = None):
+        """Initialize the validator with effective portfolio constraints (or default policy limits)."""
         self.constraints = constraints or PortfolioConstraints()
 
     def validate_portfolio(

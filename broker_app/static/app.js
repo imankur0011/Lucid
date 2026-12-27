@@ -1,3 +1,7 @@
+/**
+ * Client-side controller for the standalone external Broker Backtest Host web UI.
+ * Handles basket imports (file, paste, URL hash handoff), backtest execution, SVG charts, and tables.
+ */
 (() => {
   "use strict";
 
@@ -10,8 +14,10 @@
     tradeFilter: "ALL",
   };
 
+  /** Shorthand wrapper around document.getElementById. */
   const $ = (id) => document.getElementById(id);
 
+  /** Escapes HTML special characters to safely render dynamic strings inside innerHTML templates. */
   function escapeHtml(val) {
     return String(val ?? "")
       .replace(/&/g, "&amp;")
@@ -21,28 +27,33 @@
       .replace(/'/g, "&#39;");
   }
 
+  /** Formats a numeric value as a rounded Indian Rupee string (or em-dash if missing). */
   function fmtInr(val) {
     if (val === null || val === undefined || Number.isNaN(Number(val))) return "—";
     const num = Number(val);
     return `₹${Math.round(num).toLocaleString("en-IN")}`;
   }
 
+  /** Formats a numeric value as an Indian Rupee string with two decimal places. */
   function fmtInrExact(val) {
     if (val === null || val === undefined || Number.isNaN(Number(val))) return "—";
     return `₹${Number(val).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
+  /** Formats a percentage with explicit +/- sign and two decimal places. */
   function fmtPct(val) {
     if (val === null || val === undefined || Number.isNaN(Number(val))) return "Unavailable";
     const n = Number(val);
     return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
   }
 
+  /** Formats a numeric ratio or metric to two decimal places (or em-dash if missing). */
   function fmtNum(val) {
     if (val === null || val === undefined || Number.isNaN(Number(val))) return "—";
     return Number(val).toFixed(2);
   }
 
+  /** Displays an error message in the global alert banner, or hides it when empty. */
   function showError(msg) {
     const box = $("globalError");
     if (!msg) {
@@ -54,6 +65,7 @@
     box.classList.remove("hidden");
   }
 
+  /** Decodes a URL-safe Base64 string into UTF-8 text for cross-host basket import payloads. */
   function decodeBase64UrlUtf8(b64url) {
     const padded = b64url.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64url.length + 3) % 4);
     const bin = atob(padded);
@@ -64,6 +76,7 @@
     return new TextDecoder().decode(bytes);
   }
 
+  /** Switches the active import tab button and shows only the matching upload, paste, or manual panel. */
   function setImportTab(tabName) {
     document.querySelectorAll("[data-import-tab]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.importTab === tabName);
@@ -74,6 +87,7 @@
     });
   }
 
+  /** Maps backend import format codes to human-readable basket source labels. */
   function formatImportFormatLabel(fmt) {
     const map = {
       lucid_csv: "Lucid Standard Order CSV",
@@ -85,6 +99,7 @@
     return map[fmt] || "Imported Basket";
   }
 
+  /** Updates the imported basket summary box, stats grid, and target-vs-order weight basis toggle. */
   function renderImportSummary() {
     const box = $("importSummaryBox");
     const m = state.importMeta;
@@ -131,6 +146,7 @@
     }
   }
 
+  /** Switches staged holdings between target equity weights and actual executed order percentages (+cash). */
   function applyWeightBasis(basis) {
     if (!state.holdings.length || !state.importMeta) return;
     if (basis === "order") {
@@ -154,6 +170,7 @@
     renderHoldingsTable();
   }
 
+  /** Updates the empty-state card to reflect either a staged imported basket or blank initial workspace. */
   function updateEmptyCardState(extractedInfo) {
     const kicker = $("emptyStateKicker");
     const title = $("emptyStateTitle");
@@ -174,6 +191,7 @@
     }
   }
 
+  /** Clears active results, errors, and URL handoff fragments, returning the workspace to its ready state. */
   function resetBacktestWorkspace() {
     showError("");
     state.activeResult = null;
@@ -192,6 +210,7 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  /** Loads parsed basket holdings and metadata into client state, surfaces row errors, and refreshes the UI. */
   function applyImportedBasket(data, opts = {}) {
     const valid = Array.isArray(data.holdings) ? data.holdings : [];
     state.holdings = valid.map((h) => ({
@@ -273,6 +292,7 @@
     }
   }
 
+  /** Renders the editable staged holdings table with weight inputs and per-row remove buttons. */
   function renderHoldingsTable() {
     const tbody = $("holdingsTbody");
     $("holdingsCount").textContent = String(state.holdings.length);
@@ -342,6 +362,7 @@
     });
   }
 
+  /** Distributes the investable weight (100% minus cash reserve) equally across staged holdings. */
   function equalizeWeights() {
     if (!state.holdings.length) return;
     const cash = Math.max(0, Math.min(95, Number($("cashReserveInput").value) || 0));
@@ -353,6 +374,7 @@
     renderHoldingsTable();
   }
 
+  /** Proportionally rescales staged holding weights to sum to 100% minus the cash reserve percentage. */
   function normalizeWeights() {
     if (!state.holdings.length) return;
     const cash = Math.max(0, Math.min(95, Number($("cashReserveInput").value) || 0));
@@ -375,6 +397,7 @@
     renderHoldingsTable();
   }
 
+  /** Uploads a CSV or JSON basket file to the broker import API and applies the validated holdings. */
   async function importFile(file) {
     showError("");
     const fd = new FormData();
@@ -392,6 +415,7 @@
     }
   }
 
+  /** Submits pasted or serialized basket text to the broker parser API and stages the imported holdings. */
   async function importText(mode, content, opts = {}) {
     showError("");
     const res = await fetch("/api/broker/import/parse", {
@@ -405,6 +429,7 @@
     return data;
   }
 
+  /** Sends staged holdings and simulation settings to the broker backtest API and renders results. */
   async function runBacktest() {
     if (!state.holdings.length) {
       showError("Please import at least one NSE/BSE stock before running a backtest.");
@@ -468,6 +493,7 @@
     }
   }
 
+  /** Renders an interactive SVG line chart for portfolio equity curves or drawdowns vs Nifty 50/500 TRI. */
   function renderSvgLineChart(container, points, drawdownMode) {
     if (!points || points.length < 2) {
       container.innerHTML = '<div style="padding: 24px; color: var(--subtle); font-size: 13px;">Insufficient points for chart.</div>';
@@ -480,6 +506,7 @@
     const plotW = W - PAD.left - PAD.right;
     const plotH = H - PAD.top - PAD.bottom;
 
+    // Extracts portfolio, Nifty 50, Nifty 500, and equal-weight series values for one point.
     const getVals = (pt) =>
       drawdownMode
         ? [
@@ -515,9 +542,12 @@
       yMin = yMin - padSpan;
     }
 
+    // Maps a point index to its horizontal SVG pixel coordinate.
     const xAt = (i) => PAD.left + (i / (points.length - 1)) * plotW;
+    // Maps a data value to its vertical SVG pixel coordinate.
     const yAt = (v) => PAD.top + ((yMax - v) / (yMax - yMin || 1)) * plotH;
 
+    // Builds an SVG path string across non-null values from the given extractor.
     const buildPath = (extractor) => {
       let d = "";
       let started = false;
@@ -612,6 +642,7 @@
     });
   }
 
+  /** Populates KPI cards, benchmark comparison, charts, risk ratios, costs, sector/annual breakdowns, and disclosures. */
   function renderResults(res) {
     $("extractionNudge").classList.add("hidden");
     $("resultsDashboard").classList.remove("hidden");
@@ -801,6 +832,7 @@
     $("disclosuresList").innerHTML = discs.map((d) => `<div>&bull; ${escapeHtml(d)}</div>`).join("");
   }
 
+  /** Renders periodic rebalancing summary metrics and per-event buy, sell, and hold activity rows. */
   function renderRebalancingTable(res) {
     const alloc = res.allocation_snapshots || {};
     const events = alloc.rebalance_snapshots || [];
@@ -844,6 +876,7 @@
       : '<tr><td colspan="8" style="text-align:center; color:var(--subtle); padding:14px;">No periodic rebalancing cycles under selected strategy (switch to Monthly to inspect monthly buys, sells, and holds).</td></tr>';
   }
 
+  /** Renders the trade execution ledger filtered by the currently selected ALL/BUY/SELL filter. */
   function renderTradesTable() {
     const allTrades = state.activeResult?.trades || [];
     const filtered = state.tradeFilter === "ALL" ? allTrades : allTrades.filter((t) => t.action === state.tradeFilter);
@@ -867,6 +900,7 @@
       : '<tr><td colspan="8" style="text-align:center; color:var(--subtle); padding:14px;">No ledger entries match this filter.</td></tr>';
   }
 
+  /** Fetches available backtest date bounds and broker fee profiles from the backend to populate controls. */
   async function initMetadata() {
     $("hostBadge").textContent = `External Host: ${window.location.host}`;
     $("emptyHostSpan").textContent = window.location.host;
@@ -893,6 +927,7 @@
     }
   }
 
+  /** Checks URL fragment or query parameters for a Lucid cross-host basket handoff and optionally auto-runs it. */
   async function checkIncomingLucidImport() {
     const params = new URLSearchParams(window.location.search);
     const handoffId = params.get("handoff");
@@ -940,6 +975,7 @@
     }
   }
 
+  /** Binds DOM event listeners for tabs, drag-and-drop import, ticker search, weight tools, filters, and buttons. */
   function wireEvents() {
     document.querySelectorAll("[data-import-tab]").forEach((btn) => {
       btn.addEventListener("click", () => setImportTab(btn.dataset.importTab));
@@ -974,6 +1010,7 @@
       }
     });
 
+    // Loads a sample order slip into the paste input box for quick testing.
     const loadSample = async () => {
       const sampleText = "RELIANCE: 25\nTCS: 25\nHDFCBANK: 25\nINFY: 25";
       $("pasteTextarea").value = sampleText;

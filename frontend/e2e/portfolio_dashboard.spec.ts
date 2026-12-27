@@ -1,3 +1,7 @@
+/**
+ * Playwright E2E spec covering the core investor journey across landing, onboarding, and dashboard modules.
+ * Verifies holdings views, explanations, comparisons, stress tests, and export controls.
+ */
 import { test, expect, type Page } from '@playwright/test';
 
 // Helper to ensure page is loaded directly in Dashboard view

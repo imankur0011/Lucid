@@ -31,6 +31,8 @@ from backend.database.base import Base
 
 
 class FinancialGoal(Base):
+    """Stores a user's financial goals, target amounts, savings progress, dates, and priorities in the `financial_goals` table."""
+
     __tablename__ = "financial_goals"
 
     goal_id: Mapped[uuid.UUID] = mapped_column(
@@ -71,6 +73,8 @@ class FinancialGoal(Base):
 
 
 class RiskQuestion(Base):
+    """Stores versioned risk-assessment questionnaire items, answer types, and scoring config in the `risk_questions` table."""
+
     __tablename__ = "risk_questions"
 
     question_id: Mapped[uuid.UUID] = mapped_column(
@@ -105,6 +109,8 @@ class RiskQuestion(Base):
 
 
 class RiskQuestionOption(Base):
+    """Stores selectable answer options and numeric scores for risk questionnaire items in the `risk_question_options` table."""
+
     __tablename__ = "risk_question_options"
 
     option_id: Mapped[uuid.UUID] = mapped_column(
@@ -127,6 +133,8 @@ class RiskQuestionOption(Base):
 
 
 class RiskAssessment(Base):
+    """Stores a user's risk-assessment session status, tolerance/capacity scores, and assigned risk category in the `risk_assessments` table."""
+
     __tablename__ = "risk_assessments"
 
     risk_assessment_id: Mapped[uuid.UUID] = mapped_column(
@@ -174,6 +182,8 @@ class RiskAssessment(Base):
 
 
 class RiskAssessmentAnswer(Base):
+    """Stores a user's submitted answer for one question within a risk assessment in the `risk_assessment_answers` table."""
+
     __tablename__ = "risk_assessment_answers"
 
     answer_id: Mapped[uuid.UUID] = mapped_column(

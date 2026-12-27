@@ -1,3 +1,7 @@
+/**
+ * Compiles core Markdown architecture and setup documents into styled A4 PDFs via Marked and Puppeteer.
+ * Writes compiled PDFs to docs/exports/ and copies them to the repository root.
+ */
 const fs = require('fs');
 const path = require('path');
 const { marked } = require('/Users/ankur/.npm/_npx/23232c69e5d221f3/node_modules/marked');
@@ -20,6 +24,7 @@ const docs = [
   'SETUP_AND_INSTALLATION'
 ];
 
+/** Renders a single Markdown design document as styled HTML, prints it to A4 PDF, and copies it to root. */
 async function convertDoc(docName, browser) {
   const mdPath = path.join(ROOT_DIR, `${docName}.md`);
   if (!fs.existsSync(mdPath)) {
@@ -182,6 +187,7 @@ async function convertDoc(docName, browser) {
   console.log(`✅ Compiled: ${docName}.pdf (${(fs.statSync(outPdf).size / 1024).toFixed(1)} KB)`);
 }
 
+/** Launches Puppeteer once and converts each document in the configured design suite list to PDF. */
 async function main() {
   console.log('Launching Puppeteer to compile design suite PDFs...');
   const browser = await puppeteer.launch({

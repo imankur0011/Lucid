@@ -65,6 +65,7 @@ client = TestClient(app)
 
 
 def _synth_df(start: date, prices: list[float]) -> tuple[list[date], pd.DataFrame]:
+    """Generates weekday dates and a synthetic price DataFrame for point-in-time backtest tests."""
     dts: list[date] = []
     cur = start
     while len(dts) < len(prices):
@@ -255,6 +256,7 @@ def test_pillar3_historical_index_reconstitution_and_no_overlap_constraint():
     spells = build_nifty50_historical_intervals(sample_current_50)
 
     def _active_on(d: date) -> set[str]:
+        """Returns the set of symbols active in index membership spells on a given date."""
         return {
             sp["symbol"]
             for sp in spells

@@ -19,6 +19,7 @@ MAX_SUPPORTED_CAPITAL_INR = 1_000_000_000.0  # ₹100 Crore upper bound for indi
 
 
 class ExtractionStatus(str, Enum):
+    """Enum classifying whether a field was explicitly stated, normalized, inferred, derived, undecided, declined, or omitted."""
     EXPLICIT = "EXPLICIT"
     NORMALIZED_FROM_TEXT = "NORMALIZED_FROM_TEXT"
     INFERRED = "INFERRED"
@@ -29,6 +30,7 @@ class ExtractionStatus(str, Enum):
 
 
 class ValidationStatus(str, Enum):
+    """Enum representing validation outcome for an extracted investor profile field."""
     VALID = "VALID"
     REQUIRES_CONFIRMATION = "REQUIRES_CONFIRMATION"
     MISSING = "MISSING"
@@ -39,6 +41,7 @@ class ValidationStatus(str, Enum):
 
 
 class FieldCompletenessStatus(str, Enum):
+    """Enum tracking whether an investor profile field is provided, undecided, declined, missing, ambiguous, conflicting, invalid, or derived."""
     PROVIDED = "PROVIDED"
     EXPLICITLY_UNDECIDED = "EXPLICITLY_UNDECIDED"
     EXPLICITLY_DECLINED = "EXPLICITLY_DECLINED"
@@ -51,6 +54,7 @@ class FieldCompletenessStatus(str, Enum):
 
 
 class ContributionType(str, Enum):
+    """Enum classifying an investor's planned funding style (lump sum, recurring SIP, both, undecided, refused, or unspecified)."""
     LUMP_SUM = "LUMP_SUM"
     MONTHLY_SIP = "MONTHLY_SIP"
     QUARTERLY_SIP = "QUARTERLY_SIP"
@@ -62,6 +66,7 @@ class ContributionType(str, Enum):
 
 
 class ContributionFrequency(str, Enum):
+    """Enum specifying the cadence of planned investment contributions."""
     ONE_TIME = "one_time"
     MONTHLY = "monthly"
     QUARTERLY = "quarterly"
@@ -74,6 +79,7 @@ class ContributionFrequency(str, Enum):
 
 
 class CapitalAvailabilityStatus(str, Enum):
+    """Enum indicating whether investable capital is specified, undecided, refused, invalid, or not specified."""
     SPECIFIED = "specified"
     UNDECIDED = "undecided"
     REFUSED_TO_DISCLOSE = "refused_to_disclose"
@@ -82,6 +88,7 @@ class CapitalAvailabilityStatus(str, Enum):
 
 
 class HorizonCategory(str, Enum):
+    """Enum bucketing investment horizons into short, medium, long term, or unspecified."""
     SHORT_TERM = "SHORT_TERM"       # < 12 months
     MEDIUM_TERM = "MEDIUM_TERM"     # 12 to 36 months
     LONG_TERM = "LONG_TERM"         # > 36 months
@@ -89,6 +96,7 @@ class HorizonCategory(str, Enum):
 
 
 class RiskCategoryEnum(str, Enum):
+    """Enum for five-tier investor risk classification including an unassessed state."""
     VERY_CONSERVATIVE = "very_conservative"
     CONSERVATIVE = "conservative"
     MODERATE = "moderate"
@@ -98,6 +106,7 @@ class RiskCategoryEnum(str, Enum):
 
 
 class SectorPreferenceMode(str, Enum):
+    """Enum describing how sector preferences should be interpreted (unrestricted, include-only, prefer, exclude, mixed, unspecified, or ambiguous)."""
     UNRESTRICTED = "unrestricted"
     NO_PREFERENCE = "no_preference"
     PREFER_SELECTED = "prefer_selected"
@@ -109,6 +118,7 @@ class SectorPreferenceMode(str, Enum):
 
 
 class ProfileCompletionStatus(str, Enum):
+    """Enum tracking onboarding progress from extraction completion through portfolio-generation eligibility."""
     EXTRACTION_COMPLETED = "extraction_completed"
     INVESTOR_PROFILE_INCOMPLETE = "investor_profile_incomplete"
     CLARIFICATION_REQUIRED = "clarification_required"
@@ -119,6 +129,7 @@ class ProfileCompletionStatus(str, Enum):
 
 
 class RiskAssessmentStatus(str, Enum):
+    """Enum indicating whether risk profiling is pending, blocked by conflicts, preliminary, or deterministically assessed."""
     PENDING_INSUFFICIENT_DATA = "pending_insufficient_data"
     CONFLICT_RESOLUTION_REQUIRED = "conflict_resolution_required"
     PRELIMINARY_INCOMPLETE = "preliminary_incomplete"
@@ -178,6 +189,7 @@ class ExtractedGoalItem(BaseModel):
 
     @property
     def target_horizon_months(self) -> Optional[int]:
+        """Expose `horizon_months` under the legacy `target_horizon_months` alias."""
         return self.horizon_months
 
 
@@ -322,6 +334,7 @@ class ContradictionItem(BaseModel):
 
     @property
     def code(self) -> str:
+        """Expose `conflict_code` under the shorter `code` alias."""
         return self.conflict_code
 
 
@@ -403,6 +416,7 @@ class StructuredInvestorProfile(BaseModel):
 
     @property
     def missing_fields(self) -> List[ExtractedFieldMeta]:
+        """Return field metadata entries that are unprovided, undecided, declined, ambiguous, invalid, or need confirmation."""
         return [
             meta for meta in self.field_evidence.values()
             if meta.status in {
@@ -429,6 +443,7 @@ class StructuredInvestorProfile(BaseModel):
         return None
 
     def to_extracted_profile_dict(self) -> Dict[str, Any]:
+        """Flatten this structured profile into the legacy dictionary format consumed by API responses and onboarding UI."""
         amt = self.effective_investable_capital()
         risk_val = self.risk.assessed_risk_category.value
         name_fallback = (
@@ -490,6 +505,7 @@ class StructuredInvestorProfile(BaseModel):
         }
 
     def __getitem__(self, item: str) -> Any:
+        """Support dict-style access to legacy keys (`extracted_profile`, `fiduciary_notes`, `resolved_questionnaire_answers`) and model attributes."""
         if item == "extracted_profile":
             return self.to_extracted_profile_dict()
         elif item == "fiduciary_notes":
@@ -512,6 +528,7 @@ class StructuredInvestorProfile(BaseModel):
         raise KeyError(item)
 
     def get(self, item: str, default: Any = None) -> Any:
+        """Return `__getitem__(item)` or `default` if the key or attribute is missing."""
         try:
             return self[item]
         except KeyError:
@@ -536,6 +553,7 @@ class NaturalLanguageProfileRequest(BaseModel):
     @field_validator("text")
     @classmethod
     def check_length_only(cls, v: str) -> str:
+        """Enforce `MAX_NLP_INPUT_LENGTH` without altering or rejecting unusual user wording."""
         if len(v) > MAX_NLP_INPUT_LENGTH:
             raise ValueError(f"Input exceeds maximum allowed length of {MAX_NLP_INPUT_LENGTH} characters.")
         return v

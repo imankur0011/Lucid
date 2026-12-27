@@ -578,6 +578,7 @@ def seed_data_if_needed():
 
 
 def main():
+    """Provision the PostgreSQL database, extensions, Alembic migrations, and seed data, then verify table counts."""
     print("=" * 70)
     print("  LUCID -- DATABASE PROVISIONING & MIGRATION")
     print("=" * 70)

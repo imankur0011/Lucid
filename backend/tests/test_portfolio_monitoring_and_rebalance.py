@@ -32,6 +32,7 @@ DEMO_USER_ID = uuid.UUID("10000000-0000-4000-8000-000000000001")
 
 
 def test_monitoring_service_valuation_and_drift():
+    """Verifies portfolio monitoring computes holding valuations, weight drift, health status, and persists snapshots."""
     db = SessionLocal()
     try:
         portfolio = (
@@ -97,6 +98,7 @@ def test_monitoring_service_valuation_and_drift():
 
 
 def test_rebalancing_service_whole_share_trades():
+    """Verifies rebalancing previews return integer whole-share trades and non-negative post-rebalance cash."""
     db = SessionLocal()
     try:
         portfolio = (
@@ -151,6 +153,7 @@ def test_rebalancing_service_whole_share_trades():
 
 
 def test_monitoring_and_rebalance_api_endpoints():
+    """Verifies monitoring, rebalance preview, drift trigger, and apply-rebalance endpoints end to end."""
     db = SessionLocal()
     try:
         portfolio = (

@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Natural-language investor profiling module with race-safe extraction, evidence status badges,
+ * clarification follow-ups, manual field overrides, and draft confirmation workflows.
+ */
 import React, { useState, useRef } from "react";
 import { formatINR } from "../lib/brand";
 import {
@@ -65,6 +69,7 @@ const STATUS_STYLE: Record<string, { label: string; cls: string }> = {
   },
 };
 
+/** Renders a color-coded status pill summarizing how an extracted investor profile field was resolved. */
 function FieldStatusBadge({ meta }: { meta?: ExtractedFieldMeta }) {
   if (!meta) return null;
   const info = STATUS_STYLE[meta.status] || {
@@ -80,6 +85,7 @@ function FieldStatusBadge({ meta }: { meta?: ExtractedFieldMeta }) {
   );
 }
 
+/** Generates a unique client request identifier using crypto.randomUUID with a timestamp fallback. */
 function makeRequestId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -87,6 +93,7 @@ function makeRequestId(): string {
   return `req_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
+/** Provides free-text investor requirement analysis, confirmation controls, and guided wizard handoff. */
 export function NLPOnboardingSection({
   onApplyToWizard,
   onConfirmAndGenerate,
@@ -123,6 +130,7 @@ export function NLPOnboardingSection({
   const remainingChars = MAX_NLP_INPUT_LENGTH - nlpInput.length;
   const exceedsMaxLength = nlpInput.length > MAX_NLP_INPUT_LENGTH;
 
+  /** Aborts in-flight extraction requests, advances input revision, and marks prior results stale if edited. */
   const invalidateForTextEdit = (nextText: string) => {
     inputRevisionRef.current += 1;
     if (abortControllerRef.current) {
@@ -146,11 +154,13 @@ export function NLPOnboardingSection({
     }
   };
 
+  /** Updates the free-text requirement input and invalidates any superseded extraction state. */
   const handleInputChange = (nextText: string) => {
     setNlpInput(nextText);
     invalidateForTextEdit(nextText);
   };
 
+  /** Populates the prompt box with a sample investor scenario and clears prior extraction results. */
   const handleQuickPromptClick = (sampleText: string) => {
     inputRevisionRef.current += 1;
     if (abortControllerRef.current) {
@@ -167,6 +177,7 @@ export function NLPOnboardingSection({
     lastAnalyzedTextRef.current = "";
   };
 
+  /** Aborts pending analysis and resets input text, follow-ups, notices, and extracted draft state. */
   const handleResetAnalysis = () => {
     inputRevisionRef.current += 1;
     if (abortControllerRef.current) {
@@ -184,6 +195,7 @@ export function NLPOnboardingSection({
     lastAnalyzedTextRef.current = "";
   };
 
+  /** Validates free-text input length, aborts prior calls, and triggers a fresh replacement NLP extraction. */
   const handleAnalyzeReplacement = async (forceRefresh = false) => {
     const trimmed = nlpInput.trim();
     if (trimmed.length < 3) {
@@ -311,6 +323,7 @@ export function NLPOnboardingSection({
     }
   };
 
+  /** Saves an incomplete extracted profile draft server-side without fabricating missing fields. */
   const handleSaveIncompleteDraft = async () => {
     if (!extractedResult || isStale) return;
     if (!getAuthToken()) {
@@ -334,6 +347,7 @@ export function NLPOnboardingSection({
     }
   };
 
+  /** Confirms the current extracted profile draft and saves it to the user's versioned account profile. */
   const handleConfirmProfileOnly = async () => {
     if (!extractedResult || isStale) return;
     if (!getAuthToken()) {
@@ -365,6 +379,7 @@ export function NLPOnboardingSection({
     }
   };
 
+  /** Confirms an eligible profile draft (if persisted) and proceeds directly to portfolio generation. */
   const handleConfirmAndGenerate = async () => {
     if (
       !extractedResult ||
@@ -412,6 +427,7 @@ export function NLPOnboardingSection({
       ? "DETERMINISTIC RULE ENGINE • NO LLM CALL USED"
       : "AI-ASSISTED + DETERMINISTIC • NATURAL LANGUAGE PROFILING";
 
+  /** Pre-populates manual correction inputs from the extracted profile and toggles the editor drawer. */
   const openManualEditor = () => {
     if (!p) return;
     setEditAge(p.personal_details?.age != null ? String(p.personal_details.age) : "");
@@ -439,6 +455,7 @@ export function NLPOnboardingSection({
     setShowManualEditor((prev) => !prev);
   };
 
+  /** Collects changed manual correction fields and submits them as explicit overrides to the draft. */
   const handleSaveManualEdits = async () => {
     if (!p) return;
     const overrides: Record<string, unknown> = { mark_manual: true };
@@ -479,9 +496,11 @@ export function NLPOnboardingSection({
     setShowManualEditor(false);
   };
 
+  /** Returns true if the given profile field key was explicitly edited by the investor. */
   const isFieldEdited = (key: string) =>
     Boolean(p?.manually_corrected_fields?.includes(key));
 
+  /** Formats extracted capital status, range, lump-sum, or SIP amount into readable INR text. */
   const formatCapitalDisplay = () => {
     if (!p) return "Not provided";
     if (p.capital_status === "undecided") {

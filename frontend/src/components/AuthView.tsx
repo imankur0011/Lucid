@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Split-screen registration, login, and demo investor authentication view.
+ * Validates inputs, persists profile details on signup, and hands control back on success.
+ */
 import React, { useState } from "react";
 import { BRAND } from "../lib/brand";
 import { registerUser, loginWithCredentials, loginDemoUser, updateProfile, UserProfile } from "../lib/api";
@@ -12,6 +16,7 @@ interface AuthViewProps {
   onProfileUpdated?: (profile: UserProfile) => void;
 }
 
+/** Renders Lucid's sign-in and account creation screen with an optional one-click demo investor flow. */
 export function AuthView({
   initialMode = "register",
   onSuccess,
@@ -28,6 +33,7 @@ export function AuthView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Validates form fields and submits either investor registration or credential login requests. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -78,6 +84,7 @@ export function AuthView({
     }
   };
 
+  /** Signs into the shared demo investor account and triggers the parent authentication callback. */
   const handleDemoLogin = async () => {
     setLoading(true);
     setError(null);

@@ -195,6 +195,7 @@ def _ensure_yfinance_historical_source(db: Session) -> DataSource:
 
 
 def _extract_listing_sector(listing: InstrumentListing) -> str:
+    """Return the first mapped sector name for a listing's company, defaulting to `'Indian Equities'`."""
     sec = listing.security
     if sec and sec.company and sec.company.industries:
         for ci in sec.company.industries:
@@ -1113,6 +1114,7 @@ def _upsert_benchmark_series_rows(
     source_name: str,
     rows: List[Tuple[date, float]],
 ) -> int:
+    """Batch-upsert `(date, value)` benchmark observations into PostgreSQL and return the row count written."""
     if not rows:
         return 0
     from datetime import timezone as _tz
@@ -1147,6 +1149,7 @@ def _upsert_benchmark_series_rows(
 
 
 def _fetch_yf_index_close_series(yf_symbol: str, start_date: date, end_date: date) -> List[Tuple[date, float]]:
+    """Download positive closing prices for a Yahoo Finance index ticker with a 5-day leading buffer."""
     import math
     import yfinance as yf
 
@@ -1202,6 +1205,7 @@ def fetch_and_cache_style_benchmark(
     pri_code = meta["pri_code"]
 
     def _query_db_series(idx_code: str, idx_type: str) -> Dict[date, float]:
+        """Loads cached benchmark index observations from PostgreSQL as a date-to-value map."""
         obs = (
             db.query(BenchmarkIndexObservation)
             .filter(

@@ -1,3 +1,7 @@
+/**
+ * Playwright E2E spec verifying responsive layout rendering across desktop, tablet, and mobile viewports.
+ * Confirms brand visibility, card stacking, and touch-friendly onboarding navigation at 375px width.
+ */
 import { test, expect } from '@playwright/test';
 
 test.describe('Responsive Design & Device Compatibility', () => {

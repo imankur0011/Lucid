@@ -138,6 +138,7 @@ def parse_nse_filing_datetime(raw: Optional[str]) -> Optional[datetime]:
 
 
 def _to_float(raw: Optional[str]) -> Optional[float]:
+    """Parse a filing string as float, returning None for blanks, placeholders (`-`, `NA`, `null`), or invalid text."""
     if raw is None:
         return None
     cleaned = str(raw).strip()
@@ -259,6 +260,7 @@ class NSEFilingSession:
     """Thin cookie-initialized HTTP session helper for official NSE JSON/XBRL downloads."""
 
     def __init__(self, timeout: int = 18) -> None:
+        """Configure a requests session with browser-like headers for NSE filing downloads."""
         self.timeout = timeout
         self.session = requests.Session()
         self.session.headers.update(
@@ -275,6 +277,7 @@ class NSEFilingSession:
         self._warmed = False
 
     def _ensure_cookies(self, force: bool = False) -> None:
+        """Warm NSE homepage cookies once (or refresh when `force=True`) before API or XBRL requests."""
         if self._warmed and not force:
             return
         try:
@@ -284,6 +287,7 @@ class NSEFilingSession:
             logger.debug("NSE homepage cookie warmup warning: %s", exc)
 
     def get_json(self, url: str) -> Any:
+        """Fetch JSON from an NSE endpoint, refreshing session cookies once on a 401/403 response."""
         self._ensure_cookies()
         for attempt in range(2):
             resp = self.session.get(url, timeout=self.timeout)
@@ -296,6 +300,7 @@ class NSEFilingSession:
         return []
 
     def get_xbrl_bytes(self, xbrl_url: str, use_disk_cache: bool = True) -> Optional[bytes]:
+        """Download an NSE XBRL XML filing (using `XBRL_CACHE_DIR` when enabled), returning None if invalid."""
         if not xbrl_url or not str(xbrl_url).startswith("http"):
             return None
         parsed = urlparse(xbrl_url)
@@ -628,6 +633,7 @@ def get_pit_fundamentals_as_of(
         latest_reported_at = max(all_reps)
 
         def _ordered_series(code: str) -> List[Tuple[date, float]]:
+            """Returns chronologically sorted quarterly values for one XBRL metric code."""
             qmap = m_map.get(code, {})
             return sorted(((ped, pair[1]) for ped, pair in qmap.items()), key=lambda x: x[0])
 

@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Tabbed investor account modal covering profile details, preferences, security/verification,
+ * connected portfolios (with batch delete), DPDP data export, and account deletion.
+ */
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   UserProfile,
@@ -58,6 +62,7 @@ interface ProfileAuthModalProps {
 
 type AccountTab = "profile" | "preferences" | "security" | "connected" | "account";
 
+/** Displays investor profile, security settings, portfolio management, export, and account deletion tabs. */
 export function ProfileAuthModal({
   isOpen,
   onClose,
@@ -182,6 +187,7 @@ export function ProfileAuthModal({
     );
   };
 
+  /** Selects all portfolios for bulk deletion, or clears selection when all are already selected. */
   const handleToggleSelectAll = () => {
     if (selectedPortfolioIds.length === portfoliosList.length) {
       setSelectedPortfolioIds([]);
@@ -190,12 +196,14 @@ export function ProfileAuthModal({
     }
   };
 
+  /** Opens the deletion confirmation modal scoped to a single portfolio summary row. */
   const handleRequestDeleteSingle = (p: PortfolioSummary) => {
     setDeleteTargets([p]);
     setIsDeleteAllMode(false);
     setIsDeletePortfolioModalOpen(true);
   };
 
+  /** Opens the deletion confirmation modal for all currently checked portfolio IDs. */
   const handleRequestDeleteSelected = () => {
     const targets = portfoliosList.filter((p) => selectedPortfolioIds.includes(p.portfolio_id));
     if (targets.length === 0) return;
@@ -204,6 +212,7 @@ export function ProfileAuthModal({
     setIsDeletePortfolioModalOpen(true);
   };
 
+  /** Opens the deletion confirmation modal in delete-all mode targeting every user portfolio. */
   const handleRequestDeleteAll = () => {
     if (portfoliosList.length === 0) return;
     setDeleteTargets(portfoliosList);
@@ -211,6 +220,7 @@ export function ProfileAuthModal({
     setIsDeletePortfolioModalOpen(true);
   };
 
+  /** Clears selection state, shows a success notice, refreshes portfolio listings, and notifies parent. */
   const handlePortfoliosDeleted = async () => {
     const count = isDeleteAllMode ? portfoliosList.length : deleteTargets.length;
     setSelectedPortfolioIds([]);

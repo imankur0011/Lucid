@@ -1,3 +1,7 @@
+/**
+ * Playwright E2E spec validating cross-origin portfolio handoff to the external Broker Backtest Host.
+ * Spawns an isolated broker server bound to portfolio_e2e_isolated and verifies end-to-end rendering.
+ */
 import { expect, test } from '@playwright/test';
 import { spawn, type ChildProcess } from 'child_process';
 import fs from 'fs';
@@ -9,6 +13,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api/v
 const BROKER_PORT = 4105;
 const BROKER_URL = `http://127.0.0.1:${BROKER_PORT}`;
 
+/** Parses key-value pairs from a local .env file while stripping surrounding quotes and comments. */
 function readDotenv(dotenvPath: string): Record<string, string> {
   const out: Record<string, string> = {};
   if (!fs.existsSync(dotenvPath)) return out;
@@ -26,6 +31,7 @@ function readDotenv(dotenvPath: string): Record<string, string> {
   return out;
 }
 
+/** Polls the external broker host health endpoint until HTTP 200 or throws after timeoutMs. */
 async function waitForBrokerHealth(url: string, timeoutMs = 25000): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {

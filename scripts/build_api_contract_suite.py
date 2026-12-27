@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT_DIR))
 from backend.main import app
 
 def generate_api_contract_suite():
+    """Inspect the live FastAPI OpenAPI schema and write `API_CONTRACT.md` and `API_INVENTORY.md`."""
     print("Building comprehensive API_CONTRACT.md and API_INVENTORY.md...")
     contract_file = ROOT_DIR / "API_CONTRACT.md"
     inventory_file = ROOT_DIR / "API_INVENTORY.md"

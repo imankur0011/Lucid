@@ -27,6 +27,8 @@ from backend.database.base import Base
 
 
 class AppUser(Base):
+    """Stores registered user identities, verification flags, credentials, and account status in the `app_users` table."""
+
     __tablename__ = "app_users"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -79,6 +81,8 @@ class AppUser(Base):
 
 
 class UserProfile(Base):
+    """Stores a user's display name, region, currency, investment experience, and profile version in the `user_profiles` table."""
+
     __tablename__ = "user_profiles"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -114,10 +118,13 @@ class UserProfile(Base):
 
     @property
     def mobile_number(self) -> Optional[str]:
+        """Expose the parent `AppUser.mobile_number` directly on the profile ORM object."""
         return self.user.mobile_number if self.user else None
 
 
 class UserPreference(Base):
+    """Stores user language, timezone, and notification channel preferences in the `user_preferences` table."""
+
     __tablename__ = "user_preferences"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -138,6 +145,8 @@ class UserPreference(Base):
 
 
 class UserConsent(Base):
+    """Stores timestamped user consent grants and withdrawals with policy versions in the `user_consents` table."""
+
     __tablename__ = "user_consents"
 
     consent_id: Mapped[uuid.UUID] = mapped_column(
@@ -165,6 +174,8 @@ class UserConsent(Base):
 
 
 class UserVerificationCode(Base):
+    """Stores expiring one-time codes for email verification, mobile verification, or password resets in the `user_verification_codes` table."""
+
     __tablename__ = "user_verification_codes"
 
     verification_id: Mapped[uuid.UUID] = mapped_column(
@@ -195,6 +206,8 @@ class UserVerificationCode(Base):
 
 
 class RevokedToken(Base):
+    """Stores hashed revoked authentication tokens and their expiry timestamps in the `revoked_tokens` table."""
+
     __tablename__ = "revoked_tokens"
 
     revocation_id: Mapped[uuid.UUID] = mapped_column(
@@ -218,6 +231,8 @@ class RevokedToken(Base):
 
 
 class UserProfileVersion(Base):
+    """Stores historical snapshots of user profile edits keyed by version number in the `user_profile_versions` table."""
+
     __tablename__ = "user_profile_versions"
 
     profile_version_id: Mapped[uuid.UUID] = mapped_column(

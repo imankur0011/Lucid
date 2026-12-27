@@ -1,3 +1,7 @@
+/**
+ * Playwright global setup hook that provisions the disposable 'portfolio_e2e_isolated' PostgreSQL DB.
+ * Runs Alembic migrations, seeds reference data, and starts an isolated backend on port 8000.
+ */
 import { execFileSync, spawn } from 'child_process';
 import fs from 'fs';
 import http from 'http';
@@ -9,6 +13,7 @@ const E2E_DB_NAME = 'portfolio_e2e_isolated';
 const PID_FILE = path.join(os.tmpdir(), 'lucid_e2e_uvicorn.pid');
 const LOG_FILE = path.join(os.tmpdir(), 'lucid_e2e_backend.log');
 
+/** Parses key-value entries from a local .env file, ignoring comments and stripping surrounding quotes. */
 function readDotenv(dotenvPath: string): Record<string, string> {
   const out: Record<string, string> = {};
   if (!fs.existsSync(dotenvPath)) return out;
@@ -30,6 +35,7 @@ function readDotenv(dotenvPath: string): Record<string, string> {
   return out;
 }
 
+/** Resolves the project virtual environment Python executable across POSIX and Windows layouts. */
 function resolveVenvPython(): string {
   const posixPy = path.join(APP_ROOT, '.venv', 'bin', 'python');
   if (fs.existsSync(posixPy)) return posixPy;
@@ -38,6 +44,7 @@ function resolveVenvPython(): string {
   return 'python3';
 }
 
+/** Probes whether an HTTP server is already listening on the given local host and port. */
 function isPortListening(port: number, host = '127.0.0.1'): Promise<boolean> {
   return new Promise((resolve) => {
     const req = http.get({ host, port, path: '/api/health', timeout: 1000 }, () => {
@@ -51,6 +58,7 @@ function isPortListening(port: number, host = '127.0.0.1'): Promise<boolean> {
   });
 }
 
+/** Polls the backend health endpoint until it returns HTTP 200 or throws after timeoutMs. */
 async function waitForHealth(url: string, timeoutMs = 45000): Promise<void> {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -64,6 +72,7 @@ async function waitForHealth(url: string, timeoutMs = 45000): Promise<void> {
   throw new Error(`Timed out waiting for isolated E2E backend at ${url}`);
 }
 
+/** Recreates the isolated E2E database, applies migrations and seeds, and spawns a test Uvicorn process. */
 export default async function globalSetup(): Promise<void> {
   if (process.env.PLAYWRIGHT_USE_EXTERNAL_E2E_BACKEND === '1') {
     return;

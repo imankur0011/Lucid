@@ -527,6 +527,7 @@ def list_portfolios(
 
 
 class BatchDeletePortfoliosRequest(BaseModel):
+    """Request payload listing portfolio IDs to permanently delete in a single batch."""
     portfolio_ids: List[uuid.UUID]
 
 
@@ -1183,6 +1184,7 @@ def run_portfolio_scenario(
 
 
 class PortfolioCompareRequest(BaseModel):
+    """Request payload identifying two portfolio version IDs to compare side by side."""
     version_a_id: uuid.UUID
     version_b_id: uuid.UUID
 
@@ -1257,11 +1259,13 @@ def get_portfolio_version_explanations(
 
 
 class StockWhyChatRequest(BaseModel):
+    """Request payload for follow-up questions about a specific stock's recommendation."""
     message: str
     history: Optional[List[Dict[str, str]]] = None
 
 
 class StockWhyChatResponse(BaseModel):
+    """Response payload with the assistant's stock explanation reply and suggested follow-ups."""
     reply: str
     symbol: str
     company_name: str
@@ -1369,6 +1373,7 @@ def _build_comparison_result(
     portfolio_name_a: Optional[str] = None,
     portfolio_name_b: Optional[str] = None,
 ) -> Dict[str, Any]:
+    """Compute holding weight deltas, portfolio metric changes, and a narrated changelog between two versions."""
     all_symbols = set([h.symbol for h in ver_a.holdings] + [h.symbol for h in ver_b.holdings])
     holdings_comp = []
 
@@ -1498,11 +1503,13 @@ def compare_portfolio_versions(
 
 
 class ChatMessagePayload(BaseModel):
+    """Single chat history turn pairing a speaker role with message content."""
     role: str = Field(max_length=32)
     content: str = Field(max_length=4000)
 
 
 class PortfolioChatRequest(BaseModel):
+    """Request payload for portfolio chat supporting current `message`, legacy `query`, and history."""
     message: Optional[str] = Field(default=None, max_length=4000)
     query: Optional[str] = Field(default=None, max_length=4000)
     session_id: Optional[str] = Field(default=None, max_length=128)
@@ -1510,10 +1517,12 @@ class PortfolioChatRequest(BaseModel):
 
     @property
     def text(self) -> str:
+        """Return the trimmed user prompt from `message`, falling back to the legacy `query` field."""
         return (self.message or self.query or "").strip()
 
 
 class PortfolioChatResponse(BaseModel):
+    """Response payload containing the assistant reply, optional scenario simulation, and follow-ups."""
     reply: str
     scenario_simulation: Optional[Dict[str, Any]] = None
     suggested_followups: List[str]
@@ -1605,6 +1614,7 @@ def chat_with_portfolio_assistant(
 
 
 class GeneralChatRequest(BaseModel):
+    """Request payload for general assistant chat with optional portfolio or diagnosis context."""
     message: Optional[str] = Field(default=None, max_length=4000)
     query: Optional[str] = Field(default=None, max_length=4000)
     session_id: Optional[str] = Field(default=None, max_length=128)
@@ -1614,6 +1624,7 @@ class GeneralChatRequest(BaseModel):
 
     @property
     def text(self) -> str:
+        """Return the trimmed user prompt from `message`, falling back to the legacy `query` field."""
         return (self.message or self.query or "").strip()
 
 
@@ -1804,6 +1815,7 @@ def export_portfolio_orders(
 
     if export_format in ("csv", "zerodha_csv"):
         def _sanitize_csv_cell(val: Any) -> Any:
+            """Prefixes formula characters in CSV cells with an apostrophe to block spreadsheet injection."""
             if isinstance(val, str) and val and val[0] in ("=", "+", "-", "@", "\t", "\r"):
                 return f"'{val}"
             return val
@@ -2381,6 +2393,7 @@ def get_scheduler_telemetry(
 
 
 class AdoptAlternativeRequest(BaseModel):
+    """Request payload selecting an alternative strategy key and refresh options to adopt."""
     strategy_key: str
     refresh_round: int = 0
     exclude_symbols: Optional[List[str]] = None

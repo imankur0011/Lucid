@@ -50,18 +50,21 @@ router = APIRouter(prefix="/diagnosis", tags=["Portfolio Diagnosis & Rebalancing
 
 
 class HoldingInput(BaseModel):
+    """Single equity holding entry with symbol, quantity, and optional average purchase price."""
     symbol: str
     quantity: float = Field(..., gt=0)
     average_purchase_price: Optional[float] = Field(None, ge=0)
 
 
 class ExistingPortfolioCreate(BaseModel):
+    """Request payload for saving an existing investor portfolio and its holdings."""
     portfolio_name: str = Field(..., min_length=1, max_length=160)
     source_type: str = Field("manual", pattern="^(manual|file_import|broker_import|copy_paste)$")
     holdings: List[HoldingInput] = Field(..., min_length=1)
 
 
 class ParsedHoldingPreview(BaseModel):
+    """Preview record for a valid parsed holding row with market valuation and optional P&L."""
     row_number: int
     symbol: str
     security_name: str
@@ -76,12 +79,14 @@ class ParsedHoldingPreview(BaseModel):
 
 
 class InvalidRowError(BaseModel):
+    """Validation error detail for an imported portfolio row that could not be parsed."""
     row_number: int
     raw_symbol: Optional[str] = None
     error: str
 
 
 class PortfolioImportPreviewResponse(BaseModel):
+    """Summary response returned after parsing an imported portfolio prior to commit."""
     status: str
     source_type: str
     filename: Optional[str] = None
@@ -95,11 +100,13 @@ class PortfolioImportPreviewResponse(BaseModel):
 
 
 class ParseTextRequest(BaseModel):
+    """Request payload containing pasted or raw text to parse into portfolio holdings."""
     text: str = Field(..., min_length=1)
     source_type: str = Field("copy_paste", pattern="^(manual|copy_paste|file_import|broker_import)$")
 
 
 class RebalanceSuggestionRead(BaseModel):
+    """Recommended share trade moving a holding from its current position toward its target weight."""
     security_id: uuid.UUID
     symbol: str
     action: str
@@ -116,6 +123,7 @@ class RebalanceSuggestionRead(BaseModel):
 
 
 class CurrentHoldingDetail(BaseModel):
+    """Valuation, weight, and optional cost-basis details for a holding in a diagnosed portfolio."""
     symbol: str
     security_name: str
     sector_name: str
@@ -130,6 +138,7 @@ class CurrentHoldingDetail(BaseModel):
 
 
 class DiagnosisDetailRead(BaseModel):
+    """Full diagnostic report with current and target metrics, warnings, and rebalance suggestions."""
     portfolio_diagnosis_id: uuid.UUID
     existing_portfolio_id: uuid.UUID
     portfolio_name: str

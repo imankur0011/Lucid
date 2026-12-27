@@ -15,6 +15,7 @@ Write-Host "====================================================================
 
 $stoppedAnything = $false
 
+# Stops the process recorded in the given PID file if running, then removes the PID file.
 function Stop-ByPidFile {
     param([string]$serviceName, [string]$pidFileName)
     $pidFile = Join-Path $RootDir $pidFileName
@@ -35,6 +36,7 @@ function Stop-ByPidFile {
     }
 }
 
+# Terminates any Lucid-owned TCP listener on the given port while leaving unrelated processes untouched.
 function Stop-ByPort {
     param([string]$serviceName, [int]$port)
     try {

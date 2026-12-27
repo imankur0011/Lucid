@@ -102,6 +102,7 @@ def verify_password(password: str, hashed: Optional[str]) -> bool:
 
 
 class TokenRequest(BaseModel):
+    """Request payload for issuing a JWT access token via login or demo access."""
     email: Optional[str] = None
     password: Optional[str] = None
     demo_user: bool = False
@@ -109,6 +110,7 @@ class TokenRequest(BaseModel):
 
 
 class TokenResponse(BaseModel):
+    """Response payload containing a signed JWT access token and user metadata."""
     access_token: str
     token_type: str = "bearer"
     user_id: uuid.UUID
@@ -572,7 +574,7 @@ def reset_password(
     db: Session = Depends(get_db),
 ):
     """
-    4.4 Completes password reset by verifying reset OTP and saving new bcrypt password hash.
+    4.4 Completes password reset by verifying reset OTP and saving new Argon2id password hash (with bcrypt fallback).
     """
     email_clean = payload.email.strip().lower()
     code_val = payload.code.strip()
@@ -688,6 +690,7 @@ def get_current_user_profile(
 
 
 class DeleteAccountPayload(BaseModel):
+    """Request payload requiring confirmation phrase and optional password to delete an account."""
     password: Optional[str] = Field(None, description="Current password for verification")
     confirmation_phrase: str = Field(..., description="Must be 'DELETE MY ACCOUNT'")
 

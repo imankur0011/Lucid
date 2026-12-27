@@ -18,6 +18,7 @@ from backend.database import SessionLocal
 
 @pytest.fixture()
 def db_session():
+    """Yields a database session and rolls back changes before closing."""
     session = SessionLocal()
     try:
         yield session
@@ -65,6 +66,7 @@ from backend.services.llm_governance import _estimate_token_rates, llm_governanc
 
 
 def _make_listing(db_session, symbol: str, sec_name: str, sector_code: str, sector_name: str, close_px: float, source_code: str = "yfinance_historical", price_date: date | None = None, industry_name: str = "Diversified"):
+    """Seeds or reuses an NSE listing with its sector, company, data source, and a daily market price row."""
     exch = db_session.query(Exchange).filter(Exchange.exchange_code == "NSE").first()
     if not exch:
         exch = Exchange(exchange_id=uuid.uuid4(), exchange_code="NSE", exchange_name="NSE", country_code="IN", currency_code="INR")
@@ -161,6 +163,7 @@ def _make_listing(db_session, symbol: str, sec_name: str, sector_code: str, sect
 
 
 def test_thematic_exclusions_and_renewable_separation(db_session):
+    """Verifies thematic exclusions remove banned themes while keeping renewable energy stocks eligible."""
     assert CANONICAL_SECTORS["renewable energy"] == "Renewable & Clean Energy"
     assert CANONICAL_SECTORS["oil"] == "Energy & Power"
 
@@ -183,6 +186,7 @@ def test_thematic_exclusions_and_renewable_separation(db_session):
 
 
 def test_ambiguous_company_exclusion_blocks_and_prompts_clarification():
+    """Verifies ambiguous group exclusions like 'Avoid Tata' block generation and trigger a clarification question."""
     prof = deterministic_extract_investor_profile(
         "I have ₹3,50,000 to invest for 5 years for wealth creation. "
         "Moderate risk, 9-month emergency fund, intermediate experience. Avoid Tata."
@@ -193,6 +197,7 @@ def test_ambiguous_company_exclusion_blocks_and_prompts_clarification():
 
 
 def test_preliminary_incomplete_blocks_generation_and_target_vol_distinct():
+    """Verifies missing emergency-fund details mark risk preliminary_incomplete and block portfolio generation."""
     assert TARGET_VOL_BY_CATEGORY[RiskCategoryEnum.MODERATE] != 12.5
     prof = deterministic_extract_investor_profile(
         "I have ₹3,50,000 to invest for 5 years for wealth creation. "
@@ -204,6 +209,7 @@ def test_preliminary_incomplete_blocks_generation_and_target_vol_distinct():
 
 
 def test_risk_assessment_rejects_partial_submission(db_session):
+    """Verifies submitting only a subset of active risk questions returns HTTP 422."""
     qs = db_session.query(RiskQuestion).filter(RiskQuestion.is_active == True).all()
     if len(qs) < 2:
         pytest.skip("Need >=2 active seeded risk questions")
@@ -224,6 +230,7 @@ def test_risk_assessment_rejects_partial_submission(db_session):
 
 
 def test_data_source_priority_prefers_live_over_simulated(db_session):
+    """Verifies freshness checks and candidate selection prefer live Yahoo Finance prices over simulated baselines."""
     assert data_source_priority("yfinance_historical") < data_source_priority("simulated_baseline_prices")
     assert data_source_priority("yfinance_fundamentals_feed") < data_source_priority("demo_source")
 
@@ -260,6 +267,7 @@ def test_data_source_priority_prefers_live_over_simulated(db_session):
 
 
 def test_factors_prioritizes_live_and_flags_stale_estimated(db_session):
+    """Verifies factor lookup prefers live fundamental metrics over newer simulated baseline records."""
     sec, _lst = _make_listing(db_session, "FPRIO1", "Factor Priority Ltd", "TECH", "Information Technology", 500.0)
     sim_ds = DataSource(data_source_id=uuid.uuid4(), source_code="simulated_baseline_fundamentals", display_name="SimF", source_type="internal", is_active=True)
     live_ds = DataSource(data_source_id=uuid.uuid4(), source_code="yfinance_fundamentals_feed", display_name="LiveF", source_type="fundamentals", is_active=True)
@@ -285,6 +293,7 @@ def test_factors_prioritizes_live_and_flags_stale_estimated(db_session):
 
 
 def test_policy_clamp_and_optimizer_beta_constraint():
+    """Verifies policy caps clamp excessive limits and the optimizer enforces portfolio beta bounds."""
     limits = get_portfolio_policy_limits({"max_single_stock_weight_pct": 50.0, "max_sector_weight_pct": 80.0}, "aggressive")
     assert limits["max_single_stock_pct"] == 25.0
     assert limits["max_sector_pct"] == 40.0
@@ -310,6 +319,7 @@ def test_policy_clamp_and_optimizer_beta_constraint():
 
 
 def test_rework_replacement_pool_critic_bound_and_critical_governance():
+    """Verifies rework swaps in reserve candidates, critic honors max_rework_count, and critical governance flags force removal."""
     state = {
         "eligible_candidates": [
             {"security_id": str(uuid.uuid4()), "symbol": "BADCO", "sector_name": "Metals", "alpha_score": 0.7},
@@ -365,6 +375,7 @@ def test_rework_replacement_pool_critic_bound_and_critical_governance():
 
 
 def test_stock_why_raises_for_missing_symbol(db_session):
+    """Verifies requesting a Stock-Why explanation for a symbol absent from the portfolio raises ValueError."""
     user = AppUser(user_id=uuid.uuid4(), identity_provider="local", identity_subject=f"sub-{uuid.uuid4().hex[:8]}", email=f"{uuid.uuid4().hex[:8]}@example.com", account_status="active")
     db_session.add(user)
     db_session.flush()
@@ -390,6 +401,7 @@ def test_stock_why_raises_for_missing_symbol(db_session):
 
 
 def test_llm_governance_model_pricing_and_excluded_securities_alias():
+    """Verifies model token rates differ by model, cost basis is disclosed, and excluded_securities maps to excluded_instruments."""
     r_h = _estimate_token_rates("gemini-4-hydrogen")
     r_f = _estimate_token_rates("gemini-1.5-flash")
     assert r_h != r_f
@@ -400,12 +412,14 @@ def test_llm_governance_model_pricing_and_excluded_securities_alias():
 
 
 def test_reconcile_universe_reports_dynamic_status(db_session):
+    """Verifies universe reconciliation returns a dynamic status without a hardcoded exchange reference field."""
     res = reconcile_universe_against_exchanges(db_session)
     assert res["reconciliation_status"] in ("LIVE_SYNC_ALIGNED", "PARTIAL_FALLBACK_REFERENCE", "REQUIRES_SYNC")
     assert "authoritative_exchange_reference" not in res
 
 
 def test_thinking_level_no_warning_and_holding_schema_defaults_none():
+    """Verifies XHIGH thinking level maps cleanly to HIGH without warnings and optional holding metrics default to None."""
     import warnings
     from decimal import Decimal
     from types import SimpleNamespace
@@ -439,6 +453,7 @@ def test_thinking_level_no_warning_and_holding_schema_defaults_none():
 
 
 def test_nlp_extractor_uses_native_json_schema_when_available():
+    """Verifies chunk extraction uses LangChain structured output with the native json_schema method when supported."""
     from unittest.mock import MagicMock, patch
     from langchain_google_genai import ChatGoogleGenerativeAI
     from backend.portfolio_engine import nlp_profile_extractor as npe

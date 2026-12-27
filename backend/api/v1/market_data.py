@@ -98,6 +98,7 @@ def market_data_health(db: Session = Depends(get_db)):
 
 
 def _run_background_universe_sync(force_run: bool, priority_only: bool) -> None:
+    """Open an isolated DB session and execute a market-data sync cycle in a FastAPI background task."""
     try:
         from backend.database import SessionLocal
         from backend.services.market_data_scheduler import run_market_data_sync_cycle
@@ -206,6 +207,7 @@ def trigger_pit_archive_sync(
 
 
 class IngestRequest(BaseModel):
+    """Request payload specifying a symbol, optional date window, and provider for market ingestion."""
     symbol: str
     start_date: Optional[date] = None
     end_date: Optional[date] = None
@@ -535,6 +537,7 @@ def reconcile_exchange_universe(
 
 
 class TextExpressionRequest(BaseModel):
+    """Request payload carrying raw text for company entity resolution or numeric expression parsing."""
     text: str
 
 

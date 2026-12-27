@@ -1,3 +1,7 @@
+/**
+ * Playwright global teardown hook that stops the isolated E2E backend process.
+ * Terminates connections and drops the disposable 'portfolio_e2e_isolated' database best-effort.
+ */
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
@@ -7,6 +11,7 @@ const APP_ROOT = path.resolve(__dirname, '..', '..');
 const E2E_DB_NAME = 'portfolio_e2e_isolated';
 const PID_FILE = path.join(os.tmpdir(), 'lucid_e2e_uvicorn.pid');
 
+/** Parses key-value pairs from a local .env file while skipping blank lines and comments. */
 function readDotenv(dotenvPath: string): Record<string, string> {
   const out: Record<string, string> = {};
   if (!fs.existsSync(dotenvPath)) return out;
@@ -27,6 +32,7 @@ function readDotenv(dotenvPath: string): Record<string, string> {
   return out;
 }
 
+/** Resolves the project virtual environment Python binary path across POSIX and Windows platforms. */
 function resolveVenvPython(): string {
   const posixPy = path.join(APP_ROOT, '.venv', 'bin', 'python');
   if (fs.existsSync(posixPy)) return posixPy;
@@ -35,6 +41,7 @@ function resolveVenvPython(): string {
   return 'python3';
 }
 
+/** Stops the spawned E2E Uvicorn server and drops the disposable 'portfolio_e2e_isolated' database. */
 export default async function globalTeardown(): Promise<void> {
   if (process.env.PLAYWRIGHT_USE_EXTERNAL_E2E_BACKEND === '1') {
     return;

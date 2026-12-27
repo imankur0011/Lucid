@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Interactive SVG visualizations for portfolio backtest results.
+ * Provides growth curve comparisons, underwater drawdown plots, and stock PnL contribution bars.
+ */
 import React, { useMemo, useState } from "react";
 import {
   BacktestEquityPointItem,
@@ -17,10 +21,12 @@ interface GrowthChartProps {
 
 type ZoomWindow = "ALL" | "3Y" | "1Y" | "6M" | "3M";
 
+/** Formats a numeric value as an Indian Rupee string with two decimal places. */
 function fmtInrExact(val: number): string {
   return `₹${val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** Formats a signed Indian Rupee delta with an explicit leading +/- sign and two decimal places. */
 function fmtSignedInrExact(val: number): string {
   if (Math.abs(val) < 0.005) return "₹0.00";
   const absFormatted = Math.abs(val).toLocaleString("en-IN", {
@@ -30,6 +36,7 @@ function fmtSignedInrExact(val: number): string {
   return `${val > 0 ? "+" : "-"}₹${absFormatted}`;
 }
 
+/** Returns the first finite positive numeric value extracted from a series of equity curve points. */
 function findFirstPositive(
   points: BacktestEquityPointItem[],
   getter: (p: BacktestEquityPointItem) => number | null,
@@ -41,6 +48,7 @@ function findFirstPositive(
   return null;
 }
 
+/** Slices equity curve points to the trailing zoom window (3Y, 1Y, 6M, 3M) relative to the final date. */
 function filterPointsByWindow(points: BacktestEquityPointItem[], win: ZoomWindow): BacktestEquityPointItem[] {
   if (win === "ALL" || points.length < 2) return points;
   const daysMap: Record<Exclude<ZoomWindow, "ALL">, number> = {
@@ -55,6 +63,7 @@ function filterPointsByWindow(points: BacktestEquityPointItem[], win: ZoomWindow
   return sliced.length >= 2 ? sliced : points;
 }
 
+/** Rebases sub-window portfolio and benchmark series to start from initialCapital for visual comparison. */
 function rebaseWindowPoints(
   visiblePoints: BacktestEquityPointItem[],
   isSubWindow: boolean,
@@ -105,6 +114,7 @@ function rebaseWindowPoints(
   }));
 }
 
+/** Renders an interactive multi-series equity growth chart comparing Lucid against Nifty and style benchmarks. */
 export function BacktestGrowthChart({
   points,
   initialCapital,
@@ -116,12 +126,14 @@ export function BacktestGrowthChart({
   const [zoomWindow, setZoomWindow] = useState<ZoomWindow>("ALL");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
+  // Slices equity curve points down to the currently selected timeframe window.
   const visiblePoints = useMemo(() => filterPointsByWindow(points, zoomWindow), [points, zoomWindow]);
   const isSubWindow =
     zoomWindow !== "ALL" &&
     visiblePoints.length >= 2 &&
     visiblePoints[0].trade_date !== points[0]?.trade_date;
 
+  // Rebases visible equity curve points so returns compare cleanly from the window start.
   const displayPoints = useMemo(
     () =>
       rebaseWindowPoints(
@@ -166,6 +178,7 @@ export function BacktestGrowthChart({
     const hi = rawMax + pad;
     const rng = Math.max(1, hi - lo);
 
+    // Builds an SVG line path for an equity curve series across non-null points.
     const buildPath = (getter: (p: BacktestEquityPointItem) => number | null) => {
       const coords: string[] = [];
       displayPoints.forEach((pt, idx) => {
@@ -208,11 +221,13 @@ export function BacktestGrowthChart({
       : null;
 
   const basePoint = displayPoints[0] || null;
+  /** Computes percentage return of a series value relative to initialCapital. */
   const pctFromBase = (cur: number | null) => {
     if (cur === null || initialCapital <= 0) return null;
     return ((cur / initialCapital) - 1) * 100;
   };
 
+  /** Maps cursor X position inside the chart SVG to the nearest equity curve point index for hover readout. */
   const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
     if (displayPoints.length < 2) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -500,6 +515,7 @@ export function BacktestGrowthChart({
   );
 }
 
+/** Renders an interactive drawdown SVG chart showing peak-to-trough declines vs Nifty 50/500 TRI. */
 export function BacktestDrawdownChart({
   points,
   hasNifty50,
@@ -522,6 +538,7 @@ export function BacktestDrawdownChart({
     const lo = Math.min(-2, Math.min(...allDd) * 1.1);
     const rng = Math.abs(lo);
 
+    // Builds an SVG line path for a drawdown series across non-null points.
     const buildPath = (getter: (p: BacktestEquityPointItem) => number | null) => {
       const coords: string[] = [];
       points.forEach((pt, idx) => {
@@ -604,11 +621,13 @@ export function BacktestDrawdownChart({
   );
 }
 
+/** Renders horizontal PnL contribution bars scaled against the largest absolute stock contributor. */
 export function StockContributionBarChart({
   contributions,
 }: {
   contributions: BacktestStockContributionItem[];
 }) {
+  // Finds the largest absolute drawdown magnitude to scale the drawdown chart axis.
   const maxAbs = useMemo(() => {
     const m = Math.max(1, ...contributions.map((c) => Math.abs(c.realized_unrealized_pnl)));
     return m;

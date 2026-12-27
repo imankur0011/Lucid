@@ -394,6 +394,7 @@ def test_benchmark_tri_never_substitutes_price_index_silently():
 # ==============================================================================
 
 def _register_and_login(email_prefix: str) -> tuple[dict[str, str], str]:
+    """Registers and logs in a fresh test user, returning Bearer auth headers and its user ID."""
     em = f"{email_prefix}_{uuid.uuid4().hex[:8]}@lucidtest.local"
     pw = "StrongBacktestPass!2026"
     r1 = client.post("/api/v1/auth/register", json={"email": em, "password": pw, "full_name": "Backtest Auditor"})

@@ -1,3 +1,5 @@
+"""Tests candidate liquidity tiers, canonical lookback thresholds, and news recency deduplication."""
+
 import pytest
 from datetime import date, datetime, timedelta, timezone
 from backend.database.session import SessionLocal

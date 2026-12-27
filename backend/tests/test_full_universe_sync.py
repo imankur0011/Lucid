@@ -1,3 +1,5 @@
+"""Tests full exchange equity universe scale, series classification, reconciliation, and idempotent sync."""
+
 import pytest
 from backend.database import SessionLocal
 from backend.models.security import Security, InstrumentListing, Company, Exchange

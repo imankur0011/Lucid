@@ -30,6 +30,8 @@ from backend.database.base import Base
 
 
 class DataSource(Base):
+    """Stores registered external or internal data provider metadata and licensing notes in the `data_sources` table."""
+
     __tablename__ = "data_sources"
 
     data_source_id: Mapped[uuid.UUID] = mapped_column(
@@ -63,6 +65,8 @@ class DataSource(Base):
 
 
 class DataIngestionRun(Base):
+    """Tracks execution status, row counts, and error summaries for data ingestion jobs in the `data_ingestion_runs` table."""
+
     __tablename__ = "data_ingestion_runs"
 
     ingestion_run_id: Mapped[uuid.UUID] = mapped_column(
@@ -105,6 +109,8 @@ class DataIngestionRun(Base):
 
 
 class DataIngestionError(Base):
+    """Stores per-record errors, retryability flags, and details captured during an ingestion run in the `data_ingestion_errors` table."""
+
     __tablename__ = "data_ingestion_errors"
 
     ingestion_error_id: Mapped[uuid.UUID] = mapped_column(
@@ -132,6 +138,8 @@ class DataIngestionError(Base):
 
 
 class SourceInstrumentMapping(Base):
+    """Maps data-source-specific external codes and symbols to internal instrument listings in the `source_instrument_mappings` table."""
+
     __tablename__ = "source_instrument_mappings"
 
     source_instrument_mapping_id: Mapped[uuid.UUID] = mapped_column(
@@ -163,6 +171,8 @@ class SourceInstrumentMapping(Base):
 
 
 class MarketPrice(Base):
+    """Stores daily OHLCV and adjusted closing prices per listing and data source in the `market_prices` table."""
+
     __tablename__ = "market_prices"
 
     market_price_id: Mapped[uuid.UUID] = mapped_column(
@@ -208,6 +218,8 @@ class MarketPrice(Base):
 
 
 class MetricDefinition(Base):
+    """Stores catalog definitions, units, and descriptions for fundamental financial metrics in the `metric_definitions` table."""
+
     __tablename__ = "metric_definitions"
 
     metric_definition_id: Mapped[uuid.UUID] = mapped_column(
@@ -228,6 +240,8 @@ class MetricDefinition(Base):
 
 
 class FundamentalMetric(Base):
+    """Stores point-in-time and periodic company fundamental metric values per security and source in the `fundamental_metrics` table."""
+
     __tablename__ = "fundamental_metrics"
 
     fundamental_metric_id: Mapped[uuid.UUID] = mapped_column(
@@ -277,6 +291,8 @@ class FundamentalMetric(Base):
 
 
 class EconomicIndicator(Base):
+    """Stores macroeconomic indicator definitions, country codes, units, and frequencies in the `economic_indicators` table."""
+
     __tablename__ = "economic_indicators"
 
     economic_indicator_id: Mapped[uuid.UUID] = mapped_column(
@@ -300,6 +316,8 @@ class EconomicIndicator(Base):
 
 
 class EconomicObservation(Base):
+    """Stores dated numeric observations and release dates for macroeconomic indicators in the `economic_observations` table."""
+
     __tablename__ = "economic_observations"
 
     economic_observation_id: Mapped[uuid.UUID] = mapped_column(
@@ -335,6 +353,8 @@ class EconomicObservation(Base):
 
 
 class MarketNewsArticle(Base):
+    """Stores ingested market news articles, headlines, summaries, and sentiment scores in the `market_news_articles` table."""
+
     __tablename__ = "market_news_articles"
 
     news_article_id: Mapped[uuid.UUID] = mapped_column(
@@ -380,6 +400,8 @@ class MarketNewsArticle(Base):
 
 
 class NewsArticleSecurity(Base):
+    """Links market news articles to affected securities with relevance scores in the `news_article_securities` table."""
+
     __tablename__ = "news_article_securities"
 
     news_article_id: Mapped[uuid.UUID] = mapped_column(

@@ -23,6 +23,7 @@ echo -e "${CYAN}${BOLD}=========================================================
 
 stopped_anything=0
 
+# Gracefully terminates the process tracked in the given PID file (force-killing after 5s) and removes it.
 stop_by_pid_file() {
     local service_name="$1"
     local pid_file="$2"
@@ -54,6 +55,7 @@ stop_by_pid_file() {
     fi
 }
 
+# Stops Lucid-owned processes listening on the specified port while ignoring unrelated services.
 stop_by_port() {
     local service_name="$1"
     local port="$2"

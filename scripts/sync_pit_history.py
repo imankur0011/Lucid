@@ -29,6 +29,7 @@ from backend.models import Exchange, IndexConstituentHistory, InstrumentListing
 
 
 def main() -> int:
+    """Parse CLI flags and sync Mode B index archives, regime series, style benchmarks, prices, and optional XBRL filings."""
     parser = argparse.ArgumentParser(description="Synchronize Mode B PIT archives into PostgreSQL.")
     parser.add_argument("--start-date", default="2020-01-01", help="Earliest archive date YYYY-MM-DD")
     parser.add_argument("--max-pit-symbols", type=int, default=65, help="Max symbols for NSE XBRL download")

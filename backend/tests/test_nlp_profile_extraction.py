@@ -24,10 +24,12 @@ from backend.portfolio_engine.nlp_profile_extractor import (
 
 @pytest.fixture
 def client():
+    """Returns a FastAPI TestClient for NLP profile extraction API tests."""
     return TestClient(app)
 
 
 def test_parse_indian_currency_amounts():
+    """Verifies currency parsing handles lakhs, crores, k-suffixes, and rupee-formatted numbers."""
     assert parse_indian_currency_amount("I have 2.5 lakh to invest") == 250_000.0
     assert parse_indian_currency_amount("Allocating 5 lakhs for growth") == 500_000.0
     assert parse_indian_currency_amount("Starting with ₹3,50,000") == 350_000.0
@@ -37,6 +39,7 @@ def test_parse_indian_currency_amounts():
 
 
 def test_parse_investment_horizon_ignores_age():
+    """Verifies investment horizon parsing converts years, months, and phrases to months while ignoring age."""
     # Age vs Horizon
     h1 = parse_investment_horizon("I am 29 years old and want to invest for 5 years")
     assert h1 == 60
@@ -52,6 +55,7 @@ def test_parse_investment_horizon_ignores_age():
 
 
 def test_extract_sectors_and_exclusions():
+    """Verifies preferred and excluded sectors are separated accurately without leaking excluded themes into preferences."""
     pref, excl = extract_sectors_from_text(
         "I like Information Technology, Banking and Clean Energy stocks, but strictly avoid tobacco and defense"
     )
@@ -64,6 +68,7 @@ def test_extract_sectors_and_exclusions():
 
 
 def test_extract_investor_profile_full():
+    """Verifies end-to-end profile extraction populates fields and resolves questionnaire answer UUIDs."""
     db = SessionLocal()
     try:
         text = (
@@ -95,6 +100,7 @@ def test_extract_investor_profile_full():
 
 
 def test_sebi_zero_emergency_fund_capping():
+    """Verifies lacking an emergency fund caps aggressive tolerance down to conservative with an audit note."""
     db = SessionLocal()
     try:
         text = (
@@ -116,6 +122,7 @@ def test_sebi_zero_emergency_fund_capping():
 
 
 def test_nlp_profile_api_endpoint(client):
+    """Verifies POST /api/v1/profile/extract-from-text returns extracted fields and avoids fabricating unstated answers."""
     payload = {
         "text": "I am looking to invest ₹3,00,000 for 4 years with moderate risk, full 6-month emergency reserve, prefer IT and banking."
     }
@@ -131,6 +138,7 @@ def test_nlp_profile_api_endpoint(client):
 
 
 def test_ankur_profile_extraction_sectors_and_experience():
+    """Verifies multi-detail extraction separates preferred and excluded sectors, maps partial emergency reserve, and keeps unstated goals None."""
     db = SessionLocal()
     try:
         text = (

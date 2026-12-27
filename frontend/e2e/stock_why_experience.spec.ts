@@ -1,5 +1,10 @@
+/**
+ * Playwright E2E spec for the stock-level "Ask AI Why?" modal and two-level parameter explanations.
+ * Verifies all 10 research sections render cleanly and follow-up chat works from a holding row.
+ */
 import { test, expect, type Page } from '@playwright/test';
 
+/** Ensures the browser is authenticated and viewing the portfolio dashboard before opening stock modals. */
 async function ensureInDashboard(page: Page) {
   await page.goto('/');
   if (await page.locator('text=Your Money, in Perspective').isVisible({ timeout: 3000 }).catch(() => false)) {

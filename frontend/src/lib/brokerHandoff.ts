@@ -1,3 +1,7 @@
+/**
+ * Helpers for exporting a Lucid portfolio basket to the standalone external Broker Backtest Host.
+ * Builds normalized payloads, encodes URL-hash handoff links, opens the broker app, and downloads JSON.
+ */
 import { PortfolioVersion } from "./api";
 
 export interface BrokerBasketPayload {
@@ -22,6 +26,7 @@ export interface BrokerBasketPayload {
   }>;
 }
 
+/** Resolves the external broker host base URL from env config or flips localhost/127.0.0.1 for origin isolation. */
 export function getBrokerAppBaseUrl(): string {
   if (process.env.NEXT_PUBLIC_BROKER_APP_URL) {
     return process.env.NEXT_PUBLIC_BROKER_APP_URL.replace(/\/+$/, "");
@@ -35,6 +40,7 @@ export function getBrokerAppBaseUrl(): string {
   return "http://127.0.0.1:4000";
 }
 
+/** Encodes a UTF-8 string into URL-safe Base64 without padding for URL fragment transport. */
 function encodeBase64UrlUtf8(text: string): string {
   const bytes = new TextEncoder().encode(text);
   let binary = "";
@@ -44,6 +50,7 @@ function encodeBase64UrlUtf8(text: string): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/** Converts a Lucid PortfolioVersion into the normalized basket payload consumed by the external broker host. */
 export function buildBrokerBasketPayload(portfolio: PortfolioVersion): BrokerBasketPayload {
   const activeHoldings = (portfolio.holdings || []).filter((h) => h.shares_quantity > 0 || h.target_weight_pct > 0);
   const totalCapital = Number(portfolio.investment_amount || 0);
@@ -77,6 +84,7 @@ export function buildBrokerBasketPayload(portfolio: PortfolioVersion): BrokerBas
   };
 }
 
+/** Constructs the cross-origin broker host URL embedding the Base64URL-encoded basket in the hash fragment. */
 export function buildBrokerHandoffUrl(portfolio: PortfolioVersion, autoRun = true): string {
   const payload = buildBrokerBasketPayload(portfolio);
   const encoded = encodeBase64UrlUtf8(JSON.stringify(payload));
@@ -84,6 +92,7 @@ export function buildBrokerHandoffUrl(portfolio: PortfolioVersion, autoRun = tru
   return `${getBrokerAppBaseUrl()}/#lucid_import=${encoded}${autoFlag}`;
 }
 
+/** Opens the external broker host in a new browser tab, preloading the given portfolio basket when supplied. */
 export function openInExternalBroker(portfolio?: PortfolioVersion | null): string {
   const url = portfolio ? buildBrokerHandoffUrl(portfolio, true) : `${getBrokerAppBaseUrl()}/`;
   if (typeof window !== "undefined") {
@@ -92,6 +101,7 @@ export function openInExternalBroker(portfolio?: PortfolioVersion | null): strin
   return url;
 }
 
+/** Triggers a browser download of the portfolio's normalized broker basket JSON file. */
 export function downloadBrokerBasketJson(portfolio: PortfolioVersion): void {
   if (typeof window === "undefined") return;
   const payload = buildBrokerBasketPayload(portfolio);

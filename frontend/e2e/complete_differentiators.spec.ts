@@ -1,5 +1,10 @@
+/**
+ * Playwright E2E spec covering differentiating features including alternatives, freshness badges,
+ * changelog narration, corporate risk radar, crisis replay, CAS PDF upload UI, and benchmark charts.
+ */
 import { test, expect, type Page } from "@playwright/test";
 
+/** Navigates to the dashboard using an existing portfolio or completes demo onboarding to generate one. */
 async function enterDashboardWithPortfolio(page: Page) {
   await page.goto("/");
   if (

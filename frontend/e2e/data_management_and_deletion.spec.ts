@@ -1,3 +1,7 @@
+/**
+ * Playwright E2E spec verifying data management, portfolio deletion dialogs, and account deletion flows.
+ * Exercises cancel preservation, single/batch portfolio removal, and safety confirmations.
+ */
 import { test, expect, type Page } from '@playwright/test';
 
 // Helper to ensure user is authenticated and viewing the dashboard

@@ -15,6 +15,7 @@ from enum import Enum
 # ============================================================
 
 class RiskCategory(str, Enum):
+    """Canonical five-tier investor risk classification enum."""
     VERY_CONSERVATIVE = "very_conservative"
     CONSERVATIVE = "conservative"
     MODERATE = "moderate"
@@ -27,6 +28,7 @@ class RiskCategory(str, Enum):
 # ============================================================
 
 class UserProfileBase(BaseModel):
+    """Shared investor profile fields for display identity, locale, currency, and experience level."""
     display_name: Optional[str] = Field(None, max_length=120)
     country_code: str = Field("IN", min_length=2, max_length=2)
     preferred_currency: str = Field("INR", min_length=3, max_length=3)
@@ -36,6 +38,7 @@ class UserProfileBase(BaseModel):
 
 
 class UserProfileUpdate(BaseModel):
+    """Partial update payload for modifying a user's profile attributes and mobile number."""
     display_name: Optional[str] = Field(None, max_length=120)
     country_code: Optional[str] = Field(None, min_length=2, max_length=2)
     preferred_currency: Optional[str] = Field(None, min_length=3, max_length=3)
@@ -45,11 +48,13 @@ class UserProfileUpdate(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
+    """API request payload for updating an authenticated user's password."""
     current_password: Optional[str] = None
     new_password: str = Field(..., min_length=6, max_length=128)
 
 
 class UserProfileRead(UserProfileBase):
+    """API response representation of a user's current versioned profile."""
     user_id: UUID
     version_number: int = 1
     created_at: datetime
@@ -59,6 +64,7 @@ class UserProfileRead(UserProfileBase):
 
 
 class UserProfileVersionRead(BaseModel):
+    """API response representation of a historical user profile snapshot."""
     profile_version_id: UUID
     user_id: UUID
     version_number: int
@@ -74,6 +80,7 @@ class UserProfileVersionRead(BaseModel):
 
 
 class AppUserRead(BaseModel):
+    """API response schema for an application user account and optional nested profile."""
     user_id: UUID
     identity_provider: str
     identity_subject: str
@@ -93,27 +100,32 @@ class AppUserRead(BaseModel):
 # ============================================================
 
 class RequestVerificationRequest(BaseModel):
+    """API request payload to issue an email or mobile verification OTP code."""
     recipient: str = Field(..., description="Email address or phone number")
     code_type: Literal["email_verification", "mobile_verification"] = "email_verification"
 
 
 class VerifyCodeRequest(BaseModel):
+    """API request payload to verify an email or mobile OTP code."""
     recipient: str = Field(..., description="Email address or phone number")
     code: str = Field(..., min_length=4, max_length=12, description="Verification OTP code")
     code_type: Literal["email_verification", "mobile_verification"] = "email_verification"
 
 
 class ForgotPasswordRequest(BaseModel):
+    """API request payload to initiate a password-reset OTP email."""
     email: str = Field(..., description="User account email address")
 
 
 class ResetPasswordRequest(BaseModel):
+    """API request payload to reset a password using a valid OTP code."""
     email: str = Field(..., description="User account email address")
     code: str = Field(..., min_length=4, max_length=12, description="Password reset OTP code")
     new_password: str = Field(..., min_length=6, description="New account password")
 
 
 class LoginRequest(BaseModel):
+    """API request payload for email/password or demo-user authentication."""
     email: str
     password: Optional[str] = None
     demo_user: bool = False
@@ -125,6 +137,7 @@ class LoginRequest(BaseModel):
 # ============================================================
 
 class FinancialGoalBase(BaseModel):
+    """Shared financial goal fields covering target amount, saved amount, target date, and priority."""
     goal_name: str = Field(..., min_length=1, max_length=120)
     goal_type: str = Field(..., max_length=40)
     target_amount: Decimal = Field(..., gt=0)
@@ -136,10 +149,12 @@ class FinancialGoalBase(BaseModel):
 
 
 class FinancialGoalCreate(FinancialGoalBase):
+    """API request payload for creating a new financial goal."""
     pass
 
 
 class FinancialGoalUpdate(BaseModel):
+    """Partial update payload for editing an existing financial goal or its status."""
     goal_name: Optional[str] = Field(None, min_length=1, max_length=120)
     goal_type: Optional[str] = Field(None, max_length=40)
     target_amount: Optional[Decimal] = Field(None, gt=0)
@@ -152,6 +167,7 @@ class FinancialGoalUpdate(BaseModel):
 
 
 class FinancialGoalRead(FinancialGoalBase):
+    """API response representation of a persisted financial goal."""
     goal_id: UUID
     user_id: UUID
     goal_status: str
@@ -189,6 +205,7 @@ from backend.schemas.nlp_profile import (
 # ============================================================
 
 class RiskQuestionOptionRead(BaseModel):
+    """API response schema for a selectable option on a risk questionnaire item."""
     option_id: UUID
     option_code: str
     option_label: str
@@ -199,6 +216,7 @@ class RiskQuestionOptionRead(BaseModel):
 
 
 class RiskQuestionRead(BaseModel):
+    """API response schema for a risk questionnaire question and its answer options."""
     question_id: UUID
     question_code: str
     question_version: int
@@ -213,6 +231,7 @@ class RiskQuestionRead(BaseModel):
 
 
 class RiskAnswerSubmit(BaseModel):
+    """Submitted answer payload for a single risk-assessment question."""
     question_id: UUID
     selected_option_id: Optional[UUID] = None
     answer_text: Optional[str] = None
@@ -221,11 +240,13 @@ class RiskAnswerSubmit(BaseModel):
 
 
 class RiskAssessmentSubmit(BaseModel):
+    """API request payload containing a completed set of answers for a questionnaire version."""
     questionnaire_version: str = "demo-questionnaire-v1"
     answers: List[RiskAnswerSubmit] = Field(..., min_length=1)
 
 
 class RiskAssessmentRead(BaseModel):
+    """API response representation of a risk assessment with tolerance/capacity scores and risk tier."""
     risk_assessment_id: UUID
     user_id: UUID
     questionnaire_version: str
@@ -245,6 +266,7 @@ class RiskAssessmentRead(BaseModel):
 # ============================================================
 
 class MarketPriceRecord(BaseModel):
+    """Validated OHLCV market price record for a single listing and trading date."""
     listing_id: UUID
     symbol: str
     price_date: date
@@ -259,12 +281,14 @@ class MarketPriceRecord(BaseModel):
     @field_validator("close_price")
     @classmethod
     def validate_positive_close(cls, v: Decimal) -> Decimal:
+        """Reject zero or negative closing prices before ingestion or optimization."""
         if v <= 0:
             raise ValueError("Close price must be strictly positive")
         return v
 
 
 class IngestionRunRead(BaseModel):
+    """API response summary of a data ingestion run's status and record counts."""
     ingestion_run_id: UUID
     source_code: str
     data_type: str
@@ -284,6 +308,7 @@ class IngestionRunRead(BaseModel):
 # ============================================================
 
 class PortfolioPreferences(BaseModel):
+    """User sector/security filters, weight caps, and target stock count preferences for portfolio construction."""
     excluded_sectors: List[str] = Field(default_factory=list)
     preferred_sectors: List[str] = Field(default_factory=list)
     included_sectors_only: List[str] = Field(default_factory=list)
@@ -297,6 +322,7 @@ class PortfolioPreferences(BaseModel):
 
     @model_validator(mode="after")
     def _merge_security_exclusion_aliases(self) -> "PortfolioPreferences":
+        """Fold legacy `excluded_securities` entries into `excluded_instruments` without case-insensitive duplicates."""
         if self.excluded_securities:
             merged = list(self.excluded_instruments)
             seen = {s.strip().upper() for s in merged if s}
@@ -309,6 +335,7 @@ class PortfolioPreferences(BaseModel):
 
 
 class PortfolioGenerationRequestCreate(BaseModel):
+    """API request payload for generating a new portfolio or revising an existing one."""
     portfolio_id: Optional[UUID] = None
     portfolio_name: Optional[str] = "Intelligent AI Portfolio"
     investment_amount: Decimal = Field(..., gt=1000)
@@ -323,6 +350,7 @@ class PortfolioGenerationRequestCreate(BaseModel):
 
 
 class PortfolioGenerationRequestRead(BaseModel):
+    """API response representation of a portfolio generation request and its execution status."""
     generation_request_id: UUID
     portfolio_id: UUID
     user_id: UUID
@@ -341,6 +369,7 @@ class PortfolioGenerationRequestRead(BaseModel):
 
 
 class PortfolioHoldingItem(BaseModel):
+    """API response item for a single recommended stock holding with weight, shares, fundamentals, and filing links."""
     security_id: UUID
     symbol: str
     security_name: str
@@ -365,6 +394,7 @@ class PortfolioHoldingItem(BaseModel):
 
 
 class PortfolioValidationItem(BaseModel):
+    """API response item representing one portfolio validation rule outcome."""
     rule_code: str
     result_status: str
     severity: str
@@ -374,6 +404,7 @@ class PortfolioValidationItem(BaseModel):
 
 
 class RecommendationExplanationItem(BaseModel):
+    """API response item for a portfolio or holding explanation and optional evidence link."""
     explanation_id: UUID
     explanation_type: str
     title: str
@@ -385,6 +416,7 @@ class RecommendationExplanationItem(BaseModel):
 
 
 class PortfolioVersionDetail(BaseModel):
+    """Detailed API response for a portfolio version including holdings, validations, explanations, and agent summaries."""
     portfolio_version_id: UUID
     portfolio_id: UUID
     version_number: int
@@ -417,6 +449,7 @@ class PortfolioVersionDetail(BaseModel):
 
 
 class PortfolioVersionSummaryItem(BaseModel):
+    """Compact API summary item for listing entries in a portfolio's version history."""
     portfolio_version_id: UUID
     version_number: int
     version_status: str
@@ -427,6 +460,7 @@ class PortfolioVersionSummaryItem(BaseModel):
 
 
 class PortfolioSummary(BaseModel):
+    """Top-level API response combining portfolio metadata, version history, and the latest version details."""
     portfolio_id: UUID
     portfolio_name: str
     portfolio_status: str
@@ -444,6 +478,7 @@ class PortfolioSummary(BaseModel):
 # ============================================================
 
 class ScenarioRunRequest(BaseModel):
+    """API request payload defining a market, sector, or interest-rate shock scenario to evaluate."""
     scenario_type: Literal["market_shock", "sector_shock", "interest_rate_hike"]
     scenario_name: str
     drop_pct: float = Field(..., ge=1.0, le=75.0)
@@ -451,6 +486,7 @@ class ScenarioRunRequest(BaseModel):
 
 
 class ScenarioRunResult(BaseModel):
+    """API response containing baseline vs. stressed portfolio values and estimated loss metrics for a scenario."""
     scenario_code: str
     scenario_name: str
     scenario_type: str

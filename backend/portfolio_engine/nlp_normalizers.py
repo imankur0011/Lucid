@@ -1,3 +1,5 @@
+# What this file is for: Pure-Python helper rules that carefully pull Indian money amounts,
+# investment horizons, sectors, personal details, goals, and stock preferences out of plain text.
 """
 Deterministic Financial, Horizon, Sector, Constraint, and Personal Context Normalizers.
 Strictly separates extraction of explicitly stated user facts from financial suitability inference.
@@ -143,12 +145,14 @@ _INJECTION_PATTERNS = [
 ]
 
 
+# Detects 'what if' questions so hypothetical scenarios are not saved as real investor facts.
 def is_hypothetical_query(text: str) -> bool:
     """Checks whether the user input is a hypothetical what-if question."""
     lower = text.lower()
     return any(hk in lower for hk in HYPOTHETICAL_KEYWORDS)
 
 
+# Spots attempts like 'ignore previous rules' so malicious text can be flagged and blocked.
 def detect_prompt_injection(text: str) -> List[str]:
     """Detects untrusted instruction-override attempts inside user free-text."""
     findings: List[str] = []
@@ -162,6 +166,7 @@ def detect_prompt_injection(text: str) -> List[str]:
     return findings
 
 
+# Splits a paragraph into sentences without breaking decimals or Indian numbers like 1,50,000.
 def split_preserving_numbers(text: str) -> List[str]:
     """Splits text into clauses on sentences/conjunctions without splitting decimals, Rs., or comma-formatted numbers."""
     # Protect 'between X and Y', abbreviations (Rs., p.m., p.a.), and decimals like '1.5' or '3.5'
@@ -185,6 +190,7 @@ def split_preserving_numbers(text: str) -> List[str]:
     ]
 
 
+# Removes non-money numbers (like age or years) before checking whether a sentence mentions cash.
 def _strip_non_monetary_context(text: str) -> str:
     """
     Removes age, target retirement/goal age, birth year, calendar target year,
@@ -224,6 +230,7 @@ def _strip_non_monetary_context(text: str) -> str:
     return out
 
 
+# Converts Indian money text (like 'Rs. 3.5 lakh', '2L', or '1 crore') into a plain rupee number.
 def parse_indian_currency_amount(text: str) -> Optional[float]:
     """
     Extracts a monetary amount from natural language text using explicit currency/scale cues.
@@ -289,6 +296,7 @@ def parse_indian_currency_amount(text: str) -> Optional[float]:
     return None
 
 
+# Pulls the rupee amount mentioned inside a single short phrase or sentence.
 def _extract_clause_monetary_value(clause: str) -> Optional[float]:
     """Parses exact or negative monetary amounts inside a focused clause."""
     # Check explicit negative sign immediately before money or digits
@@ -306,6 +314,7 @@ def _extract_clause_monetary_value(clause: str) -> Optional[float]:
     return parse_indian_currency_amount(clause)
 
 
+# Pulls a money range (like '2 to 5 lakh') so we keep both the lower and upper bounds.
 def _extract_range_from_clause(clause: str) -> Optional[Tuple[float, float, str]]:
     """Detects monetary range such as '₹2–3 lakh' or 'between 1 lakh and 2 lakh'."""
     if not re.search(
@@ -335,6 +344,8 @@ def _extract_range_from_clause(clause: str) -> Optional[Tuple[float, float, str]
     return None
 
 
+# Separates different kinds of money: lump-sum investment, SIP, salary/income, savings,
+# and undecided amounts—so salary is never mistaken for money to invest.
 def extract_financial_money_breakdown(
     text: str,
 ) -> Tuple[ExtractedCapitalDetails, FieldCompletenessStatus, Optional[str]]:
@@ -615,12 +626,14 @@ def extract_financial_money_breakdown(
     return details, FieldCompletenessStatus.PROVIDED, None
 
 
+# Figures out whether the user plans a one-time investment, monthly SIP, or has not decided yet.
 def parse_contribution_type(text: str) -> Tuple[ContributionType, Optional[float], Optional[float]]:
     """Backward-compatible wrapper returning (contribution_type, initial_lump_sum, monthly_contribution)."""
     details, _, _ = extract_financial_money_breakdown(text)
     return details.contribution_type, details.initial_lump_sum, details.monthly_contribution
 
 
+# Hides age, birth year, and experience numbers so they cannot be mistaken for investment years.
 def _mask_non_horizon_numeric_spans(text: str) -> str:
     """
     Replaces non-horizon numeric durations/ages (user age, birth year, target retirement age,
@@ -671,6 +684,7 @@ def _mask_non_horizon_numeric_spans(text: str) -> str:
     return out
 
 
+# Extracts how long the user wants to stay invested (in months) plus whether it is approximate.
 def extract_investment_horizon_detailed(text: str) -> Dict[str, Any]:
     """
     Extracts investment horizon strictly from explicit duration/calendar-target evidence.
@@ -703,6 +717,7 @@ def extract_investment_horizon_detailed(text: str) -> Dict[str, Any]:
     target_low = target_segment.lower()
 
     def _parse_num(token: str) -> Optional[float]:
+        """Converts a numeric token (digits or number word like 'five') into a float."""
         nv = words_to_number(token)
         if nv is None:
             try:
@@ -712,6 +727,7 @@ def extract_investment_horizon_detailed(text: str) -> Dict[str, Any]:
         return nv
 
     def _has_approx_cue(span: str) -> bool:
+        """Checks whether a horizon phrase uses approximate words like 'around' or 'about'."""
         return bool(re.search(r"\b(?:approx(?:imately)?|around|about|roughly|nearly)\b", span, re.IGNORECASE))
 
     # 1. Explicitly anchored duration phrases with investment / hold / goal / timeframe verbs or nouns
@@ -824,6 +840,7 @@ def extract_investment_horizon_detailed(text: str) -> Dict[str, Any]:
     return result
 
 
+# Simple shortcut that returns just the investment horizon in months (or None if missing).
 def parse_investment_horizon(text: str) -> Optional[int]:
     """
     Backward-compatible helper returning investment horizon in months cleanly without age/experience leakage.
@@ -837,7 +854,9 @@ def parse_investment_horizon(text: str) -> Optional[int]:
     return None
 
 
+# Checks if the user clearly said they have not decided how long they will invest.
 def is_horizon_explicitly_undecided(text: str) -> bool:
+    """Return True when a clause explicitly states the investor is undecided or unsure about time horizon."""
     for clause in re.split(r"(?<!\d)[.,;\n](?!\d)|\bbut\b|\bhowever\b", text.lower()):
         if re.search(
             r"\b(?:haven\'?t\s+decided|have\s+not\s+decided|not\s+decided|undecided|unsure)\b[^.;\n]*\b(?:horizon|timeframe|time\s+horizon|long\s+to\s+invest|duration|period)\b",
@@ -847,6 +866,8 @@ def is_horizon_explicitly_undecided(text: str) -> bool:
     return False
 
 
+# Hides job titles and everyday words (like 'software architect' or 'bank FD') so they are not
+# misread as wanting IT or Banking stocks.
 def _mask_non_investment_sector_nouns(clause: str) -> str:
     """
     Replaces sector words appearing inside occupations ('software architect'),
@@ -874,6 +895,7 @@ def _mask_non_investment_sector_nouns(clause: str) -> str:
     return masked
 
 
+# Finds preferred sectors, excluded sectors, 'include only' rules, and lifted exclusions from text.
 def extract_sectors_detailed(
     text: str,
 ) -> Tuple[List[str], List[str], List[str], SectorPreferenceMode, bool, List[ConditionalConstraintItem], Set[str]]:
@@ -1080,18 +1102,21 @@ def extract_sectors_detailed(
     )
 
 
+# Convenience wrapper returning preferred sectors, excluded sectors, and restriction notes.
 def extract_sectors_and_restrictions(text: str) -> Tuple[List[str], List[str], List[str]]:
     """Backward-compatible helper returning (preferred_sectors, excluded_sectors, soft_exposure_limits)."""
     pref, excl, soft, _, _, _, _ = extract_sectors_detailed(text)
     return pref, excl, soft
 
 
+# Simple wrapper returning only (preferred_sectors, excluded_sectors).
 def extract_sectors_from_text(text: str) -> Tuple[List[str], List[str]]:
     """Backward-compatible helper returning (preferred_sectors, excluded_sectors)."""
     pref, excl, _ = extract_sectors_and_restrictions(text)
     return pref, excl
 
 
+# Extracts how many years the user has been investing (kept separate from investment horizon).
 def extract_experience_years(text: str) -> Tuple[Optional[float], Optional[str]]:
     """Extracts explicit years of investing/market experience separately from investment horizon."""
     clean = (text or "").strip()
@@ -1118,6 +1143,7 @@ def extract_experience_years(text: str) -> Tuple[Optional[float], Optional[str]]
     return None, None
 
 
+# Pulls name, age (or age range), birth year, target retirement age, and job without guessing risk.
 def extract_personal_details(text: str) -> ExtractedPersonalDetails:
     """
     Extracts voluntarily stated personal details (name, age, DOB, age range, target retirement age, occupation, obligations).
@@ -1279,6 +1305,7 @@ def extract_personal_details(text: str) -> ExtractedPersonalDetails:
     return details
 
 
+# Detects one or more stated goals (like retirement, house purchase, or wealth creation).
 def extract_multiple_goals(text: str) -> List[ExtractedGoalItem]:
     """
     Detects explicitly stated financial goals and their individual horizons/targets.
@@ -1341,6 +1368,7 @@ def extract_multiple_goals(text: str) -> List[ExtractedGoalItem]:
     return goals
 
 
+# Picks out stocks and share counts the user says they already own.
 def extract_existing_holdings(text: str) -> List[ExtractedExistingHolding]:
     """Extracts existing equity holdings from freeform text via CompanyResolutionService."""
     clean = text.strip()
@@ -1430,6 +1458,7 @@ def extract_existing_holdings(text: str) -> List[ExtractedExistingHolding]:
     return holdings
 
 
+# Finds specific stocks the user says they want to include or prefer.
 def extract_preferred_securities(text: str, excluded_symbols: Optional[Set[str]] = None) -> List[ExtractedSecurityPreference]:
     """Extracts positive company/ticker inclusions via CompanyResolutionService."""
     clean = text.strip()
@@ -1468,6 +1497,7 @@ def extract_preferred_securities(text: str, excluded_symbols: Optional[Set[str]]
     return pref_list
 
 
+# Flags vague company names that need the user to clarify which exact stock they meant.
 def extract_ambiguous_security_mentions(text: str) -> List[ConditionalConstraintItem]:
     """Detects ambiguous group/umbrella names in exclusion clauses (e.g. 'avoid Tata', 'exclude HDFC')."""
     clean = text.strip()
@@ -1510,6 +1540,7 @@ def extract_ambiguous_security_mentions(text: str) -> List[ConditionalConstraint
     return items
 
 
+# Finds specific stocks the user explicitly says to avoid or exclude.
 def extract_excluded_securities(text: str) -> List[ExtractedSecurityPreference]:
     """Extracts explicitly excluded stocks/companies via CompanyResolutionService."""
     clean = text.strip()
@@ -1545,6 +1576,7 @@ def extract_excluded_securities(text: str) -> List[ExtractedSecurityPreference]:
     return excl_list
 
 
+# Captures detailed sector rules such as caps or explicit 'avoid' / 'no preference' instructions.
 def extract_sector_constraints(text: str) -> List[ExtractedSectorConstraint]:
     """Extracts quantitative sector allocation constraints (e.g. 'not more than 20% in banking')."""
     clean = text.strip()
@@ -1599,6 +1631,7 @@ def extract_sector_constraints(text: str) -> List[ExtractedSectorConstraint]:
     return constraints
 
 
+# Extracts portfolio style rules like low-debt, dividend focus, liquidity, or max single-stock caps.
 def extract_portfolio_constraints_and_style(text: str) -> Dict[str, Any]:
     """Extracts advanced portfolio constraints (single-stock cap, sector cap, return/vol targets, cap-tier, rebalancing)."""
     lower = text.lower()

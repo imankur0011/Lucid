@@ -28,6 +28,7 @@ from backend.portfolio_engine.nlp_profile_extractor import (
 
 @pytest.fixture(scope="module")
 def client():
+    """Returns a module-scoped FastAPI TestClient for dynamic parsing tests."""
     return TestClient(app)
 
 

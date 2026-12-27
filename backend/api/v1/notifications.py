@@ -24,6 +24,7 @@ router = APIRouter(prefix="/notifications", tags=["Notifications & Alerts"])
 
 
 class NotificationResponse(BaseModel):
+    """Serialized in-app notification record with delivery status, timestamps, and metadata."""
     notification_id: str
     notification_type: str
     title: str
@@ -38,6 +39,7 @@ class NotificationResponse(BaseModel):
 
 
 class UnreadCountResponse(BaseModel):
+    """Response payload returning the count of unread notifications for the current user."""
     unread_count: int
 
 

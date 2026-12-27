@@ -1,8 +1,13 @@
+/**
+ * Application footer presenting Lucid branding, non-custodial SEBI/DPDP risk disclosures,
+ * and verified external regulatory redressal links.
+ */
 import React from "react";
 import { BRAND } from "../lib/brand";
 import { REGULATORY_LINKS } from "../lib/linkUtils";
 import { IconArrowUpRight, IconShield } from "./icons";
 
+/** Renders the global footer with statutory market-risk notices and regulatory link bar. */
 export function Footer() {
   return (
     <footer className="mt-14 pt-8 pb-10 border-t border-[var(--border-light)] text-center text-xs text-[var(--text-muted)] space-y-5 w-full">

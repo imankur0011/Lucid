@@ -61,6 +61,7 @@ class PortfolioBacktestEngine:
     """Quantitative backtester and baseline benchmark comparison suite."""
 
     def __init__(self, db: Session, risk_free_rate_pct: float = 7.0):
+        """Store the DB session and convert the annual risk-free rate percentage to a decimal ratio."""
         self.db = db
         self.risk_free_rate = risk_free_rate_pct / 100.0  # decimal 0.07
 
@@ -172,6 +173,7 @@ class PortfolioBacktestEngine:
         prefetched_returns = self._prefetch_daily_returns_map([c.get("listing_id") for c in candidates if c.get("listing_id")])
 
         def _summarize_weights(allocs: List[Dict[str, Any]], label_type: str) -> str:
+            """Formats a short readable summary describing a basket's stock weights."""
             ordered = sorted(allocs, key=lambda a: float(a.get("target_weight_pct") or 0.0), reverse=True)
             if label_type == "equal_weight":
                 return f"Equal {(100.0 / max(1, len(ordered))):.1f}% weight across {len(ordered)} liquid stocks"

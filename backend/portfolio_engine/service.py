@@ -32,6 +32,7 @@ class PortfolioEngineService:
     """End-to-end deterministic portfolio calculation and validation service."""
 
     def __init__(self, db: Session):
+        """Store the SQLAlchemy session used to load eligible securities and market data."""
         self.db = db
 
     def generate_portfolio(

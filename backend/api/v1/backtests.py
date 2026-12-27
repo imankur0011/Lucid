@@ -132,6 +132,7 @@ _COMPLETED_STATUSES = {"completed", "completed_with_warnings"}
 
 
 def _ensure_backtesting_enabled() -> None:
+    """Raise HTTP 503 when the backtesting module is turned off in server configuration."""
     if not getattr(settings, "enable_backtesting_module", True):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -144,6 +145,7 @@ def _get_owned_backtest(
     backtest_id: uuid.UUID,
     current_user: AppUser,
 ) -> BacktestRun:
+    """Fetch a backtest run owned by `current_user`, raising HTTP 404 if missing or unauthorized."""
     run = (
         db.query(BacktestRun)
         .filter(
@@ -161,6 +163,7 @@ def _get_owned_backtest(
 
 
 def _ensure_completed(run: BacktestRun) -> None:
+    """Raise HTTP 409 if the backtest is still running or HTTP 422 if it ended without completing."""
     if run.status in _ACTIVE_STATUSES:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -174,6 +177,7 @@ def _ensure_completed(run: BacktestRun) -> None:
 
 
 class BacktestHoldingInput(BaseModel):
+    """Input holding specification with symbol, optional exchange, ISIN, weight, and BSE metadata."""
     symbol: str
     exchange: Optional[str] = None
     isin: Optional[str] = None
@@ -183,10 +187,12 @@ class BacktestHoldingInput(BaseModel):
 
 
 class ValidateImportRequest(BaseModel):
+    """Request payload for validating a list of imported holdings before backtesting."""
     holdings: List[BacktestHoldingInput] = Field(..., min_length=1, max_length=100)
 
 
 class BacktestPreflightRequest(BaseModel):
+    """Request payload for preflight checks on holdings, date window, and data-fetch policies."""
     holdings: List[BacktestHoldingInput] = Field(..., min_length=1, max_length=100)
     date_preset: Optional[str] = Field(None, description="1M, 3M, 6M, 1Y, 2Y, 3Y, 5Y, or CUSTOM")
     start_date: Optional[date] = None
@@ -197,6 +203,7 @@ class BacktestPreflightRequest(BaseModel):
 
 
 class CreateBacktestRequest(BaseModel):
+    """Request payload configuring a historical basket or point-in-time portfolio backtest run."""
     title: Optional[str] = Field(None, max_length=180)
     backtest_mode: str = "MODE_A_HISTORICAL_BASKET"
     source_type: str = "lucid_portfolio"
@@ -248,6 +255,7 @@ def _resolve_dates_from_inputs(
     start_date: Optional[date],
     end_date: Optional[date],
 ) -> tuple[date, date]:
+    """Resolve a preset or custom start/end dates into a validated date window, raising HTTP 422 on invalid input."""
     if date_preset and date_preset.strip().upper() != "CUSTOM":
         s_dt, e_dt = resolve_date_preset(date_preset)
     else:
@@ -269,6 +277,7 @@ def _load_owned_portfolio_holdings(
     portfolio_id: Optional[uuid.UUID],
     portfolio_version_id: Optional[uuid.UUID],
 ) -> tuple[InvestorPortfolio, PortfolioVersion, List[Dict[str, Any]]]:
+    """Load an owned portfolio and target (or latest) version with its holdings for backtesting."""
     if not portfolio_id and not portfolio_version_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

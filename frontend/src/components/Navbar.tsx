@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Context-aware top navigation bar adapting between landing, auth, onboarding, and dashboard modes.
+ * Displays market freshness badge, notifications bell, risk tier tag, responsive drawer, and auth actions.
+ */
 import React, { useState, useEffect } from "react";
 import { BRAND, NavigationTab } from "../lib/brand";
 import {
@@ -34,6 +38,7 @@ interface NavbarProps {
   hasPortfolio: boolean;
 }
 
+/** Renders primary branding, tab navigation, live freshness indicator, notifications, and profile controls. */
 export function Navbar({
   appView,
   activeTab,

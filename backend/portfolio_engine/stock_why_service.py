@@ -33,6 +33,7 @@ from backend.market_data.freshness import get_data_freshness_metadata
 
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
+    """Convert `val` to float safely, returning `default` for None or unparseable values."""
     if val is None:
         return default
     try:

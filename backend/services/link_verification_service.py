@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 class LinkStatus(str, Enum):
+    """Verification status codes describing the accessibility and integrity of an external URL."""
     VERIFIED = "VERIFIED"
     REDIRECTED_AND_VERIFIED = "REDIRECTED_AND_VERIFIED"
     UNVERIFIED = "UNVERIFIED"
@@ -36,6 +37,7 @@ class LinkStatus(str, Enum):
 
 
 class ResourceType(str, Enum):
+    """Content type categories assigned to verified external reference links."""
     HTML_PAGE = "HTML_PAGE"
     PDF_DOCUMENT = "PDF_DOCUMENT"
     EXCHANGE_ANNOUNCEMENTS_PORTAL = "EXCHANGE_ANNOUNCEMENTS_PORTAL"
@@ -46,6 +48,7 @@ class ResourceType(str, Enum):
 
 @dataclass
 class LinkMetadata:
+    """Cached verification result, HTTP details, fallback link, and status metadata for a URL."""
     url: str
     status: LinkStatus
     http_status_code: Optional[int] = None
@@ -60,6 +63,7 @@ class LinkMetadata:
     display_label: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
+        """Serialize this link metadata record to a JSON-safe dict with enum values converted to strings."""
         d = asdict(self)
         d["status"] = self.status.value
         d["resource_type"] = self.resource_type.value
@@ -73,6 +77,7 @@ class LinkVerificationService:
     """
 
     def __init__(self, cache_ttl_seconds: int = 3600):
+        """Configure the verification cache TTL, verified TLS context, and desktop browser headers."""
         self.cache_ttl = cache_ttl_seconds
         self._cache: Dict[str, Dict[str, Any]] = {}
 
@@ -97,6 +102,7 @@ class LinkVerificationService:
         }
 
     def _determine_resource_type(self, url: str, content_type: Optional[str]) -> ResourceType:
+        """Classify a URL and HTTP content type into PDF, CSV, exchange portal, regulatory filing, or HTML page."""
         clean_url = (url or "").lower()
         ct = (content_type or "").lower()
 

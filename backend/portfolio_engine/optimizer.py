@@ -208,6 +208,7 @@ def optimize_portfolio_allocations(
     risk_aversion = profile_policy.risk_aversion
 
     def objective(w_frac):
+        """SLSQP objective returning risk-adjusted negative utility for candidate portfolio weights."""
         port_return = float(np.dot(w_frac, returns_dec))
         port_var = float(np.dot(w_frac.T, np.dot(cov_dec, w_frac)))
         return 0.5 * risk_aversion * port_var - port_return

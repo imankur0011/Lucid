@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Deep-dive equity research modal explaining why a specific stock was selected in a portfolio version.
+ * Presents 10 analytical sections, expandable two-level parameter cards, and a stock-specific follow-up chat.
+ */
 import React, { useState, useEffect, useRef } from "react";
 import {
   fetchStockWhyExplanation,
@@ -34,6 +38,7 @@ interface ChatMessage {
   content: string;
 }
 
+/** Fetches and displays the 10-section stock thesis modal with expandable fundamentals and Q&A chat. */
 export function StockWhyModal({
   isOpen,
   onClose,
@@ -98,10 +103,12 @@ export function StockWhyModal({
 
   if (!isOpen) return null;
 
+  /** Toggles the Level 2 deep-dive card expansion state for a named fundamental parameter. */
   const toggleParam = (paramName: string) => {
     setExpandedParams((prev) => ({ ...prev, [paramName]: !prev[paramName] }));
   };
 
+  /** Sends a stock-scoped question to the backend chat endpoint and appends the assistant's reply. */
   const handleSendChat = async (promptText?: string) => {
     const textToSend = promptText || chatInput;
     if (!textToSend.trim() || !symbol || !portfolioId || !versionId || isSendingChat) return;

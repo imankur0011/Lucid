@@ -19,6 +19,7 @@ except ImportError:
 
 
 class FeasibilityCheckResult(BaseModel):
+    """Outcome of deterministic feasibility checks across capital, universe breadth, and policy rules."""
     is_feasible: bool
     risk_category: str
     investment_amount: float

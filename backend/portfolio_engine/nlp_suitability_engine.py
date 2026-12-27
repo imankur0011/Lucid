@@ -1,3 +1,5 @@
+# What this file is for: Pure-Python suitability brain that keeps risk tolerance separate from
+# risk capacity, spots missing or clashing answers, builds follow-up questions, and merges updates.
 """
 Deterministic Investor Suitability, Risk Separation, Completeness, Clarification,
 Questionnaire Resolution, Continuation, and Profile-Diff Engine.
@@ -92,6 +94,7 @@ TARGET_VOL_BY_CATEGORY: Dict[RiskCategoryEnum, float] = {
 }
 
 
+# Reads the user's investing experience and knowledge level (keeps it blank if not stated).
 def extract_experience_from_text(text: str) -> Tuple[ExtractedInvestorExperience, FieldCompletenessStatus]:
     """Extracts investment experience & duration strictly from explicit evidence; never equates age to experience."""
     lower = text.lower()
@@ -167,6 +170,7 @@ def extract_experience_from_text(text: str) -> Tuple[ExtractedInvestorExperience
     )
 
 
+# Pulls emergency-fund status (full/partial/none) and any near-term cash needs from text.
 def extract_emergency_and_liquidity(text: str) -> Tuple[str, Optional[float], Optional[int], Optional[str], Optional[str]]:
     """Extracts emergency reserve status, months covered, liquidity timeframe, and source span."""
     lower = text.lower()
@@ -244,6 +248,7 @@ def extract_emergency_and_liquidity(text: str) -> Tuple[str, Optional[float], Op
     return emg_status, loss_months, liq_months, liq_notes, span
 
 
+# Spots conflicting wishes (for example, 'high returns with zero risk' or a short risky goal).
 def detect_contradictions(
     text: str,
     *,
@@ -321,6 +326,7 @@ def detect_contradictions(
     return contradictions
 
 
+# Finds how comfortable the user says they feel with market ups and downs.
 def _extract_stated_risk_tolerance(text: str) -> Tuple[Optional[str], RiskCategoryEnum, Optional[float], Optional[str]]:
     """Extracts ONLY explicitly stated psychological risk tolerance / drawdown comfort. Never infers from age/job/capital."""
     lower = text.lower()
@@ -359,6 +365,8 @@ def _extract_stated_risk_tolerance(text: str) -> Tuple[Optional[str], RiskCatego
     return None, RiskCategoryEnum.UNASSESSED, None, None
 
 
+# Calculates risk tolerance and risk capacity separately using rules—never lets the LLM decide
+# the risk tier, and leaves it unassessed when key information is missing.
 def evaluate_separated_risk_assessment(
     *,
     text: str,
@@ -545,6 +553,7 @@ def evaluate_separated_risk_assessment(
     return details, contradictions, safety_education_needed
 
 
+# Checks which required profile details are still missing and creates targeted follow-up questions.
 def evaluate_completeness_and_clarifications(
     profile: StructuredInvestorProfile,
 ) -> StructuredInvestorProfile:
@@ -859,6 +868,7 @@ def evaluate_completeness_and_clarifications(
     return profile
 
 
+# Matches extracted answers to the matching database risk-questionnaire option IDs.
 def map_profile_to_questionnaire_options(profile: StructuredInvestorProfile, db: Session) -> None:
     """
     Translates ONLY explicitly evidenced investor profile fields into RiskQuestion / RiskQuestionOption UUIDs.
@@ -941,6 +951,7 @@ def map_profile_to_questionnaire_options(profile: StructuredInvestorProfile, db:
     profile.mapped_questionnaire_answers = mapped_answers
 
 
+# Compares the new NLP draft against the saved profile so the user can review every change.
 def compute_saved_profile_diff(
     db: Optional[Session],
     user: Optional[AppUser],
@@ -1033,6 +1044,7 @@ def compute_saved_profile_diff(
     return diffs
 
 
+# Merges new follow-up answers or manual edits onto an existing draft without wiping other fields.
 def apply_continuation_update(
     base_profile: StructuredInvestorProfile,
     followup_profile: StructuredInvestorProfile,
@@ -1173,6 +1185,7 @@ def apply_continuation_update(
         is_manual = bool(structured_overrides.get("mark_manual"))
 
         def _lock_field(f_key: str) -> None:
+            """Marks a manually edited field as user-locked so later updates do not overwrite it."""
             if is_manual and f_key not in merged.manually_corrected_fields:
                 merged.manually_corrected_fields.append(f_key)
 
@@ -1428,6 +1441,7 @@ def apply_continuation_update(
     return merged
 
 
+# Fallback helper that combines an existing profile snapshot with newly extracted fields.
 def merge_profile_with_extracted_data(
     existing_profile: Dict[str, Any],
     new_extracted: StructuredInvestorProfile,

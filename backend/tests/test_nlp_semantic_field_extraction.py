@@ -45,6 +45,7 @@ client = TestClient(app)
 
 
 def _create_isolated_user(prefix: str = "sem_nlp") -> tuple[uuid.UUID, dict]:
+    """Creates an isolated test user with a beginner profile and returns its ID and Bearer auth headers."""
     uid = uuid.uuid4()
     db = SessionLocal()
     try:
@@ -94,6 +95,7 @@ def _create_isolated_user(prefix: str = "sem_nlp") -> tuple[uuid.UUID, dict]:
     ],
 )
 def test_cases_01_to_07_age_never_becomes_horizon(case_id, prompt, exp_age, exp_range, exp_occ):
+    """Verifies age, birth-year, and age-range statements never leak into investment horizon or capital."""
     prof = deterministic_extract_investor_profile(prompt)
     assert prof.personal_details.age == exp_age, f"Case {case_id} age mismatch"
     assert prof.personal_details.age_range_label == exp_range, f"Case {case_id} range mismatch"
@@ -108,6 +110,7 @@ def test_cases_01_to_07_age_never_becomes_horizon(case_id, prompt, exp_age, exp_
 
 
 def test_additional_age_phrases_from_spec():
+    """Verifies varied age and date-of-birth phrasings populate age without leaking into horizon or sector preferences."""
     # Exact phrases enumerated in Sections 4.1 & 4.3
     for text, exp_age in [
         ("I am 29.", 29),
@@ -132,6 +135,7 @@ def test_additional_age_phrases_from_spec():
 
 
 def test_cases_08_to_12_explicit_investment_horizon():
+    """Verifies explicit horizon durations and target calendar years map to horizon_months with source evidence."""
     curr_yr = datetime.now(timezone.utc).year
     expected_2035_months = (2035 - curr_yr) * 12
 
@@ -156,6 +160,7 @@ def test_cases_08_to_12_explicit_investment_horizon():
 
 
 def test_cases_13_to_17_and_section_8_multi_number_inputs():
+    """Verifies multi-number inputs separate age, experience years, income, contributions, goals, and horizon cleanly."""
     # Case 13
     p13 = deterministic_extract_investor_profile("I am 29 and want to invest for 10 years.")
     assert p13.personal_details.age == 29
@@ -244,6 +249,7 @@ def test_cases_13_to_17_and_section_8_multi_number_inputs():
     ],
 )
 def test_cases_18_to_23_ambiguous_fields_remain_unresolved(case_id, prompt, expect_horizon_none, expect_cap_none):
+    """Verifies vague or ambiguous time and number phrases leave horizon and capital unresolved and request clarification."""
     prof = deterministic_extract_investor_profile(prompt)
     assert (prof.horizon_months is None) is expect_horizon_none, f"Case {case_id} leaked horizon"
     assert (prof.effective_investable_capital() is None) is expect_cap_none, f"Case {case_id} leaked capital"
@@ -257,6 +263,7 @@ def test_cases_18_to_23_ambiguous_fields_remain_unresolved(case_id, prompt, expe
 
 
 def test_cases_24_to_28_stale_age_horizon_api_and_manual_locks():
+    """Verifies API draft replacement, failed-call cleanup, revision concurrency, and manual edit locks protect age and horizon."""
     _, headers = _create_isolated_user("sem_stale")
 
     # Test 24 & 25: Mocked old/wrong 29-year horizon is never kept after input removes horizon (and even if mocked LLM tries to emit it!)
@@ -295,6 +302,7 @@ def test_cases_24_to_28_stale_age_horizon_api_and_manual_locks():
 
     # Test 27: Concurrent older response (rev 4 slower) cannot overwrite newer extraction (rev 5)
     def _conc_dispatch(text_val: str, *args, **kwargs):
+        """Delays the first extraction call to verify stale concurrent responses are rejected."""
         time.sleep(0.18 if "29-year-old" in text_val else 0.01)
         return deterministic_extract_investor_profile(text_val)
 
@@ -366,6 +374,7 @@ def test_cases_24_to_28_stale_age_horizon_api_and_manual_locks():
 
 
 def test_cases_29_to_35_and_mocked_llm_semantic_guards():
+    """Verifies cross-field guards block misclassified LLM age, salary, retirement age, and goal numbers while preserving approximate horizons."""
     # Mocked LLM returning catastrophic misclassification: age=29 -> horizon_months=348, initial_lump_sum=29
     bad_llm = MagicMock()
     bad_llm.model = "gemini-4-hydrogen"

@@ -171,6 +171,7 @@ def test_broker_handoff_and_full_backtest_run_and_exports(monkeypatch):
     n500_series = {d: 25000.0 * (1.0 + 0.0025 * i) for i, d in enumerate(trading_dates)}
 
     def _fake_bench(db, start_date, end_date, allow_live_fetch=True, allow_price_index_fallback=False):
+        """Returns synthetic Nifty 50 and Nifty 500 TRI series for offline broker tests."""
         return {
             "series": {"NIFTY_50_TRI": n50_series, "NIFTY_500_TRI": n500_series},
             "metadata": {
@@ -181,6 +182,7 @@ def test_broker_handoff_and_full_backtest_run_and_exports(monkeypatch):
         }
 
     def _fake_hist(db, resolved_items, start_date, end_date, expected_trading_dates, allow_live_fetch=True):
+        """Returns synthetic daily price DataFrames for each resolved holding in broker tests."""
         frames = {}
         cov = []
         for idx, item in enumerate(resolved_items):

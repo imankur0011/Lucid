@@ -42,6 +42,7 @@ from backend.api.v1.auth import hash_password
 
 @pytest.fixture
 def db_session():
+    """Yields a database session and closes it after the test completes."""
     db = SessionLocal()
     try:
         yield db
@@ -51,10 +52,12 @@ def db_session():
 
 @pytest.fixture
 def client():
+    """Returns a FastAPI TestClient for exercising deletion and data-export endpoints."""
     return TestClient(app)
 
 
 def get_first_listing_and_sec(db):
+    """Returns the first listing and security IDs from the database, falling back to generated UUIDs if empty."""
     from backend.models import InstrumentListing
     listing = db.query(InstrumentListing).first()
     if listing:
@@ -65,6 +68,7 @@ def get_first_listing_and_sec(db):
 
 
 def get_first_strategy_version_id(db):
+    """Returns the first strategy version ID from the database, or a new UUID when none exists."""
     strat = db.query(StrategyVersion).first()
     if strat:
         return strat.strategy_version_id
@@ -73,6 +77,7 @@ def get_first_strategy_version_id(db):
 
 
 def create_test_user(db, email_prefix="del_test", password="SecurePassword123!"):
+    """Creates and commits an active test user with a default profile and notification preferences."""
     user_id = uuid.uuid4()
     user = AppUser(
         user_id=user_id,
@@ -106,6 +111,7 @@ def create_test_user(db, email_prefix="del_test", password="SecurePassword123!")
 
 
 def create_full_test_portfolio(db, user_id):
+    """Creates a populated portfolio with a goal, risk assessment, version, holdings, constraints, explanations, validations, and scenarios."""
     strat_ver_id = get_first_strategy_version_id(db)
     listing_id, sec_id = get_first_listing_and_sec(db)
 
@@ -252,6 +258,7 @@ def create_full_test_portfolio(db, user_id):
 # =========================================================================
 
 def test_delete_portfolio_success(client, db_session):
+    """Verifies deleting an owned portfolio cascades to child versions and requests without removing the user."""
     user = create_test_user(db_session, "pf_del_ok")
     pf = create_full_test_portfolio(db_session, user.user_id)
     pf_id = pf.portfolio_id
@@ -281,6 +288,7 @@ def test_delete_portfolio_success(client, db_session):
 
 
 def test_delete_portfolio_unauthorized_other_user(client, db_session):
+    """Verifies a user receives HTTP 403 and cannot delete another user's portfolio."""
     user1 = create_test_user(db_session, "user1")
     user2 = create_test_user(db_session, "user2")
     pf1 = create_full_test_portfolio(db_session, user1.user_id)
@@ -298,6 +306,7 @@ def test_delete_portfolio_unauthorized_other_user(client, db_session):
 
 
 def test_batch_delete_portfolios(client, db_session):
+    """Verifies batch delete removes only the requested portfolios and leaves remaining ones intact."""
     user = create_test_user(db_session, "batch_user")
     pf1 = create_full_test_portfolio(db_session, user.user_id)
     pf2 = create_full_test_portfolio(db_session, user.user_id)
@@ -330,6 +339,7 @@ def test_batch_delete_portfolios(client, db_session):
 
 
 def test_batch_delete_unauthorized_does_not_affect_other_user(client, db_session):
+    """Verifies batch delete ignores portfolio IDs owned by another user."""
     user1 = create_test_user(db_session, "b_user1")
     user2 = create_test_user(db_session, "b_user2")
     pf1 = create_full_test_portfolio(db_session, user1.user_id)
@@ -350,6 +360,7 @@ def test_batch_delete_unauthorized_does_not_affect_other_user(client, db_session
 
 
 def test_delete_all_portfolios(client, db_session):
+    """Verifies delete-all removes every portfolio for the user while keeping the account and goals intact."""
     user = create_test_user(db_session, "del_all_user")
     pf1 = create_full_test_portfolio(db_session, user.user_id)
     pf2 = create_full_test_portfolio(db_session, user.user_id)
@@ -376,6 +387,7 @@ def test_delete_all_portfolios(client, db_session):
 
 
 def test_delete_portfolio_not_found(client, db_session):
+    """Verifies deleting a nonexistent portfolio ID returns HTTP 404."""
     user = create_test_user(db_session, "pf_nf")
     token = create_access_token(user.user_id, user.email)
     fake_id = uuid.uuid4()
@@ -388,6 +400,7 @@ def test_delete_portfolio_not_found(client, db_session):
 
 
 def test_delete_imported_portfolio(client, db_session):
+    """Verifies deleting an imported portfolio removes its diagnosis and rebalance suggestions."""
     user = create_test_user(db_session, "import_del")
     token = create_access_token(user.user_id, user.email)
 
@@ -461,6 +474,7 @@ def test_delete_imported_portfolio(client, db_session):
 # =========================================================================
 
 def test_export_user_account_data(client, db_session):
+    """Verifies the data-export endpoint returns the user's account, profile, goals, assessments, and portfolios."""
     user = create_test_user(db_session, "export_test")
     pf = create_full_test_portfolio(db_session, user.user_id)
     token = create_access_token(user.user_id, user.email)
@@ -485,6 +499,7 @@ def test_export_user_account_data(client, db_session):
 # =========================================================================
 
 def test_account_deletion_requires_exact_phrase(client, db_session):
+    """Verifies account deletion fails with HTTP 400 when the exact confirmation phrase is missing."""
     user = create_test_user(db_session, "phrase_test")
     token = create_access_token(user.user_id, user.email)
 
@@ -499,6 +514,7 @@ def test_account_deletion_requires_exact_phrase(client, db_session):
 
 
 def test_account_deletion_wrong_password_rejected(client, db_session):
+    """Verifies account deletion returns HTTP 401 when an incorrect password is supplied."""
     user = create_test_user(db_session, "pwd_test", password="CorrectPassword123!")
     token = create_access_token(user.user_id, user.email)
 
@@ -512,6 +528,7 @@ def test_account_deletion_wrong_password_rejected(client, db_session):
 
 
 def test_full_account_deletion_flow(client, db_session):
+    """Verifies permanent account deletion removes user data, anonymizes audit events, and invalidates the token."""
     password = "SuperSecretPassword123!"
     user = create_test_user(db_session, "full_del", password=password)
     user_id = user.user_id

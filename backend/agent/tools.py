@@ -388,6 +388,7 @@ def macro_data_tool(db: Optional[Session] = None) -> MacroAnalystOutput:
             logger.debug(f"Error reading economic observations from DB: {e}")
 
     def _compute_trend(curr: float, prev: Optional[float]) -> str:
+        """Classifies a metric change vs its previous reading as rising, falling, or stable."""
         if prev is None:
             return "STABLE"
         delta = curr - prev

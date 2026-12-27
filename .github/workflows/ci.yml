@@ -1,3 +1,6 @@
+# GitHub Actions CI pipeline for Lucid.
+# Runs backend tests, Alembic migrations, security/doc checks, and frontend lint/typecheck/build.
+
 name: CI Pipeline
 
 on:

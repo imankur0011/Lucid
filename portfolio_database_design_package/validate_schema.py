@@ -1,3 +1,7 @@
+"""Static validator for the Lucid portfolio database SQL design package.
+Parses core/optional DDL and demo seed files to verify keys, foreign keys, indexes, and syntax balance.
+"""
+
 import re
 from pathlib import Path
 BASE=Path(__file__).resolve().parent
@@ -5,6 +9,7 @@ core=(BASE/'portfolio_creation_schema.sql').read_text()
 optional=(BASE/'portfolio_optional_extensions.sql').read_text()
 demo=(BASE/'portfolio_schema_demo.sql').read_text()
 def split_top(text):
+ """Split a SQL CREATE TABLE body on top-level commas, ignoring commas inside quotes or parentheses."""
  out=[];cur='';d=0;q=False;i=0
  while i<len(text):
   c=text[i]
@@ -19,6 +24,7 @@ def split_top(text):
  if cur.strip():out.append(cur.strip())
  return out
 def parse(s):
+ """Extract table columns, unique keys, and foreign keys from CREATE TABLE blocks for integrity checks."""
  ts={}
  for m in re.finditer(r'CREATE TABLE\s+(\w+)\s*\((.*?)\n\);',s,re.S|re.I):
   n,b=m.group(1),m.group(2); items=split_top(b); cols=set(); pk=[]; uniques=[]; fks=[]
@@ -74,6 +80,7 @@ print(f'Issues: {len(issues)}')
 for x in issues: print('ISSUE',x)
 # simple paren/string balance scanner (ignores comments, handles SQL single-quote escaping and dollar body)
 def balance(txt,path):
+ """Scan SQL text for unbalanced parentheses, unclosed quotes, dollar-quoted bodies, or block comments."""
  i=0;depth=0;quote=False;line_comment=False;block=False;dollar=None
  while i<len(txt):
   c=txt[i]; nxt=txt[i+1] if i+1<len(txt) else ''

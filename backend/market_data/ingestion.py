@@ -35,6 +35,7 @@ class MarketDataIngestionService:
     """Service executing robust, idempotent ingestion runs into PostgreSQL."""
 
     def __init__(self, db: Session, provider: Optional[MarketDataProvider] = None):
+        """Initialize the ingestion service with a DB session and optional provider (defaulting to simulated)."""
         self.db = db
         self.provider = provider or SimulatedMarketProvider()
 

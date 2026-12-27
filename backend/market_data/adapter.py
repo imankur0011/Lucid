@@ -70,6 +70,7 @@ class YFinanceProvider(MarketDataProvider):
     commercial_redistribution_permitted: bool = False
 
     def _normalize_symbol(self, symbol: str) -> str:
+        """Uppercase a ticker and append `.NS` when no NSE/BSE Yahoo Finance suffix is present."""
         clean = symbol.strip().upper()
         if not clean.endswith(".NS") and not clean.endswith(".BO"):
             return f"{clean}.NS"
@@ -78,6 +79,7 @@ class YFinanceProvider(MarketDataProvider):
     def fetch_historical_prices(
         self, symbol: str, start_date: date, end_date: date
     ) -> List[Dict[str, Any]]:
+        """Download daily unadjusted OHLCV bars from yfinance for an inclusive date range in INR."""
         import yfinance as yf
 
         ticker_sym = self._normalize_symbol(symbol)
@@ -109,6 +111,7 @@ class YFinanceProvider(MarketDataProvider):
         return records
 
     def fetch_latest_quote(self, symbol: str) -> Dict[str, Any]:
+        """Fetch the latest delayed/EOD quote via yfinance `fast_info` tagged with IST market-hours freshness."""
         import yfinance as yf
 
         ticker_sym = self._normalize_symbol(symbol)
@@ -153,6 +156,7 @@ class YFinanceProvider(MarketDataProvider):
         }
 
     def check_health(self) -> Dict[str, Any]:
+        """Probe yfinance connectivity using RELIANCE and report HEALTHY, DEGRADED, or OFFLINE with latency."""
         start = time.perf_counter()
         try:
             sample = self.fetch_latest_quote("RELIANCE")
@@ -189,6 +193,7 @@ class YFinanceProvider(MarketDataProvider):
 
 
     def fetch_fundamental_metrics(self, symbol: str) -> Dict[str, Any]:
+        """Fetch normalized valuation, profitability, leverage, and sector ratios from yfinance, leaving missing values None."""
         import yfinance as yf
 
         ticker_sym = self._normalize_symbol(symbol)
@@ -347,6 +352,7 @@ class SimulatedMarketProvider(MarketDataProvider):
     def fetch_historical_prices(
         self, symbol: str, start_date: date, end_date: date
     ) -> List[Dict[str, Any]]:
+        """Generate deterministic weekday OHLCV series using CRC32(symbol) and date for offline tests."""
         base_price = self.DEFAULT_BASE_PRICES.get(symbol.upper(), 100.0)
         curr = start_date
         records = []
@@ -381,6 +387,7 @@ class SimulatedMarketProvider(MarketDataProvider):
         return records
 
     def fetch_latest_quote(self, symbol: str) -> Dict[str, Any]:
+        """Return a static deterministic quote tagged as `SIMULATED` for offline development and CI."""
         base_price = self.DEFAULT_BASE_PRICES.get(symbol.upper(), 100.0)
         now_utc = datetime.now(timezone.utc)
         return {
@@ -405,6 +412,7 @@ class SimulatedMarketProvider(MarketDataProvider):
         }
 
     def check_health(self) -> Dict[str, Any]:
+        """Return a constant HEALTHY status payload identifying the provider as simulated."""
         return {
             "status": "HEALTHY",
             "provider": self.provider_name,

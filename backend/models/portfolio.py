@@ -29,6 +29,8 @@ from backend.database.base import Base
 
 
 class InvestorPortfolio(Base):
+    """Stores top-level investor portfolio headers and lifecycle status in the `investor_portfolios` table."""
+
     __tablename__ = "investor_portfolios"
 
     portfolio_id: Mapped[uuid.UUID] = mapped_column(
@@ -70,6 +72,8 @@ class InvestorPortfolio(Base):
 
 
 class PortfolioGenerationRequest(Base):
+    """Stores portfolio creation, revision, or scenario requests with normalized inputs and execution status in the `portfolio_generation_requests` table."""
+
     __tablename__ = "portfolio_generation_requests"
 
     generation_request_id: Mapped[uuid.UUID] = mapped_column(
@@ -158,6 +162,8 @@ class PortfolioGenerationRequest(Base):
 
 
 class StrategyDefinition(Base):
+    """Stores catalog records for portfolio construction strategies in the `strategy_definitions` table."""
+
     __tablename__ = "strategy_definitions"
 
     strategy_id: Mapped[uuid.UUID] = mapped_column(
@@ -175,6 +181,8 @@ class StrategyDefinition(Base):
 
 
 class StrategyVersion(Base):
+    """Stores versioned optimizer implementations, configs, and constraint-set labels per strategy in the `strategy_versions` table."""
+
     __tablename__ = "strategy_versions"
 
     strategy_version_id: Mapped[uuid.UUID] = mapped_column(
@@ -203,6 +211,8 @@ class StrategyVersion(Base):
 
 
 class PortfolioVersion(Base):
+    """Stores generated portfolio versions with risk tier, expected return/volatility, and diversification score in the `portfolio_versions` table."""
+
     __tablename__ = "portfolio_versions"
 
     portfolio_version_id: Mapped[uuid.UUID] = mapped_column(
@@ -287,6 +297,8 @@ class PortfolioVersion(Base):
 
 
 class PortfolioSecurityDecision(Base):
+    """Stores selected, excluded, or watchlist security decisions and target weights per portfolio version in the `portfolio_security_decisions` table."""
+
     __tablename__ = "portfolio_security_decisions"
 
     decision_id: Mapped[uuid.UUID] = mapped_column(
@@ -335,6 +347,8 @@ class PortfolioSecurityDecision(Base):
 
 
 class PortfolioVersionConstraint(Base):
+    """Stores applied constraint operators, thresholds, and bounds for a portfolio version in the `portfolio_version_constraints` table."""
+
     __tablename__ = "portfolio_version_constraints"
 
     portfolio_constraint_id: Mapped[uuid.UUID] = mapped_column(
@@ -371,6 +385,8 @@ class PortfolioVersionConstraint(Base):
 
 
 class EvidenceItem(Base):
+    """Stores auditable evidence records referencing prices, fundamentals, macro observations, or news in the `evidence_items` table."""
+
     __tablename__ = "evidence_items"
 
     evidence_item_id: Mapped[uuid.UUID] = mapped_column(
@@ -419,6 +435,8 @@ class EvidenceItem(Base):
 
 
 class RecommendationExplanation(Base):
+    """Stores ordered user-facing explanations at the portfolio or security decision level in the `recommendation_explanations` table."""
+
     __tablename__ = "recommendation_explanations"
 
     explanation_id: Mapped[uuid.UUID] = mapped_column(
@@ -460,6 +478,8 @@ class RecommendationExplanation(Base):
 
 
 class ExplanationEvidence(Base):
+    """Associates recommendation explanations with supporting, contradicting, or contextualizing evidence items in the `explanation_evidence` table."""
+
     __tablename__ = "explanation_evidence"
 
     explanation_id: Mapped[uuid.UUID] = mapped_column(
@@ -485,6 +505,8 @@ class ExplanationEvidence(Base):
 
 
 class PortfolioValidationRun(Base):
+    """Tracks rule-set validation runs and overall pass/fail status for a portfolio version in the `portfolio_validation_runs` table."""
+
     __tablename__ = "portfolio_validation_runs"
 
     validation_run_id: Mapped[uuid.UUID] = mapped_column(
@@ -518,6 +540,8 @@ class PortfolioValidationRun(Base):
 
 
 class PortfolioValidationResult(Base):
+    """Stores individual validation rule outcomes, severities, actuals, and thresholds in the `portfolio_validation_results` table."""
+
     __tablename__ = "portfolio_validation_results"
 
     validation_result_id: Mapped[uuid.UUID] = mapped_column(
@@ -562,6 +586,8 @@ class PortfolioValidationResult(Base):
 
 
 class PortfolioScenario(Base):
+    """Stores stress, what-if, regime, or sensitivity scenario assumptions and impact estimates in the `portfolio_scenarios` table."""
+
     __tablename__ = "portfolio_scenarios"
 
     portfolio_scenario_id: Mapped[uuid.UUID] = mapped_column(

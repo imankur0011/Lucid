@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Public marketing landing page introducing Lucid's non-custodial whole-share portfolio engine,
+ * sample allocation preview, regulatory positioning, and explicit auth/demo entry CTAs.
+ */
 import React from "react";
 import { BRAND } from "../lib/brand";
 import {
@@ -23,6 +27,7 @@ interface LandingPageProps {
   isLoading?: boolean;
 }
 
+/** Renders the hero overview, realistic sample holding card, benefit pillars, and onboarding CTAs. */
 export function LandingPage({
   onGetStarted,
   onDemoLogin,

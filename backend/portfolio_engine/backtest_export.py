@@ -51,18 +51,21 @@ def sanitize_csv_cell(value: Any) -> str:
 
 
 def _fmt_inr(val: Any) -> str:
+    """Format a numeric amount as `'Rs. 1,234.56'`, returning `'N/A'` when None."""
     if val is None:
         return "N/A"
     return f"Rs. {float(val):,.2f}"
 
 
 def _fmt_pct(val: Any) -> str:
+    """Format a percentage with an explicit sign to 2 decimals, returning `'Unavailable'` when None."""
     if val is None:
         return "Unavailable"
     return f"{float(val):+.2f}%"
 
 
 def _fmt_num(val: Any) -> str:
+    """Format a scalar metric to 2 decimal places, returning `'Unavailable'` when None."""
     if val is None:
         return "Unavailable"
     return f"{float(val):.2f}"

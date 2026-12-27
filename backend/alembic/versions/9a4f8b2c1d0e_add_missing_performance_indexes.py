@@ -38,6 +38,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Drop the five performance indexes added for listings, verification codes, prices, and revoked tokens."""
     op.execute("DROP INDEX IF EXISTS ix_revoked_tokens_expires;")
     op.execute("DROP INDEX IF EXISTS ix_market_prices_listing_date_desc;")
     op.execute("DROP INDEX IF EXISTS ix_verification_codes_lookup;")

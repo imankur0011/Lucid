@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Confirmation modal for permanently deleting a single portfolio, a selected batch, or all portfolios.
+ * Summarizes affected capital and holding counts while clarifying that user account data stays intact.
+ */
 import React, { useState, useMemo } from "react";
 import { PortfolioVersion, PortfolioSummary, deletePortfolio, deletePortfoliosBatch, deleteAllPortfolios } from "../lib/api";
 import { IconTrash, IconX, IconAlertCircle } from "./icons";
@@ -22,6 +26,7 @@ interface DeletePortfolioModalProps {
   onDeleted: () => void;
 }
 
+/** Normalizes PortfolioSummary, PortfolioVersion, or DeletePortfolioItem inputs into a uniform display record. */
 function toDeleteItem(raw: PortfolioSummary | PortfolioVersion | DeletePortfolioItem): DeletePortfolioItem {
   if ("latest_version" in raw) {
     const lv = raw.latest_version;
@@ -59,6 +64,7 @@ function toDeleteItem(raw: PortfolioSummary | PortfolioVersion | DeletePortfolio
   };
 }
 
+/** Renders an irreversible deletion confirmation dialog supporting single, batch, and delete-all modes. */
 export function DeletePortfolioModal({
   isOpen,
   onClose,
@@ -88,6 +94,7 @@ export function DeletePortfolioModal({
   const totalCapital = itemsToDelete.reduce((acc, curr) => acc + (curr.investment_amount || 0), 0);
   const count = itemsToDelete.length;
 
+  /** Invokes the matching single, batch, or delete-all API endpoint and notifies parent on completion. */
   const handleDelete = async () => {
     setIsDeleting(true);
     setError(null);

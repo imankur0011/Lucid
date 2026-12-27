@@ -52,6 +52,7 @@ try {
 } catch {}
 
 $BootstrapLog = Join-Path $env:TEMP "lucid_bootstrap.log"
+# Appends a timestamped diagnostic message to the temporary bootstrap log file.
 function Write-BootstrapLog {
     param([string]$Message)
     try {
@@ -217,6 +218,7 @@ if (-not $IsAdmin) {
 Write-Host "`n[3/6] Verifying Python Runtime..." -ForegroundColor White
 Update-SessionPath
 
+# Returns the installed Python version string if it is 3.12 or newer, otherwise null.
 function Test-PythonVersion {
     if (Get-Command python -ErrorAction SilentlyContinue) {
         try {
@@ -270,6 +272,7 @@ if (-not $pyVer) {
 Write-Host "`n[4/6] Verifying Node.js and npm..." -ForegroundColor White
 Update-SessionPath
 
+# Returns the installed Node.js version string if it is v18 or newer, otherwise null.
 function Test-NodeVersion {
     if (Get-Command node -ErrorAction SilentlyContinue) {
         try {
