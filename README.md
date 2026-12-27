@@ -14,7 +14,7 @@
 [![SciPy](https://img.shields.io/badge/SciPy-1.18.1-8CAAE6.svg?logo=scipy&logoColor=white)](https://scipy.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-[Quick Start](#one-command-automated-setup) • [Features](#key-features) • [Screenshots](#application-screenshots) • [Tech Stack](#technology-stack) • [Manual Setup](SETUP_AND_INSTALLATION.md) • [Codebase Guide](docs/CODEBASE_GUIDE.md) • [Lifecycle Commands](#lifecycle-management) • [Uninstall & Reset](#clean-slate-reset--teardown-one-command) • [Postman](#postman-api-testing) • [Documentation](SETUP_AND_INSTALLATION.md)
+[Quick Start](#one-command-automated-setup) • [Features](#key-features) • [Screenshots](#application-screenshots) • [Tech Stack](#technology-stack) • [Manual Setup](SETUP_AND_INSTALLATION.md) • [Codebase Guide](docs/CODEBASE_GUIDE.md) • [File Catalog](docs/CODEBASE_FILE_CATALOG.md) • [Function Index](docs/FUNCTION_AND_FILE_INDEX.md) • [Guide Q&A Deck](presentation/qa_guide/Lucid_Guide_QA_Presentation.pdf) • [Lifecycle Commands](#lifecycle-management) • [Postman](#postman-api-testing)
 
 </div>
 
@@ -38,11 +38,11 @@ Retail equity investors in India often face speculative social media advice, exp
 | Feature | Description |
 |---|---|
 | **SEBI Psychometric Questionnaire** | 5-question risk assessment assigning investors to SEBI-aligned risk score tiers. |
-| **Active Security Master** | Synchronizes and maintains ~2,637 active equity listings across NSE and BSE with automated hourly/EOD price sync. |
-| **Multi-Agent Research Pipeline** | 13-node LangGraph workflow (6 hybrid LLM + 7 deterministic nodes) with versioned prompt registry (`backend/agent/prompts.py`). |
+| **Active Security Master** | Synchronizes ~2,637 active NSE/BSE equities (`2,594` / `98.4%` named sectors; `2,601` securities / `100%` of `2,598` fresh active NSE with DB fundamentals) plus automated hourly/EOD price sync. |
+| **Multi-Agent Research Pipeline** | 13-node sequential LangGraph workflow (6 hybrid LLM + 7 deterministic nodes) with versioned prompt registry (`backend/agent/prompts.py`), aligned to the same top-12 candidates across `fundamental_analyst`, `analyst` (Strategist), and `critic`. |
 | **Deterministic SciPy SLSQP Solver** | Minimizes variance or maximizes Sharpe ratio with strict stock ($\le 25\%$) and sector ($\le 40\%$) caps. |
 | **Whole-Share Integer Allocator** | Converts continuous percentage weights into whole-share lot sizes with zero cash overspend. |
-| **Transparent Fiduciary Explainability** | Dual-level qualitative rationales (macro fit, P/E, ROE, Altman Z-score, regulatory filings). |
+| **Transparent Fiduciary Explainability** | Dual-level qualitative rationales grounded in live DB metrics (macro fit, P/E, ROE, D/E or CAR/NPA for banks, beta, dividend yield, 3Y CAGR, and regulatory/RSS filings). |
 | **Demat Portfolio Diagnosis** | Uploads or enters existing stock holdings to diagnose sector drift and concentration risk. |
 | **Real-Time Portfolio Monitoring** | Continuous tracking against target weights with rebalancing alerts when drift exceeds $\pm 5\%$. |
 | **Tax-Aware Rebalancing Preview** | Previews rebalancing trades accounting for Indian STT and short/long-term capital gains rules. |
@@ -53,22 +53,29 @@ Retail equity investors in India often face speculative social media advice, exp
 
 ## Application Screenshots
 
-### Investor Dashboard & Macroeconomic Overview
-The landing dashboard tracks macroeconomic indicators (India 10Y G-Sec, Repo Rate, CPI, India VIX), active portfolio performance, and quick launchers.
+### Landing Page & Interactive Sample Allocation
+Introduces Lucid's non-custodial whole-share investing workflow with a realistic allocation preview and live scale highlights (`2,637` active NSE/BSE equities, `13`-node LangGraph pipeline, `5`-year Nifty TRI backtests).
 
 <div align="center">
-  <img src="docs/screenshots/ui_landing_dashboard.png" alt="Lucid Investor Landing Dashboard" width="850" />
+  <img src="docs/screenshots/ui_landing_dashboard.png" alt="Lucid Landing Page & Sample Allocation Preview" width="850" />
 </div>
 
-### Portfolio Allocation & Integer Holdings Breakdown
-Visualizes sector distribution, Sharpe ratio, Value-at-Risk (95%), whole-share quantities ($Q_i$), share prices ($P_i$), and cash reserve ($C_{\text{res}}$).
+### Natural-Language Investor Profiling (AI-Assisted + Deterministic)
+Lets investors describe goals, capital, horizon, and restrictions in plain English (`<= 8,000` chars) with strict evidence validation, zero silent assumptions, and targeted follow-up questions.
 
 <div align="center">
-  <img src="docs/screenshots/ui_portfolio_allocation.png" alt="Portfolio Allocation & Integer Share Quantities" width="850" />
+  <img src="docs/screenshots/ui_nlp_onboarding.png" alt="Lucid Natural-Language Investor Profiling UI" width="850" />
 </div>
 
-### Historical Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Benchmark Comparison
-Simulates historical whole-share portfolio performance across up to 5 rolling years against **Nifty 50 TRI** & **Nifty 500 TRI** with SEBI effective-dated statutory fees and exportable PDF/CSV reports.
+### Portfolio Command Center & Sector Exposure
+Displays the active portfolio version, live market regime (`BULL • VIX`), EOD freshness badge (`DB Verified EOD • Last Close (Weekend)` when markets are closed), expected return/volatility, Sharpe ratio, diversification score, and sector caps.
+
+<div align="center">
+  <img src="docs/screenshots/ui_portfolio_allocation.png" alt="Portfolio Command Center & Sector Exposure" width="850" />
+</div>
+
+### Historical Portfolio Backtesting & Nifty 50 / Nifty 500 TRI Comparison
+Simulates historical whole-share portfolio performance across up to 5 rolling years against **Nifty 50 TRI** & **Nifty 500 TRI** (plus style benchmarks) with SEBI effective-dated statutory fees and exportable PDF/CSV reports.
 
 <div align="center">
   <img src="docs/screenshots/ui_backtest_results.png" alt="Portfolio Backtesting & Official Nifty 50/500 TRI Comparison" width="850" />
@@ -363,15 +370,20 @@ Lucid/
 │   ├── portfolio_engine/     # SciPy SLSQP Solver, Backtester, NLP & Allocator
 │   ├── requirements.txt      # Direct Backend Dependencies
 │   ├── requirements-lock.txt # Pinned Reproducible Production Lockfile
-│   └── tests/                # Pytest Suites (335 tests across isolated PostgreSQL DB)
+│   └── tests/                # Pytest Suites (362 tests across isolated PostgreSQL DB)
 ├── broker_app/               # Standalone External Broker Backtest Terminal (:4000)
+├── docs/                     # Codebase Guide, Catalog, Function Index, Diagrams & Screenshots
 ├── frontend/                 # Next.js 16 Web Application (React 19, TypeScript)
-│   ├── src/app/              # Next.js App Router Pages & API Proxies
-│   ├── src/components/       # UI Components (Dashboard, Allocations, Drawer)
-│   └── src/lib/              # TypeScript API Client & State Store
-├── postman/                  # Postman API Collection (16 Folders, 96 Requests)
+│   ├── e2e/                  # Playwright End-to-End Suites (44 tests)
+│   ├── src/app/              # Next.js App Router Pages & Global Styles
+│   ├── src/components/       # UI Components (Dashboard, NLP Wizard, Backtesting, Modals)
+│   └── src/lib/              # TypeScript API Client, Formatting & Broker Handoff
+├── postman/                  # Postman v2.1 API Collection (18 Folders, 141 Requests)
+├── presentation/             # LaTeX Beamer Slide Decks (incl. 18-Slide Guide Q&A Deck)
 ├── scripts/                  # Management & Validation Utilities
 │   ├── init_database.py      # Automated Database Provisioning & Seeding
+│   ├── validate_code_documentation.py # AST/Syntax Code Doc Coverage Validator (100%)
+│   ├── validate_documentation.py      # Architecture & OpenAPI Consistency Validator (8/8)
 │   ├── validate_env.py       # Developer Environment Validator (5/5 checks)
 │   └── verify_setup.py       # End-to-End System Health Audit
 ├── alembic.ini               # Alembic Migration Configuration (project root)
@@ -389,10 +401,20 @@ Lucid/
 
 ## Postman API Testing
 
-Lucid includes a comprehensive Postman test suite covering REST endpoints across 16 folders:
-- **Collection**: `postman/Lucid_API_Collection.json` (96 requests across 16 folders)
-- **Environment**: `postman/Lucid_Development_Environment.json`
-- **Automated Auth**: Login in folder `02` automatically saves the Bearer JWT token into `{{jwt_token}}` for subsequent requests.
+Lucid includes an updated Postman v2.1 collection covering all `120` backend OpenAPI operations and `9` External Broker Simulator (`:4000`) endpoints:
+- **Collection**: `postman/Portfolio_Creation_Application_API_Collection.postman_collection.json` (`141` requests across `18` folders, all with valid saved example responses; mirrored in `docs/postman/`)
+- **Environment**: `postman/Portfolio_Creation_Application.postman_environment.json`
+- **Automated Auth**: Login saves the Bearer JWT token into `{{accessToken}}` for subsequent authenticated requests (`{{baseUrl}}/api/v1/...`, `{{brokerBaseUrl}}`).
+
+---
+
+## Codebase Documentation & Guide Materials
+
+- **[Codebase Navigation Guide](docs/CODEBASE_GUIDE.md)** — Repository map, entry points, and end-to-end UI → API → DB feature traces.
+- **[Non-Commentable & Asset File Catalog](docs/CODEBASE_FILE_CATALOG.md)** — Documents all JSON files, lockfiles, templates, diagrams, and assets.
+- **[Function & File Index](docs/FUNCTION_AND_FILE_INDEX.md)** — Searchable index of `889` Python + `335` TS/JS symbols and callers.
+- **[Code Documentation Coverage Report](docs/CODE_DOCUMENTATION_COVERAGE_REPORT.md)** — Verified `100.0%` coverage (`248/248` file headers, `1,761/1,761` functions/classes/methods).
+- **[18-Slide Guide Q&A Deck (PDF)](presentation/qa_guide/Lucid_Guide_QA_Presentation.pdf)** — Plain-English answers to all 11 architecture/NLP/agent/DB/filtering questions using exact code names.
 
 ---
 
