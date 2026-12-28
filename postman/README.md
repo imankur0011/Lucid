@@ -8,8 +8,8 @@ This directory contains the complete, verified Postman collection and developmen
 
 | Asset File | Purpose | Contents |
 |---|---|---|
-| [`Lucid_API_Collection.json`](./Lucid_API_Collection.json) | Complete API Test Collection | **96 requests** organized across 16 functional domain folders |
-| [`Lucid_Development_Environment.json`](./Lucid_Development_Environment.json) | Local Development Environment | Environment variables (`baseUrl`, `apiPrefix`, `accessToken`, `userId`, etc.) |
+| [`Portfolio_Creation_Application_API_Collection.postman_collection.json`](./Portfolio_Creation_Application_API_Collection.postman_collection.json) | Complete API Test Collection | **141 requests** organized across 18 functional domain folders |
+| [`Portfolio_Creation_Application.postman_environment.json`](./Portfolio_Creation_Application.postman_environment.json) | Local Development Environment | Environment variables (`baseUrl`, `apiPrefix`, `accessToken`, `userId`, etc.) |
 | [`Postman_Demonstration_Guide.md`](./Postman_Demonstration_Guide.md) | Step-by-Step API Demonstration | Detailed narrative guide for professor/presentation walkthroughs |
 
 ---
@@ -38,8 +38,8 @@ curl http://localhost:8000/health
 1. Open the Postman desktop application.
 2. Click the **Import** button in the top-left navigation pane.
 3. Select or drag-and-drop both files:
-   - `postman/Lucid_API_Collection.json`
-   - `postman/Lucid_Development_Environment.json`
+   - `postman/Portfolio_Creation_Application_API_Collection.postman_collection.json`
+   - `postman/Portfolio_Creation_Application.postman_environment.json`
 4. Confirm import. The collection **"Lucid — Complete API Collection"** will appear in your left sidebar, and **"Lucid Local Development Environment"** will appear in the environment dropdown in the top-right corner.
 5. In the top-right environment selector, choose **"Lucid Local Development Environment"**.
 
@@ -82,7 +82,7 @@ For a complete end-to-end journey, execute requests in this order:
    └── POST /api/v1/goals (Creates ₹1,00,000 Wealth Creation target)
 
 4. Market Data & Security Universe
-   ├── GET /api/v1/market-data/universe-stats (2,639 equities, 2,715 listings)
+   ├── GET /api/v1/market-data/universe-stats (2,637 equities, 2,715 listings)
    ├── GET /api/v1/market-data/regime (Classifies Nifty 50 trend & India VIX)
    └── GET /api/v1/market-data/securities/search?q=RELIANCE
 
@@ -145,8 +145,8 @@ You can execute the entire test suite autonomously:
 npm install -g newman
 
 # Execute complete collection against local development backend
-newman run postman/Lucid_API_Collection.json \
-    -e postman/Lucid_Development_Environment.json \
+newman run postman/Portfolio_Creation_Application_API_Collection.postman_collection.json \
+    -e postman/Portfolio_Creation_Application.postman_environment.json \
     --bail
 ```
 

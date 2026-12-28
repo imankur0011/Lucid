@@ -11,7 +11,7 @@
 The system was audited by directly inspecting the code repository, running the automated test suites, verifying database schemas and seed fixtures, and executing end-to-end browser user journeys.
 
 ### Verified Runtime Environment
-- **Backend:** FastAPI 0.115+ running on Python 3.14.0 on `http://127.0.0.1:8000`.
+- **Backend:** FastAPI 0.143.3+ running on Python 3.14.0 on `http://127.0.0.1:8000`.
 - **Database:** PostgreSQL 18.0 running on `localhost:5433` (`portfolio_dev`), containing 60 active relational tables managed by Alembic.
 - **Frontend:** Next.js 15+ (App Router) with React 19 and TypeScript, styled with a custom Vanilla CSS design system (Warm Ivory `#FAF9F5`, Deep Navy `#0C192C`, Amber `#D97706`, Emerald `#059669`).
 - **Test Results:**

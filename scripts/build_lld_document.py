@@ -27,8 +27,8 @@ def build_lld():
     with open(out_file, "w", encoding="utf-8") as f:
         f.write("""# Lucid — Complete Low-Level Design (LLD) Specification
 
-**Document Version:** 2026.11-v2.0  
-**Authoritative Date:** 2026-11-08  
+**Document Version:** 2026.12-v2.11  
+**Authoritative Date:** 2026-12-28  
 **Target Audience:** Software Engineers, Backend/AI Developers, Quantitative Developers, Database Administrators, System Integrators  
 **Scope:** Module-, class-, function-, method-, data-structure-, API-, database-, and algorithm-level implementation specification for the Lucid Indian Equity Portfolio Management Platform.
 
@@ -64,7 +64,7 @@ Every component, interface, and data contract documented herein corresponds dire
 
 ## 1. Codebase Structure & Repository Layout
 
-The Lucid repository is organized as a clean, highly cohesive monorepo. The backend uses Python 3.11+ with FastAPI, SQLAlchemy 2.0, and LangGraph; the frontend is built on Next.js 16.4.2 with React 19 and TailwindCSS.
+The Lucid repository is organized as a clean, highly cohesive monorepo. The backend uses Python 3.11+ with FastAPI, SQLAlchemy 2.0, and LangGraph; the frontend is built on Next.js 16.4.6 with React 19 and TailwindCSS.
 
 ### 1.1 Directory Tree
 
@@ -85,7 +85,7 @@ app/
 │   │       ├── notifications.py            # In-app notifications, unread badges, mark-read
 │   │       ├── portfolios.py               # Portfolio generation, versioning, monitoring, rebalancing
 │   │       ├── profile.py                  # Investor profile, NLP extraction, risk history
-│   │       └── risk_assessments.py         # 8-question psychometric risk profiler
+│   │       └── risk_assessments.py         # 5-question psychometric risk profiler
 │   ├── agent/                              # LangGraph Multi-Agent System
 │   │   ├── __init__.py                     # Agent module exports
 │   │   ├── graph.py                        # StateGraph assembly, conditional routing, rework loops
@@ -113,7 +113,7 @@ app/
 │   │   ├── transaction_costs.py            # Indian statutory friction (STT, GST, SEBI fee, Stamp)
 │   │   └── validators.py                   # Post-optimization hard constraint verification
 │   ├── market_data/                        # Market Data Ingestion & Regime Detection
-│   │   ├── exchange_universe_sync.py       # NSE EQUITY_L.csv full universe synchronization (2,639 stocks)
+│   │   ├── exchange_universe_sync.py       # NSE EQUITY_L.csv full universe synchronization (2,637 equities)
 │   │   └── regime.py                       # India VIX & Nifty 50 moving-average regime classifier
 │   ├── services/                           # Auxiliary Micro-Services
 │   │   ├── account_deletion_service.py     # Cascading GDPR/DPDP compliant user account purge
@@ -126,7 +126,7 @@ app/
 │   ├── middleware/                         # Custom Middlewares
 │   │   └── rate_limit.py                   # In-memory sliding-window token bucket rate limiter
 │   └── models/                             # SQLAlchemy 2.0 Relational Data Models (62 Domain Tables)
-├── frontend/                               # Next.js 16.4.2 React 19 Client
+├── frontend/                               # Next.js 16.4.6 React 19 Client
 │   ├── src/
 │   │   ├── app/                            # App Router (layout.tsx, page.tsx)
 │   │   ├── components/                     # 24 Modular React 19 Components & Modals
@@ -233,7 +233,7 @@ Mounted via `app.add_middleware(InMemoryRateLimiterMiddleware, enabled=True)`. I
 
 ## 3. API Design & Implementation (82 Endpoints Inventory)
 
-The Lucid backend exposes exactly **82 unique API paths** across **88 HTTP operations**, partitioned into 9 versioned routers under `/api/v1` plus root health check endpoints.
+The Lucid backend exposes exactly **112 unique API paths** across **120 HTTP operations**, partitioned into 10 versioned routers under `/api/v1` plus root health check endpoints.
 
 ### 3.1 Complete Endpoints Master Table
 
@@ -366,7 +366,7 @@ The Lucid backend exposes exactly **82 unique API paths** across **88 HTTP opera
         # Section 4
         f.write("""## 4. Frontend Architecture & Component Implementation
 
-The presentation layer is implemented in Next.js 16.4.2 using the modern React 19 App Router architecture, TypeScript, and TailwindCSS. It provides a responsive desktop and tablet dashboard with real-time feedback, modals, and telemetry visualization.
+The presentation layer is implemented in Next.js 16.4.6 using the modern React 19 App Router architecture, TypeScript, and TailwindCSS. It provides a responsive desktop and tablet dashboard with real-time feedback, modals, and telemetry visualization.
 
 ### 4.1 Page Routing & Layout
 
@@ -387,7 +387,7 @@ The frontend architecture includes 24 modular React components located in `front
 | `Navbar.tsx` | Global top navigation, tab switcher, notification counter badge | `activeTab`, `onTabChange`, `unreadCount` | None | None |
 | `LandingPage.tsx` | Unauthenticated welcome screen, value proposition | `onGetStarted` | None | None |
 | `OnboardingWizard.tsx` | Stepped onboarding workflow (Risk -> Goals -> Generate) | `user`, `onComplete` | `step`, `riskProfile` | `/api/v1/risk-assessments`, `/api/v1/goals` |
-| `RiskQuestionnaireView.tsx` | 8-question psychometric risk questionnaire | `onComplete`, `onCancel` | `answers`, `currentQuestionIndex` | `/api/v1/risk-questions`, `/api/v1/risk-assessments` |
+| `RiskQuestionnaireView.tsx` | 5-question psychometric risk questionnaire | `onComplete`, `onCancel` | `answers`, `currentQuestionIndex` | `/api/v1/risk-questions`, `/api/v1/risk-assessments` |
 | `PortfolioGenerator.tsx` | Investment parameters, prompt input, real-time agent status tracker | `user`, `onPortfolioCreated` | `amount`, `horizon`, `prompt`, `generating`, `agentStage` | `/api/v1/portfolio-generation-requests` |
 | `HoldingsView.tsx` | Tabular display of portfolio holdings, integer lots, weights, prices | `portfolio`, `onRefresh` | `sortColumn`, `filterText` | `/api/v1/portfolios/{id}` |
 | `AllocationVisualizer.tsx` | Recharts-powered asset allocation donuts and sector breakdowns | `allocations`, `cashReserve` | `chartType` | None (pure presentation) |
@@ -422,7 +422,7 @@ The backend service layer decouples API routing from domain business logic. All 
 
 | Service | File Path | Class / Entry Point | Responsibility |
 |---|---|---|---|
-| **Candidate Universe Selector** | `backend/portfolio_engine/candidate_selection.py` | `CandidateUniverseSelector` | Screens 2,639 listed stocks to produce ~504 liquid candidates based on turnover, market cap, and listing history |
+| **Candidate Universe Selector** | `backend/portfolio_engine/candidate_selection.py` | `CandidateUniverseSelector` | Screens 2,637 active equities to produce ~504 liquid candidates based on turnover, market cap, and listing history |
 | **Factor Modeling Service** | `backend/portfolio_engine/factors.py` | `get_equity_factors()` | Calculates Winsorized Z-scores across Value (P/E), Quality (ROE), Momentum, and Volatility factors |
 | **SLSQP Optimizer** | `backend/portfolio_engine/optimizer.py` | `optimize_portfolio_allocations()` | Executes SciPy SLSQP constrained mean-variance quadratic optimization to maximize Sharpe ratio |
 | **Allocation Rounding Service** | `backend/portfolio_engine/allocation_rounding.py` | `calculate_integer_shares_and_amounts()` | Converts continuous optimization weights into discrete whole shares while strictly conserving cash |
@@ -448,16 +448,16 @@ Lucid's multi-agent workflow is orchestrated via **LangGraph 0.2+**. Detailed no
 |---|---|---|---|---|
 | `manager` | `manager_node` | `investment_amount`, `user_profile` | `current_stage`, `execution_trace`, `rework_count` | Deterministic Python Initialization |
 | `suitability` | `suitability_check_node` | `user_profile`, `investment_amount`, `risk_category` | `suitability_passed`, `eligible_candidates`, `policy_constraints` | Hybrid: Policy Engine + Tool Injection |
-| `macro_analyst` | `macro_analyst_node` | `investment_horizon_months`, `market_regime` | `macro_output`, `economic_observations` | LLM: Google Gemini 3.8 Flash (Fallback: Rule engine) |
-| `market_analyst` | `market_analyst_node` | `eligible_candidates`, `market_regime` | `market_output`, `technical_signals` | LLM: Google Gemini 3.8 Flash (Fallback: Factor rules) |
-| `fundamental_analyst` | `fundamental_analyst_node` | `eligible_candidates`, `fundamental_metrics` | `fundamental_output`, `company_assessments` | LLM: Google Gemini 3.8 Flash (Fallback: ROCE/ROE ranking) |
-| `news_analyst` | `news_analyst_node` | `eligible_candidates`, `news_articles` | `news_output`, `sentiment_signals` | LLM: Google Gemini 3.8 Flash (Fallback: Disclosure parser) |
-| `analyst` | `analyst_node` | All prior specialist analyst outputs | `strategist_output`, `candidate_allocations` | LLM: Google Gemini 3.8 Flash (Lead Strategist) |
-| `critic` | `critic_node` | `strategist_output`, `user_profile`, `policy_constraints` | `critic_output`, `critic_verdict_status`, `critic_approved` | LLM: Google Gemini 3.8 Flash (Independent Risk Critic) |
-| `strategist_rework` | `strategist_rework_node` | `critic_findings`, `rework_instructions` | `strategist_output`, `rework_count` | LLM: Google Gemini 3.8 Flash (Bounded Rework) |
+| `macro_analyst` | `macro_analyst_node` | `investment_horizon_months`, `market_regime` | `macro_output`, `economic_observations` | LLM: Google Gemini 4 Hydrogen (Fallback: Rule engine) |
+| `market_analyst` | `market_analyst_node` | `eligible_candidates`, `market_regime` | `market_output`, `technical_signals` | LLM: Google Gemini 4 Hydrogen (Fallback: Factor rules) |
+| `fundamental_analyst` | `fundamental_analyst_node` | `eligible_candidates`, `fundamental_metrics` | `fundamental_output`, `company_assessments` | LLM: Google Gemini 4 Hydrogen (Fallback: ROCE/ROE ranking) |
+| `news_analyst` | `news_analyst_node` | `eligible_candidates`, `news_articles` | `news_output`, `sentiment_signals` | LLM: Google Gemini 4 Hydrogen (Fallback: Disclosure parser) |
+| `analyst` | `analyst_node` | All prior specialist analyst outputs | `strategist_output`, `candidate_allocations` | LLM: Google Gemini 4 Hydrogen (Lead Strategist) |
+| `critic` | `critic_node` | `strategist_output`, `user_profile`, `policy_constraints` | `critic_output`, `critic_verdict_status`, `critic_approved` | LLM: Google Gemini 4 Hydrogen (Independent Risk Critic) |
+| `strategist_rework` | `strategist_rework_node` | `critic_findings`, `rework_instructions` | `strategist_output`, `rework_count` | LLM: Google Gemini 4 Hydrogen (Bounded Rework) |
 | `optimizer` | `deterministic_optimizer_node` | `strategist_output`, `investment_amount`, `policy_constraints` | `allocations`, `total_invested`, `unallocated_cash`, `validation_passed` | **Deterministic SciPy SLSQP Optimizer** (Strictly Non-LLM) |
 | `critic_final_validation` | `critic_final_validation_node` | `allocations`, `policy_constraints`, `total_invested` | `critic_final_output`, `can_proceed` | **Deterministic Numerical Validator** (Strictly Non-LLM) |
-| `moderator` | `moderator_explanation_node` | `allocations`, `fundamental_output`, `market_output` | `explanations`, `evidence_items` | LLM: Google Gemini 3.8 Flash (Fiduciary Explanation) |
+| `moderator` | `moderator_explanation_node` | `allocations`, `fundamental_output`, `market_output` | `explanations`, `evidence_items` | LLM: Google Gemini 4 Hydrogen (Fiduciary Explanation) |
 | `persistence` | `persistence_node` | Entire completed `PortfolioAgentState` | Database commit IDs, `status: 'succeeded'` | **ACID PostgreSQL Transaction Commit** |
 
 ---
@@ -571,14 +571,14 @@ Lucid implements **17 production-grade quantitative algorithms**. Each algorithm
 - **Input:** Official NSE CSV stream or local archive.
 - **Preconditions:** Active database connection.
 - **Processing Steps:**
-  1. Stream parse `EQUITY_L.csv` (2,639 listed stocks).
+  1. Stream parse `EQUITY_L.csv` (2,637 active equities).
   2. Resolve corporate action ISIN collisions (e.g., splits for BAJFINANCE, DRREDDY, HAL) using latest active ISIN mapping.
   3. Upsert records into `companies`, `securities`, and `instrument_listings` within an atomic transaction.
 - **Output:** Ingestion run summary with total records processed, inserted, updated, and failed.
 
 ### Algorithm 3: Candidate Filtering & Liquidity Evaluation (`candidate_selection.py`)
-- **Purpose:** Filters the 2,639 stored securities down to the ~504 liquid candidates eligible for recommendations.
-- **Input:** Universe of 2,639 securities.
+- **Purpose:** Filters the 2,637 stored securities down to the ~504 liquid candidates eligible for recommendations.
+- **Input:** Universe of 2,637 securities.
 - **Filter Criteria:**
   - **Tier 1 (Nifty 50 / Large-Cap):** Average Daily Turnover (ADTV) $\ge$ ₹10 Crore, Market Cap $\ge$ ₹20,000 Crore.
   - **Tier 2 (Mid-Cap / Liquid Small-Cap):** ADTV $\ge$ ₹2 Crore, Market Cap $\ge$ ₹5,000 Crore, minimum 250 trading days history.
@@ -705,7 +705,7 @@ ph = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4)
 # Produces canonical hashes: $argon2id$v=19$m=65536,t=3,p=4$...
 ```
 
-- Backward Compatibility: Existing legacy bcrypt hashes are automatically verified and upgraded to Argon2id upon successful authentication.
+- Backward Compatibility: Existing legacy bcrypt hashes are verified on login for backward compatibility (rehashing to Argon2id occurs on explicit password change/reset).
 
 ### 11.2 JWT Authentication & Token Revocation
 

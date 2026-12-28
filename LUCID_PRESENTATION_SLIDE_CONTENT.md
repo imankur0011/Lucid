@@ -276,5 +276,5 @@
   > "In summary, Lucid demonstrates that modern Agentic AI and rigorous quantitative finance can be united to deliver institutional-quality, explainable, and accessible investment solutions for Indian retail investors. Looking ahead, our roadmap includes direct integration with SEBI-licensed Account Aggregators for automated portfolio sync, one-click broker order dispatch, and expanding our optimizer to multi-asset instruments like Sovereign Gold Bonds. Thank you, and I look forward to your questions."
 
 ---
-*Lucid Presentation Slide Content — Version 2026.11-v2.0*
+*Lucid Presentation Slide Content — Version 2026.12-v2.11*
 

@@ -152,6 +152,11 @@ Every requirement is supported by concrete competitive evidence from a September
 \pagenumbering{roman}
 \setcounter{page}{1}
 \addtocontents{toc}{\protect\thispagestyle{plain}}
+\clearpage
+\noindent\fbox{\parbox{0.96\linewidth}{\textbf{Implementation Status Notice (Updated December 28, 2026):}
+This document preserves the original October 2026 Functional Requirements specification and early architectural proposals (including exploratory references to Neo4j/MFKG, FAISS, and M-SAEA probes). In the implemented Lucid v1.0 release (verified December 28, 2026), those retired technologies were omitted in favor of a lean, verified stack: \textbf{PostgreSQL 16} (71 domain tables + \texttt{alembic\_version} = 72), \textbf{13-node sequential LangGraph} with \textbf{Gemini 4 Hydrogen} (\texttt{gemini-4-hydrogen}, \texttt{HIGH}) and deterministic fallbacks, \textbf{SciPy SLSQP} whole-share optimization, \textbf{112 OpenAPI paths / 120 HTTP ops}, \textbf{141 Postman requests}, and \textbf{362 backend + 44 Playwright E2E tests}.}}
+\vspace{1em}
+
 \tableofcontents
 \cleardoublepage
 

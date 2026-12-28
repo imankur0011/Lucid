@@ -422,7 +422,7 @@ Relational modeling with composite foreign keys (`(portfolio_id, user_id)`, `(li
 
 ### 5. Technical implementation
 - ORM Models: [`backend/models/`](file:///Users/ankur/Documents/MajorProject/app/backend/models) (9 files, exported via `__init__.py`).
-- Linear Alembic chain (6 migrations): `429fa263363c` → `9a4f8b2c1d0e` → `9c2d4e6f8a1b` → `b1d4e8f2a9c3` → `c2e5f9a3d1b7` → `d3f7a1b9e2c4` (HEAD).
+- Linear Alembic chain (6 migrations): `429fa263363c` → `9a4f8b2c1d0e` → `d3f7a1b9e2c4` → `b1d4e8f2a9c3` → `c2e5f9a3d1b7` → `d3f7a1b9e2c4` (HEAD).
 - Full schema catalog: [`DATABASE_ARCHITECTURE.md`](file:///Users/ankur/Documents/MajorProject/app/DATABASE_ARCHITECTURE.md) *(corrected in this audit to match exact live ORM columns)*.
 
 ### 6. Limitations and safeguards

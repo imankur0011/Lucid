@@ -1,7 +1,7 @@
 # Lucid — News Intelligence, Corporate Filings & Recency Methodology
 
 **Authoritative Date:** November 8, 2026  
-**Document Version:** 2026.11-v2.0  
+**Document Version:** 2026.12-v2.11  
 **Scope:** News Ingestion Pipeline, Corporate Disclosures, Agent State Delivery, and Event Recency Architecture
 
 ---
@@ -33,7 +33,7 @@ graph TD
     F3["Financial Express / News RSS"]:::ext --> DB
 
     DB --> T["news_filings_audit_tool (tools.py:846)<br/>Recency Filtering (<=30d), Deduplication, Top-K Capping"]:::tool
-    T --> NA["news_analyst_node (nodes.py:529)<br/>Prompt Synthesis (Top 6 Symbols, Top 3 Headlines)"]:::llm
+    T --> NA["news_analyst_node (nodes.py:529)<br/>Prompt Synthesis (Top 12 Symbols, Top 5 Headlines)"]:::llm
     NA --> S["PortfolioAgentState['news_output']<br/>2-Sentence Synthesis, Sentiment Score, Structured Events"]:::state
 
     S --> LS["7. Lead Strategist Node"]:::llm

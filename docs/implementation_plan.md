@@ -224,7 +224,7 @@ We need exactly **7 agents** organized into 3 tiers. Each agent is justified bel
 | **Outputs** | 2-3 portfolio proposals, each with: sector weights, stock picks, reasoning chain, risk assessment, confidence (1-10) |
 | **Tools** | None (pure LLM reasoning) |
 | **APIs** | LLM API (Gemini / local Llama) |
-| **Model** | Primary: Gemini 2.5 Flash (free tier); Fallback: Llama 3.1 8B (local) |
+| **Model** | Primary: Gemini 4 Hydrogen (free tier); Fallback: Llama 3.1 8B (local) |
 | **Memory** | Conversation context within current session |
 | **Math Operations** | None — qualitative reasoning only; all math deferred to Functional Nodes |
 | **Communicates With** | Critic (sends proposals for adversarial review) |
@@ -554,7 +554,7 @@ For v1, the system is primarily **text + structured data**. Multimodal is limite
 
 | Purpose | Primary Model | Why | Fallback | Cost | Context Window |
 |---------|--------------|-----|----------|------|----------------|
-| **LLM Reasoning (Strategist, Critic, Moderator)** | Gemini 2.5 Flash | Free tier (15 RPM); excellent tool-calling; structured output | Llama 3.1 8B Instruct (local via Ollama) | Free / Free | 1M tokens / 128K tokens |
+| **LLM Reasoning (Strategist, Critic, Moderator)** | Gemini 4 Hydrogen | Free tier (15 RPM); excellent tool-calling; structured output | Llama 3.1 8B Instruct (local via Ollama) | Free / Free | 1M tokens / 128K tokens |
 | **Text Embeddings** | all-MiniLM-L6-v2 | Open source; 384-dim; fast; runs on CPU | text-embedding-3-small (OpenAI) | Free / $0.02/1M tokens | 512 tokens |
 | **Sentiment Scoring** | Gemini Flash (via prompt) | Already loaded for reasoning; saves model switching | FinBERT (HuggingFace, local) | Free | N/A |
 | **PDF Table Extraction** | pdfplumber (rule-based) | Deterministic; no GPU needed; handles Indian mutual fund PDFs well | Camelot (Python) | Free | N/A |
@@ -761,7 +761,7 @@ Frontend (Next.js)
 | **Charts** | Recharts | React-native; financial chart support | ✅ | TradingView (paid) |
 | **Backend** | FastAPI (Python) | Async; WebSocket; auto-docs; ML ecosystem | ✅ | Same |
 | **Orchestration** | LangGraph | Reasoning/Functional node separation; state machine | ✅ | Same |
-| **LLM** | Gemini 2.5 Flash | Free tier; excellent tool-calling | ✅ | Gemini Pro / GPT-4o |
+| **LLM** | Gemini 4 Hydrogen | Free tier; excellent tool-calling | ✅ | Gemini Pro / GPT-4o |
 | **Local LLM** | Ollama + Llama 3.1 8B | Offline development; no API costs | ✅ | Same |
 | **Embeddings** | all-MiniLM-L6-v2 | Open source; fast; CPU-friendly | ✅ | OpenAI text-embedding-3-small |
 | **Vector Store** | FAISS | Fast; disk-persistent; no server needed | ✅ | Pinecone (paid) |

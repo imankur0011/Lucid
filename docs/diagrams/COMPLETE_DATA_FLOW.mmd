@@ -12,7 +12,7 @@ flowchart LR
         E_YF["Yahoo Finance Live & Historical"]:::extNode
         E_RBI["RBI Monetary Bulletins"]:::extNode
         E_News["NewsAPI & Financial RSS"]:::extNode
-        E_LLM["Google Gemini API (gemini-3.8-flash)"]:::extNode
+        E_LLM["Google Gemini API (gemini-4-hydrogen)"]:::extNode
     end
 
     subgraph S2 ["2. Data Ingestion & Normalization"]
@@ -22,7 +22,7 @@ flowchart LR
         P_Liquidity["Liquidity Tiering (ADTV & Turnover)"]:::pipeNode
     end
 
-    subgraph S3 ["3. PostgreSQL 16 Master (62 Tables)"]
+    subgraph S3 ["3. PostgreSQL 16 Master (71 Domain Tables + alembic_version)"]
         D_Sec[("securities, listings, companies")]:::dbNode
         D_Prices[("market_prices & fundamentals")]:::dbNode
         D_Macro[("economic_indicators & news")]:::dbNode
@@ -56,7 +56,7 @@ flowchart LR
 
     subgraph S8 ["8. Client Delivery & Monitoring"]
         U_Persist[("ACID Portfolio Persistence")]:::dbNode
-        U_UI["Next.js 16.4.2 Investor Dashboard"]:::outNode
+        U_UI["Next.js 16.4.6 Investor Dashboard"]:::outNode
         U_Cron["Market Hours Drift Monitor (09:15-15:30 IST)"]:::outNode
     end
 

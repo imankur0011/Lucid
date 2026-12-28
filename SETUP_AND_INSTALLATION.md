@@ -661,7 +661,7 @@ npm run dev
 
 - **Expected Output**:
   ```text
-     ▲ Next.js 16.4.2
+     ▲ Next.js 16.4.6
      - Local:        http://localhost:3000
      - Network:      http://192.168.1.x:3000
 

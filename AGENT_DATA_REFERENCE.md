@@ -1,6 +1,6 @@
 # Lucid — LangGraph Multi-Agent Architecture & Agent Data Reference Specifications
 
-**Document Version:** 2026.11-v2.0  
+**Document Version:** 2026.12-v2.11  
 **Authoritative Date:** November 8, 2026  
 **Target Codebase:** Lucid Multi-Agent Pipeline (`/Users/ankur/Documents/MajorProject/app/backend/agent/`)
 
@@ -97,7 +97,7 @@ flowchart TD
 ```json
 {
   "execution_status": "SUCCESS",
-  "model_name": "gemini-3.8-flash",
+  "model_name": "gemini-4-hydrogen",
   "tool_calls": 1,
   "vetted_count": 12,
   "candidates": [
@@ -194,7 +194,7 @@ flowchart TD
 ## 4. LLM Prompt Construction & Token Optimization
 
 ### 4.1 System Instruction Architecture
-Every agent that calls Gemini (`gemini-3.8-flash`) inherits a structured system prompt prefix:
+Every agent that calls Gemini (`gemini-4-hydrogen`) inherits a structured system prompt prefix:
 ```text
 You are an expert SEBI-compliant Fiduciary Financial Research Specialist serving Indian retail investors.
 Your duty is strict fiduciary transparency, objective risk appraisal, and zero hallucination.

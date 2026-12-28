@@ -12,7 +12,7 @@
 
 All four primary technical investigations requested for release closure have been completed directly against live cached NSE/Yahoo historical datasets, PostgreSQL 16 (`portfolio_dev` preserved untouched), statutory SEBI/NSE/BSE circulars, and an independent pure-Python/`Decimal` reference implementation:
 
-1. **1,241 vs. 1,235 Observation Gap Fully Reconciled:** The 6-day difference between `NIFTY_50_TRI`/`NIFTY_500_TRI` (`1,241` sessions) and the aligned equity simulation (`1,235` sessions) corresponds **100% exactly** to 6 weekend special NSE trading sessions (`2023-11-12` Diwali Muhurat, `2024-01-20`, `2024-03-02`, `2024-05-18` NSE DR/live switchover Saturdays, `2026-02-01` Union Budget Sunday, `2026-11-08` Diwali Muhurat Sunday) published by NSE Indices Limited but absent from Yahoo Finance daily equity OHLCV bars. Additionally, 1 Yahoo Finance zero-volume holiday artifact (`2026-01-15` BMC Election NSE equity holiday) is cleanly excluded by benchmark calendar intersection and now explicitly stripped in [`historical_data_service.py`](file:///Users/ankur/Documents/MajorProject/app/backend/market_data/historical_data_service.py). Start (`2021-11-29`) and end (`2026-11-27`) dates match identically across all three series.
+1. **1,241 vs. 1,235 Observation Gap Fully Reconciled:** The 6-day difference between `NIFTY_50_TRI`/`NIFTY_500_TRI` (`1,241` sessions) and the aligned equity simulation (`1,235` sessions) corresponds **100% exactly** to 6 weekend special NSE trading sessions (`2023-11-12` Diwali Muhurat, `2024-01-20`, `2024-03-02`, `2024-05-18` NSE DR/live switchover Saturdays, `2026-02-01` Union Budget Sunday, `2026-12-28` Diwali Muhurat Sunday) published by NSE Indices Limited but absent from Yahoo Finance daily equity OHLCV bars. Additionally, 1 Yahoo Finance zero-volume holiday artifact (`2026-01-15` BMC Election NSE equity holiday) is cleanly excluded by benchmark calendar intersection and now explicitly stripped in [`historical_data_service.py`](file:///Users/ankur/Documents/MajorProject/app/backend/market_data/historical_data_service.py). Start (`2021-11-29`) and end (`2026-11-27`) dates match identically across all three series.
 2. **`₹0.05` P&L Reconciliation Discrepancy Traced & Eliminated (`₹0.000000` Exact Unrounded Accounting):** The baseline `₹0.05` gap between portfolio P&L (`₹5,417.51`) and summed stock contributions (`₹5,417.46`) decomposed into:
    - **`₹0.04`** batch-vs-itemized transaction-cost settlement mismatch (`₹867.73` settled to cash vs. `₹867.77` logged across itemized trades/stock contributions), plus
    - **`₹0.01`** pure 2-decimal display rounding across 4 individual stock contribution rows.  
@@ -56,7 +56,7 @@ Direct inspection of PostgreSQL `benchmark_index_observations` and `market_price
 3. `2024-03-02` (Saturday — NSE Special Live DR Testing Session)
 4. `2024-05-18` (Saturday — NSE Special Live DR Testing Session)
 5. `2026-02-01` (Sunday — Union Budget Special Trading Session)
-6. `2026-11-08` (Sunday — Diwali Muhurat Trading Session)
+6. `2026-12-28` (Sunday — Diwali Muhurat Trading Session)
 
 ### Verification of Normalized Cumulative TRI Impact
 - **Day 0 Normalization Anchor:** `2021-11-29` = `₹1,00,000.00` for Portfolio (`initial_capital` basis; EOD equity + residual cash = `₹99,837.69`), Nifty 50 TRI (`₹1,00,000.00`), and Nifty 500 TRI (`₹1,00,000.00`).
@@ -204,9 +204,9 @@ Audit of `simulate_backtest` execution loop verified strict causal realism:
 | `npm run lint && npx tsc --noEmit && NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1 npm run build` | Frontend ESLint, TypeScript type-check & Next.js 16.4.6 Turbopack build | **0 lint errors/warnings, 0 TS errors, clean production build** |
 | `.venv/bin/python -m compileall -q backend scripts` | Python bytecode compilation check across entire codebase | **Exited 0 (0 syntax/compile errors)** |
 | `.venv/bin/bandit -r backend -ll -q` & `.venv/bin/pip-audit` & `npm audit` | Security static analysis & Python/Node CVE dependency scan | **0 High/Medium Bandit issues, 0 Python CVEs, 0 npm CVEs** |
-| `.venv/bin/python scripts/validate_env.py` | Environment, Python 3.14.7, Postgres 69 tables, 2,637 Security Master equities | **5/5 Checks Passed** |
-| `.venv/bin/python scripts/verify_e2e.py` | Alembic `9c2d4e6f8a1b`, 105 OpenAPI paths, SciPy optimizer & Gemini 3.8 Flash health | **12/12 Stages Passed** |
-| `.venv/bin/python scripts/validate_documentation.py` | Cross-verification of docs, 24 diagram assets, 68 domain tables, OpenAPI routes & links | **8/8 Checks Passed (`0` broken links)** |
+| `.venv/bin/python scripts/validate_env.py` | Environment, Python 3.14.7, Postgres 72 PostgreSQL tables, 2,637 Security Master equities | **5/5 Checks Passed** |
+| `.venv/bin/python scripts/verify_e2e.py` | Alembic `d3f7a1b9e2c4`, 112 OpenAPI paths, SciPy optimizer & Gemini 4 Hydrogen health | **12/12 Stages Passed** |
+| `.venv/bin/python scripts/validate_documentation.py` | Cross-verification of docs, 24 diagram assets, 71 domain tables, OpenAPI routes & links | **8/8 Checks Passed (`0` broken links)** |
 
 ---
 

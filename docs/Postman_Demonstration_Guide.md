@@ -1,8 +1,8 @@
 # Postman Demonstration Guide
 ## Lucid — Intelligent Investment Portfolio Creation, Analysis and Rebalancing Platform
 **Target Market**: Indian Retail Equities Advisory & Quantitative Optimization Engine (NSE and BSE)  
-**Backend Framework**: FastAPI + PostgreSQL (`localhost:5433/portfolio_dev`, 62 tables) + LangGraph Multi-Agent Engine + SciPy SLSQP  
-**Postman Format**: Collection v2.1.0 (16 folders, 96 requests, 20 environment variables)
+**Backend Framework**: FastAPI + PostgreSQL (`localhost:5433/portfolio_dev`, 71 domain tables (+alembic_version = 72 total)) + LangGraph Multi-Agent Engine + SciPy SLSQP  
+**Postman Format**: Collection v2.1.0 (18 folders, 141 requests, 20 environment variables)
 
 ---
 
@@ -16,7 +16,7 @@ To get started in under 60 seconds:
    - `Portfolio_Creation_Application_API_Collection.postman_collection.json`
    - `Portfolio_Creation_Application.postman_environment.json`
 4. Confirm the import. You will now see:
-   - **Collection**: `Intelligent Portfolio Creation & Rebalancing Engine API Collection` (**16 folders, 96 requests**)
+   - **Collection**: `Intelligent Portfolio Creation & Rebalancing Engine API Collection` (**18 folders, 141 requests**)
    - **Environment**: `Intelligent Portfolio Application - Local Development` (**20 variables**)
 5. **Activate the Environment**: In the top right environment dropdown of Postman, select **`Intelligent Portfolio Application - Local Development`**.
 
@@ -142,4 +142,4 @@ You can run the entire 141-request collection in Postman Collection Runner (skip
 - **Folder 18 (`18.1`–`18.9`)**: Complete External Broker Simulator suite on `{{brokerBaseUrl}}` (`http://127.0.0.1:4000`).
 
 ---
-*Lucid Postman Demonstration Guide — Version 2026.12-v2.10*
+*Lucid Postman Demonstration Guide — Version 2026.12-v2.11*

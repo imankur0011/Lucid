@@ -1,7 +1,9 @@
 # Lucid — Complete Agent Architecture & LangGraph Multi-Agent Specification
 
-**Document Version:** 2026.11-v2.0  
-**Authoritative Date:** 2026-11-08  
+> **2026-12-28 Verified Snapshot (`2026.12-v2.11`):** Verified directly against `backend/agent/graph.py`, `nodes.py`, `prompts.py`, and `tools.py`: all 13 nodes run **strictly sequentially** (zero parallel branches) using **hybrid shortlist-then-batched-LLM** execution (typically 6 batched Gemini calls, 0 per-stock calls; `fundamental_analyst`, `strategist`, and `critic` are aligned to the exact same **top 12** shortlist). See [`LUCID_END_TO_END_STOCK_RECOMMENDATION_EXPLAINED.md`](../../LUCID_END_TO_END_STOCK_RECOMMENDATION_EXPLAINED.md), [`LUCID_COMPLETE_LLM_PROMPT_CATALOG.md`](../../LUCID_COMPLETE_LLM_PROMPT_CATALOG.md) (verbatim `PROMPT_REGISTRY`), and Diagrams 3–5 (`docs/diagrams/rec_03..rec_05.png`). Recent audit fixes: `critic_node` escapes `<UNTRUSTED_GOVERNANCE_FLAGS>` & passes `N/A` (bank D/E + missing ratios); `analyst_node` escapes `<UNTRUSTED_NEWS_SUMMARY>` & includes `goal_type` + fundamental AI finding; `suitability_assessment_tool` preserves `VERY_CONSERVATIVE` & reads `policy.py` caps.
+
+**Document Version:** 2026.12-v2.11 (with `2026.12-v2.11` addendum above)  
+**Authoritative Date:** 2026-12-28  
 **Target Audience:** AI/ML Engineers, Quantitative Strategists, Software Architects, Security & Fiduciary Auditors  
 **Scope:** Architectural specification, graph topology, state schema, and node execution mechanics of the Lucid Multi-Agent Portfolio Reasoning System.
 
@@ -242,7 +244,7 @@ PostgreSQL user_profiles table, policy constraints engine (policy.py), Candidate
 
 **5. Processing Logic:**
 1. Executes suitability_assessment_tool to evaluate risk profile alignment.
-2. Runs CandidateUniverseSelector to retrieve liquid equity candidates across the full 2,639 listed exchange universe.
+2. Runs CandidateUniverseSelector to retrieve liquid equity candidates across the full 2,637 listed exchange universe.
 3. Evaluates pre-optimization capital feasibility (check_portfolio_feasibility).
 
 **6. Prompt Construction & Model Configuration:**
@@ -286,7 +288,7 @@ PostgreSQL economic_indicators and economic_observations tables, macro_data_tool
 Extracts repo rate, inflation metrics, GDP trends, and constructs a structured macroeconomic summary with sector outlooks.
 
 **6. Prompt Construction & Model Configuration:**
-Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: MacroAnalystOutput. Fallback: Rule-based macro heuristics.
+Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: MacroAnalystOutput. Fallback: Rule-based macro heuristics.
 
 **7. Output Schema & State Mutations:**
 `macro_output: { outlook: str, favored_sectors: List[str], disfavored_sectors: List[str], rbi_stance: str }`
@@ -326,7 +328,7 @@ PostgreSQL market_prices table, regime detector (regime.py), market_technical_to
 Analyzes market regime (e.g. BULL_TREND vs HIGH_VOLATILITY), 50-day/200-day moving averages, and technical market breadth.
 
 **6. Prompt Construction & Model Configuration:**
-Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: MarketAnalystOutput. Fallback: Factor-based technical heuristics.
+Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: MarketAnalystOutput. Fallback: Factor-based technical heuristics.
 
 **7. Output Schema & State Mutations:**
 `market_output: { regime: str, volatility_assessment: str, beta_preference: str, technical_signals: Dict }`
@@ -366,7 +368,7 @@ PostgreSQL fundamental_metrics, metric_definitions tables, fundamental_research_
 Ranks candidates by quality and value metrics, distinguishes financial institutions (NPA/CASA) from industrials (ROCE/Debt-to-Equity).
 
 **6. Prompt Construction & Model Configuration:**
-Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: FundamentalAnalystOutput. Fallback: Deterministic ROCE/ROE ranking.
+Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: FundamentalAnalystOutput. Fallback: Deterministic ROCE/ROE ranking.
 
 **7. Output Schema & State Mutations:**
 `fundamental_output: { top_candidates: List[Dict], company_assessments: Dict[str, CompanyFundamentalAssessment] }`
@@ -406,7 +408,7 @@ PostgreSQL market_news_articles, news_article_securities tables, news_filings_au
 Evaluates corporate disclosures, identifies promoter pledging changes, SEBI inquiries, or adverse auditor qualifications.
 
 **6. Prompt Construction & Model Configuration:**
-Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: NewsAnalystOutput. Fallback: Disclosure keyword classifier.
+Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: NewsAnalystOutput. Fallback: Disclosure keyword classifier.
 
 **7. Output Schema & State Mutations:**
 `news_output: { corporate_actions: Dict, governance_flags: List[str], sentiment_scores: Dict[str, float] }`
@@ -446,7 +448,7 @@ Prior specialist agent outputs in PortfolioAgentState
 Assigns securities into portfolio roles (CORE, GROWTH, DEFENSIVE, DIVERSIFICATION), proposes target weights respecting constraints.
 
 **6. Prompt Construction & Model Configuration:**
-Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: StrategistOutput.
+Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: StrategistOutput.
 
 **7. Output Schema & State Mutations:**
 `strategist_output: { proposed_portfolio: List[PortfolioCandidate], investment_thesis: str, cash_buffer_target: float }`
@@ -486,7 +488,7 @@ PortfolioAgentState, policy constraints engine (policy.py), critic_fiduciary_aud
 Evaluates single-stock caps (e.g. 20%), sector limits (e.g. 30%), liquidity thresholds, and suitability alignment.
 
 **6. Prompt Construction & Model Configuration:**
-Model: gemini-3.8-flash, Temperature: 0.1, Structured Output: CriticOutput. Fallback: Deterministic constraint auditor.
+Model: gemini-4-hydrogen, Temperature: 0.1, Structured Output: CriticOutput. Fallback: Deterministic constraint auditor.
 
 **7. Output Schema & State Mutations:**
 `critic_output: { verdict: CriticVerdictStatus, approved: bool, objections: List[CriticObjection], rework_instructions: List[str] }`
@@ -526,7 +528,7 @@ PortfolioAgentState, rework_instructions, objection list
 Increments rework_count, removes flagged tickers, substitutes alternative candidates from eligible pool.
 
 **6. Prompt Construction & Model Configuration:**
-Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: StrategistOutput.
+Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: StrategistOutput.
 
 **7. Output Schema & State Mutations:**
 `strategist_output: updated proposal, rework_count: rework_count + 1`
@@ -649,7 +651,7 @@ PortfolioAgentState, evidence_registry
 Constructs Level 1 executive summary and Level 2 deep factor rationales for each recommended security.
 
 **6. Prompt Construction & Model Configuration:**
-Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: ModeratorOutput.
+Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: ModeratorOutput.
 
 **7. Output Schema & State Mutations:**
 `explanations: List[Dict], evidence_items: List[Dict], final_recommendation: Dict`
@@ -761,7 +763,7 @@ flowchart TD
 ## 7. Agentic Reasoning Trace & Audit Persistence
 
 Lucid records the complete cognitive trajectory of the multi-agent system into PostgreSQL:
-1. **`agent_execution_runs`:** Records execution timestamp, duration, token usage, LLM model version (`gemini-3.8-flash`), input payload, structured output JSON, and error logs for every node invocation.
+1. **`agent_execution_runs`:** Records execution timestamp, duration, token usage, LLM model version (`gemini-4-hydrogen`), input payload, structured output JSON, and error logs for every node invocation.
 2. **`evidence_items`:** Persists empirical financial facts (e.g., ROCE = 52.4%, Debt-to-Equity = 0.0) with direct URLs to official BSE/NSE disclosures.
 3. **`recommendation_explanations`:** Stores Level 1 and Level 2 justifications linked to specific portfolio versions.
 

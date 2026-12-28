@@ -235,5 +235,5 @@ Looking ahead, our roadmap includes:
 Thank you for your time and attention. I am now ready to answer any questions from the committee."
 
 ---
-*Lucid Presentation Script — Version 2026.11-v2.0*
+*Lucid Presentation Script — Version 2026.12-v2.11*
 

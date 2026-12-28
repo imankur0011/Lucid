@@ -48,7 +48,7 @@ graph TD
     end
 
     subgraph FLOW_D ["FLOW D: Demat Import & Portfolio Health Diagnosis"]
-        D1["Existing Holdings Submission<br/>(Manual Demat Entry or Structured CAS JSON)"]:::stepNode --> D2["Security Master Reconciliation<br/>(Resolve ISINs across 2,639 NSE/BSE Universe)"]:::dbNode
+        D1["Existing Holdings Submission<br/>(Manual Demat Entry or Structured CAS JSON)"]:::stepNode --> D2["Security Master Reconciliation<br/>(Resolve ISINs across 2,637 NSE/BSE Universe)"]:::dbNode
         D2 --> D3["Demat Diagnosis Service Engine<br/>(Analyze Health, Overlap, Factor Tilts)"]:::stepNode
         D3 --> D4["Compute Concentration Risk<br/>(Herfindahl-Hirschman Index HHI & Sector Skew)"]:::mathNode
         D3 --> D5["Valuation & Factor Stress Testing<br/>(Weighted P/E, P/B, Debt/Equity, Beta)"]:::mathNode

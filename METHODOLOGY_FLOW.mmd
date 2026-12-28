@@ -49,7 +49,7 @@ graph TD
 
     subgraph FLOW_D ["FLOW D: Demat Import & Portfolio Health Diagnosis"]
         D1["CAS Consolidated Account Statement PDF<br/>(CDSL / NSDL Upload OR Broker API Sync)"]:::stepNode --> D2["pdfplumber Ingestion & Regex Extraction<br/>(Extract ISIN, Folio, Quantity, Unit Cost)"]:::stepNode
-        D2 --> D3["Security Master Reconciliation<br/>(Resolve 2,639 Universe Equities & Sectors)"]:::dbNode
+        D2 --> D3["Security Master Reconciliation<br/>(Resolve 2,637 Universe Equities & Sectors)"]:::dbNode
         D3 --> D4["Demat Diagnosis Service Engine<br/>(Analyze Health, Overlap, Factor Tilts)"]:::stepNode
         D4 --> D5["Compute Concentration Risk<br/>(Herfindahl-Hirschman Index HHI & Sector Skew)"]:::mathNode
         D4 --> D6["Valuation & Factor Stress Testing<br/>(Weighted P/E, P/B, Debt/Equity, Beta)"]:::mathNode

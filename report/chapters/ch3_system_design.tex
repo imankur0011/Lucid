@@ -13,8 +13,8 @@ This chapter unifies the complete engineering blueprint of Lucid across seven in
     \item \textbf{Low-Level Design (LLD)} (Section~\ref{sec:lld}): The internal software mechanics, modular React/Next.js frontend architecture, 13-node LangGraph multi-agent research committee, SciPy SLSQP numerical engine, and market-hours background monitoring daemon.
     \item \textbf{End-to-End Methodology} (Section~\ref{sec:methodology}): The structured multi-stage mathematical and algorithmic pipeline governing portfolio creation, Demat Consolidated Account Statement (CAS) portfolio diagnosis, and market-hours drift monitoring with statutory tax-aware rebalancing.
     \item \textbf{Database Design and Schema Architecture} (Section~\ref{sec:database_design}): The relational persistence foundation housing 68 domain tables, relational integrity constraints, master Entity-Relationship (ER) model, and audit versioning.
-    \item \textbf{Datasets Used and External Data Sources} (Section~\ref{sec:dataset}): The complete operational universe covering 2,639 listed NSE/BSE equities, ingestion from Yahoo Finance, official NSE Indices Nifty 50/500 TRI series, FRED macroeconomic indicators, and news sentiment feeds.
-    \item \textbf{API Contract and Interface Specifications} (Section~\ref{sec:api_contract}): The RESTful communication interface encompassing 105 unique OpenAPI paths (113 HTTP operations) across 10 modular routers, OpenAPI schemas, and end-to-end client-server interaction sequence flows.
+    \item \textbf{Datasets Used and External Data Sources} (Section~\ref{sec:dataset}): The complete operational universe covering 2,637 listed NSE/BSE equities, ingestion from Yahoo Finance, official NSE Indices Nifty 50/500 TRI series, FRED macroeconomic indicators, and news sentiment feeds.
+    \item \textbf{API Contract and Interface Specifications} (Section~\ref{sec:api_contract}): The RESTful communication interface encompassing 105 unique OpenAPI paths (120 HTTP operations) across 10 modular routers, OpenAPI schemas, and end-to-end client-server interaction sequence flows.
 \end{enumerate}
 
 
@@ -44,7 +44,7 @@ Figure~\ref{fig:sys_arch_diagram} illustrates the complete six-tier architectura
 Each of the six architectural tiers performs a dedicated, specialized role in the portfolio creation and management lifecycle:
 
 \subsubsection{Tier 1: Client Presentation Layer}
-Tier 1 represents the user-facing web application running on local port \texttt{3000}. Built with \textbf{Next.js 16.4.2} (App Router with Turbopack) and \textbf{React 19.3.0}, this layer provides a clean, responsive workspace comprising 24 modular user interface components styled with \textbf{Tailwind CSS 4.1.1}:
+Tier 1 represents the user-facing web application running on local port \texttt{3000}. Built with \textbf{Next.js 16.4.6} (App Router with Turbopack) and \textbf{React 19.3.0}, this layer provides a clean, responsive workspace comprising 24 modular user interface components styled with \textbf{Tailwind CSS 4.1.1}:
 \begin{itemize}
     \item \textbf{Investor Onboarding}: Collects investor capital ($\ge \text{Rs.~}10{,}000$), suitability answers (scoring 5 to 20), target milestones, and sector exclusions.
     \item \textbf{Holdings Dashboard}: Renders interactive portfolio summaries, including a diversification donut ring (e.g., 95.5/100 across 12 stocks) powered by \textbf{Recharts}, and holding cards (e.g., HDFC Bank 32 shares / Rs.~54,976 and Reliance 16 shares / Rs.~45,440).
@@ -55,11 +55,11 @@ Tier 1 represents the user-facing web application running on local port \texttt{
 \end{itemize}
 
 \subsubsection{Tier 2: Backend API Gateway and Services}
-Tier 2 is the central API gateway and business logic orchestrator running on local port \texttt{8000} via the \textbf{Uvicorn 0.34.0} ASGI web server. Built using \textbf{FastAPI 0.115.8} and \textbf{Pydantic 2.10.6}, this layer exposes \textbf{10 versioned routers} spanning \textbf{105 unique URL paths} (113 HTTP operations) and manages 14 active services:
+Tier 2 is the central API gateway and business logic orchestrator running on local port \texttt{8000} via the \textbf{Uvicorn 0.34.0} ASGI web server. Built using \textbf{FastAPI 0.143.3} and \textbf{Pydantic 2.10.6}, this layer exposes \textbf{10 versioned routers} spanning \textbf{105 unique URL paths} (120 HTTP operations) and manages 14 active services:
 \begin{itemize}
     \item \textbf{Authentication and Rate Limiting (\path{auth.py}, 13 Ops)}: Secures user accounts using salted \textbf{Argon2id} password hashing and issues encrypted JSON Web Tokens (JWT). Enforces a strict rate limit of 120 requests per minute to prevent denial-of-service abuse.
     \item \textbf{Profile and Mandate Engine (\path{profile.py} \& \path{risk.py}, 14 Ops)}: Calculates psychometric suitability scores (5 to 20) and parses conversational natural-language investment targets into structured parameters.
-    \item \textbf{Universe Funnel Service (\path{market_data.py}, 13 Ops)}: Filters the broad universe of 2,639 listed Indian companies down to an active, liquid candidate pool of institutional-grade equities.
+    \item \textbf{Universe Funnel Service (\path{market_data.py}, 13 Ops)}: Filters the broad universe of 2,637 listed Indian companies down to an active, liquid candidate pool of institutional-grade equities.
     \item \textbf{Portfolio Generation and Explainability (\path{portfolios.py}, 25 Ops)}: Coordinates portfolio creation requests, tracks immutable version deltas, and generates dual-level ``Stock-Why'' justifications.
     \item \textbf{Demat Statement Diagnosis (\path{diagnosis.py}, 9 Ops)}: Extracts stock holdings from uploaded Demat CAS PDF statements using \texttt{pypdf}, checks sector concentrations, and computes diversification metrics.
     \item \textbf{300-Second Continuous Drift Radar (\path{monitoring.py}, 14 Ops)}: An automated monitoring engine that runs every 5 minutes during Indian market trading hours (09:15 to 15:30 IST), protected by PostgreSQL advisory lock \texttt{847291} to ensure only one drift scan runs at any given time.
@@ -84,7 +84,7 @@ Tier 3 serves as the qualitative investment research committee of Lucid. Built o
         \item \textit{Node 7 (Lead Strategist)}: Selects an initial candidate pool of 10 to 16 promising stocks tailored to the investor's risk profile.
         \item \textit{Nodes 8--9 (Adversarial Risk Critic)}: Thoroughly stress-tests the strategist's candidate list. If a stock carries excessive debt or valuation risk, the critic rejects it and mandates a rework pass (capped at a maximum of 2 iterations).
     \end{itemize}
-    \item \textbf{Circuit-Breaker Governance (\path{nodes.py})}: Uses Google Gemini 3.8 Flash (temperature 0.1--0.2, $\le 1,500$ token budget) for qualitative reading. If cloud API latency spikes or an external network timeout occurs, an automated circuit-breaker immediately triggers a zero-latency deterministic financial rule engine (\textbf{Rule Engine v2}) in just \textbf{0.48 seconds}, ensuring the application never freezes.
+    \item \textbf{Circuit-Breaker Governance (\path{nodes.py})}: Uses Google Gemini 4 Hydrogen (temperature 0.1--0.2, $\le 1,500$ token budget) for qualitative reading. If cloud API latency spikes or an external network timeout occurs, an automated circuit-breaker immediately triggers a zero-latency deterministic financial rule engine (\textbf{Rule Engine v2}) in just \textbf{0.48 seconds}, ensuring the application never freezes.
     \item \textbf{Stock-Why Synthesis and Telemetry}: Node 12 (Moderator) synthesizes the dual-level plain-English explanations, and Node 13 commits structured execution logs across 6 audit tables.
     \item \textbf{Separation of Responsibilities}: Qualitative AI agents select and review candidates; all math and weight calculations are strictly forbidden in this tier and handled by Tier 4.
     \item \textbf{Input / Output Contract}: Accepts the investor mandate and screened candidate pool; delivers a vetted basket of 10 to 16 Critic-approved stocks.
@@ -115,10 +115,10 @@ Tier 4 represents the mathematical calculation core of Lucid, built with proven 
 \subsubsection{Tier 5: Relational Persistence Layer}
 Tier 5 serves as the secure, permanent data store of Lucid, powered by \textbf{PostgreSQL 16.4} and managed via \textbf{SQLAlchemy 2.0.38} and \textbf{Alembic 1.14.1}:
 \begin{itemize}
-    \item \textbf{Database Architecture}: Contains exactly \textbf{68 domain application tables} comprising 680 columns, 109 foreign-key constraints, and 312 data integrity checks, organized into functional domain clusters:
+    \item \textbf{Database Architecture}: Contains exactly \textbf{71 domain application tables (+alembic\_version = 72)} comprising 742 columns, 99 foreign-key constraints, and 312 data integrity checks, organized into functional domain clusters:
     \begin{enumerate}
         \item \textit{Identity and Risk (12 tables)}: User profiles, encrypted passwords, suitability scores, and sector exclusions.
-        \item \textit{Security Master (9 tables)}: Master catalog of 2,639 listed Indian companies, 2,716 exchange listings across NSE and BSE, and corporate taxonomy.
+        \item \textit{Security Master (9 tables)}: Master catalog of 2,637 listed Indian companies, 2,709 exchange listings across NSE and BSE, and corporate taxonomy.
         \item \textit{Market and News (11 tables)}: Historical daily OHLCV price bars, fundamental balance sheet ratios, economic indicators, and news sentiment records.
         \item \textit{Portfolios and Why (13 tables)}: Recommended portfolios, immutable version snapshots, line-item security allocations, and dual-level Stock-Why explanations.
         \item \textit{Demat Statement Diagnosis (4 tables)}: Imported Demat statements, parsed external holdings, and HHI health diagnostic reports.
@@ -131,10 +131,10 @@ Tier 5 serves as the secure, permanent data store of Lucid, powered by \textbf{P
 \subsubsection{Tier 6: External Market Data and Cloud Feeds}
 Tier 6 manages automated connections to official Indian market archives, financial data feeds, and cloud artificial intelligence models:
 \begin{itemize}
-    \item \textbf{Official Exchange Archives (NSE and BSE)}: Synchronizes with the National Stock Exchange master directory (\texttt{EQUITY\_L.csv}) and BSE scrip directory to maintain an accurate universe of 2,639 listed Indian equities and corporate action records.
+    \item \textbf{Official Exchange Archives (NSE and BSE)}: Synchronizes with the National Stock Exchange master directory (\texttt{EQUITY\_L.csv}) and BSE scrip directory to maintain an accurate universe of 2,637 listed Indian equities and corporate action records.
     \item \textbf{Yahoo Finance API Feed}: Fetches 252 market sessions of historical daily price bars, financial health ratios (ROE, P/E, Debt-to-Equity), and the India VIX volatility index.
     \item \textbf{Macroeconomic Sources (RBI and MoSPI)}: Tracks country-wide monetary statistics, including the RBI Policy Repo Rate (6.50\%), Consumer Price Index inflation (5.10\%), 10-year Government Securities yield (7.04\%), and economic news.
-    \item \textbf{Google Gemini Cloud API}: Interfaces with the Gemini 3.8 Flash model via structured JSON schemas, backed by automated local rule fallbacks.
+    \item \textbf{Google Gemini Cloud API}: Interfaces with the Gemini 4 Hydrogen model via structured JSON schemas, backed by automated local rule fallbacks.
     \item \textbf{Lean Zero-Bloat Engineering}: Lucid is built with an intentionally lean, zero-bloat tech stack. The platform requires \textbf{zero external graph databases} (no Neo4j), \textbf{zero in-memory caching servers} (no Redis), \textbf{zero distributed task queues} (no Celery), and \textbf{zero external vector stores} (no FAISS). Instead, high-performance PostgreSQL indexes and lightweight Python background threads handle all operations locally, ensuring resilient offline continuity and low operational cost.
     \item \textbf{Input / Output Contract}: Sends HTTPS synchronization requests and structured prompts; returns clean, normalized market data and qualitative research payloads.
 \end{itemize}
@@ -151,12 +151,12 @@ Table~\ref{tab:tech_stack} documents the verified software libraries and framewo
 \toprule
 \textbf{Technology / Library} & \textbf{Verified Version} & \textbf{What It Does in Lucid} & \textbf{Why It Was Chosen (Simple English)} \\
 \midrule
-\textbf{Next.js} & 16.4.2 & Frontend Web Framework & Renders web pages quickly and updates charts instantly. \\
+\textbf{Next.js} & 16.4.6 & Frontend Web Framework & Renders web pages quickly and updates charts instantly. \\
 \textbf{React} & 19.3.0 & User Interface Library & Provides reusable buttons, modals, and dynamic data tables. \\
 \textbf{TypeScript} & 5.8.2 & Frontend Programming Language & Catches code errors and typos before the application runs. \\
 \textbf{Tailwind CSS} & 4.1.1 & Visual Styling & Creates clean, modern visual designs with fast page loading. \\
 \textbf{Python} & 3.11 -- 3.14 & Backend Programming Language & The global industry standard for financial math and AI systems. \\
-\textbf{FastAPI} & 0.115.8 & Backend API Framework & Extremely fast web framework that automatically creates API docs. \\
+\textbf{FastAPI} & 0.143.3 & Backend API Framework & Extremely fast web framework that automatically creates API docs. \\
 \textbf{Uvicorn} & 0.34.0 & High-Speed Web Server & Handles multiple incoming user web requests at the same time. \\
 \textbf{Pydantic} & 2.10.6 & Data Validation Library & Automatically checks that user inputs (like amounts) are valid. \\
 \textbf{PostgreSQL} & 16+ & Master Relational Database & Stores financial data permanently with zero risk of loss. \\
@@ -166,7 +166,7 @@ Table~\ref{tab:tech_stack} documents the verified software libraries and framewo
 \textbf{NumPy} & 2.2.3 & Fast Numerical Calculations & Performs high-speed math on large tables of stock prices. \\
 \textbf{Pandas} & 2.2.3 & Financial Data Tables & Cleans stock lists and handles historical price series. \\
 \textbf{LangGraph} & 0.4.0 & Multi-Agent Coordinator & Coordinates the 13 AI agents in a structured, step-by-step workflow. \\
-\textbf{Google Gemini} & gemini-3.8-flash & AI Language Model & Reads financial documents and writes plain-English explanations. \\
+\textbf{Google Gemini} & gemini-4-hydrogen & AI Language Model & Reads financial documents and writes plain-English explanations. \\
 \textbf{Argon2-cffi} & 25.1.0 & Password Hasher & Protects user passwords with military-grade encryption. \\
 \textbf{PyJWT} & 2.10.1 & Digital Session Badges & Creates encrypted tokens so logged-in users stay authenticated safely. \\
 \textbf{yfinance} & 0.2.54 & Market Data Fetcher & Downloads historical daily prices and financial health ratios. \\
@@ -188,7 +188,7 @@ Figure~\ref{fig:nse_bse_flow} illustrates the four-step data ingestion pipeline 
 
 The data pipeline runs through four clear stages:
 \begin{enumerate}
-    \item \textbf{Stage 1: Downloading the Stock Lists}: The pipeline downloads the official list of actively traded companies from the National Stock Exchange (\texttt{EQUITY\_L.csv}) and cross-checks them against the Bombay Stock Exchange (BSE) directory. It resolves conflicts (such as when companies change their names or split their shares) and saves \textbf{2,639 listed Indian companies} into the master security database.
+    \item \textbf{Stage 1: Downloading the Stock Lists}: The pipeline downloads the official list of actively traded companies from the National Stock Exchange (\texttt{EQUITY\_L.csv}) and cross-checks them against the Bombay Stock Exchange (BSE) directory. It resolves conflicts (such as when companies change their names or split their shares) and saves \textbf{2,637 listed Indian companies} into the master security database.
     \item \textbf{Stage 2: Fetching 1 Year of Price History}: For every active stock, the pipeline fetches one full year of daily trading prices (252 market sessions). It checks that there are no missing days and stores the prices in the \texttt{market\_prices} table.
     \item \textbf{Stage 3: Recording Financial Health Ratios}: Lucid downloads company balance sheet ratios—including Return on Equity (ROE), Debt-to-Equity, Price-to-Earnings (P/E), and Market Capitalization—and saves them in the \texttt{fundamental\_metrics} table.
     \item \textbf{Stage 4: Liquidity Tier Screening}: Companies are categorized into four institutional \textbf{Liquidity Tiers} based on their average daily trading volume. This ensures that the portfolio creation engine only selects companies that can be easily bought and sold on the market without unexpected price slippage.
@@ -199,7 +199,7 @@ When an investor clicks ``Generate Portfolio'' on the web interface, the applica
 \begin{enumerate}
     \item \textbf{Step 1: Input Check}: The backend server checks that the user's investment amount is at least Rs.~5,000 and verifies their digital login badge.
     \item \textbf{Step 2: Fetching User Goals}: The server loads the investor's risk profile (Conservative, Moderate, or Aggressive) and savings timeline from the database.
-    \item \textbf{Step 3: Screening Candidates}: The system filters the 2,639 listed companies to find healthy stocks, removing any industries the user asked to avoid (such as tobacco or defense).
+    \item \textbf{Step 3: Screening Candidates}: The system filters the 2,637 listed companies to find healthy stocks, removing any industries the user asked to avoid (such as tobacco or defense).
     \item \textbf{Step 4: Starting the AI Team}: Lucid creates the digital workspace and starts the LangGraph agent workflow.
     \item \textbf{Step 5: Macroeconomic Check}: The macro agent checks current Reserve Bank of India interest rates and the market volatility level (India VIX).
     \item \textbf{Step 6: Financial Analysis}: The fundamental and news agents evaluate balance sheets, profit consistency, and recent corporate news.
@@ -236,20 +236,20 @@ Lucid is structured around six decoupled functional tiers that separate user int
 
 Here is what each major subsystem does in simple, clear language:
 \begin{enumerate}
-    \item \textbf{Tier 1: Client Presentation Subsystem (Web Interface)}: This is what the user sees and interacts with on their computer or mobile phone. Built using \textbf{Next.js 16.4.2} and \textbf{React 19.3.0}, it provides 24 modular user interface components where investors can complete risk profiling questionnaires, inspect interactive portfolio donut charts, explore dual-level ``Stock-Why'' justifications with official exchange links, and upload monthly Demat CAS statements.
-    \item \textbf{Tier 2: Backend API Gateway and Services Subsystem}: Powered by \textbf{FastAPI 0.115.8} running on Uvicorn ASGI. It exposes 10 modular REST routers spanning 105 unique paths (113 HTTP operations). This tier acts as the secure gatekeeper: it verifies user passwords using Argon2id encryption, issues session tokens (JWT), enforces strict rate limits (120 req/min), runs a 300-second drift detection radar during Indian market hours, and coordinates business workflows including rolling 5-year portfolio backtesting.
-    \item \textbf{Tier 3: Multi-Agent AI Intelligence Subsystem}: This is the qualitative research committee of Lucid. Built on \textbf{LangGraph 0.4.0}, this subsystem coordinates a 13-node agent workflow using Google Gemini 3.8 Flash. Individual agents analyze macroeconomic interest rates (RBI), financial balance sheet health (ROE, P/E, Debt-to-Equity), and recent corporate filings, while an adversarial risk critic challenges risky selections. If cloud latency spikes, an automated circuit-breaker falls back to a deterministic rule engine in 0.48 seconds.
+    \item \textbf{Tier 1: Client Presentation Subsystem (Web Interface)}: This is what the user sees and interacts with on their computer or mobile phone. Built using \textbf{Next.js 16.4.6} and \textbf{React 19.3.0}, it provides 24 modular user interface components where investors can complete risk profiling questionnaires, inspect interactive portfolio donut charts, explore dual-level ``Stock-Why'' justifications with official exchange links, and upload monthly Demat CAS statements.
+    \item \textbf{Tier 2: Backend API Gateway and Services Subsystem}: Powered by \textbf{FastAPI 0.143.3} running on Uvicorn ASGI. It exposes 10 modular REST routers spanning 112 unique paths (120 HTTP operations) plus an independent 9-endpoint External Broker Simulator on port 4000. This tier acts as the secure gatekeeper: it verifies user passwords using Argon2id encryption, issues session tokens (JWT), enforces strict rate limits (120 req/min), runs a 300-second drift detection radar during Indian market hours, and coordinates business workflows including rolling 5-year portfolio backtesting.
+    \item \textbf{Tier 3: Multi-Agent AI Intelligence Subsystem}: This is the qualitative research committee of Lucid. Built on \textbf{LangGraph 0.4.0}, this subsystem coordinates a 13-node agent workflow using Google Gemini 4 Hydrogen. Individual agents analyze macroeconomic interest rates (RBI), financial balance sheet health (ROE, P/E, Debt-to-Equity), and recent corporate filings, while an adversarial risk critic challenges risky selections. If cloud latency spikes, an automated circuit-breaker falls back to a deterministic rule engine in 0.48 seconds.
     \item \textbf{Tier 4: Deterministic Math and Financial Engine Subsystem}: Completely separated from the artificial intelligence text models to prevent calculation errors, this layer uses \textbf{SciPy 1.15.2 SLSQP} to calculate optimal portfolio weights along the Markowitz Efficient Frontier. It enforces statutory concentration limits (single stock $\le 25\%$, sector $\le 40\%$), converts weights into exact whole-share counts, computes official Indian transaction taxes (STT, Stamp Duty, GST, and exchange fees), and simulates historical Mode A backtests against official Nifty 50/500 TRI benchmarks.
-    \item \textbf{Tier 5: Relational Database and Persistence Subsystem}: The central filing cabinet of the application, powered by \textbf{PostgreSQL 16.4} with SQLAlchemy 2.0 ORM and Alembic migrations. It stores all data across exactly 68 application tables (680 columns and 109 foreign-key constraints), ensuring that user accounts, historical daily prices, recommended portfolios, backtest runs, and audit trails are permanently preserved with full ACID transaction guarantees.
+    \item \textbf{Tier 5: Relational Database and Persistence Subsystem}: The central filing cabinet of the application, powered by \textbf{PostgreSQL 16.4} with SQLAlchemy 2.0 ORM and Alembic migrations. It stores all data across exactly 71 domain application tables (742 columns and 99 foreign-key constraints), ensuring that user accounts, historical daily prices, recommended portfolios, backtest runs, and audit trails are permanently preserved with full ACID transaction guarantees.
     \item \textbf{Tier 6: External Market Data and Cloud Feeds Subsystem}: This component connects Lucid to outside financial data sources. It downloads official stock lists from the National Stock Exchange of India (NSE) and Bombay Stock Exchange (BSE), fetches daily historical price bars and balance sheet metrics from Yahoo Finance, tracks monetary indicators from the Reserve Bank of India (RBI), and communicates with Google Gemini cloud models.
 \end{enumerate}
 
 \subsection{How Information Moves Through the System}
 The movement of information inside Lucid follows a structured, step-by-step pipeline from the moment an investor enters their financial details to the moment a complete, balanced portfolio is displayed on the screen (the complete end-to-end methodology workflow is visually detailed in Section~\ref{sec:methodology}, Figure~\ref{fig:methodology_flow}):
 \begin{enumerate}
-    \item \textbf{Step 1: Ingestion and Cleaning}: Lucid automatically downloads the official list of 2,639 listed Indian companies and their daily prices from the stock exchanges. It cleans the data and stores it in the database.
+    \item \textbf{Step 1: Ingestion and Cleaning}: Lucid automatically downloads the official list of 2,637 listed Indian companies and their daily prices from the stock exchanges. It cleans the data and stores it in the database.
     \item \textbf{Step 2: Understanding the Investor}: The investor fills out a simple questionnaire on the website, entering their savings amount (for example, Rs.~2,50,000), their time horizon (for example, 5 years), and answering five basic questions about their attitude toward risk.
-    \item \textbf{Step 3: Initial Screening}: The system filters the 2,639 listed stocks to find healthy, active companies that have sufficient trading volume and meet the investor's risk level.
+    \item \textbf{Step 3: Initial Screening}: The system filters the 2,637 listed stocks to find healthy, active companies that have sufficient trading volume and meet the investor's risk level.
     \item \textbf{Step 4: AI Research Debate}: The team of AI agents evaluates the shortlisted companies. The macro agent checks interest rates, the fundamental agent checks balance sheets, the news agent reviews recent corporate developments, and the risk critic challenges risky selections. The agents assign quality scores and explain their thoughts in plain English.
     \item \textbf{Step 5: Mathematical Calculation}: The mathematical solver takes the top-rated candidate stocks and calculates the safest and most profitable percentage weight for each company.
     \item \textbf{Step 6: Converting into Whole Shares}: Because Indian stock exchanges do not allow fractional shares, the integer lot-sizing algorithm converts the percentage weights into exact whole share counts (such as 15 shares of Infosys or 8 shares of Reliance) and ensures that all leftover money remains safely in the investor's cash account.
@@ -326,7 +326,7 @@ This chapter breaks down the system into understandable parts:
 \end{itemize}
 
 \subsection{Frontend Architecture and User Components}
-The client application is built using \textbf{Next.js 16.4.2} and \textbf{React 19.3.0} (located under \texttt{frontend/src/app/}). React allows the application to update parts of the screen instantly (such as updating stock charts or showing alerts) without needing to reload the entire web page.
+The client application is built using \textbf{Next.js 16.4.6} and \textbf{React 19.3.0} (located under \texttt{frontend/src/app/}). React allows the application to update parts of the screen instantly (such as updating stock charts or showing alerts) without needing to reload the entire web page.
 
 \subsubsection{Key Screen Components and What They Do}
 The user interface is broken down into modular building blocks located in \texttt{frontend/src/components/}:
@@ -375,7 +375,7 @@ All thirteen nodes communicate through a shared digital blackboard called the \t
 \end{enumerate}
 
 \subsubsection{LLM Engine and the 0.48-Second Fallback Circuit-Breaker}
-Lucid uses \textbf{Google Gemini 3.8 Flash} (\texttt{gemini-3.8-flash}) as its primary qualitative language model. To ensure factual and repeatable answers, the model is configured with very low creativity settings (temperature $0.1$ to $0.2$) and strict response bounds ($\le 1,500$ tokens per turn).
+Lucid uses \textbf{Google Gemini 4 Hydrogen} (\texttt{gemini-4-hydrogen}) as its primary qualitative language model. To ensure factual and repeatable answers, the model is configured with very low creativity settings (temperature $0.1$ to $0.2$) and strict response bounds ($\le 1,500$ tokens per turn).
 
 \noindent \textbf{Zero-Downtime Fallback Circuit-Breaker}:
 If the Google Gemini cloud service encounters network delays, internet disruptions, or free-tier rate limits, Lucid does not fail or display an error message. Instead, an automated circuit-breaker instantly activates a local deterministic rule engine. This offline fallback engine completes candidate selection and validation in \textbf{0.48 seconds}, guaranteeing continuous availability.
@@ -386,7 +386,7 @@ The thirteen nodes are organized into five structured stages, linked by four int
 \noindent \textbf{Stage 1: Suitability Gate (Nodes N1--N2, Router D1)}:
 \begin{itemize}
     \item \textbf{Node 1 (Manager Node)}: Receives the user request, extracts the financial parameters, and prepares the shared state.
-    \item \textbf{Node 2 (Suitability Node)}: Verifies that starting capital meets the minimum requirement ($V_{\text{total}} \ge \text{Rs.~}10,000$), confirms investor risk answers, and filters the 2,639 listed exchange stocks down to the 504 liquid equity pool, ensuring at least 5 viable companies across at least 3 distinct economic sectors.
+    \item \textbf{Node 2 (Suitability Node)}: Verifies that starting capital meets the minimum requirement ($V_{\text{total}} \ge \text{Rs.~}10,000$), confirms investor risk answers, and filters the 2,637 listed exchange stocks down to the 504 liquid equity pool, ensuring at least 5 viable companies across at least 3 distinct economic sectors.
     \item \textbf{Router D1 (\texttt{route\_suitability})}: If checks pass, the workflow moves forward to Node 3. If any check fails, it aborts immediately to Node 13 to log the reason.
 \end{itemize}
 
@@ -520,7 +520,7 @@ Building an intelligent investment portfolio requires combining human financial 
 Lucid automates this entire lifecycle using a structured, transparent methodology. Rather than treating portfolio creation as an isolated action, Lucid organizes its financial engineering into \textbf{Three Production Workflows} comprising \textbf{Seven Stages} (numbered Stage 4.1 through Stage 4.12):
 \begin{enumerate}
     \item \textbf{Workflow I: New Portfolio Creation Methodology (Stages 4.1--4.8)}: Guides a new investor from initial onboarding and natural-language goal formulation, through market regime analysis, multi-agent AI research, and deterministic mathematical optimization, to delivering a balanced whole-share portfolio with plain-English justifications.
-    \item \textbf{Workflow II: Existing Demat Portfolio Diagnosis (Stage 4.9)}: Enables investors who already hold shares across external broker accounts (such as Zerodha or Groww) to upload their monthly Demat statements, resolve company names across all 2,639 listed Indian stocks, audit portfolio concentration risk, and receive actionable swap recommendations.
+    \item \textbf{Workflow II: Existing Demat Portfolio Diagnosis (Stage 4.9)}: Enables investors who already hold shares across external broker accounts (such as Zerodha or Groww) to upload their monthly Demat statements, resolve company names across all 2,637 listed Indian stocks, audit portfolio concentration risk, and receive actionable swap recommendations.
     \item \textbf{Workflow III: Continuous 300s Drift Monitoring, Statutory Rebalancing, and Alerts (Stages 4.10--4.12)}: Continuously tracks active portfolios every 5 minutes during official Indian market hours, evaluates valuation drift, prepares transparent before-and-after rebalance previews with statutory Indian taxes, and generates execution-ready broker orders.
 \end{enumerate}
 
@@ -591,7 +591,7 @@ When the market is in a Volatile or Extreme regime, Lucid automatically enforces
 To protect investors from thinly traded penny stocks that cannot be easily sold, Lucid screens the entire catalog of listed Indian companies through a three-stage funnel:
 \begin{equation}
 \begin{aligned}
-\text{2,639 Master Equities} &\xrightarrow{\text{ADTV} \ge 25,000 \text{ sh/day}} \text{504 Liquid Stocks} \\
+\text{2,637 Master Equities} &\xrightarrow{\text{ADTV} \ge 25,000 \text{ sh/day}} \text{504 Liquid Stocks} \\
 &\xrightarrow{\text{Quality \& Safety Filters}} \text{30--60 Candidate Shortlist}
 \end{aligned}
 \end{equation}
@@ -609,7 +609,7 @@ where $R_{\text{base}} = 10.5\%$ is the baseline market return in India and $\be
 
 \noindent \textbf{Input / Output Contract (Stages 4.2--4.4)}:
 \begin{itemize}
-    \item \textbf{Input}: 2,639 listed exchange equities, 252 daily OHLCV price bars, balance sheet ratios, and live India VIX.
+    \item \textbf{Input}: 2,637 listed exchange equities, 252 daily OHLCV price bars, balance sheet ratios, and live India VIX.
     \item \textbf{Output}: Active 504 liquid equity pool, expected returns vector $\boldsymbol{\mu}$, and regularized covariance matrix $\Sigma_{\text{reg}}$.
 \end{itemize}
 
@@ -674,7 +674,7 @@ Many Indian investors already hold shares purchased through various retail broke
 Stage 4.9 provides an automated, objective health diagnostic audit for existing holdings:
 \begin{enumerate}
     \item \textbf{Consolidated Account Statement (CAS) Ingestion}: The user uploads their official monthly Demat CAS statement PDF (issued by CDSL or NSDL) or a broker holdings CSV. The document is processed securely using \texttt{pdfplumber 0.11.5}.
-    \item \textbf{Three-Step Exchange Entity Resolver}: To match company names in messy PDF statements against official exchange databases across all \textbf{2,639 listed NSE and BSE equities}, Lucid applies a hierarchical three-step resolution pipeline:
+    \item \textbf{Three-Step Exchange Entity Resolver}: To match company names in messy PDF statements against official exchange databases across all \textbf{2,637 listed NSE and BSE equities}, Lucid applies a hierarchical three-step resolution pipeline:
     \begin{enumerate}
         \item \textit{Step 1 (Exact Match)}: Matches by standard exchange symbol or 12-character ISIN code.
         \item \textit{Step 2 (Trigram Fuzzy Matching)}: Uses PostgreSQL's \texttt{pg\_trgm} extension with a similarity threshold $> 0.4$ to resolve variations like \textit{``Reliance Inds''} to \textit{``Reliance Industries Ltd.''}.
@@ -775,11 +775,11 @@ To understand how Lucid stores information, it helps to understand a few basic d
 Lucid uses \textbf{PostgreSQL 16}, an enterprise open-source relational database. All database tables are defined in Python using \textbf{SQLAlchemy 2.0} and version-controlled with \textbf{Alembic}.
 
 \subsubsection{Scale of the Database: 68 Tables Across 8 Domains}
-The Lucid database contains exactly \textbf{68 application tables} (plus 1 migration tracking table called \texttt{alembic\_version}, for a total of 69 tables; expanded from 62+1 via Alembic revision \texttt{9c2d4e6f8a1b} adding benchmark TRI observations, corporate actions, and portfolio backtesting ledgers). To keep this large system organized and easy to maintain, the tables are divided into eight functional \textbf{domains}:
+The Lucid database contains exactly \textbf{71 domain application tables} (plus 1 migration tracking table called \texttt{alembic\_version}, for a total of 72 tables; expanded to 71+1 via Alembic revisions up to \texttt{d3f7a1b9e2c4} adding benchmark TRI observations, corporate actions, and portfolio backtesting ledgers). To keep this large system organized and easy to maintain, the tables are divided into eight functional \textbf{domains}:
 \begin{enumerate}
     \item \textbf{Domain 1: User Identity, Authentication, and Security} (5 tables): Stores user accounts, encrypted passwords, login sessions, and security event logs.
     \item \textbf{Domain 2: Investor Suitability, Profiling, and Goals} (10 tables): Records risk questionnaire answers, calculated risk scores, financial targets, and stock exclusion preferences.
-    \item \textbf{Domain 3: Security Master and Corporate Registry} (8 tables): Maintains the master catalog of 2,639 listed Indian companies across the NSE and BSE, their industry sectors, and exchange ticker codes.
+    \item \textbf{Domain 3: Security Master and Corporate Registry} (8 tables): Maintains the master catalog of 2,637 listed Indian companies across the NSE and BSE, their industry sectors, and exchange ticker codes.
     \item \textbf{Domain 4: Market Data, Historical Prices, and Macro Factors} (8 tables): Stores daily stock prices, company financial ratios, inflation rates, central bank interest rates, and financial news.
     \item \textbf{Domain 5: Portfolio Engine, Optimization, and Tracking} (10 tables): Stores recommended portfolios, calculated whole-share quantities, version histories, and daily portfolio valuations.
     \item \textbf{Domain 6: Broker Integration and Order Simulation} (5 tables): Manages connections to brokerage accounts (such as Zerodha and Groww) and tracks simulated buy and sell orders.
@@ -788,7 +788,7 @@ The Lucid database contains exactly \textbf{68 application tables} (plus 1 migra
 \end{enumerate}
 
 \subsection{Master Entity-Relationship Architecture}
-Figure~\ref{fig:master_er} illustrates the master Entity-Relationship diagram connecting the core application domains across the platform (extended to 68 domain tables in revision \texttt{9c2d4e6f8a1b}):
+Figure~\ref{fig:master_er} illustrates the master Entity-Relationship diagram connecting the core application domains across the platform (extended to 68 domain tables in revision \texttt{d3f7a1b9e2c4}):
 
 \clearpage
 \begin{figure}[p]
@@ -1090,7 +1090,7 @@ Because Lucid connects to public free-tier endpoints rather than dedicated insti
     Fundamental corporate financial statements (quarterly earnings, debt levels, and Return on Equity) are updated on a quarterly reporting cycle following company disclosures to stock exchanges. Similarly, official macroeconomic data from the Reserve Bank of India (RBI) is updated \textbf{bi-monthly} following scheduled Monetary Policy Committee (MPC) meetings, while Ministry of Statistics and Programme Implementation (MoSPI) inflation statistics (CPI) are released monthly with an inherent two-to-three-week reporting lag. Free public endpoints cannot provide continuous real-time macroeconomic updates because the underlying governmental sources publish periodically.
     
     \item \textbf{Cloud AI Network Latency and Free Quota Throttling}: 
-    The Google Gemini 3.8 Flash language model communicates with the backend via HTTPS cloud requests. Under free-tier and standard API developer tiers, each prompt incurs a \textbf{1.5-second to 2.5-second network roundtrip latency}. Additionally, free developer tiers enforce rate limits (such as 15 requests per minute). If multiple users generate portfolios simultaneously, free endpoints risk experiencing temporary HTTP 429 (Too Many Requests) throttling.
+    The Google Gemini 4 Hydrogen language model communicates with the backend via HTTPS cloud requests. Under free-tier and standard API developer tiers, each prompt incurs a \textbf{1.5-second to 2.5-second network roundtrip latency}. Additionally, free developer tiers enforce rate limits (such as 15 requests per minute). If multiple users generate portfolios simultaneously, free endpoints risk experiencing temporary HTTP 429 (Too Many Requests) throttling.
 \end{enumerate}
 
 \paragraph{Why API Delays Do Not Impact Lucid's Investment Premise}
@@ -1128,10 +1128,10 @@ When corporate actions occur, companies may update their ISINs. Lucid's synchron
 \subsubsection{Scale of the Active Investment Universe}
 As verified in PostgreSQL:
 \begin{itemize}
-    \item \textbf{Total Cataloged Listed Equities}: Exactly \textbf{2,639 listed Indian companies} stored in the \texttt{securities} table.
-    \item \textbf{Total Exchange Trading Listings}: Exactly \textbf{2,715 trading listings} in the \texttt{instrument\_listings} table (including dual listings across the NSE and BSE).
-    \item \textbf{Active Recommendation Eligibility}: All 2,639 listed equities are dynamically screened based on investor risk capacity, institutional liquidity thresholds, and price data freshness.
-    \item \textbf{Complete Coverage for Search and Statement Diagnostics}: All 2,639 stocks are instantly searchable in the user interface and fully recognized when users upload monthly Demat CAS statements.
+    \item \textbf{Total Cataloged Listed Equities}: Exactly \textbf{2,637 listed Indian companies} stored in the \texttt{securities} table.
+    \item \textbf{Total Exchange Trading Listings}: Exactly \textbf{2,709 trading listings} in the \texttt{instrument\_listings} table (including dual listings across the NSE and BSE).
+    \item \textbf{Active Recommendation Eligibility}: All 2,637 listed equities are dynamically screened based on investor risk capacity, institutional liquidity thresholds, and price data freshness.
+    \item \textbf{Complete Coverage for Search and Statement Diagnostics}: All 2,637 stocks are instantly searchable in the user interface and fully recognized when users upload monthly Demat CAS statements.
 \end{itemize}
 
 \subsection{Historical Price Data and Statistical Calculations}
@@ -1231,7 +1231,7 @@ By providing only verified, essential numbers, the AI agent can complete its eva
 To understand how Lucid's website communicates with its calculation engine, it helps to use the analogy of a restaurant:
 \begin{itemize}
     \item \textbf{The Customer (The User Interface / Frontend)}: The investor interacts with buttons, forms, and charts displayed in their web browser (built with Next.js and React).
-    \item \textbf{The Kitchen (The Backend Server and Database)}: The backend server runs the 13 AI agents, accesses 2,639 listed Indian companies, and executes mathematical solvers to optimize portfolios.
+    \item \textbf{The Kitchen (The Backend Server and Database)}: The backend server runs the 13 AI agents, accesses 2,637 listed Indian companies, and executes mathematical solvers to optimize portfolios.
     \item \textbf{The Waiter (The API)}: An \textbf{Application Programming Interface (API)} acts as the professional waiter. When the investor clicks ``Generate Portfolio,'' the waiter takes the customer's order to the kitchen, ensures the kitchen prepares it according to the customer's rules, and brings the final dish (the recommended portfolio) back to the table in a clean, organized format.
 \end{itemize}
 
@@ -1255,11 +1255,11 @@ Lucid follows four foundational design principles to ensure fast, secure, and re
 \end{enumerate}
 
 \subsection{Complete API Endpoint Inventory (105 Paths)}
-The Lucid backend provides exactly \textbf{105 unique API paths} (\textbf{113 HTTP operations}) organized across 10 modular routers and functional groups, as detailed in Table~\ref{tab:api_domain_inventory}:
+The Lucid backend provides exactly \textbf{112 unique API paths} (\textbf{120 HTTP operations}) organized across 10 modular routers and functional groups, as detailed in Table~\ref{tab:api_domain_inventory}:
 
 \begin{table}[H]
 \centering
-\caption{Lucid Complete API Endpoint Domain Inventory (105 Unique OpenAPI Paths)}
+\caption{Lucid Complete API Endpoint Domain Inventory (112 Unique OpenAPI Paths)}
 \label{tab:api_domain_inventory}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcl}
@@ -1277,7 +1277,7 @@ The Lucid backend provides exactly \textbf{105 unique API paths} (\textbf{113 HT
 \textbf{9. Investor Notifications} & 5 & \texttt{/api/v1/notifications}, \texttt{/unread-count}, \texttt{/mark-all-read}, \texttt{/<id>/read} \\
 \textbf{10. Health, Stats \& Utility Endpoints} & 5 & \texttt{/}, \texttt{/health}, \texttt{/api/health}, \texttt{/api/db/stats}, \texttt{/api/securities} \\
 \midrule
-\textbf{Total Unique OpenAPI Paths} & \textbf{105} & \textbf{113 HTTP Operations Verified via OpenAPI Specification} \\
+\textbf{Total Unique OpenAPI Paths} & \textbf{105} & \textbf{120 HTTP Operations Verified via OpenAPI Specification} \\
 \bottomrule
 \end{tabular}%
 }
@@ -1407,7 +1407,7 @@ Figures~\ref{fig:api_auth_seq} through \ref{fig:api_diag_seq} display the step-b
 \subsection{Postman Collection and Developer Testing Tools}
 To allow engineers and system auditors to test the API easily, Lucid provides an importable Postman collection located in \texttt{postman/}:
 \begin{itemize}
-    \item \textbf{Collection File (\path{Lucid_API_Collection.json})}: Contains \textbf{96 API requests} organized across 16 folders covering all features.
+    \item \textbf{Collection File (\path{Portfolio_Creation_Application_API_Collection.postman_collection.json})}: Contains \textbf{141 API requests} organized across 18 folders covering all features.
     \item \textbf{Environment File (\path{Lucid_Development_Environment.json})}: Configured with server URLs and test developer credentials.
     \item \textbf{Automated Test Scripts}: When a developer runs the login request, Postman automatically captures the new session token and saves it into the active environment. All subsequent requests use this token automatically, enabling one-click test runs across the entire platform.
 \end{itemize}

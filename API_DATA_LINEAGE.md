@@ -1,6 +1,6 @@
 # Lucid — End-to-End API Data Lineage & Field Transformation Specifications
 
-**Document Version:** 2026.11-v2.0  
+**Document Version:** 2026.12-v2.11  
 **Authoritative Date:** November 8, 2026  
 **Target Codebase:** Lucid Intelligent Investment Platform (`/Users/ankur/Documents/MajorProject/app`)
 
@@ -85,7 +85,7 @@ Instead, Lucid implements a **5-tier progressive data refinement architecture**:
                      │
                      ▼ [Extraction & Normalization]
 [Tier 2: Relational PostgreSQL Storage]
-   Clean, typed tables (62 tables, 565 columns)
+   Clean, typed tables (71 domain tables (+alembic_version = 72 total), 565 columns)
                      │
                      ▼ [Candidate Selection & Slicing]
 [Tier 3: LangGraph Shared State (PortfolioAgentState)]
@@ -102,5 +102,5 @@ Instead, Lucid implements a **5-tier progressive data refinement architecture**:
 
 ### Truncation & Lookback Boundaries
 - **Historical Price Lookback:** Constrained to **35 calendar days** (approx. 25 trading sessions) for liquidity ADTV calculation and **252 trading sessions (1 year)** for covariance optimization.
-- **Candidate Pool Slicing:** Dynamically evaluated across the full **2,639 securities** universe by the Candidate Selector (yielding up to 2,605 eligible liquid stocks), and further distilled to **8–15 top candidates** by the Lead Strategist before optimization.
+- **Candidate Pool Slicing:** Dynamically evaluated across the full **2,637 securities** universe by the Candidate Selector (yielding up to 2,605 eligible liquid stocks), and further distilled to **8–15 top candidates** by the Lead Strategist before optimization.
 - **News Announcements Lookback:** Truncated to the **latest 5 verified announcements** within the past 90 days.

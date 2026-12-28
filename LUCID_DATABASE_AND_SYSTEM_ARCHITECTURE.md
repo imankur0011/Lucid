@@ -18,7 +18,7 @@ Lucid employs a multi-tiered decoupled architecture designed for institutional r
          ├──────────────────────────────────────────────────────┐
          ▼                                                      ▼
 [Agentic Core (LangGraph)]                       [Quantitative Engine (SciPy)]
-  13-Node Graph + Gemini 2.5 Flash                 SLSQP Markowitz Solver + Integer Rounder
+  13-Node Graph + Gemini 4 Hydrogen                 SLSQP Markowitz Solver + Integer Rounder
          │                                                      │
          └──────────────────────────┬───────────────────────────┘
                                     │  (SQLAlchemy 2.0 ORM / Connection Pooling)
@@ -166,5 +166,5 @@ erDiagram
 ```
 
 ---
-*Lucid Database Architecture Specification — Version 2026.11-v2.0*
+*Lucid Database Architecture Specification — Version 2026.12-v2.11*
 

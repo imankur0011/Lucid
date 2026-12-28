@@ -12,7 +12,7 @@ graph TD
     N2 -- "Fail (Infeasible / Risk Mismatch)" --> N13["13. ACID PostgreSQL Persistence<br/><i>Commit Aborted State & Reason</i>"]:::dbNode
     N2 -- "Pass (Feasible)" --> N3["3. Macro Analyst Node<br/><i>RBI Repo, CPI Inflation, G-Sec Yield</i>"]:::llmNode
     
-    subgraph RESEARCH_GANG ["Parallel / Chained Research Specialists"]
+    subgraph RESEARCH_GANG ["Sequential Research Specialists (Top-12 Aligned)"]
         N3 --> N4["4. Market Analyst Node<br/><i>Nifty 50 Trend, 50/200 DMA, Volatility</i>"]:::llmNode
         N4 --> N5["5. Fundamental Analyst Node<br/><i>P/E, ROE, D/E, Factor Scores (Winsorized)</i>"]:::llmNode
         N5 --> N6["6. News & Filings Analyst Node<br/><i>Corporate Disclosures, Material Risks, Sentiment</i>"]:::llmNode
@@ -26,6 +26,8 @@ graph TD
     N8 -- "Rejected / Rework Exhausted" --> N13
     N8 -- "Approved" --> N10["10. Deterministic SLSQP Optimizer<br/><i>SciPy Markowitz Quadratic Utility + Simplex</i>"]:::mathNode
 
+    N10 -- "Infeasible (Retry < 2)" --> N9
+    N10 -- "Rework Exhausted" --> N13
     N10 --> N11{"11. Critic Final Validation<br/><i>Post-Optimizer Allocation Audit</i>"}:::ruleNode
     N11 -- "Constraint Violation" --> N13
     N11 -- "Pass All Invariants" --> N12["12. Fiduciary Moderator Node<br/><i>Two-Level Fiduciary Explanations</i>"]:::llmNode

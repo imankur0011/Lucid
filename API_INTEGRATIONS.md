@@ -1,6 +1,6 @@
 # Lucid — Complete External API Inventory & Provider Specifications
 
-**Document Version:** 2026.11-v2.0  
+**Document Version:** 2026.12-v2.11  
 **Authoritative Date:** November 8, 2026  
 **Target Codebase:** Lucid Intelligent Investment Platform (`/Users/ankur/Documents/MajorProject/app`)
 
@@ -19,7 +19,7 @@
 | **7** | **Yahoo Finance (`yfinance`)** | `info` dictionary (`trailingPE`, `returnOnEquity`, `priceToBook`, `dividendYield`, `beta`) | Python SDK / HTTP GET | None (Public Yahoo Endpoint) | Fundamental valuation ratios, profitability, leverage, market cap | Weekly / On-Demand (Cached in DB 7 days) | Fundamental Analyst Agent (`fundamental_research_tool`), Factor Ranking | **Mandatory** (Financial ratios) |
 | **8** | **Yahoo Finance (India VIX)** | Ticker `^INDIAVIX` via `yfinance` history & fast_info | Python SDK / HTTP GET | None (Public Yahoo Endpoint) | Realized India Volatility Index (Level, Daily Change, Historical Volatility) | On-Demand / Cached in DB 24h | Market Regime Engine (`regime.py`), Macro Analyst Agent | **Mandatory** (Market regime) |
 | **9** | **Yahoo Finance (Nifty 50 Trend)** | Ticker `^NSEI` via `yfinance` history (`period="1y"`) | Python SDK / HTTP GET | None (Public Yahoo Endpoint) | Nifty 50 50-day DMA, 200-day DMA, 20-day return slope | On-Demand / Cached in DB 24h | Market Regime Engine (`regime.py`), Market Analyst Agent | **Mandatory** (Trend classification) |
-| **10** | **Google Gemini API** | `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash` | REST / HTTPS POST via LangChain | `GEMINI_API_KEY` (Bearer Token) | Qualitative fiduciary synthesis, news sentiment analysis, risk critique, natural language extraction | Per portfolio generation run & interactive query | Specialist Agents (Macro, Market, Fundamental, News, Strategist, Critic, Moderator, Copilot) | **Optional with Fallback** (Strict deterministic fallback if key missing) |
+| **10** | **Google Gemini API** | `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen` | REST / HTTPS POST via LangChain | `GEMINI_API_KEY` (Bearer Token) | Qualitative fiduciary synthesis, news sentiment analysis, risk critique, natural language extraction | Per portfolio generation run & interactive query | Specialist Agents (Macro, Market, Fundamental, News, Strategist, Critic, Moderator, Copilot) | **Optional with Fallback** (Strict deterministic fallback if key missing) |
 | **11** | **NSE Corporate Filings Portal** | `https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol={sym}` | HTTPS Portal Links | Browser Session | Live exchange announcements, financial disclosures, shareholding patterns | Real-time on link click | News Analyst Agent (`news_analyst_node`), Stock Why Modal, Investor UI | **Informational** (Audit provenance) |
 | **12** | **BSE Corporate Filings Portal** | `https://www.bseindia.com/stock-share-price/{sym}/{bse_code}/corp-announcements/` | HTTPS Portal Links | Browser Session | Official BSE corporate disclosures and quarterly reports | Real-time on link click | Exchange Registry (`exchange_registry.py`), Stock Why Modal, Investor UI | **Informational** (Audit provenance) |
 | **13** | **Reserve Bank of India (RBI)** | `https://www.rbi.org.in` (Official Monetary Policy Releases) | Database Observation | Public Official Release | RBI Repo Rate (6.50%), CPI Inflation (5.10%), 10Y G-Sec Yield (7.04%), Real GDP (7.20%) | Monthly / Bi-monthly MPC updates | Macro Analyst Agent (`macro_data_tool`), Optimizer Cash Buffer | **Mandatory** (Macro baseline) |
@@ -73,7 +73,7 @@
 
 ### 2.3 Google Gemini Generative AI (`ChatGoogleGenerativeAI`)
 - **Primary Package:** `langchain-google-genai>=2.0.0`
-- **Model:** `gemini-3.8-flash` (Configurable via `LLM_MODEL` in `.env`).
+- **Model:** `gemini-4-hydrogen` (Configurable via `LLM_MODEL` in `.env`).
 - **Endpoint:** `https://generativelanguage.googleapis.com/v1beta/`
 - **Calling Function:** `get_gemini_llm()` in [`backend/agent/nodes.py`](file:///Users/ankur/Documents/MajorProject/app/backend/agent/nodes.py).
 - **Parameters:**

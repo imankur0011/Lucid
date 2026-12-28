@@ -19,8 +19,8 @@ def build_agent_architecture():
     with open(out_file, "w", encoding="utf-8") as f:
         f.write("""# Lucid — Complete Agent Architecture & LangGraph Multi-Agent Specification
 
-**Document Version:** 2026.11-v2.0  
-**Authoritative Date:** 2026-11-08  
+**Document Version:** 2026.12-v2.11  
+**Authoritative Date:** 2026-12-28  
 **Target Audience:** AI/ML Engineers, Quantitative Strategists, Software Architects, Security & Fiduciary Auditors  
 **Scope:** Architectural specification, graph topology, state schema, and node execution mechanics of the Lucid Multi-Agent Portfolio Reasoning System.
 
@@ -247,7 +247,7 @@ The workflow state is defined as a typed dictionary in `backend/agent/state.py`.
                 "input": "investment_horizon_months, market_regime, user_prompt",
                 "data_sources": "PostgreSQL economic_indicators and economic_observations tables, macro_data_tool",
                 "processing": "Extracts repo rate, inflation metrics, GDP trends, and constructs a structured macroeconomic summary with sector outlooks.",
-                "llm": "Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: MacroAnalystOutput. Fallback: Rule-based macro heuristics.",
+                "llm": "Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: MacroAnalystOutput. Fallback: Rule-based macro heuristics.",
                 "output": "macro_output: { outlook: str, favored_sectors: List[str], disfavored_sectors: List[str], rbi_stance: str }",
                 "next": "market_analyst_node",
                 "failure": "If Gemini API times out or fails, applies deterministic default macro posture (Neutral/Long-term Growth).",
@@ -263,7 +263,7 @@ The workflow state is defined as a typed dictionary in `backend/agent/state.py`.
                 "input": "eligible_candidates, market_regime, macro_output",
                 "data_sources": "PostgreSQL market_prices table, regime detector (regime.py), market_technical_tool",
                 "processing": "Analyzes market regime (e.g. BULL_TREND vs HIGH_VOLATILITY), 50-day/200-day moving averages, and technical market breadth.",
-                "llm": "Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: MarketAnalystOutput. Fallback: Factor-based technical heuristics.",
+                "llm": "Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: MarketAnalystOutput. Fallback: Factor-based technical heuristics.",
                 "output": "market_output: { regime: str, volatility_assessment: str, beta_preference: str, technical_signals: Dict }",
                 "next": "fundamental_analyst_node",
                 "failure": "Falls back to deterministic VIX threshold rules if LLM invocation fails.",
@@ -279,7 +279,7 @@ The workflow state is defined as a typed dictionary in `backend/agent/state.py`.
                 "input": "eligible_candidates, macro_output, market_output",
                 "data_sources": "PostgreSQL fundamental_metrics, metric_definitions tables, fundamental_research_tool",
                 "processing": "Ranks candidates by quality and value metrics, distinguishes financial institutions (NPA/CASA) from industrials (ROCE/Debt-to-Equity).",
-                "llm": "Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: FundamentalAnalystOutput. Fallback: Deterministic ROCE/ROE ranking.",
+                "llm": "Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: FundamentalAnalystOutput. Fallback: Deterministic ROCE/ROE ranking.",
                 "output": "fundamental_output: { top_candidates: List[Dict], company_assessments: Dict[str, CompanyFundamentalAssessment] }",
                 "next": "news_analyst_node",
                 "failure": "Falls back to quantitative Winsorized Z-score ranking if LLM fails.",
@@ -295,7 +295,7 @@ The workflow state is defined as a typed dictionary in `backend/agent/state.py`.
                 "input": "eligible_candidates, fundamental_output",
                 "data_sources": "PostgreSQL market_news_articles, news_article_securities tables, news_filings_audit_tool",
                 "processing": "Evaluates corporate disclosures, identifies promoter pledging changes, SEBI inquiries, or adverse auditor qualifications.",
-                "llm": "Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: NewsAnalystOutput. Fallback: Disclosure keyword classifier.",
+                "llm": "Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: NewsAnalystOutput. Fallback: Disclosure keyword classifier.",
                 "output": "news_output: { corporate_actions: Dict, governance_flags: List[str], sentiment_scores: Dict[str, float] }",
                 "next": "analyst_node (Lead Strategist)",
                 "failure": "If news feed is unavailable, marks governance status as 'UNVERIFIED_NEUTRAL' without halting workflow.",
@@ -311,7 +311,7 @@ The workflow state is defined as a typed dictionary in `backend/agent/state.py`.
                 "input": "macro_output, market_output, fundamental_output, news_output, user_profile, policy_constraints",
                 "data_sources": "Prior specialist agent outputs in PortfolioAgentState",
                 "processing": "Assigns securities into portfolio roles (CORE, GROWTH, DEFENSIVE, DIVERSIFICATION), proposes target weights respecting constraints.",
-                "llm": "Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: StrategistOutput.",
+                "llm": "Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: StrategistOutput.",
                 "output": "strategist_output: { proposed_portfolio: List[PortfolioCandidate], investment_thesis: str, cash_buffer_target: float }",
                 "next": "critic_node (Independent Risk Critic)",
                 "failure": "Falls back to quantitative benchmark-tilted portfolio proposal if LLM fails.",
@@ -327,7 +327,7 @@ The workflow state is defined as a typed dictionary in `backend/agent/state.py`.
                 "input": "strategist_output, user_profile, policy_constraints, eligible_candidates",
                 "data_sources": "PortfolioAgentState, policy constraints engine (policy.py), critic_fiduciary_audit_tool",
                 "processing": "Evaluates single-stock caps (e.g. 20%), sector limits (e.g. 30%), liquidity thresholds, and suitability alignment.",
-                "llm": "Model: gemini-3.8-flash, Temperature: 0.1, Structured Output: CriticOutput. Fallback: Deterministic constraint auditor.",
+                "llm": "Model: gemini-4-hydrogen, Temperature: 0.1, Structured Output: CriticOutput. Fallback: Deterministic constraint auditor.",
                 "output": "critic_output: { verdict: CriticVerdictStatus, approved: bool, objections: List[CriticObjection], rework_instructions: List[str] }",
                 "next": "Conditional Edge: optimizer (if APPROVED), strategist_rework (if REWORK), persistence (if BLOCKED)",
                 "failure": "Fail-closed invariant: Missing or unparseable critic output NEVER counts as approval; defaults to REWORK_REQUIRED.",
@@ -343,7 +343,7 @@ The workflow state is defined as a typed dictionary in `backend/agent/state.py`.
                 "input": "critic_output, strategist_output, rework_count, eligible_candidates",
                 "data_sources": "PortfolioAgentState, rework_instructions, objection list",
                 "processing": "Increments rework_count, removes flagged tickers, substitutes alternative candidates from eligible pool.",
-                "llm": "Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: StrategistOutput.",
+                "llm": "Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: StrategistOutput.",
                 "output": "strategist_output: updated proposal, rework_count: rework_count + 1",
                 "next": "critic_node (Re-audit by Risk Critic)",
                 "failure": "If rework_count >= max_rework_count (2), routes directly to persistence_node with status BLOCKED.",
@@ -391,7 +391,7 @@ The workflow state is defined as a typed dictionary in `backend/agent/state.py`.
                 "input": "allocations, fundamental_output, market_output, macro_output, news_output",
                 "data_sources": "PortfolioAgentState, evidence_registry",
                 "processing": "Constructs Level 1 executive summary and Level 2 deep factor rationales for each recommended security.",
-                "llm": "Model: gemini-3.8-flash, Temperature: 0.2, Structured Output: ModeratorOutput.",
+                "llm": "Model: gemini-4-hydrogen, Temperature: 0.2, Structured Output: ModeratorOutput.",
                 "output": "explanations: List[Dict], evidence_items: List[Dict], final_recommendation: Dict",
                 "next": "persistence_node",
                 "failure": "Falls back to pre-indexed company theses (COMPANY_THESES) if LLM generation fails.",
@@ -490,7 +490,7 @@ flowchart TD
 ## 7. Agentic Reasoning Trace & Audit Persistence
 
 Lucid records the complete cognitive trajectory of the multi-agent system into PostgreSQL:
-1. **`agent_execution_runs`:** Records execution timestamp, duration, token usage, LLM model version (`gemini-3.8-flash`), input payload, structured output JSON, and error logs for every node invocation.
+1. **`agent_execution_runs`:** Records execution timestamp, duration, token usage, LLM model version (`gemini-4-hydrogen`), input payload, structured output JSON, and error logs for every node invocation.
 2. **`evidence_items`:** Persists empirical financial facts (e.g., ROCE = 52.4%, Debt-to-Equity = 0.0) with direct URLs to official BSE/NSE disclosures.
 3. **`recommendation_explanations`:** Stores Level 1 and Level 2 justifications linked to specific portfolio versions.
 

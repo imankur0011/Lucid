@@ -1,7 +1,7 @@
 # Lucid — System Architecture Documentation
 
-**Document Version:** 2026.11-v2.0  
-**Authoritative Date:** 2026-11-08  
+**Document Version:** 2026.12-v2.11  
+**Authoritative Date:** 2026-12-28  
 **Scope:** Authoritative 8-Layer Architectural Blueprint of **Lucid**, an intelligent investment portfolio creation, monitoring, and rebalancing platform for Indian retail equities listed on the National Stock Exchange (NSE) and Bombay Stock Exchange (BSE).
 
 ---
@@ -21,7 +21,7 @@ graph TD
     classDef l7 fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#0F172A;
     classDef l8 fill:#FEF2F2,stroke:#EF4444,stroke-width:2px,color:#991B1B;
 
-    subgraph L1 ["Layer 1: Client Presentation Layer (Next.js 16.4.2 React UI)"]
+    subgraph L1 ["Layer 1: Client Presentation Layer (Next.js 16.4.6 React UI)"]
         UI_Dash["Investor Dashboard & NAV View"]:::l1
         UI_Gen["Portfolio Wizard & Risk Profiler"]:::l1
         UI_Mon["Continuous Monitoring & Drift Radar"]:::l1
@@ -30,7 +30,7 @@ graph TD
         UI_Chat["Copilot Chat & Fiduciary Stock-Why"]:::l1
     end
 
-    subgraph L2 ["Layer 2: API Gateway & Middleware Layer (FastAPI 0.115)"]
+    subgraph L2 ["Layer 2: API Gateway & Middleware Layer (FastAPI 0.143.3)"]
         API_GW["FastAPI Core Application (backend/main.py)"]:::l2
         API_Auth["JWT Authentication & RBAC (backend/auth/)"]:::l2
         API_Rate["In-Memory Sliding-Window Rate Limiter"]:::l2
@@ -82,8 +82,8 @@ graph TD
 
     subgraph L7 ["Layer 7: Data Access & Persistence Layer (PostgreSQL 16 Master)"]
         DB_Engine["SQLAlchemy 2.0 ORM & Connection Pooling"]:::l7
-        DB_Master[("PostgreSQL 16 Database (majorproject)<br/>62 Domain Tables + alembic_version")]:::l7
-        DB_Sec["Security Master (2,639 Securities, 2,715 Listings)"]:::l7
+        DB_Master[("PostgreSQL 16 Database (portfolio_dev)<br/>71 Domain Tables + alembic_version")]:::l7
+        DB_Sec["Security Master (2,637 Securities, 2,709 Listings)"]:::l7
         DB_Port["Portfolio Store (Versions, Decisions, Trades)"]:::l7
         DB_Audit["Telemetry & System Audit Logs"]:::l7
     end
@@ -94,7 +94,7 @@ graph TD
         EXT_YF["Yahoo Finance API (yfinance Live Quotes & History)"]:::l8
         EXT_RBI["Reserve Bank of India Bulletins (Policy Repo Rate)"]:::l8
         EXT_News["NewsAPI & RSS Financial News Feeds"]:::l8
-        EXT_LLM["Google Gemini API (gemini-3.8-flash / Local Fallback)"]:::l8
+        EXT_LLM["Google Gemini API (gemini-4-hydrogen / Local Fallback)"]:::l8
     end
 
     L1 <--> L2
@@ -117,7 +117,7 @@ graph TD
 ## Detailed Architectural Breakdown by Layer
 
 ### Layer 1: Client Presentation Layer
-- **Framework**: Next.js 16.4.2 using React 19.3.0 and TypeScript 5.
+- **Framework**: Next.js 16.4.6 using React 19.3.0 and TypeScript 5.
 - **Styling**: Tailwind CSS v4 with accessible, high-contrast financial palettes.
 - **Key Modules**:
   - `Investor Dashboard`: High-level asset allocation, sector weights, and comparative benchmark performance against NIFTY 50.
@@ -130,8 +130,8 @@ graph TD
 ---
 
 ### Layer 2: API Gateway & Middleware Layer
-- **Gateway**: FastAPI 0.115+ running on Uvicorn ASGI server.
-- **Routing**: 9 modular REST routers aggregating 82 unique API paths across 88 distinct HTTP operations under the `/api/v1` namespace.
+- **Gateway**: FastAPI 0.143.3+ running on Uvicorn ASGI server.
+- **Routing**: 10 modular REST routers aggregating 112 unique API paths across 120 distinct HTTP operations under the `/api/v1` namespace.
 - **Middleware Infrastructure**:
   - `In-Memory Sliding-Window Rate Limiter`: Implements client IP-scoped rate limiting via `collections.deque` timestamps, returning HTTP 429 upon threshold breach.
   - `JWT Bearer Authentication`: Cryptographically signed JSON Web Tokens (HS256) enforcing user data isolation and session tracking.
@@ -187,13 +187,13 @@ graph TD
 - **Notification Service**: Manages in-app unread alert queues and persists audit notifications.
 - **Demat Diagnosis Service**: Calculates portfolio diversification metrics (HHI concentration index) and generates integer rebalancing previews.
 - **Fiduciary Stock-Why Service**: Produces grounded investment rationales with verified source citations.
-- **Security Master Sync Service**: Synchronizes the 2,639 listed equity universe from official NSE and BSE repositories.
+- **Security Master Sync Service**: Synchronizes the 2,637 listed equity universe from official NSE and BSE repositories.
 
 ---
 
 ### Layer 7: Data Access & Persistence Layer (PostgreSQL 16)
 - **Database Engine**: PostgreSQL 16+ via SQLAlchemy 2.0 ORM with connection pooling.
-- **Schema Scale**: 62 relational application tables across 8 functional domains:
+- **Schema Scale**: 71 domain application tables (+alembic_version = 72) across 8 functional domains:
   1. User & Authentication (7 tables)
   2. Investor & Goals (5 tables)
   3. Security Master (9 tables)
@@ -211,7 +211,7 @@ graph TD
 - **BSE Corporate Directory**: ISIN resolution and corporate action split mappings.
 - **Yahoo Finance API (`yfinance`)**: Adjusted close prices, volume, intraday quotes, and 3-year historical series.
 - **Reserve Bank of India Bulletins**: Monetary policy repo rates, CPI inflation figures, and macro baselines.
-- **Google Gemini API (`gemini-3.8-flash`)**: Cloud-based qualitative multi-agent reasoning, with automatic deterministic fallback to local dynamic reasoning when offline.
+- **Google Gemini API (`gemini-4-hydrogen`)**: Cloud-based qualitative multi-agent reasoning, with automatic deterministic fallback to local dynamic reasoning when offline.
 - **NewsAPI & RSS Feeds**: Corporate announcements, financial news sentiment, and filings.
 
 ---

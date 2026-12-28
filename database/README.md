@@ -2,13 +2,13 @@
 
 **Authoritative Database Version:** PostgreSQL 16+  
 **Target Codebase:** `/backend/models/` and `/backend/database/`  
-**Relational Scale:** 62 Tables, 565 Columns, 102 Foreign Keys across 8 Functional Domains  
+**Relational Scale:** 71 Domain Tables (+alembic_version = 72), 742 Columns, 99 Foreign Keys across 8 Functional Domains  
 
 ---
 
 ## 1. Overview & Architectural Role
 
-PostgreSQL is the **exclusive relational source of truth** for Lucid. All application state—including user identity, SEBI investor risk questionnaires, the full NSE/BSE security master (2,639 securities), historical market prices, LangGraph multi-agent execution telemetry, portfolio versions, integer share allocations, and audit logs—is strictly persisted here.
+PostgreSQL is the **exclusive relational source of truth** for Lucid. All application state—including user identity, SEBI investor risk questionnaires, the full NSE/BSE security master (2,637 securities), historical market prices, LangGraph multi-agent execution telemetry, portfolio versions, integer share allocations, and audit logs—is strictly persisted here.
 
 > [!NOTE]
 > PostgreSQL 16 is the **exclusive database** for Lucid. Unsupported legacy graph or cache databases (such as Neo4j or Redis) have been completely removed from active runtime configuration and dependencies. A standard PostgreSQL 16 instance is all that is required to run Lucid.
@@ -59,20 +59,20 @@ Run the automated SQL script or execute via `psql`:
 psql -U postgres -f database/create_database.sql
 
 # Method B: Direct terminal commands
-createdb majorproject
+createdb portfolio_dev
 # Or inside psql:
-# CREATE DATABASE majorproject;
+# CREATE DATABASE portfolio_dev;
 ```
 
 ### Step 3.2: Run Alembic Database Migrations
-Lucid manages its 62 relational tables using Alembic:
+Lucid manages its 71 domain relational tables (+alembic_version = 72 total) using Alembic:
 
 ```bash
 cd backend
 source .venv/bin/activate
 alembic upgrade head
 ```
-*Expected Output:* Applies migrations up to head, creating all 62 relational tables.
+*Expected Output:* Applies migrations up to head, creating all 71 domain relational tables (+alembic_version = 72 total).
 
 ---
 
@@ -98,7 +98,7 @@ python database/seed_reference_data.py
 Open the `psql` shell to verify your database state:
 
 ```bash
-psql -U postgres -d majorproject
+psql -U postgres -d portfolio_dev
 ```
 
 Execute the following verification query:
@@ -115,7 +115,7 @@ SELECT
 ### Expected Output:
 | total_tables | total_companies | total_securities | total_listings | total_risk_questions |
 |---|---|---|---|---|
-| **62** | **2,639** | **2,639** | **2,715** | **10** |
+| **62** | **2,637** | **2,637** | **2,715** | **10** |
 
 ---
 
@@ -135,7 +135,7 @@ The backup is saved to `database/backups/lucid_dev_backup_<timestamp>.sql.gz`.
 
 ### 6.3 Safe Database Reset (Development Only)
 > [!CAUTION]
-> This drops all tables in the `majorproject` database. Run only in local development.
+> This drops all tables in the `portfolio_dev` database. Run only in local development.
 
 ```bash
 cd backend

@@ -19,7 +19,7 @@
 | & Nifty 50 Index     | yfinance (^NSEI)         | 50-day & 200-day SMA  | classification      | volatility default   |
 +----------------------+--------------------------+-----------------------+---------------------+----------------------+
 | Google Gemini        | google-genai SDK         | Multi-agent research, | Qualitative agent   | Deterministic rule-  |
-| (Gemini 2.5 Flash)   | HTTP/gRPC API            | NLP profile extraction| synthesis, why-this-| based heuristic      |
+| (Gemini 4 Hydrogen)   | HTTP/gRPC API            | NLP profile extraction| synthesis, why-this-| based heuristic      |
 |                      |                          | explanations          | stock generator     | factor scoring       |
 +----------------------+--------------------------+-----------------------+---------------------+----------------------+
 | Federal Reserve FRED | FRED API                 | India 10Y Yield,      | Global macro &      | Domestic RBI baseline|
@@ -93,5 +93,5 @@
 | `POST` | `/api/v1/notifications/{id}/read` | Marks a specific notification as acknowledged/read. | None | `SuccessMessageResponse` | Bearer |
 
 ---
-*Lucid API Inventory Specification — Version 2026.11-v2.0*
+*Lucid API Inventory Specification — Version 2026.12-v2.11*
 

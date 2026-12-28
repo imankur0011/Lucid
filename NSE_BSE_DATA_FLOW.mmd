@@ -1,0 +1,44 @@
+flowchart TD
+    classDef ext fill:#FEF2F2,stroke:#EF4444,stroke-width:2px,color:#991B1B;
+    classDef svc fill:#EFF6FF,stroke:#3B82F6,stroke-width:1.5px,color:#1E3A8A;
+    classDef db fill:#ECFDF5,stroke:#10B981,stroke-width:2px,color:#065F46;
+    classDef gate fill:#FFFBEB,stroke:#F59E0B,stroke-width:1.5px,color:#78350F;
+
+    subgraph SRC ["1. Official Exchanges & Public Market Feeds"]
+        NSE["NSE Official EQUITY_L.csv<br/>& Sectoral Indices CSVs"]:::ext
+        BSE["BSE Corporate Filings<br/>& Dual-Listing Directory"]:::ext
+        YF["Yahoo Finance (yfinance)<br/>OHLCV + Sector & Ratios"]:::ext
+        TRI["NSE Indices (niftyindices.com)<br/>Nifty 50/500/Mid150/Small250 TRI"]:::ext
+        RSS["Financial RSS Feeds (5/5)<br/>& RBI Macro Indicators"]:::ext
+    end
+
+    subgraph ING ["2. Ingestion, Identity Resolution & Enrichment"]
+        SYNC["exchange_universe_sync.py<br/>ISIN Deduplication & Security Master"]:::svc
+        PRICE["market_price_scheduler.py<br/>Hourly / EOD OHLCV Upserts"]:::svc
+        FUND["sync_fundamentals.py<br/>Sector Taxonomy + Ratio Backfill"]:::svc
+        NEWS["news_risk_monitor.py<br/>Savepoint Dedup + Governance Flags"]:::svc
+    end
+
+    subgraph VAL ["3. Data Quality & Integrity Gates"]
+        Q1["OHLCV Bounds Check<br/>(High>=Low, Close>0, Non-Future)"]:::gate
+        Q2["Freshness Stamp<br/>Latest Trading Close: 2026-12-24"]:::gate
+    end
+
+    subgraph DB ["4. PostgreSQL 16 (portfolio_dev — 71 Domain Tables + alembic_version)"]
+        T_SEC[("companies (2,637) · securities (2,637)<br/>2,594 Named Sectors (98.4%) · 43 General")]:::db
+        T_LST[("instrument_listings (2,709)<br/>NSE Active: 2,603 · BSE Active: 72 · Susp: 34")]:::db
+        T_PX[("market_prices (236,575 rows)<br/>2021-05-20 to 2026-12-24")]:::db
+        T_FM[("fundamental_metrics (34,871 rows)<br/>2,601 Securities (100% Fresh NSE)")]:::db
+        T_BM[("benchmark_index_observations (7 series)<br/>economic_observations (1,798) · news (9)")]:::db
+    end
+
+    NSE --> SYNC
+    BSE --> SYNC
+    SYNC --> T_SEC
+    SYNC --> T_LST
+
+    YF --> PRICE --> Q1 --> Q2 --> T_PX
+    YF --> FUND --> T_FM
+    NSE --> FUND
+    TRI --> T_BM
+    RSS --> NEWS --> T_BM

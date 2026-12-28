@@ -3,7 +3,7 @@
 **Document Version:** 2026.11-v2.5  
 **Date:** November 30, 2026  
 **Module Scope:** Rolling 5-Year Historical Portfolio Backtesting, Whole-Share Execution Simulation, Official Nifty 50 TRI & Nifty 500 TRI Comparison, Effective-Dated SEBI/Exchange/DP Transaction Costs, PDF/CSV Reporting  
-**Migration Head:** `b1d4e8f2a9c3` (`extend historical cost and dp schedules`, extending `9c2d4e6f8a1b`)
+**Migration Head:** `b1d4e8f2a9c3` (`extend historical cost and dp schedules`, extending `d3f7a1b9e2c4`)
 
 ---
 
@@ -40,7 +40,7 @@ In strict compliance with Lucid's architecture principles (no Redis, Celery, Neo
 | Layer | File Path | Role |
 |---|---|---|
 | **DB Models** | [`backend/models/backtest.py`](file:///Users/ankur/Documents/MajorProject/app/backend/models/backtest.py) | 7 PostgreSQL models (`BenchmarkIndexObservation`, `SecurityCorporateAction`, `BacktestRun`, `BacktestEquityPoint`, `BacktestTrade`, `BacktestStockContribution`, `HistoricalFeeSchedule`) |
-| **Migrations** | [`9c2d4e6f8a1b`](file:///Users/ankur/Documents/MajorProject/app/backend/alembic/versions/9c2d4e6f8a1b_add_portfolio_backtesting_tables.py), [`b1d4e8f2a9c3`](file:///Users/ankur/Documents/MajorProject/app/backend/alembic/versions/b1d4e8f2a9c3_extend_historical_cost_and_dp_schedules.py) | Backtesting tables + `historical_fee_schedules` GiST non-overlap constraint (`45` seeded schedules) & extended DP/IPFT/BSE columns |
+| **Migrations** | [`d3f7a1b9e2c4`](file:///Users/ankur/Documents/MajorProject/app/backend/alembic/versions/d3f7a1b9e2c4_add_portfolio_backtesting_tables.py), [`b1d4e8f2a9c3`](file:///Users/ankur/Documents/MajorProject/app/backend/alembic/versions/b1d4e8f2a9c3_extend_historical_cost_and_dp_schedules.py) | Backtesting tables + `historical_fee_schedules` GiST non-overlap constraint (`45` seeded schedules) & extended DP/IPFT/BSE columns |
 | **Config & Rate Limit** | [`backend/config.py`](file:///Users/ankur/Documents/MajorProject/app/backend/config.py), [`backend/middleware/rate_limit.py`](file:///Users/ankur/Documents/MajorProject/app/backend/middleware/rate_limit.py) | Module flags (`enable_backtesting_module`, `enable_public_backtest_sharing=False`, `backtest_max_years=5`) and `POST /api/v1/backtests` rate limit (`15/60s`) |
 | **Cost Engine** | [`backend/portfolio_engine/transaction_costs.py`](file:///Users/ankur/Documents/MajorProject/app/backend/portfolio_engine/transaction_costs.py) | Effective-dated SEBI pre/post Oct 1, 2024 statutory lookup (`as_of`), `slippage_bps`, `build_custom_broker_profile` |
 | **Historical Data** | [`backend/market_data/historical_data_service.py`](file:///Users/ankur/Documents/MajorProject/app/backend/market_data/historical_data_service.py) | IST rolling 5Y validation, ISIN/exchange resolver, official `niftyindices.com` TRI fetcher, `yfinance` OHLCV + corporate actions sync |

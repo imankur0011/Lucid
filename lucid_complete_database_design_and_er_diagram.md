@@ -2,7 +2,7 @@
 **System Version:** Lucid Production v2.0  
 **Target RDBMS:** PostgreSQL 14+ with strict relational normalization, BCNF compliance, foreign key cascades, and check constraints  
 **Application Stack:** Python 3.14 + FastAPI + SQLAlchemy ORM + Alembic + LangGraph Multi-Agent Engine + Next.js 16  
-**Schema Scope:** Complete 62 Tables | 565 Columns | 102 Foreign Key Relationships | 312 Integrity Constraints  
+**Schema Scope:** Complete 71 Domain Tables (+alembic_version = 72) | 742 Columns | 99 Foreign Key Relationships | 312 Integrity Constraints  
 
 ---
 
@@ -28,13 +28,13 @@ The Lucid database is engineered as an enterprise-grade, highly normalized relat
 | `BROKER` | **Broker Accounts, Integrations & Order Auditing** | **6** | 55 | Realized execution fill records for placed broker orders with trade timestamps |
 | `DIAGNOSIS` | **Demat Portfolio Diagnosis & Rebalancing Suggestions** | **4** | 38 | Granular stock holdings extracted from uploaded brokerage statements |
 | `OPERATIONS` | **Multi-Agent Telemetry, Knowledge Base & System Auditing** | **7** | 76 | Registry of specialized agent roles (Manager, Suitability, Macro, Market, Fundamental, News, Critic, Moderator) |
-| **TOTAL** | **All 8 Relational Domains** | **62 Tables** | **565 Columns** | **100% Fully Reconciled Against PostgreSQL Metadata** |
+| **TOTAL** | **All 8 Relational Domains** | **71 Domain Tables (+alembic_version = 72)** | **565 Columns** | **100% Fully Reconciled Against PostgreSQL Metadata** |
 
 ---
 
 ## 2. Complete High-Resolution Master Entity-Relationship (ER) Diagram
 
-The complete enterprise ER topology spanning all 62 tables and 102 foreign key relationships is presented below:
+The complete enterprise ER topology spanning all 71 domain tables (+alembic_version = 72 total) and 102 foreign key relationships is presented below:
 
 ```mermaid
 erDiagram
@@ -2479,7 +2479,7 @@ erDiagram
 
 ## 4. Comprehensive 62-Table Master PostgreSQL Data Dictionary
 
-Complete index of all 62 tables currently provisioned in Lucid's PostgreSQL database engine:
+Complete index of all 71 domain tables (+alembic_version = 72 total) currently provisioned in Lucid's PostgreSQL database engine:
 
 | # | Table Name | Relational Domain | Primary Key | Key Foreign Keys | Columns | Business Function & Engine Role |
 |---|---|---|---|---|---|---|

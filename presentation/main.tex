@@ -161,7 +161,7 @@
           \textbf{\color{LucidMuted}Under Guidance Of:} & \textbf{\color{LucidNavy}Dr.~Biju R Mohan} \\
           \textbf{\color{LucidMuted}Department:} & Department of Information Technology \\
           \textbf{\color{LucidMuted}Institution:} & National Institute of Technology Karnataka, Surathkal \\
-          \textbf{\color{LucidMuted}Project Status:} & Release-Hardened Platform (Local Demo \& Academic Ready, Dec 2026) \\
+          \textbf{\color{LucidMuted}Project Status:} & Release-Hardened Platform (Local Demo \& Academic Ready, 28 Dec 2026) \\
         \end{tabularx}
       \end{tcolorbox}
     \end{column}
@@ -309,7 +309,7 @@
 \begin{frame}[t]{Core Flow 1: Clean Home Page, Explicit Login \& Onboarding}{Simple \& Safe Starting Experience}
   \begin{columns}[c]
     \begin{column}{0.48\textwidth}
-      \uishot[Clean home page with just one Create Account button, one Log In button, and an optional Demo preview.]{0.98\linewidth}{0.53\textheight}{ui_landing.png}
+      \uishot[Redesigned home page with Create Account, Log In, and Try as Demo Investor plus realistic allocation preview.]{0.98\linewidth}{0.53\textheight}{ui_landing.png}
     \end{column}
     \begin{column}{0.48\textwidth}
       \uishot[Clear Sign Up / Log In screen protecting each user's saved portfolios and personal goals.]{0.98\linewidth}{0.53\textheight}{ui_auth_login.png}
@@ -328,10 +328,10 @@
 \begin{frame}[t]{Core Flow 2: My Portfolio, Whole Shares \& Switching Versions}{Actionable Order Basket}
   \begin{columns}[T]
     \begin{column}{0.57\textwidth}
-      \uishot[Exact whole-share shopping list (e.g., ITC 10 shares, NESTLEIND 9 shares), sector exposure bars, and Cash Reserve.]{0.98\linewidth}{0.64\textheight}{ui_portfolio_shares.png}
+      \uishot[Portfolio Command Center with whole-share allocations, sector cap bars, live regime badge (BULL / VIX 12.7), and EOD freshness badge (2026-12-24).]{0.98\linewidth}{0.64\textheight}{ui_portfolio_shares.png}
     \end{column}
     \begin{column}{0.40\textwidth}
-      \uishot[Portfolio switcher (9 saved portfolios) \& Version selector (Version \#134 down to v\#1) right in the dashboard header.]{0.98\linewidth}{0.24\textheight}{ui_portfolio_header.png}
+      \uishot[Portfolio Command Center header showing BULL / VIX 12.7, Rs.\,3,50,000 capital, and 40\% sector cap bars.]{0.98\linewidth}{0.24\textheight}{ui_portfolio_header.png}
       \vspace{1mm}
       \begin{accentcard}[LucidNavy]{Key Things Users Can Do Here}
         \begin{itemize}\scriptsize
@@ -507,7 +507,7 @@
 \begin{frame}[t]{Differentiator 4: Market Mood \& Historical Crisis Replay}{Understanding Risk Through Real Past Crashes}
   \begin{columns}[T]
     \begin{column}{0.59\textwidth}
-      \uishot[Current market mood (Bull Market, India VIX 14.4) paired with 5 real Indian crash simulations on your actual basket.]{0.98\linewidth}{0.66\textheight}{ui_crisis_replay.jpg}
+      \uishot[Redesigned Stress Tests \& AI tab with Ask Lucid AI copilot bar and preset macro shock cards (-20\% Market Crash, -15\% IT Shock).]{0.98\linewidth}{0.66\textheight}{ui_crisis_replay.jpg}
     \end{column}
     \begin{column}{0.39\textwidth}
       \begin{accentcard}[LucidEmerald]{1. Today's Market Mood Check}
@@ -584,7 +584,7 @@
       \end{accentcard}
     \end{column}
     \begin{column}{0.58\textwidth}
-      \uishot[5-Year Growth: Lucid Rs. 3,46,858 (+246.86\%) compared side-by-side against Nifty 50 TRI and Nifty 500 TRI.]{0.98\linewidth}{0.27\textheight}{ui_bt_hero_growth.jpg}
+      \uishot[Backtest result (Mode A, 10 stocks, 2023-05-09 to 2026-12-09): Rs. 3,50,000 grows to Rs. 5,95,662 (+70.19\%) vs.\ Nifty 50 TRI (Rs. 5,19,608) \& Nifty 500 TRI (Rs. 5,71,819).]{0.98\linewidth}{0.27\textheight}{ui_bt_hero_growth.jpg}
       \vspace{1mm}
       \uishot[1Y Zoom View: Clearly highlights the -10.18\% pullback period so investors see both good years and tough years honestly.]{0.98\linewidth}{0.27\textheight}{ui_bt_1y_zoom.jpg}
     \end{column}
@@ -597,7 +597,7 @@
 \begin{frame}[t]{Backtest Analytics: Risk Ratios, Dips \& Calendar Heatmap}{Looking Beyond Just Total Profit}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \uishot[Side-by-side comparison table across return, volatility, worst drop, and risk-adjusted ratios against both Nifty indices.]{0.98\linewidth}{0.35\textheight}{ui_bt_metrics_table.png}
+      \uishot[Normalized equity growth curve, summary KPIs (CAGR +15.98\%, Max DD -18.97\%, Volatility 13.64\%, Sharpe 0.66), and benchmark comparison table.]{0.98\linewidth}{0.35\textheight}{ui_bt_metrics_table.png}
       \vspace{1mm}
       \begin{accentcard}[LucidNavy]{What Those Comparison Numbers Tell You}
         \begin{itemize}\scriptsize
@@ -700,7 +700,7 @@
       \vspace{1mm}
       \begin{accentcard}[LucidEmerald]{Verified Engineering \& Quality Checks}
         \begin{itemize}\scriptsize
-          \item \textbf{Automated Testing:} \textbf{278 backend tests} and \textbf{37 end-to-end browser tests} pass on clean isolated test databases (including portfolio/version switching, dynamic scenarios, live news radar, and CSV broker imports).
+          \item \textbf{Automated Testing:} \textbf{362 backend tests} and \textbf{44 end-to-end browser tests} (406 total) pass on clean isolated test databases (including portfolio/version switching, dynamic scenarios, live news radar, and CSV broker imports).
           \item \textbf{Code \& Build Safety:} Zero TypeScript errors, zero ESLint errors, clean production build, and zero known frontend package vulnerabilities.
           \item \textbf{Live Data Honesty:} Never hides missing dates or fakes live broker execution—all market data gaps and simulated fees are clearly disclosed.
         \end{itemize}

@@ -8,7 +8,7 @@ graph TD
     classDef l7 fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#0F172A;
     classDef l8 fill:#FEF2F2,stroke:#EF4444,stroke-width:2px,color:#991B1B;
 
-    subgraph L1 ["Layer 1: Client Presentation Layer (Next.js 16.4.2 & React 19.3.0 UI)"]
+    subgraph L1 ["Layer 1: Client Presentation Layer (Next.js 16.4.6 & React 19.3.0 UI)"]
         direction LR
         UI_Port["<div style='width: 175px;'><b>My Portfolio</b><br/>HoldingsView.tsx<br/>Live NAV &amp; Drift Radar</div>"]:::l1
         UI_Gen["<div style='width: 175px;'><b>Portfolio Generator</b><br/>PortfolioGenerator.tsx<br/>Risk Questionnaire</div>"]:::l1
@@ -18,7 +18,7 @@ graph TD
         UI_Reb["<div style='width: 175px;'><b>Rebalance Preview</b><br/>RebalancePreviewModal<br/>Taxes, STT &amp; Lot Orders</div>"]:::l1
     end
 
-    subgraph L2 ["Layer 2: API Gateway & Security Layer (FastAPI 0.115 Backend)"]
+    subgraph L2 ["Layer 2: API Gateway & Security Layer (FastAPI 0.143.3 Backend)"]
         direction LR
         API_Sec["<div style='width: 270px;'><b>Security &amp; Rate Limits</b><br/>Argon2id Hasher &amp; JWT Bearer Tokens<br/>Sliding-Window Rate Limiter (middleware/)</div>"]:::l2
         API_R1["<div style='width: 270px;'><b>Investor &amp; Market Routers</b><br/>api/v1/auth.py &amp; profile.py<br/>api/v1/risk_assessments.py &amp; market_data.py</div>"]:::l2
@@ -42,7 +42,7 @@ graph TD
             A_Mgr["<div style='width: 260px;'><b>manager_node</b><br/>Coordinates Workflow &amp; Subtasks</div>"]:::l4
             A_Suit["<div style='width: 260px;'><b>suitability_check_node</b><br/>Enforces SEBI Suitability Rules</div>"]:::l4
         end
-        subgraph L4_Col2 ["2. Specialized Research (Gemini 3.8 Flash)"]
+        subgraph L4_Col2 ["2. Specialized Research (Gemini 4 Hydrogen)"]
             direction TB
             A_Macro["<div style='width: 260px;'><b>macro_analyst_node</b>: RBI Repo &amp; Inflation</div>"]:::l4
             A_Mkt["<div style='width: 260px;'><b>market_analyst_node</b>: Nifty 50 Trend &amp; VIX</div>"]:::l4
@@ -76,10 +76,10 @@ graph TD
         S_Sched --- S_Notif --- S_Diag --- S_Reb
     end
 
-    subgraph L7 ["Layer 7: Relational Data Persistence (PostgreSQL 16 - 62 Tables Master)"]
+    subgraph L7 ["Layer 7: Relational Data Persistence (PostgreSQL 16 — 71 Domain Tables + alembic_version)"]
         direction LR
         D_User["<div style='width: 200px;'><b>Users &amp; Security</b><br/>app_users, user_profiles<br/>risk_assessments, goals</div>"]:::l7
-        D_Mkt["<div style='width: 200px;'><b>Securities &amp; Prices</b><br/>securities (2,639 Listed)<br/>market_prices, fundamentals</div>"]:::l7
+        D_Mkt["<div style='width: 200px;'><b>Securities &amp; Prices</b><br/>securities (2,637 Active)<br/>market_prices, fundamentals</div>"]:::l7
         D_Port["<div style='width: 200px;'><b>Portfolios &amp; Decisions</b><br/>investor_portfolios, versions<br/>portfolio_security_decisions</div>"]:::l7
         D_Audit["<div style='width: 200px;'><b>Telemetry &amp; Alerts</b><br/>agent_execution_runs<br/>explanations, notifications</div>"]:::l7
         D_User --- D_Mkt --- D_Port --- D_Audit
@@ -87,11 +87,11 @@ graph TD
 
     subgraph L8 ["Layer 8: External Integrations & Market Data Feeds"]
         direction LR
-        E_NSE["<div style='width: 175px;'><b>NSE Official Archive</b><br/>EQUITY_L.csv<br/>(2,639 Listed Equities)</div>"]:::l8
+        E_NSE["<div style='width: 175px;'><b>NSE Official Archive</b><br/>EQUITY_L.csv<br/>(2,637 Active Equities)</div>"]:::l8
         E_BSE["<div style='width: 175px;'><b>BSE Directory</b><br/>Dual-Listed Scrip Matching<br/>Universal ISIN Keys</div>"]:::l8
         E_YF["<div style='width: 175px;'><b>Yahoo Finance API</b><br/>Daily OHLCV Historical Bars<br/>Corporate Action Splits</div>"]:::l8
         E_RBI["<div style='width: 175px;'><b>Reserve Bank of India</b><br/>Official Policy Bulletins<br/>Repo Rate &amp; Inflation</div>"]:::l8
-        E_Gemini["<div style='width: 175px;'><b>Google Gemini API</b><br/>Gemini 3.8 Flash<br/>Multi-Agent Committee</div>"]:::l8
+        E_Gemini["<div style='width: 175px;'><b>Google Gemini API</b><br/>Gemini 4 Hydrogen<br/>Multi-Agent Committee</div>"]:::l8
         E_NSE --- E_BSE --- E_YF --- E_RBI --- E_Gemini
     end
 

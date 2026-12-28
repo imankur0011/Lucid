@@ -3,7 +3,7 @@
 **Product:** Arthava (अर्थव) — Intelligent Portfolio Creation & Rebalancing Engine  
 **Version:** Release Baseline v1.0  
 **Date:** October 18, 2026  
-**Environment:** Next.js 16.4.2 (Turbopack), React 19.3.0, TypeScript 5, Tailwind CSS v4, FastAPI 0.143.3, PostgreSQL 18.
+**Environment:** Next.js 16.4.6 (Turbopack), React 19.3.0, TypeScript 5, Tailwind CSS v4, FastAPI 0.143.3, PostgreSQL 18.
 
 ---
 

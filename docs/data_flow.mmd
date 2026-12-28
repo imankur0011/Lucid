@@ -1,50 +1,21 @@
 flowchart TD
-    classDef step fill:#e3f2fd,stroke:#1565c0,stroke-width:2px;
-    classDef user fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
-    classDef final fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef s1 fill:#EFF6FF,stroke:#3B82F6,stroke-width:2px,color:#1E3A8A;
+    classDef s2 fill:#F8FAFC,stroke:#0EA5E9,stroke-width:2px,color:#0F172A;
+    classDef s3 fill:#FAF5FF,stroke:#A855F7,stroke-width:2px,color:#581C87;
+    classDef s4 fill:#ECFDF5,stroke:#10B981,stroke-width:2px,color:#065F46;
+    classDef s5 fill:#FFFBEB,stroke:#F59E0B,stroke-width:2px,color:#78350F;
+    classDef s6 fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#0F172A;
 
-    User([User Request: Create portfolio]):::user --> S1
+    S1["<div style='width: 760px; text-align: left; padding: 4px 8px;'><b>Stage 1: Market Data Ingestion & Exchange Synchronization</b><br/>• <b>Official Sources</b>: Ingests NSE <code>EQUITY_L.csv</code> (2,637 active equities) & BSE corporate directory.<br/>• <b>Price Feeds & Macro</b>: Fetches daily OHLCV price histories from Yahoo Finance & RBI repo rate bulletins.<br/>• <b>Storage</b>: <code>exchange_universe_sync.py</code> reconciles ISINs into PostgreSQL: <code>securities</code>, <code>market_prices</code>.</div>"]:::s1
 
-    S1[1. INPUT PROCESSING<br/>FastAPI]:::step --> S2
-    
-    S2[2. ORCHESTRATOR<br/>LangGraph Supervisor]:::step --> S3
-    
-    subgraph S3 [3. DATA INGESTION]
-        direction LR
-        M[Market Agent]
-        N[News Agent]
-        Ma[Macro Agent]
-        V[VIX Agent]
-    end
-    S2 --> S3
-    
-    S3 --> S4
-    
-    S4[4. DATA VALIDATION<br/>Freshness & Regime Check]:::step --> S5
-    
-    S5[5. KNOWLEDGE RETRIEVAL<br/>Neo4j & FAISS]:::step --> S6
-    
-    subgraph S6 [6. REASONING & DEBATE]
-        direction TB
-        subgraph Strat [STRATEGIST AGENT]
-            direction LR
-            P1(Short Term)
-            P2(Mid Term)
-            P3(Long Term)
-        end
-        Crit[CRITIC<br/>CoVe + M-SAEA Probes]
-        Mod[MODERATOR<br/>Final synthesis]
-        
-        Strat <-->|Debate Loop| Crit
-        Crit --> Mod
-    end
-    S5 --> S6
-    
-    S6 --> S7
-    
-    S7[7. MATHEMATICAL EXECUTION<br/>Python Constraints & Math]:::step --> S8
-    S7 -.->|Validation Fails| S6
-    
-    S8[8. RESPONSE GENERATION<br/>JSON Formatting]:::step --> S9
-    
-    S9[9. FRONTEND PRESENTATION<br/>Next.js UI]:::final
+    S2["<div style='width: 760px; text-align: left; padding: 4px 8px;'><b>Stage 2: Investor Input & Suitability Profiling (Web UI)</b><br/>• <b>Web Views</b>: Investor interacts with <code>OnboardingWizard.tsx</code> & <code>PortfolioGenerator.tsx</code>.<br/>• <b>Parameters</b>: Inputs capital (e.g. ₹2,50,000), investment horizon, risk questionnaire answers, and sector exclusions.<br/>• <b>FastAPI Routers</b>: <code>api/v1/risk_assessments.py</code> & <code>goals.py</code> save records to <code>risk_assessments</code>, <code>financial_goals</code>.</div>"]:::s2
+
+    S3["<div style='width: 760px; text-align: left; padding: 4px 8px;'><b>Stage 3: Multi-Agent Stock Research (LangGraph 13-Node Flow)</b><br/>• <b>Screening Filter</b>: <code>CandidateUniverseSelector</code> screens full catalog into 2,598 fresh-price active NSE equities (2,601 with DB fundamentals) across 4 liquidity tiers.<br/>• <b>Research Agents (Gemini 4 Hydrogen)</b>: <code>macro_analyst</code>, <code>market_analyst</code>, <code>fundamental_analyst</code>, <code>news_analyst</code>.<br/>• <b>Strategy & Risk Audit</b>: <code>analyst_node</code> (Lead Strategist) proposes weights; <code>critic_node</code> audits 25% single-stock & 40% sector limits.</div>"]:::s3
+
+    S4["<div style='width: 760px; text-align: left; padding: 4px 8px;'><b>Stage 4: Quantitative Math Optimization & Integer Lot Sizing</b><br/>• <b>Quadratic Solver</b>: <code>optimizer.py</code> (SciPy SLSQP) optimizes continuous weights to maximize Sharpe ratio.<br/>• <b>Whole Shares</b>: <code>allocation_rounding.py</code> rounds continuous percentages into discrete executable whole shares.<br/>• <b>Cash & Taxes</b>: Preserves leftover cash reserve; <code>transaction_costs.py</code> calculates statutory Indian STT, GST, and stamp duty.</div>"]:::s4
+
+    S5["<div style='width: 760px; text-align: left; padding: 4px 8px;'><b>Stage 5: Verification, Stock-Why Explanations & Database Commit</b><br/>• <b>Final Audit</b>: <code>critic_final_validation_node</code> verifies whole shares satisfy all diversification constraints.<br/>• <b>Explainability</b>: <code>moderator_explanation_node</code> & <code>stock_why_service.py</code> generate retail narrative & financial scorecard.<br/>• <b>ACID Commit</b>: <code>persistence_node</code> commits versioned portfolio atomically to PostgreSQL: <code>portfolios</code>, <code>holdings</code>.</div>"]:::s5
+
+    S6["<div style='width: 760px; text-align: left; padding: 4px 8px;'><b>Stage 6: Client Presentation & Continuous Market-Hours Monitoring</b><br/>• <b>Dashboard</b>: Next.js renders <code>HoldingsView.tsx</code> ('My Portfolio'), <code>StockWhyModal.tsx</code>, and <code>StressScenariosView.tsx</code>.<br/>• <b>Live Monitor</b>: <code>monitoring_scheduler.py</code> tracks live prices every 5 minutes during exchange hours (09:15-15:30 IST).<br/>• <b>Drift Alert</b>: If holdings drift >= 5%, triggers <code>NotificationsPanel.tsx</code> and prepares <code>RebalancePreviewModal.tsx</code>.</div>"]:::s6
+
+    S1 ==> S2 ==> S3 ==> S4 ==> S5 ==> S6

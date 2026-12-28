@@ -144,5 +144,5 @@
 - **Lucid Context**: Accurately quantified by Lucid's transaction cost engine so investors understand the exact net cash impact of every proposed rebalance.
 
 ---
-*Lucid Technical & Financial Glossary — Version 2026.11-v2.0*
+*Lucid Technical & Financial Glossary — Version 2026.12-v2.11*
 

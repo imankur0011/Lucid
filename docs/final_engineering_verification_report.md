@@ -1,7 +1,7 @@
 # Lucid — Final Engineering Verification and Remaining Gap Closure Report
 
 **Authoritative Baseline Date:** 5 November 2026  
-**System Version:** Release Hardened v1.0 / Lucid 2026.11-v2.0  
+**System Version:** Release Hardened v1.0 / Lucid 2026.12-v2.11  
 **Verification Status:** **VERIFIED & PASSING ACROSS ALL TIERS**  
 - **Backend Test Suite:** 208 Passed / 0 Failed (100%)
 - **TypeScript Static Verification:** Clean (`tsc --noEmit` 0 errors)
@@ -127,7 +127,7 @@ app/
   6. **Independent Risk Critic (`critic_node`):** Audits candidate suitability, concentration ceilings, and leverage. Produces `CriticOutput`.
 - **Verification Evidence:**
   - Dedicated test suite `test_multi_agent_llm_execution.py` passes 8/8 tests.
-  - Model identifiers recorded (`gemini-3.8-flash` in LLM mode, `fiduciary-strategist-engine-v2` in deterministic fallback mode).
+  - Model identifiers recorded (`gemini-4-hydrogen` in LLM mode, `fiduciary-strategist-engine-v2` in deterministic fallback mode).
   - Fiduciary separation strictly preserved: mathematical weights computed by SciPy SLSQP in `deterministic_optimizer_node`.
 
 ### Priority 5: Automatic Background Portfolio Monitoring
@@ -184,7 +184,7 @@ TEST EXECUTION METRICS ACROSS ALL TIERS
    - Command: npx tsc --noEmit
    - Result: 0 Errors (100% clean)
 
-3. FRONTEND PRODUCTION BUILD (Next.js 16.4.2 Turbopack)
+3. FRONTEND PRODUCTION BUILD (Next.js 16.4.6 Turbopack)
    - Command: npm run build
    - Static Page Generation: 4/4 pages prerendered successfully
    - Build Status: SUCCESSFUL in 1.15s

@@ -1,7 +1,7 @@
 # Lucid — Technical Design Documentation Master Index
 
-**Document Version:** 2026.11-v2.0  
-**Authoritative Date:** 2026-11-08  
+**Document Version:** 2026.12-v2.11  
+**Authoritative Date:** 2026-12-28  
 **Scope:** Master Index and Navigation Guide for the Lucid Design & Documentation Suite.
 
 ---
@@ -19,7 +19,7 @@ Every document describes the **actual production implementation** in `/Users/ank
 │ Primary Document              │ Scope & Target Audience                       │
 ├───────────────────────────────┼───────────────────────────────────────────────┤
 │ 1. HIGH_LEVEL_DESIGN.md       │ Executive design, scope, NFRs, 12 subsystems  │
-│ 2. LOW_LEVEL_DESIGN.md        │ Classes, functions, 82 APIs, 62 DB tables     │
+│ 2. LOW_LEVEL_DESIGN.md        │ Classes, functions, 112 paths / 120 ops, 71 domain DB tables   │
 │ 3. SYSTEM_ARCHITECTURE.md     │ 8-layer architecture, runtime topology        │
 │ 4. AGENT_ARCHITECTURE.md      │ LangGraph 13 nodes, state schema, safeguards  │
 │ 5. METHODOLOGY.md             │ 22-step lifecycle, Flows A through H          │
@@ -27,7 +27,10 @@ Every document describes the **actual production implementation** in `/Users/ank
 │ 7. API_CONTRACT.md            │ Every backend API's contract, schema & errors │
 ├───────────────────────────────┴───────────────────────────────────────────────┤
 │ Supporting Documentation & Governance Assets                                  │
-│ - API_INVENTORY.md : Searchable master inventory of all 88 HTTP operations    │
+│ - BACKTESTING_IMPLEMENTATION_REPORT.md : Mode A Backtesting & Nifty TRI Spec  │
+│ - API_INVENTORY.md : Searchable master inventory of 112 paths / 120 ops       │
+│ - FINAL_PRODUCTION_READINESS_REPORT.md : Audit report & readiness gate (v2.11) │
+│ - RELEASE_GATE_CHECKLIST.md : Verification checklist (Alembic d3f7a1b9e2c4)    │
 │ - DESIGN_TRACEABILITY_MATRIX.md : Requirements-to-code traceability           │
 │ - FUNCTIONAL_REQUIREMENT_MAPPING.md : Functional requirement mappings         │
 │ - DATABASE_ARCHITECTURE.md : Relational schema & normalization                │
@@ -73,7 +76,8 @@ Every document describes the **actual production implementation** in `/Users/ank
 
 ## 3. Supporting Documentation
 
-- **[API_INVENTORY.md](file:///Users/ankur/Documents/MajorProject/app/API_INVENTORY.md):** Searchable inventory of all 82 paths and 88 operations.
+- **[API_INVENTORY.md](file:///Users/ankur/Documents/MajorProject/app/API_INVENTORY.md):** Searchable inventory covering core endpoints (FastAPI OpenAPI exposes 112 paths and 120 HTTP operations).
+- **[BACKTESTING_IMPLEMENTATION_REPORT.md](file:///Users/ankur/Documents/MajorProject/app/BACKTESTING_IMPLEMENTATION_REPORT.md):** Complete architectural, API, quantitative math, Nifty 50/500 TRI provenance, and test report for Portfolio Backtesting.
 - **[DESIGN_TRACEABILITY_MATRIX.md](file:///Users/ankur/Documents/MajorProject/app/DESIGN_TRACEABILITY_MATRIX.md):** Complete end-to-end matrix mapping all functional requirements to code, UI, APIs, models, and docs.
 - **[DATABASE_ARCHITECTURE.md](file:///Users/ankur/Documents/MajorProject/app/DATABASE_ARCHITECTURE.md):** PostgreSQL schema design, ER models, normalization, indexing strategy.
 - **[SECURITY_AND_RELIABILITY.md](file:///Users/ankur/Documents/MajorProject/app/SECURITY_AND_RELIABILITY.md):** Argon2id parameterization, JWT revocation blacklist, multi-tenant isolation.

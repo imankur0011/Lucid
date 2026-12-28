@@ -1,7 +1,7 @@
 # Lucid — Historical Price Methodology & Lookback Period Specifications
 
 **Authoritative Date:** November 8, 2026  
-**Document Version:** 2026.11-v2.0  
+**Document Version:** 2026.12-v2.11  
 **Scope:** Market Data Ingestion, Technical Regime Detection, Factor Risk Metrics, and Optimization Covariance
 
 ---
@@ -97,5 +97,9 @@ $$\Sigma_{	ext{regularized}} = \Sigma_{	ext{sector-block}} + 10^{-6} \mathbf{I}$
 
 Where:
 - Individual asset volatilities are derived from empirical beta-adjusted bounds: $\sigma_i = \max(9.0\%, \min(10.0\% + eta_i 	imes 4.0\%, 22.0\%))$.
-- Pairwise correlation $ho_{ij}$ is structured with institutional prior blocks: $ho_{ii} = 1.0$, intra-sector $ho_{ij} = 0.50$, and inter-sector $ho_{ij} = 0.20$.
+- Pairwise correlation $
+ho_{ij}$ is structured with institutional prior blocks: $
+ho_{ii} = 1.0$, intra-sector $
+ho_{ij} = 0.50$, and inter-sector $
+ho_{ij} = 0.20$.
 - Adding $10^{-6} \mathbf{I}$ guarantees that the condition number is strictly bounded, the matrix is strictly positive definite, and SciPy's SLSQP quadratic utility optimizer converges within 250 iterations.

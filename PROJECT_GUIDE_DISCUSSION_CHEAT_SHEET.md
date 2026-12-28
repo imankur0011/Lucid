@@ -61,7 +61,7 @@ Keep this page open before meeting your guide. Each answer takes **30–60 secon
 - **Key term:** *Backend-Mediated Data Boundary*.
 
 ### Q10. What data is extracted from stocks and given to LLMs?
-- **Answer:** Lucid stores OHLCV prices, volumes, 10 standard ratios (`ROE`, `P/E`, `P/B`, `DEBT_TO_EQUITY`, `DIVIDEND_YIELD`, `BETA`, `MARKET_CAP`, `PROFIT_MARGINS`, `REVENUE_GROWTH`, `THREE_YEAR_CAGR`), PIT XBRL metrics (`EPS`, `NET_PROFIT`, `REVENUE`, `NET_WORTH`, `TOTAL_DEBT`), macro indicators, and RSS news sentiment. To LLMs, Lucid sends concise grounded summaries: macro values + live flag, breadth/realized 30d vol, top 6 candidates' actual ratios, filtered news headlines + governance flags, and candidate metrics/caps for Critic — **never** asking the LLM to invent missing numbers.
+- **Answer:** Lucid stores OHLCV prices, volumes, 10 standard ratios (`ROE`, `P/E`, `P/B`, `DEBT_TO_EQUITY`, `DIVIDEND_YIELD`, `BETA`, `MARKET_CAP`, `PROFIT_MARGINS`, `REVENUE_GROWTH`, `THREE_YEAR_CAGR`), PIT XBRL metrics (`EPS`, `NET_PROFIT`, `REVENUE`, `NET_WORTH`, `TOTAL_DEBT`), macro indicators, and RSS news sentiment. To LLMs, Lucid sends concise grounded summaries: macro values + live flag, breadth/realized 30d vol, top 12 candidates' actual ratios, filtered news headlines + governance flags, and candidate metrics/caps for Critic — **never** asking the LLM to invent missing numbers.
 - **Example:** For HDFC Bank, `D/E` is treated as `N/A` because corporate leverage does not apply to banks.
 - **Why:** Grounding stops hallucinated financial ratios and keeps prompts compact and low-cost.
 - **Key term:** *Data Provenance & Grounding*.

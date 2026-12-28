@@ -12,7 +12,7 @@ An application-oriented Agentic AI framework for intelligent portfolio creation 
 
 ## Tech Stack
 - Python 3.11+, FastAPI, LangGraph, Neo4j, PostgreSQL, Redis, FAISS
-- Gemini 2.5 Flash (free tier) / Llama 3.1 8B (local fallback)
+- Gemini 4 Hydrogen (free tier) / deterministic rule-based Python fallback (no local Ollama daemon)
 - Next.js 14, Tailwind CSS, Recharts
 
 ## Quick Start

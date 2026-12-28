@@ -57,7 +57,7 @@ diagrams = {
     rect rgb(240, 248, 255)
         Note over LG: Multi-Agent Analysis & Critic Loop
         LG->>LG: manager -> suitability -> macro -> market -> fundamental -> news -> strategist
-        LG->>LG: critic (Independent Risk Audit: single-stock <=20%, sector <=30%)
+        LG->>LG: critic (Independent Risk Audit: single-stock <=25%, sector <=40%)
     end
 
     LG->>Optimizer: deterministic_optimizer_node

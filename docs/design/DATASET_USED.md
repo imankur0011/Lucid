@@ -1,7 +1,7 @@
 # Lucid — Complete Data Pipeline, Dataset Inventory & Agent Data-Lineage Architecture
 
 **Document Title:** Intelligent Investment Portfolio Creation, Analysis and Rebalancing Platform — Comprehensive Dataset & Data-Pipeline Technical Architecture  
-**Document Version:** 2026.11-v2.0  
+**Document Version:** 2026.12-v2.11  
 **Authoritative Date:** November 8, 2026  
 **Platform Scope:** Indian Equities (National Stock Exchange & Bombay Stock Exchange)  
 **Target Codebase:** `/Users/ankur/Documents/MajorProject/app`
@@ -14,7 +14,7 @@
 
 To construct, monitor, and rebalance personalized equity portfolios, Lucid ingests, processes, and evaluates data across **five primary financial domains**:
 
-1. **Broad Exchange Security Master Data:** Comprehensive company master records, ISIN identifiers, exchange listings, corporate taxonomy (sectors & industries), and trading series (`EQ`, `BE`, `BZ`) spanning **2,639 listed Indian equities** from the National Stock Exchange of India (NSE) and Bombay Stock Exchange (BSE).
+1. **Broad Exchange Security Master Data:** Comprehensive company master records, ISIN identifiers, exchange listings, corporate taxonomy (sectors & industries), and trading series (`EQ`, `BE`, `BZ`) spanning **2,637 listed Indian equities** from the National Stock Exchange of India (NSE) and Bombay Stock Exchange (BSE).
 2. **Quantitative Market Data:** Daily Open-High-Low-Close-Volume (OHLCV) historical bars, adjusted close price series, trading turnover, 30-day Average Daily Traded Volume (ADTV), and real-time market quotes retrieved via Yahoo Finance (`yfinance`).
 3. **Fundamental Company Accounting Data:** Audited balance sheet, income statement, and valuation metrics, including Return on Equity (ROE), Price-to-Earnings (P/E), Price-to-Book (P/B), Debt-to-Equity (D/E), Dividend Yield, Beta, and Market Capitalization.
 4. **Macroeconomic & Regulatory Indicators:** Real-time India Volatility Index (`^INDIAVIX`), Nifty 50 directional trends (50-DMA and 200-DMA moving-average slopes), Reserve Bank of India (RBI) Monetary Policy Committee Repo Rates ($6.50\%$), CPI Inflation ($5.10\%$), Real GDP Growth ($7.20\%$), and 10-Year Sovereign G-Sec Yields ($7.04\%$).
@@ -22,7 +22,7 @@ To construct, monitor, and rebalance personalized equity portfolios, Lucid inges
 
 ### The Core Architectural Pipeline
 
-$$\text{External APIs / Feeds} \longrightarrow \text{Extraction \& Normalization} \longrightarrow \text{PostgreSQL Storage (62 Tables)} \longrightarrow \text{Candidate Selection Funnel} \longrightarrow \text{LangGraph Multi-Agent Committee} \longrightarrow \text{Deterministic SLSQP Optimizer} \longrightarrow \text{Explainable Retail Portfolio}$$
+$$\text{External APIs / Feeds} \longrightarrow \text{Extraction \& Normalization} \longrightarrow \text{PostgreSQL Storage (71 Domain Tables (+alembic_version = 72))} \longrightarrow \text{Candidate Selection Funnel} \longrightarrow \text{LangGraph Multi-Agent Committee} \longrightarrow \text{Deterministic SLSQP Optimizer} \longrightarrow \text{Explainable Retail Portfolio}$$
 
 ---
 
@@ -39,7 +39,7 @@ Lucid interacts with **four distinct external data providers and archival source
 | **Yahoo Finance (`yfinance`)** | FastInfo & Info Dictionaries | Python SDK / GET | None (Public) | Live market quotes, ROE, P/E, P/B, D/E, Dividend Yield, Market Cap, Beta | Live / Cached in DB 7 days | `monitoring_service.py`, `fundamental_research_tool` |
 | **Yahoo Finance (India VIX)** | Ticker `^INDIAVIX` via `yfinance` | Python SDK / GET | None (Public) | Real-time Indian equity market volatility level | On-Demand / Cached 24h | `regime.py`, Macro Analyst Agent |
 | **Yahoo Finance (Nifty 50)** | Ticker `^NSEI` via `yfinance` | Python SDK / GET | None (Public) | 50-DMA, 200-DMA, and 20-day return slope | On-Demand / Cached 24h | `regime.py`, Market Analyst Agent |
-| **Google Gemini API** | `gemini-3.8-flash` via LangChain (`langchain-google-genai`) | HTTPS POST | `GEMINI_API_KEY` | Qualitative fiduciary reasoning, news analysis, risk criticism, explanations | Per portfolio creation & user query | LangGraph Specialist Agents, Fiduciary Moderator |
+| **Google Gemini API** | `gemini-4-hydrogen` via LangChain (`langchain-google-genai`) | HTTPS POST | `GEMINI_API_KEY` | Qualitative fiduciary reasoning, news analysis, risk criticism, explanations | Per portfolio creation & user query | LangGraph Specialist Agents, Fiduciary Moderator |
 | **RBI & MOSPI Releases** | Official MPC resolutions (`https://www.rbi.org.in`) | Database Seed / GET | None (Official) | Repo Rate (6.50%), CPI (5.10%), GDP (7.20%), 10Y Yield (7.04%) | Bi-monthly MPC updates | `regime.py`, Macro Analyst Agent |
 | **NSE Corporate Filings** | `https://www.nseindia.com/companies-listing/corporate-filings-announcements` | HTTPS URL Link | Browser Session | Verified company exchange filings and corporate actions | Real-time on link click | `exchange_registry.py`, Stock Why Modal |
 | **BSE Corporate Filings** | `https://www.bseindia.com/stock-share-price/{sym}/{bse_code}/corp-announcements/` | HTTPS URL Link | Browser Session | Verified BSE corporate announcements for dual-listed equities | Real-time on link click | `exchange_registry.py`, Stock Why Modal |
@@ -105,13 +105,13 @@ Furthermore, during synchronization dry-runs, a corporate action split issue was
    - Upgraded `reconcile_universe_against_exchanges(db)` to compute exact live counts across all tables and evaluate candidate liquidity filtering.
 
 ### Post-Fix Database Reconciliation Results
-- **Total Companies in PostgreSQL:** **2,639** (up from 504, **+423%**)
-- **Total Securities in PostgreSQL:** **2,639** (up from 504, **+423%**)
+- **Total Companies in PostgreSQL:** **2,637** (up from 504, **+423%**)
+- **Total Securities in PostgreSQL:** **2,637** (up from 504, **+423%**)
 - **Total Exchange Listings:** **2,715** (NSE: 2,640, BSE: 72, DEMOEX: 3)
 - **Active NSE Listings:** **2,606** (Series EQ + BE)
 - **Suspended / Non-Compliant Listings:** **34** (Series BZ)
-- **Unique ISINs:** **2,639** (100% unique)
-- **Valid SEBI ISIN Rate:** **99.85%** (2,635 / 2,639)
+- **Unique ISINs:** **2,637** (100% unique)
+- **Valid SEBI ISIN Rate:** **99.85%** (2,635 / 2,637)
 - **Eligible Recommendation Candidates:** **2,605** (98.7% of listed universe)
 - **Excluded Suspended / Halted Securities:** **34** (Series BZ preserved in DB for Demat diagnosis exit alerts)
 
@@ -136,9 +136,9 @@ Furthermore, during synchronization dry-runs, a corporate action split issue was
                  Symbol & ISIN Cross-Reconciliation Engine
                                          │
                                          ▼
-                 PostgreSQL Relational Master (62 Tables)
-                    ├── companies (2,639 Enterprises)
-                    ├── securities (2,639 Equities)
+                 PostgreSQL Relational Master (71 Domain Tables (+alembic_version = 72))
+                    ├── companies (2,637 Enterprises)
+                    ├── securities (2,637 Equities)
                     └── instrument_listings (2,715 Listings)
                                          │
                                          ▼
@@ -170,7 +170,7 @@ Furthermore, during synchronization dry-runs, a corporate action split issue was
 - **Parameters:** `interval="1d"`, `auto_adjust=False` to preserve unadjusted close for exact trade matching and dividend tracking.
 
 ### 6.3 Google Gemini Invocation
-- **SDK Call:** `ChatGoogleGenerativeAI(model="gemini-3.8-flash", temperature=0.1, max_tokens=2048)`
+- **SDK Call:** `ChatGoogleGenerativeAI(model="gemini-4-hydrogen", temperature=0.1, max_tokens=2048)`
 - **Invocation:** `llm.invoke([SystemMessage(...), HumanMessage(...)])`
 - **Payload:** Structured markdown bullet points summarizing verified financial evidence.
 
@@ -237,7 +237,7 @@ TCS,Tata Consultancy Services Limited,EQ,25-AUG-2004,1,1,INE467B01029,1
 
 ## 10. Database Tables and Data Lineage
 
-Lucid structures its persistent schema across **62 relational tables in 8 functional domains**:
+Lucid structures its persistent schema across **71 domain relational tables (+alembic_version = 72 total) in 8 functional domains**:
 
 ```text
 Domain 1: User Identity & Security (7 Tables)
@@ -397,7 +397,7 @@ Generated from the retail investor onboarding questionnaire and stored in `inves
 
 ## 19. Data Completeness Versus Summarization
 
-- **Complete Data (Storage Layer):** The PostgreSQL database maintains the complete, lossless representation: 2,639 companies, full price histories, and all audited metrics.
+- **Complete Data (Storage Layer):** The PostgreSQL database maintains the complete, lossless representation: 2,637 companies, full price histories, and all audited metrics.
 - **Summarized Data (Agent Layer):** Specialists receive distilled evidence records (`MetricEvidenceRecord`) containing only relevant metrics and limitations.
 - **Truncated Data (Prompt Layer):** LLM prompts receive top-K candidates (8–15 assets) and the latest 5 corporate announcements to eliminate context clutter.
 
@@ -461,7 +461,7 @@ The complete visual architectural diagrams are generated and available in the re
 
 To generate an intelligent, personalized portfolio, Lucid takes:
 1. **From the Investor:** Capital (e.g. ₹5,00,000), Risk Score (Conservative), Horizon (60 months), and Exclusions (e.g. Tobacco).
-2. **From NSE & BSE:** The complete 2,639 listed equity universe, normalized by ISIN and trading series.
+2. **From NSE & BSE:** The complete 2,637 listed equity universe, normalized by ISIN and trading series.
 3. **From Candidate Selection:** A dynamically qualified pool of up to 2,605 liquid exchange stocks with ADTV $\ge 10,000$ shares and turnover $\ge ₹25$ Lakhs.
 4. **From Yahoo Finance:** 1-year historical price series, current share prices, and financial ratios (ROE, P/E, D/E).
 5. **From RBI / Macro Observations:** India VIX (14.2), Repo Rate ($6.50\%$), CPI Inflation ($5.10\%$), and GDP growth ($7.20\%$).
@@ -475,7 +475,7 @@ To generate an intelligent, personalized portfolio, Lucid takes:
 ## 26. Coordinated Universe, Lookback & News Recency Architecture (November 2026 Optimization)
 
 ### 26.1 Complete Security Universe & Recommendation Eligibility
-Following full synchronization from the official NSE `EQUITY_L.csv` master, Lucid's PostgreSQL database maintains **2,639 listed equity securities** and **2,715 exchange listings**:
+Following full synchronization from the official NSE `EQUITY_L.csv` master, Lucid's PostgreSQL database maintains **2,637 listed equity securities** and **2,715 exchange listings**:
 - **Eligible Recommendation Candidates: Up to 2,605 securities (98.7%)**
   - **Tier 1 (Ultra-Liquid)**: ADTV $\ge 1,00,000$ shares, Turnover $\ge ₹1\text{ Crore}$, price fresh $\le 7$ days. Unrestricted eligibility down to ₹10,000 capital.
   - **Tier 2 (Broad-Liquid)**: ADTV $\ge 25,000$ shares, Turnover $\ge ₹25\text{ Lakhs}$, price fresh $\le 14$ days. Eligible for portfolios $\ge ₹50,000$.

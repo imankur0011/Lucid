@@ -6,7 +6,7 @@ This document provides complete instructions for installing, configuring, runnin
 
 ## 1. Quick Start: One-Command Automated Setup
 
-Lucid provides an automated startup system. A single command handles prerequisite detection, Python virtual environment creation, backend dependencies, frontend Node dependencies, `.env` generation with cryptographically secure random secrets, PostgreSQL database verification, schema migrations, reference data seeding (including 2,639 NSE/BSE securities), service port conflict resolution, background service orchestration, and automatic browser launch.
+Lucid provides an automated startup system. A single command handles prerequisite detection, Python virtual environment creation, backend dependencies, frontend Node dependencies, `.env` generation with cryptographically secure random secrets, PostgreSQL database verification, schema migrations, reference data seeding (including 2,637 NSE/BSE securities), service port conflict resolution, background service orchestration, and automatic browser launch.
 
 ### macOS & Linux
 
@@ -94,7 +94,7 @@ flowchart TD
    - Creates the target database (`portfolio_dev` or configured name) if it does not exist.
    - Enables required PostgreSQL extensions: `pgcrypto` and `uuid-ossp`.
    - Executes programmatic Alembic database migrations (`backend/alembic`) up to `head`, generating 59 domain tables + 1 alembic version tracking table (60 total tables).
-   - Idempotently seeds risk questionnaire questions, macroeconomic policy baselines (RBI Repo Rate 6.50%, India VIX), baseline market news, demo developer user account, and the complete NSE/BSE security universe (2,639 equities).
+   - Idempotently seeds risk questionnaire questions, macroeconomic policy baselines (RBI Repo Rate 6.50%, India VIX), baseline market news, demo developer user account, and the complete NSE/BSE security universe (2,637 equities).
 
 8. **Port Conflict Resolution**:
    Checks ports `8000` (FastAPI) and `3000` (Next.js) for stale process IDs or conflicting listeners. Gracefully terminates old processes and frees ports.
@@ -160,7 +160,7 @@ Ensure your PostgreSQL service is running (`brew services start postgresql@16` o
 PYTHONPATH=. .venv/bin/python scripts/init_database.py
 ```
 
-*This creates the `portfolio_dev` database, verifies `pgcrypto`/`uuid-ossp` extensions, executes Alembic migrations up to head, seeds SEBI psychometric questions, macroeconomic indicators, developer user, and synchronizes the ~2,639 NSE/BSE stock universe.*
+*This creates the `portfolio_dev` database, verifies `pgcrypto`/`uuid-ossp` extensions, executes Alembic migrations up to head, seeds SEBI psychometric questions, macroeconomic indicators, developer user, and synchronizes the ~2,637 NSE/BSE stock universe.*
 
 ### Step 4.5: Configure Frontend Dependencies
 

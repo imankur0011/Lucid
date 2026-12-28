@@ -1,6 +1,6 @@
 # Lucid — Complete High-Level Design (HLD) Specification
 
-**Document Version:** 2026.11-v2.0  
+**Document Version:** 2026.12-v2.11  
 **Authoritative Date:** November 8, 2026  
 **Target Codebase:** Lucid Intelligent Investment Platform (`/Users/ankur/Documents/MajorProject/app`)  
 **Target Audience:** System Architects, Lead Engineers, Technical Evaluators, and Academic Reviewers  
@@ -31,7 +31,7 @@ Indian retail investors face severe structural impediments:
 
 ### 1.4 Lucid's Solution
 Lucid delivers institutional-grade portfolio management capabilities directly to Indian retail investors:
-- Ingests and maintains the full 2,639 listed equity universe.
+- Ingests and maintains the full 2,637 listed equity universe.
 - Filters candidate securities through institutional liquidity tiers (Tier 1 Ultra-Liquid and Tier 2 Broad-Liquid).
 - Optimizes portfolios using Markowitz quadratic utility maximization with hard SEBI-aligned concentration caps ($\le 25\%$ single-stock, $\le 35\%$ sector).
 - Provides dual-level fiduciary explanations: plain English for retail investors and transparent factor Z-score fact sheets for institutional scrutiny.
@@ -89,7 +89,7 @@ Lucid delivers institutional-grade portfolio management capabilities directly to
    - User reviews allocation, sector breakdown, and institutional "Stock-Why" rationales before confirming.
 2. **Journey 2: Existing Demat Portfolio Diagnosis**
    - User inputs existing portfolio holdings manually or submits structured CAS statement data.
-   - System reconciles ISINs against the 2,639 listed equity master.
+   - System reconciles ISINs against the 2,637 listed equity master.
    - Computes Herfindahl-Hirschman Index (HHI) concentration score and flags over-concentrated single-stock holdings (>25%) or sector skews (>35%).
    - Generates simulated integer BUY/SELL/HOLD rebalance instructions with fee estimates.
 3. **Journey 3: Continuous Monitoring & Drift Rebalancing**
@@ -106,7 +106,7 @@ Lucid delivers institutional-grade portfolio management capabilities directly to
 | **Mathematical Precision** | Prevent LLM hallucinations in financial allocations. | Numerical weights and share counts are computed 100% deterministically by SciPy SLSQP and NumPy. |
 | **Capital Feasibility** | Guarantee executable whole-share quantities. | Rounding engine enforces integer share counts with explicit unallocated cash conservation ($C_{\text{residual}} \ge 0$). |
 | **Fiduciary Transparency** | Provide verifiable institutional rationales. | Every recommended stock features source citations, P/E vs sector comparisons, and regulatory filings links. |
-| **Data Integrity** | Maintain authoritative security universe. | Ingests 2,639 listed equities from official NSE archives with ISIN corporate split deduplication. |
+| **Data Integrity** | Maintain authoritative security universe. | Ingests 2,637 active equities from official NSE archives with ISIN corporate split deduplication. |
 | **Operational Simplicity** | Single authoritative database runtime. | PostgreSQL 16 is the exclusive persistent operational store (62 application domain tables). |
 | **Security & Privacy** | Multi-tenant row-level user data isolation. | Argon2id password hashing, JWT HS256 authentication, token revocation blacklisting, and strict query isolation. |
 
@@ -122,7 +122,7 @@ graph TD
 
     subgraph IN_SCOPE ["Inside Lucid Application Boundary"]
         U1["Investor Profile & Risk Assessment"]:::inside
-        U2["Full NSE/BSE Universe Normalization (2,639)"]:::inside
+        U2["Full NSE/BSE Universe Normalization (2,637)"]:::inside
         U3["LangGraph Multi-Agent Research Gang (13 Nodes)"]:::inside
         U4["Deterministic SLSQP Portfolio Optimization"]:::inside
         U5["Integer Whole-Share Lot Allocator"]:::inside
@@ -144,7 +144,7 @@ graph TD
         E2["BSE Corporate Directory"]:::external
         E3["Yahoo Finance (yfinance live & history)"]:::external
         E4["Reserve Bank of India (Monetary Bulletins)"]:::external
-        E5["Google Gemini API (gemini-3.8-flash)"]:::external
+        E5["Google Gemini API (gemini-4-hydrogen)"]:::external
         E6["Financial News Feeds & Corporate Filings"]:::external
     end
 
@@ -162,7 +162,7 @@ graph TD
 4. **Bombay Stock Exchange (BSE)**: External provider. Delivers secondary equity scrip codes, corporate split mappings, and disclosures.
 5. **Yahoo Finance Engine**: External market data provider. Streams real-time quotes, OHLCV bars, trading volumes, and historical price series via Python `yfinance`.
 6. **Reserve Bank of India (RBI)**: External macroeconomic reference. Supplies official policy repo rates, CPI inflation figures, and 10Y G-Sec benchmark yields.
-7. **Google Gemini LLM (`gemini-3.8-flash`)**: External AI reasoning provider. Synthesizes qualitative research, sentiment analysis, risk critiques, and plain-language explanations.
+7. **Google Gemini LLM (`gemini-4-hydrogen`)**: External AI reasoning provider. Synthesizes qualitative research, sentiment analysis, risk critiques, and plain-language explanations.
 
 ---
 
@@ -172,7 +172,7 @@ graph TD
 |---|---|---|---|---|---|---|
 | **FR-C01** | User Onboarding & Risk Profiling | 5 psychometric risk answers | `backend/api/v1/risk_assessments.py`, `suitability_check_node` | Evaluates risk capacity, horizon, and drawdown tolerance into Conservative, Moderate, or Aggressive. | `risk_assessments`, `user_profiles` | **IMPLEMENTED** |
 | **FR-C02** | Conversational Strategy & Exclusions | Natural language text string | `nlp_profile_extractor.py`, `conversational_assistant.py` | Regex and LLM extraction of sector exclusions, capital, and goals. | `user_sector_preferences`, `user_preferences` | **IMPLEMENTED** |
-| **FR-C03** | Candidate Stock Universe Screening | Generation trigger | `candidate_selection.py:CandidateUniverseSelector` | Screens the full 2,639 listed exchange universe against investor exclusions, active status, and liquidity tiers. | In-memory candidate list (up to 2,605 eligible stocks) | **IMPLEMENTED** |
+| **FR-C03** | Candidate Stock Universe Screening | Generation trigger | `candidate_selection.py:CandidateUniverseSelector` | Screens the full 2,637 listed exchange universe against investor exclusions, active status, and liquidity tiers. | In-memory candidate list (up to 2,605 eligible stocks) | **IMPLEMENTED** |
 | **FR-C04** | Deterministic SLSQP Optimization | Approved candidate basket | `optimizer.py`, `deterministic_optimizer_node` | Solves $\min 0.5 \lambda \mathbf{w}^T \boldsymbol{\Sigma} \mathbf{w} - \mathbf{w}^T \boldsymbol{\mu}$ subject to simplex and concentration bounds. | Continuous asset weights $\mathbf{w}^*$ | **IMPLEMENTED** |
 | **FR-C05** | Integer Share Allocation & Cash Balance | Capital in INR | `math_engine.py:compute_integer_share_allocation` | Maps continuous weights to discrete integer lots: $N_i = \lfloor \frac{w_i C}{P_i} \rfloor$ with residual cash tracking. | `portfolio_security_decisions` | **IMPLEMENTED** |
 | **FR-C06** | Mathematical Guardrails & Safety Caps | Risk policy parameters | `constraints.py`, `critic_node`, `critic_final_validation_node` | Enforces hard ceilings: single-stock $\le 25\%$, sector $\le 35\%$, minimum 5 stocks, zero penny-stocks. | `portfolio_validation_results` | **IMPLEMENTED** |
@@ -195,7 +195,7 @@ graph TD
 | **Security & Auth** | RFC 7518 compliant token signing; memory-hard passwords. | Salted Argon2id hashing ($m=65536, t=3, p=4$) and JWT HS256 tokens with server-side revocation. | Verified via `backend/tests/test_auth_and_security.py`. |
 | **Multi-Tenant Isolation** | Strict row-level user data segregation. | Every portfolio and diagnosis query filters on authenticated `user_id`. | Verified via `test_user_data_isolation_on_existing_portfolios`. |
 | **API Denial of Service**| Rate limit authentication and heavy AI compute. | In-memory sliding-window limiter (10 req/min auth, 5 req/min AI generation, 60 req/min general). | Verified via `backend/middleware/rate_limit.py`. |
-| **Accessibility & UI** | Responsive across mobile, tablet, and desktop viewports. | Next.js 16.4.2 with Tailwind CSS v4 responsive grid and accessible contrast palettes. | Verified via `frontend/e2e/responsive.spec.ts`. |
+| **Accessibility & UI** | Responsive across mobile, tablet, and desktop viewports. | Next.js 16.4.6 with Tailwind CSS v4 responsive grid and accessible contrast palettes. | Verified via `frontend/e2e/responsive.spec.ts`. |
 
 ---
 
@@ -211,8 +211,8 @@ graph TD
     classDef math fill:#ECFDF5,stroke:#10B981,stroke-width:2px,color:#065F46;
     classDef db fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#0F172A;
 
-    SUB_UI["1. Client Presentation Subsystem<br/>(Next.js 16.4.2 React UI)"]:::client
-    SUB_GW["2. API Gateway & Security Subsystem<br/>(FastAPI 0.115, Rate Limiter, Auth)"]:::gateway
+    SUB_UI["1. Client Presentation Subsystem<br/>(Next.js 16.4.6 React UI)"]:::client
+    SUB_GW["2. API Gateway & Security Subsystem<br/>(FastAPI 0.143.3, Rate Limiter, Auth)"]:::gateway
     SUB_PROF["3. Investor Profiling Subsystem<br/>(SEBI Risk Engine & NLP Parser)"]:::gateway
     SUB_UNIV["4. Universe Screening Subsystem<br/>(NSE Ingestion & Liquidity Tiers)"]:::gateway
     SUB_AGENT["5. Agentic AI Subsystem<br/>(LangGraph 13-Node Research Gang)"]:::agent
@@ -221,7 +221,7 @@ graph TD
     SUB_MON["8. Drift Monitoring Subsystem<br/>(300s IST Scheduled Cron)"]:::math
     SUB_DIAG["9. Demat Diagnosis Subsystem<br/>(HHI Concentration & Rebalance)"]:::math
     SUB_NOTIF["10. Notification Subsystem<br/>(In-App Unread Alerts Queue)"]:::gateway
-    SUB_DB["11. Database & Persistence Subsystem<br/>(PostgreSQL 16, 62 Tables)"]:::db
+    SUB_DB["11. Database & Persistence Subsystem<br/>(PostgreSQL 16, 71 Domain Tables (+alembic_version = 72))"]:::db
     SUB_EXT["12. Market Data Integration Subsystem<br/>(NSE, BSE, Yahoo Finance, RBI)"]:::gateway
 
     SUB_UI <--> SUB_GW
@@ -261,9 +261,9 @@ graph TD
 - **Trade-Off**: Complex recursive graph queries are replaced with indexed multi-table SQL joins and relational association entities.
 
 ### 9.4 Full Exchange Universe Integration with Dynamic Liquidity Tiering
-- **Decision**: Lucid ingests, synchronizes, and qualifies the entire 2,639 listed equity universe across NSE and BSE for portfolio recommendations, evaluating candidates dynamically across four institutional liquidity tiers (Tier 1 Ultra-Liquid, Tier 2 Broad-Liquid, Tier 3 Emerging Liquid). Only halted or suspended securities (Series BZ) are excluded from fresh allocations to protect retail investors.
+- **Decision**: Lucid ingests, synchronizes, and qualifies the entire 2,637 listed equity universe across NSE and BSE for portfolio recommendations, evaluating candidates dynamically across four institutional liquidity tiers (Tier 1 Ultra-Liquid, Tier 2 Broad-Liquid, Tier 3 Emerging Liquid). Only halted or suspended securities (Series BZ) are excluded from fresh allocations to protect retail investors.
 - **Rationale**: Eliminates artificial sub-universe restrictions, empowering retail investors to benefit from broad-market discovery while safeguarding capital through dynamic volume and turnover filters.
-- **Trade-Off**: Broad universe screening requires robust caching and efficient SQL indexing across the 2,639 security master.
+- **Trade-Off**: Broad universe screening requires robust caching and efficient SQL indexing across the 2,637 security master.
 
 ### 9.5 Non-Custodial Advisory Operating Boundary
 - **Decision**: Lucid operates strictly as an advisory decision-support platform. It generates trade instructions and order previews, but does not route real-money custodial orders to broker APIs.
@@ -281,20 +281,20 @@ graph LR
     end
 
     subgraph PRESENTATION_TIER ["Presentation Tier (Node.js)"]
-        NEXT["Next.js 16.4.2 Server<br/>Port: 3000<br/>(React 19 / Turbopack)"]
+        NEXT["Next.js 16.4.6 Server<br/>Port: 3000<br/>(React 19 / Turbopack)"]
     end
 
     subgraph APPLICATION_TIER ["Application Tier (Python 3.11+)"]
-        FASTAPI["FastAPI 0.115 Application<br/>Port: 8000<br/>(Uvicorn ASGI Server)"]
+        FASTAPI["FastAPI 0.143.3 Application<br/>Port: 8000<br/>(Uvicorn ASGI Server)"]
         SCHED["Monitoring Scheduler Daemon<br/>(Asyncio Background Thread)"]
     end
 
     subgraph DATA_TIER ["Persistence Tier"]
-        PG[("PostgreSQL 16 Database<br/>Port: 5432 / 5433<br/>Database: majorproject")]
+        PG[("PostgreSQL 16 Database<br/>Port: 5432 / 5433<br/>Database: portfolio_dev")]
     end
 
     subgraph EXTERNAL_TIER ["External Cloud APIs"]
-        GEMINI["Google Gemini API<br/>(gemini-3.8-flash)"]
+        GEMINI["Google Gemini API<br/>(gemini-4-hydrogen)"]
         YFIN["Yahoo Finance API<br/>(Live & Historical Quotes)"]
         NSE_ARCH["NSE Official Archives<br/>(EQUITY_L.csv)"]
     end

@@ -12,7 +12,7 @@ Lucid's operational persistence layer consists of **71 relational domain tables*
 |---|---|---|---|---|
 | **Domain 1** | User Identity, Authentication & Security | 8 | 74 | Manages user credentials, RBAC roles, audit sessions, tokens, multi-factor auth, and NLP extraction drafts |
 | **Domain 2** | Investor Suitability, Profiling & Goals | 5 | 47 | Captures psychometric risk assessments, separated tolerance/capacity tiers, and financial targets |
-| **Domain 3** | Security Master & Corporate Taxonomy | 9 | 56 | Canonical asset directory (2,639 securities, 2,715 listings across NSE & BSE) |
+| **Domain 3** | Security Master & Corporate Taxonomy | 9 | 56 | Canonical asset directory (2,637 securities, 2,715 listings across NSE & BSE) |
 | **Domain 4** | Market Data, Fundamentals, Benchmarks & News | 13 | 120 | Stores OHLCV prices, corporate actions, Nifty 50/500 TRI & Midcap/Smallcap peer series, XBRL PIT filings, macro VIX & news |
 | **Domain 5** | Portfolio Engine, Optimization & Backtesting | 19 | 275 | Persists portfolio versions, SLSQP decisions, historical fee schedules, index reconstitutions, and Mode A/B backtest runs |
 | **Domain 6** | Broker Accounts & Order Execution | 6 | 55 | Tracks broker connections (Zerodha, Upstox), trade orders, and historical performance |
@@ -75,8 +75,8 @@ erDiagram
    - On the **Bombay Stock Exchange (BSE)**, it trades under scrip code `532540` / ticker `TCS`.
 
 ### Ingestion Scale Verification:
-- **Total Registered Companies**: 2,639
-- **Total Securities (Unique ISINs)**: 2,639 (100% unique)
+- **Total Registered Companies**: 2,637
+- **Total Securities (Unique ISINs)**: 2,637 (100% unique)
 - **Total Listings**: 2,715
   - NSE Listings: 2,640 (Series EQ, BE, BZ)
   - BSE Verified Listings: 72

@@ -376,7 +376,7 @@ Lucid calculates exact statutory Indian equity transaction levies for delivery e
 | (yfinance)           | ^INDIAVIX, ^NSEI         | historical returns,   | (deterministic offline |
 |                      |                          | beta, market cap      | fixture quotes)        |
 +----------------------+--------------------------+-----------------------+------------------------+
-| Google Gemini        | gemini-3.8-flash         | LLM agent reasoning,  | Rule-based heuristic   |
+| Google Gemini        | gemini-4-hydrogen         | LLM agent reasoning,  | Rule-based heuristic   |
 | (google-genai SDK)   |                          | NLP parsing, summaries| deterministic fallback |
 +----------------------+--------------------------+-----------------------+------------------------+
 | Federal Reserve FRED | DFF, GS10, CPIAUCSL      | Global macro yields,  | Domestic RBI baseline  |
@@ -477,5 +477,5 @@ Lucid adheres strictly to the non-custodial model:
 3. **Multi-Asset Class Support**: Expanding optimizer beyond equities to Sovereign Gold Bonds (SGBs), REITs, and Liquid ETFs.
 
 ---
-*Lucid Platform Technical Documentation — Version 2026.11-v2.0*
+*Lucid Platform Technical Documentation — Version 2026.12-v2.11*
 

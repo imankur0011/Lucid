@@ -77,7 +77,7 @@ Lucid is built as a modular, web-based software platform designed from the groun
     \item \textbf{Continuous Monitoring Daemon}: A background program that quietly checks the investor's active portfolio during stock market hours (09:15 to 15:30 IST) to detect if stock price movements have caused the portfolio to drift away from its planned targets.
 \end{itemize}
 
-Lucid monitors the full universe of 2,639 listed Indian companies and filters them for trading liquidity and financial health, ensuring that every user receives recommendations tailored to their unique financial goals.
+Lucid monitors the full universe of 2,637 listed Indian companies and filters them for trading liquidity and financial health, ensuring that every user receives recommendations tailored to their unique financial goals.
 
 \section{Key Contributions}
 The key contributions of this project are:
@@ -86,7 +86,7 @@ The key contributions of this project are:
     \item \textbf{Whole-Share Integer Allocation}: An algorithm that calculates exact full-share numbers and protects unallocated cash balances, ensuring that every recommendation can be executed on Indian exchanges.
     \item \textbf{Automated Market-Hours Drift Tracking}: A monitoring service that checks portfolios every 5 minutes during trading hours to alert investors if stock weights shift significantly.
     \item \textbf{Clear, Plain-Language Explanations}: A feature called ``Stock-Why'' that explains in simple English exactly why each company was selected, alongside deeper financial metrics for advanced users.
-    \item \textbf{Complete Indian Market Coverage}: A database covering all 2,639 listed companies on the NSE and BSE, rather than limiting users to a small, pre-selected list.
+    \item \textbf{Complete Indian Market Coverage}: A database covering all 2,637 listed companies on the NSE and BSE, rather than limiting users to a small, pre-selected list.
 \end{enumerate}
 
 \section{Report Organization}
@@ -95,6 +95,6 @@ The remainder of this report is organized as follows:
     \item \textbf{Chapter 2 (Literature Review and Competitive Analysis)} reviews existing financial theories, automated investment tools, and competing applications in India.
     \item \textbf{Chapter 3 (System Design)} presents the comprehensive architectural and engineering design of Lucid across seven integrated dimensions: overall system architecture and runtime topology, high-level design (HLD), low-level multi-agent workflows and mathematical mechanics (LLD), end-to-end investment methodology, relational database design across 68 schema tables, exchange dataset synchronization, and the REST API integration contract.
     \item \textbf{Chapter 4 (Work Done and Functional Requirements Implementation)} documents each implemented functional requirement from the user's perspective, covering risk profiling, dynamic research, whole-share integer lot sizing, market-hours drift tracking, dual-level explainability, and 5-year historical Nifty TRI backtesting.
-    \item \textbf{Chapter 5 (Results, Testing, and Evaluation)} presents the verification methodology across 250 automated backend tests and 28 browser end-to-end tests (278 total), security and IDOR hardening, system latency benchmarks, and empirical backtesting against the Nifty 50 and Nifty 500 benchmarks.
+    \item \textbf{Chapter 5 (Results, Testing, and Evaluation)} presents the verification methodology across 362 automated backend tests and 44 browser end-to-end tests (406 total), security and IDOR hardening, system latency benchmarks, and empirical backtesting against the Nifty 50 and Nifty 500 benchmarks.
     \item \textbf{Chapter 6 (Conclusions and Future Roadmap)} summarizes the engineering achievements of Lucid, its contributions to Indian retail equity management, and outlines future enhancements.
 \end{itemize}

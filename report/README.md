@@ -5,7 +5,7 @@
 **Supervisor:** Dr. Biju R Mohan  
 **Department:** Department of Information Technology, National Institute of Technology Karnataka, Surathkal  
 **Academic Year:** 2026–2027  
-**Compiled Document:** `Final_Major_Project_Report.pdf` (142 Pages, Publication-Grade PDF, concludes at References)
+**Compiled Document:** `Final_Major_Project_Report.pdf` (Updated Publication-Grade PDF, Publication-Grade PDF, concludes at References)
 
 ---
 
@@ -15,17 +15,17 @@
 report/
 ├── main.tex                           # Master LaTeX document defining NITK layout, geometry, front matter
 ├── references.bib                     # Academic BibTeX citations (Markowitz, Sharpe, Fama-French, etc.)
-├── Final_Major_Project_Report.pdf     # Primary compiled thesis document (142 pages, ends at References)
+├── Final_Major_Project_Report.pdf     # Primary compiled thesis document (updated compilation, ends at References)
 ├── chapters/                          # 6 Core Academic Chapters
 │   ├── ch1_introduction.tex           # Introduction, retail dilemma, motivation, contributions
 │   ├── ch2_market_survey.tex          # Literature review & competitive analysis (7 platforms)
 │   ├── ch3_system_design.tex          # System Design (Architecture, HLD, LLD, Methodology, DB Design, Datasets, API Contract)
 │   ├── ch4_work_done.tex              # Comprehensive implementation review & UI verification
-│   ├── ch5_results_testing.tex        # 216 test cases, quantitative backtests, alpha evaluation
+│   ├── ch5_results_testing.tex        # 362 backend pytest + 44 Playwright E2E tests (406 total), quantitative backtests, alpha evaluation
 │   └── ch6_conclusion.tex             # Academic contributions, limitations, prioritized roadmap
-└── images/                            # 20 High-resolution diagrams, flowcharts, ERDs, and crests
+└── images/                            # 24+ High-resolution diagrams, flowcharts, ERDs, and crests
     ├── NITKLogo.jpeg                  # Official NITK Surathkal institutional crest
-    ├── 00_master_er_diagram.png       # Complete 63-table master ER diagram
+    ├── 00_master_er_diagram.png       # Complete 71-domain-table (+alembic_version = 72) master ER diagram
     ├── 01_identity_and_security_domain.png
     ├── 02_investor_suitability_and_goals_domain.png
     ├── 03_security_master_and_companies_domain.png

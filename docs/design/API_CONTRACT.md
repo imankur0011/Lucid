@@ -1,7 +1,7 @@
 # Lucid — Complete Backend API Contract Specification
 
-**Document Version:** 2026.11-v2.0  
-**Authoritative Date:** 2026-11-08  
+**Document Version:** 2026.12-v2.11  
+**Authoritative Date:** 2026-12-28  
 **Target Audience:** Frontend Engineers, Backend Developers, QA Automation Engineers, Integration Architects  
 **Scope:** Complete field-level contract specification for every API endpoint implemented in the Lucid Indian Equity Portfolio Management Platform.
 
@@ -9,7 +9,7 @@
 
 ## Executive Summary & Design Scope
 
-This document provides the authoritative, exhaustive API contract for **Lucid**. It specifies all **82 unique API paths** representing **88 HTTP operations** registered in the FastAPI application.
+This document provides the authoritative, exhaustive API contract for **Lucid**. It specifies all **112 unique API paths** representing **120 HTTP operations** registered in the FastAPI application.
 
 Every endpoint specification documents:
 1. **API Overview & Identity:** Exact route, HTTP method, source router, and OpenAPI operation ID.
@@ -21,7 +21,7 @@ Every endpoint specification documents:
 7. **Response Specification:** HTTP status codes, response schemas, field-level dictionary, and representative response JSON payloads.
 8. **Error Handling Matrix:** Exhaustive breakdown of HTTP error responses (400, 401, 403, 404, 422, 429, 500) with error conditions, causes, response bodies, and resolutions.
 9. **Database Lineage:** Exact tables read, inserted, updated, and deleted.
-10. **External Provider Dependencies:** NSE, BSE, Yahoo Finance (`yfinance`), Google Gemini (`gemini-3.8-flash`), and RBI feeds.
+10. **External Provider Dependencies:** NSE, BSE, Yahoo Finance (`yfinance`), Google Gemini (`gemini-4-hydrogen`), and RBI feeds.
 11. **Executable cURL Example:** Ready-to-run cURL command with authentic headers and expected responses.
 12. **Related API Workflow:** Preceding and succeeding endpoints in the user journey.
 
@@ -61,14 +61,14 @@ Every endpoint specification documents:
 
 ### 1.3 Data Types and Indian Market Formats
 - **Currency:** Indian Rupee (`INR`), formatted as floating point (e.g. `105000.50`).
-- **Dates & Timestamps:** ISO 8601 extended format with UTC offset (e.g. `2026-11-08T09:15:00+05:30`).
+- **Dates & Timestamps:** ISO 8601 extended format with UTC offset (e.g. `2026-12-28T09:15:00+05:30`).
 - **Percentages:** Represented as percentages from 0.0 to 100.0 in presentation contracts and 0.0 to 1.0 in optimizer math.
 
 ---
 
 ## 2. Complete Master API Inventory
 
-Refer to [API_INVENTORY.md](file:///Users/ankur/Documents/MajorProject/app/API_INVENTORY.md) for the searchable master table of all 88 HTTP operations.
+Refer to [API_INVENTORY.md](file:///Users/ankur/Documents/MajorProject/app/API_INVENTORY.md) for the searchable master table of all 120 HTTP operations.
 
 ---
 
@@ -2170,18 +2170,18 @@ curl -X POST "http://localhost:8000/api/v1/profile/delete-account" \
 
 ## 4. Risk Assessment & Questionnaire
 
-### `GET /api/v1/risk-questions` — Retrieve 8-question psychometric risk questionnaire
+### `GET /api/v1/risk-questions` — Retrieve 5-question psychometric risk questionnaire
 
 **A. API Overview:**
 - **Endpoint:** `/api/v1/risk-questions`
 - **HTTP Method:** `GET`
-- **Summary:** Retrieve 8-question psychometric risk questionnaire
+- **Summary:** Retrieve 5-question psychometric risk questionnaire
 - **Router Module:** `backend/api/v1/risk-questions.py`
 - **Frontend Caller:** `RiskQuestionnaireView.tsx`
 - **Implementation Status:** Active & Verified in FastAPI
 
 **B. Why This API Is Used:**
-This API is required by Lucid to provide institutional-grade retrieve 8-question psychometric risk questionnaire. It guarantees consistent transactional state, validates inputs against SEBI guidelines, and prevents data contamination between separate retail investor accounts.
+This API is required by Lucid to provide institutional-grade retrieve 5-question psychometric risk questionnaire. It guarantees consistent transactional state, validates inputs against SEBI guidelines, and prevents data contamination between separate retail investor accounts.
 
 **C. When This API Is Called:**
 Triggered by the user interacting with `RiskQuestionnaireView.tsx` or executed automatically by background services during portfolio lifecycle events.
@@ -2509,7 +2509,7 @@ JSON Response Serialization to Client
 - Transaction Safety: Wrapped in SQLAlchemy session context (`with SessionLocal() as db:`) with automatic rollback on error.
 
 **J. External Dependencies:**
-- Provider: Google Gemini API (`gemini-3.8-flash`) with deterministic rule fallback.
+- Provider: Google Gemini API (`gemini-4-hydrogen`) with deterministic rule fallback.
 
 **K. Example Usage (cURL):**
 ```bash
@@ -2594,7 +2594,7 @@ JSON Response Serialization to Client
 - Transaction Safety: Wrapped in SQLAlchemy session context (`with SessionLocal() as db:`) with automatic rollback on error.
 
 **J. External Dependencies:**
-- Provider: Google Gemini API (`gemini-3.8-flash`) with deterministic rule fallback.
+- Provider: Google Gemini API (`gemini-4-hydrogen`) with deterministic rule fallback.
 
 **K. Example Usage (cURL):**
 ```bash
@@ -3282,7 +3282,7 @@ JSON Response Serialization to Client
 - Transaction Safety: Wrapped in SQLAlchemy session context (`with SessionLocal() as db:`) with automatic rollback on error.
 
 **J. External Dependencies:**
-- Provider: Google Gemini API (`gemini-3.8-flash`) with deterministic rule fallback.
+- Provider: Google Gemini API (`gemini-4-hydrogen`) with deterministic rule fallback.
 
 **K. Example Usage (cURL):**
 ```bash
@@ -3375,7 +3375,7 @@ JSON Response Serialization to Client
 - Transaction Safety: Wrapped in SQLAlchemy session context (`with SessionLocal() as db:`) with automatic rollback on error.
 
 **J. External Dependencies:**
-- Provider: Google Gemini API (`gemini-3.8-flash`) with deterministic rule fallback.
+- Provider: Google Gemini API (`gemini-4-hydrogen`) with deterministic rule fallback.
 
 **K. Example Usage (cURL):**
 ```bash
@@ -4350,7 +4350,7 @@ JSON Response Serialization to Client
 - Transaction Safety: Wrapped in SQLAlchemy session context (`with SessionLocal() as db:`) with automatic rollback on error.
 
 **J. External Dependencies:**
-- Provider: Google Gemini API (`gemini-3.8-flash`) with deterministic rule fallback.
+- Provider: Google Gemini API (`gemini-4-hydrogen`) with deterministic rule fallback.
 
 **K. Example Usage (cURL):**
 ```bash
@@ -4438,7 +4438,7 @@ JSON Response Serialization to Client
 - Transaction Safety: Wrapped in SQLAlchemy session context (`with SessionLocal() as db:`) with automatic rollback on error.
 
 **J. External Dependencies:**
-- Provider: Google Gemini API (`gemini-3.8-flash`) with deterministic rule fallback.
+- Provider: Google Gemini API (`gemini-4-hydrogen`) with deterministic rule fallback.
 
 **K. Example Usage (cURL):**
 ```bash
@@ -5404,7 +5404,7 @@ JSON Response Serialization to Client
 - Transaction Safety: Wrapped in SQLAlchemy session context (`with SessionLocal() as db:`) with automatic rollback on error.
 
 **J. External Dependencies:**
-- Provider: Google Gemini API (`gemini-3.8-flash`) with deterministic rule fallback.
+- Provider: Google Gemini API (`gemini-4-hydrogen`) with deterministic rule fallback.
 
 **K. Example Usage (cURL):**
 ```bash
@@ -6077,18 +6077,18 @@ curl -X GET "http://localhost:8000/api/v1/market-data/universe-stats" \
 
 ---
 
-### `POST /api/v1/market-data/sync-universe` — Trigger full NSE EQUITY_L.csv universe sync (2,639 stocks)
+### `POST /api/v1/market-data/sync-universe` — Trigger full NSE EQUITY_L.csv universe sync (2,637 equities)
 
 **A. API Overview:**
 - **Endpoint:** `/api/v1/market-data/sync-universe`
 - **HTTP Method:** `POST`
-- **Summary:** Trigger full NSE EQUITY_L.csv universe sync (2,639 stocks)
+- **Summary:** Trigger full NSE EQUITY_L.csv universe sync (2,637 equities)
 - **Router Module:** `backend/api/v1/market-data.py`
 - **Frontend Caller:** `PortfolioGenerator.tsx`
 - **Implementation Status:** Active & Verified in FastAPI
 
 **B. Why This API Is Used:**
-This API is required by Lucid to provide institutional-grade trigger full nse equity_l.csv universe sync (2,639 stocks). It guarantees consistent transactional state, validates inputs against SEBI guidelines, and prevents data contamination between separate retail investor accounts.
+This API is required by Lucid to provide institutional-grade trigger full nse equity_l.csv universe sync (2,637 equities). It guarantees consistent transactional state, validates inputs against SEBI guidelines, and prevents data contamination between separate retail investor accounts.
 
 **C. When This API Is Called:**
 Triggered by the user interacting with `PortfolioGenerator.tsx` or executed automatically by background services during portfolio lifecycle events.
@@ -7682,7 +7682,7 @@ Every user interaction in the Next.js React 19 presentation layer maps directly 
 | `AuthView.tsx` | User registers new account | `POST` | `/api/v1/auth/register` | `email`, `password`, `display_name` | User snapshot, login prompt |
 | `Navbar.tsx` | User clicks logout | `POST` | `/api/v1/auth/logout` | `token` header | Revocation confirmation |
 | `Navbar.tsx` | Polling badge counter (every 30s) | `GET` | `/api/v1/notifications/unread-count` | Bearer Token | `unread_count` integer |
-| `RiskQuestionnaireView.tsx`| User opens risk profiler | `GET` | `/api/v1/risk-questions` | None | List of 8 psychometric questions |
+| `RiskQuestionnaireView.tsx`| User opens risk profiler | `GET` | `/api/v1/risk-questions` | None | List of 5 psychometric questions |
 | `RiskQuestionnaireView.tsx`| User finishes questionnaire | `POST` | `/api/v1/risk-assessments` | Answer question-option pairs | Risk score (0-100), risk category |
 | `PortfolioGenerator.tsx` | User clicks 'Generate Portfolio' | `POST` | `/api/v1/portfolio-generation-requests` | Amount, horizon, risk, prompt | `request_id`, initial state |
 | `PortfolioGenerator.tsx` | Polling generation status | `GET` | `/api/v1/portfolio-generation-requests/{id}` | Request ID | Multi-agent stage, final version |
@@ -7717,6 +7717,6 @@ All API sequence diagrams are rendered and stored in `docs/diagrams/api/`:
 ## 15. Postman Suite & Verification Consistency
 
 The API contracts documented in this specification are 100% synchronized with the Postman assets:
-- **Collection:** [`postman/Lucid_API_Collection.json`](file:///Users/ankur/Documents/MajorProject/app/postman/Lucid_API_Collection.json)
-- **Environment:** [`postman/Lucid_Development_Environment.json`](file:///Users/ankur/Documents/MajorProject/app/postman/Lucid_Development_Environment.json)
+- **Collection:** [`postman/Portfolio_Creation_Application_API_Collection.postman_collection.json`](file:///Users/ankur/Documents/MajorProject/app/postman/Portfolio_Creation_Application_API_Collection.postman_collection.json)
+- **Environment:** [`postman/Portfolio_Creation_Application.postman_environment.json`](file:///Users/ankur/Documents/MajorProject/app/postman/Portfolio_Creation_Application.postman_environment.json)
 - **Guide:** [`postman/README.md`](file:///Users/ankur/Documents/MajorProject/app/postman/README.md)

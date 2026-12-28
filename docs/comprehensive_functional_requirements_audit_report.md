@@ -35,7 +35,7 @@ Every requirement was assessed against actual live execution, integration pipeli
    - Candidate selection checks active status, exclusions, and price freshness, but completely omits Average Daily Traded Volume (ADTV), daily turnover, and market capitalization thresholds. Illiquid small-cap listings could theoretically pass into optimization.
    - Securities excluded during filtering are not persisted with structured reason codes in an audit table.
 3. **Multi-Agent Reasoning Decoupled from Live LLM (FR-C05)**:
-   - While Gemini 3.8 Flash is actively invoked for Natural Language Onboarding (`nlp_profile_extractor.py`), the 13 nodes in `backend/agent/nodes.py` (`macro_analyst`, `market_analyst`, `fundamental_analyst`, `news_analyst`, `analyst`, `critic`) currently execute **deterministic heuristic rules and database aggregations**. They emit structured Pydantic schemas but do not call `llm.invoke()`.
+   - While Gemini 4 Hydrogen is actively invoked for Natural Language Onboarding (`nlp_profile_extractor.py`), the 13 nodes in `backend/agent/nodes.py` (`macro_analyst`, `market_analyst`, `fundamental_analyst`, `news_analyst`, `analyst`, `critic`) currently execute **deterministic heuristic rules and database aggregations**. They emit structured Pydantic schemas but do not call `llm.invoke()`.
 4. **No Continuous Background Portfolio Monitoring (FR-C07)**:
    - Portfolios are evaluated statically when loaded. There is no background daemon, scheduler, or worker updating holdings prices, recomputing current weights, or tracking volatility drift over time.
 5. **Missing Notification System (FR-C09)**:
@@ -115,7 +115,7 @@ Every requirement was assessed against actual live execution, integration pipeli
 - **Frontend Components:**
   - [`OnboardingWizard.tsx`](file:///Users/ankur/Documents/MajorProject/app/frontend/src/components/OnboardingWizard.tsx): Real-time analysis card displaying extracted capital, horizon, risk tier, emergency reserve status, preferred sectors, and negative exclusions.
 - **Backend Services & APIs:**
-  - [`nlp_profile_extractor.py`](file:///Users/ankur/Documents/MajorProject/app/backend/portfolio_engine/nlp_profile_extractor.py): Dual-mode extraction using Gemini 3.8 Flash (`get_llm()`) with deterministic fallback (`deterministic_extract_investor_profile`).
+  - [`nlp_profile_extractor.py`](file:///Users/ankur/Documents/MajorProject/app/backend/portfolio_engine/nlp_profile_extractor.py): Dual-mode extraction using Gemini 4 Hydrogen (`get_llm()`) with deterministic fallback (`deterministic_extract_investor_profile`).
   - [`financial_number_parser.py`](file:///Users/ankur/Documents/MajorProject/app/backend/services/financial_number_parser.py): Context-aware arithmetic evaluator for Indian/Western scales, shorthand, operators (`LTE`, `GTE`, `BETWEEN`), and units.
   - [`company_resolution_service.py`](file:///Users/ankur/Documents/MajorProject/app/backend/services/company_resolution_service.py): 504-security master repository resolving exact symbols, ISINs, aliases, and fuzzy typos.
   - `POST /api/v1/profile/extract-from-text`.

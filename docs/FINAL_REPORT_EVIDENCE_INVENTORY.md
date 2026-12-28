@@ -18,7 +18,7 @@ In accordance with strict academic rigor, this report establishes a transparent 
 2. **Current Source Code & Executable Logic** (`backend/`, `frontend/src/`, `scripts/`).
 3. **Database Schema & Migrations** (`backend/models/`, `backend/alembic/versions/`, 62 domain application tables + 1 alembic tracking table = 63 total tables).
 4. **Automated Test Suites & Execution Evidence** (26 test files in `backend/tests/` comprising 216 test cases).
-5. **API Contracts, OpenAPI Specification & Postman Collection** (82 active endpoints, `backend/api/v1/`, `postman/Lucid_API_Collection.json`).
+5. **API Contracts, OpenAPI Specification & Postman Collection** (82 active endpoints, `backend/api/v1/`, `postman/Portfolio_Creation_Application_API_Collection.postman_collection.json`).
 6. **Authoritative Design Documentation** (`HIGH_LEVEL_DESIGN.md`, `LOW_LEVEL_DESIGN.md`, `SYSTEM_ARCHITECTURE.md`, `AGENT_ARCHITECTURE.md`, `METHODOLOGY.md`, `DATASET_USED.md`, `API_CONTRACT.md`, `DATABASE_ARCHITECTURE.md`, `SETUP_AND_INSTALLATION.md`).
 7. **Original Major Project Proposal** (`Market Survey/IT-898 Major Project Report.pdf` / `project_report_v2_rewritten.tex`).
 
@@ -34,13 +34,13 @@ The following reconciliation table documents the exact discrepancies between wha
 |---|---|---|---|
 | **Database Architecture** | Neo4j Graph Database (Mutual Fund Knowledge Graph - MFKG) alongside relational storage. | **PostgreSQL 16 (Relational Master Database)** housing **62 domain application tables** + 1 Alembic tracking table (63 total tables) across 8 functional domains. | Neo4j was replaced because relational constraints, foreign keys, ACID compliance, and SQL window functions are required for financial ledgers, transactional ledger consistency, and complex portfolio aggregations. |
 | **Agent AI Architecture** | 3-Role LLM Debate mechanism (Strategist, Critic, Moderator) with M-SAEA hallucination audit. | **13-Node LangGraph StateGraph** orchestrated multi-agent pipeline (`backend/agents/graph.py` & `backend/agents/nodes/`) with distinct qualitative agents and dual-level retail/quantitative explanation generators. | Expanded into specialized institutional nodes: Macro Analyst, Market Regime, Fundamentals, Sentiment/News, Valuation, Portfolio Construction, Critic/Validation, and Explainability. |
-| **LLM Provider & Model** | Proposed generic conversational LLMs (with local Ollama references). | **Google Gemini (`gemini-3.8-flash`)** via LangChain Google GenAI, backed by a **fully deterministic rule-based fallback engine**. | Provides institutional sub-second latency for complex financial JSON parsing, with guaranteed system uptime if external LLM quotas or network drops occur. |
+| **LLM Provider & Model** | Proposed generic conversational LLMs (with local Ollama references). | **Google Gemini (`gemini-4-hydrogen`)** via LangChain Google GenAI, backed by a **fully deterministic rule-based fallback engine**. | Provides institutional sub-second latency for complex financial JSON parsing, with guaranteed system uptime if external LLM quotas or network drops occur. |
 | **Quantitative Optimization** | Conceptual Markowitz optimization combined with LLM prompting. | **Strict Decoupling**: Numerical calculations are **completely prohibited** inside the LLM. Optimization is executed by **SciPy 1.15's Sequential Least Squares Programming (SLSQP)** solver (`scipy.optimize.minimize`). | Eliminates financial hallucinations. Enforces hard mathematical bounds: $\sum w_i = 1$, single stock $w_i \le 25\%$, sector $\sum w_{s} \le 40\%$. |
 | **Share Quantity Allocation** | Abstract percentage allocations. | **Deterministic Whole-Share Integer Lot Allocation & Cash Conservation** (`backend/portfolio_engine/integer_rounding.py`): $\text{Shares}_i = \lfloor (\text{Capital} \times w_i) / P_i \rfloor$. | Indian equity exchanges (NSE/BSE) legally prohibit fractional shares. Lucid computes exact share counts and preserves residual cash. |
-| **Stock Universe Coverage** | Mentioned broad equity analysis without formal exchange catalog. | **2,639 listed exchange securities** ingested directly from official NSE archives (`EQUITY_L.csv`) and mapped to BSE scrips, with all active equities eligible across institutional liquidity tiers. | Categorized into 4 Liquidity Tiers (Ultra Liquid, Broad Liquid, Emerging, Restricted). All 2,639 stocks are available for candidate screening, Demat diagnosis, and search. |
+| **Stock Universe Coverage** | Mentioned broad equity analysis without formal exchange catalog. | **2,637 listed exchange securities** ingested directly from official NSE archives (`EQUITY_L.csv`) and mapped to BSE scrips, with all active equities eligible across institutional liquidity tiers. | Categorized into 4 Liquidity Tiers (Ultra Liquid, Broad Liquid, Emerging, Restricted). All 2,637 equities are available for candidate screening, Demat diagnosis, and search. |
 | **Password Security** | Standard authentication mentioned. | **Argon2id password hashing** (`$argon2id$v=19$m=65536,t=3,p=4` via `argon2-cffi>=25.1.0`) with JWT bearer tokens (HS256). | Meets modern cryptographic standards against GPU/ASIC rainbow-table cracking. |
 | **Caching & Messaging** | Proposed Redis and Celery. | **Lightweight In-Memory Sliding-Window Rate Limiter** (`backend/middleware/rate_limit.py`) and native Python background threading (`backend/services/monitoring_scheduler.py`). | Avoids external distributed infrastructure overhead for single-node deployments while guaranteeing 5-minute market-hour monitoring. |
-| **Deployment Model** | Proposed AWS ECS/Fargate, RDS, Neo4j AuraDB. | **Unified One-Command Local / Cloud Launcher** (`start_lucid.sh` & `start_lucid.ps1`), Next.js 16.4.2 frontend, Uvicorn ASGI server, PostgreSQL 16. | Self-contained, reproducible, zero-friction developer setup runnable on macOS, Linux, or Windows with a single command. |
+| **Deployment Model** | Proposed AWS ECS/Fargate, RDS, Neo4j AuraDB. | **Unified One-Command Local / Cloud Launcher** (`start_lucid.sh` & `start_lucid.ps1`), Next.js 16.4.6 frontend, Uvicorn ASGI server, PostgreSQL 16. | Self-contained, reproducible, zero-friction developer setup runnable on macOS, Linux, or Windows with a single command. |
 
 ---
 
@@ -67,7 +67,7 @@ The report reproduces the front-matter formatting, typography, and page layout o
 4. **Acknowledgement Page**:
    - Academic acknowledgement to Dr. Biju R Mohan, faculty of Department of IT, and NITK Surathkal.
 5. **Abstract & Keywords**:
-   - Newly written, comprehensive abstract reflecting the completed implementation, SciPy SLSQP optimization, LangGraph agents, 2,639-stock universe, 63 database tables, and continuous monitoring radar.
+   - Newly written, comprehensive abstract reflecting the completed implementation, SciPy SLSQP optimization, LangGraph agents, 2,637-stock universe, 63 database tables, and continuous monitoring radar.
    - Keywords: *Agentic AI, LangGraph, Portfolio Optimization, SLSQP, Indian Equities (NSE/BSE), Demat CAS Diagnosis, Drift Radar, Explainable AI, Argon2id*.
 6. **Table of Contents, List of Figures, List of Tables, Abbreviations**:
    - Automatically compiled via LaTeX `\tableofcontents`, `\listoffigures`, `\listoftables`.
@@ -150,7 +150,7 @@ graph TD
   - Pillar 2: Mandatory integer whole-share lot allocation.
   - Pillar 3: Continuous 5-minute drift radar during market hours.
   - Pillar 4: Fiduciary dual-level "Stock-Why" explainability.
-  - Pillar 5: Full NSE/BSE security directory integration (2,639 stocks).
+  - Pillar 5: Full NSE/BSE security directory integration (2,637 equities).
 
 ---
 
@@ -163,8 +163,8 @@ graph TD
   - `backend/main.py` (FastAPI application gateway and router mounts)
   - `frontend/src/app/page.tsx` (Next.js central user journey coordinator)
 - **Component Subsystems**:
-  - Client Presentation Subsystem (Next.js 16.4.2 / React 19)
-  - API Gateway & Security Subsystem (FastAPI 0.115+, JWT Bearer, Rate Limiting)
+  - Client Presentation Subsystem (Next.js 16.4.6 / React 19)
+  - API Gateway & Security Subsystem (FastAPI 0.143.3+, JWT Bearer, Rate Limiting)
   - Business Service Subsystem (Onboarding, Screening, Optimization, Monitoring, Rebalancing, CAS Parser)
   - Multi-Agent AI Subsystem (LangGraph StateGraph)
   - Mathematical Quantitative Subsystem (SciPy SLSQP, Integer Lot Rounder)
@@ -293,11 +293,11 @@ graph TD
   - `backend/middleware/` (Security headers, CORS)
   - `start_lucid.sh` (Operational runtime orchestration)
 - **Technology Stack Table (Verified Versions)**:
-  - Frontend: Next.js 16.4.2, React 19.3.0, TypeScript 5.8, Tailwind CSS v4.1, Lucide React.
-  - Backend API: FastAPI 0.115.8, Uvicorn 0.34.0, Pydantic v2.10.6, Starlette 0.45.3.
+  - Frontend: Next.js 16.4.6, React 19.3.0, TypeScript 5.8, Tailwind CSS v4.1, Lucide React.
+  - Backend API: FastAPI 0.143.3, Uvicorn 0.34.0, Pydantic v2.10.6, Starlette 0.45.3.
   - Database: PostgreSQL 16+, SQLAlchemy 2.0.38, Alembic 1.14.1, Psycopg2-binary 2.9.10.
   - Optimization & Science: SciPy 1.15.2, NumPy 2.2.3, Pandas 2.2.3.
-  - Multi-Agent Orchestration: LangGraph 0.4.0, LangChain Google GenAI 2.0.10, Google Gemini 3.8 Flash.
+  - Multi-Agent Orchestration: LangGraph 0.4.0, LangChain Google GenAI 2.0.10, Google Gemini 4 Hydrogen.
   - Authentication & Security: Argon2-cffi 25.1.0, PyJWT 2.10.1, Python-multipart 0.0.20.
   - Market Feeds & Parsing: yfinance 0.2.54, pdfplumber 0.11.5, Requests 2.32.3.
 - **Diagrams & Visual Assets**:
@@ -348,7 +348,7 @@ graph TD
   - `backend/market_data/yfinance_client.py` (Quotes & historical prices)
   - `backend/market_data/regime.py` (RBI repo rates, VIX, Nifty)
 - **External Data Inventory**:
-  1. **National Stock Exchange (NSE)**: Official `EQUITY_L.csv` archive (2,639 equities, ISIN, face value, listing date).
+  1. **National Stock Exchange (NSE)**: Official `EQUITY_L.csv` archive (2,637 equities, ISIN, face value, listing date).
   2. **Bombay Stock Exchange (BSE)**: Scrip Master (ticker-to-ISIN resolution for dual-listed equities).
   3. **Yahoo Finance (`yfinance`)**: Adjusted close prices, 1-year lookback, market cap, ROE, PE, PB, D/E ratios.
   4. **Reserve Bank of India (RBI DBIE)**: Monetary Policy Repo Rate (6.50% baseline), policy statements.
@@ -368,8 +368,8 @@ graph TD
 - **Source Code Mappings**:
   - `API_CONTRACT.md`, `API_INVENTORY.md`
   - `backend/api/v1/` (All router modules)
-  - `postman/Lucid_API_Collection.json` (96 Postman requests across 16 folders)
-  - `postman/Lucid_Development_Environment.json` (Environment variables)
+  - `postman/Portfolio_Creation_Application_API_Collection.postman_collection.json` (141 Postman requests across 18 folders)
+  - `postman/Portfolio_Creation_Application.postman_environment.json` (Environment variables)
 - **Endpoint Domain Breakdown (82 Routes)**:
   1. Authentication & Session Management (8 endpoints: `/login`, `/register`, `/logout`, `/me`, etc.)
   2. User Profile & Suitability (6 endpoints: `/profile`, `/preferences`, etc.)

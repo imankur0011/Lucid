@@ -19,8 +19,8 @@ def build_methodology():
     with open(out_file, "w", encoding="utf-8") as f:
         f.write("""# Lucid — Complete End-to-End Application Methodology Specification
 
-**Document Version:** 2026.11-v2.0  
-**Authoritative Date:** 2026-11-08  
+**Document Version:** 2026.12-v2.11  
+**Authoritative Date:** 2026-12-28  
 **Target Audience:** Quantitative Developers, Financial Analysts, Technical Evaluators, System Architects  
 **Scope:** End-to-end operational workflows, algorithms, mathematical models, and lifecycle state transitions across all 8 functional flows of the Lucid Platform.
 
@@ -62,7 +62,7 @@ Lucid executes an institutional investment lifecycle divided into 22 discrete, d
 5. **Structured Profile & Feasibility Extraction:** Validates capital feasibility (minimum ₹10,000 for equity basket).
 6. **Market Intelligence Retrieval:** Ingests live NSE indices, India VIX, and repo rates from PostgreSQL cache.
 7. **Market-Regime Classification:** Classifies market climate into `BULL_TREND`, `BEAR_TREND`, `HIGH_VOLATILITY`, or `NEUTRAL`.
-8. **Security Universe Retrieval:** Loads active security master (2,639 listed equities).
+8. **Security Universe Retrieval:** Loads active security master (2,637 active equities).
 9. **Candidate Eligibility Screening:** Liquidity screen extracts ~504 candidate stocks meeting ADTV $\\ge$ ₹2 Crore and market cap thresholds.
 10. **Fundamental Multi-Factor Scoring:** Computes Winsorized Z-scores across Value ($P/E^{-1}$), Quality (ROE/ROCE), Momentum, and Low Volatility.
 11. **News & Disclosure Research:** Scans BSE/NSE corporate filings for promoter pledging, audit qualifications, and regulatory alerts.
@@ -216,7 +216,7 @@ Flow F dynamically determines the broader equity market environment using India 
 Flow G filters the full Indian exchange universe into a high-liquidity recommendation pool.
 
 ```
-Total Stored Exchange Securities (PostgreSQL): 2,639
+Total Stored Exchange Securities (PostgreSQL): 2,637
                 │
                 ▼ (Tier 1 & Tier 2 Liquidity Filter)
 Recommendation Universe: 504 Candidates

@@ -1,7 +1,7 @@
 # Lucid — Canonical Current Implementation Reference
 
-**Document Version:** 2026.11-v2.0  
-**Authoritative Date:** 2026-11-08  
+**Document Version:** 2026.12-v2.11  
+**Authoritative Date:** 2026-12-28  
 **Purpose:** Central authoritative index of verified implementation facts, source-file mappings, system parameters, architectural boundaries, and component execution status for Lucid.
 
 ---
@@ -12,7 +12,7 @@ Lucid is an intelligent investment portfolio creation, analysis, continuous moni
 
 Lucid operates strictly under a **non-custodial, fiduciary decision-support architecture**:
 - It evaluates investor risk tolerance using psychometric assessment aligned with SEBI risk profiling guidelines.
-- It ingests and normalizes the full equity universe (2,639 listed securities).
+- It ingests and normalizes the full equity universe (2,637 listed securities).
 - It applies institutional multi-factor scoring (Quality, Value, Momentum, Low Volatility) and Markowitz quadratic utility optimization using SciPy's Sequential Least Squares Programming (SLSQP).
 - It allocates whole-share (integer) lots with explicit residual cash conservation.
 - It provides step-by-step fiduciary explainability with institutional citations.
@@ -38,7 +38,7 @@ Lucid operates strictly under a **non-custodial, fiduciary decision-support arch
 | **Legacy Password Fallback** | bcrypt | >= 4.0.0 | **IMPLEMENTED** | `backend/api/v1/auth.py` |
 | **Token Authentication** | PyJWT (HS256) | >= 2.10.0 | **IMPLEMENTED** | `backend/auth/dependencies.py` |
 | **Rate Limiting** | Sliding-Window In-Memory | Custom deque | **IMPLEMENTED** | `backend/middleware/rate_limit.py` |
-| **LLM Provider** | Google Gemini | `gemini-3.8-flash` | **IMPLEMENTED / OPTIONAL** | `backend/agent/nodes.py`, `backend/config.py` |
+| **LLM Provider** | Google Gemini | `gemini-4-hydrogen` | **IMPLEMENTED / OPTIONAL** | `backend/agent/nodes.py`, `backend/config.py` |
 | **LLM Fallback Engine** | Dynamic Rule-Based | Custom Python | **IMPLEMENTED** | `backend/agent/nodes.py` |
 | **Client Frontend** | Next.js (Turbopack) | 16.4.2 | **IMPLEMENTED** | `frontend/package.json` |
 | **UI Framework** | React | 19.3.0 | **IMPLEMENTED** | `frontend/package.json` |
@@ -244,7 +244,7 @@ Transaction costs are deterministically calculated for delivery equity trades on
 
 | Universe Tier | Securities Count | Criteria | Permitted Use in Lucid |
 |---|---|---|---|
-| **Exchange Ingested Universe** | **2,639** | Active NSE/BSE listed equities | Stock Search, Demat Statement Diagnosis, Overlap Analysis |
+| **Exchange Ingested Universe** | **2,637** | Active NSE/BSE listed equities | Stock Search, Demat Statement Diagnosis, Overlap Analysis |
 | **Tier 1 — Ultra Liquid** | ~250 | ADTV $\ge 100,000$ shares, Turnover $\ge$ ₹1 Crore | Portfolio Recommendations, Optimizer Candidates |
 | **Tier 2 — Broad Liquid** | ~254 | ADTV $\ge 25,000$ shares, Turnover $\ge$ ₹25 Lakhs | Portfolio Recommendations, Optimizer Candidates |
 | **Tier 3 — Emerging** | ~480 | ADTV $\ge 5,000$ shares, Turnover $\ge$ ₹5 Lakhs | Discovery Search, Demat Diagnosis |
@@ -276,24 +276,24 @@ Transaction costs are deterministically calculated for delivery equity trades on
 
 | Component | Responsible Source File | Execution Status | Operational Notes |
 |---|---|---|---|
-| **FastAPI Core Gateway** | `backend/main.py` | **IMPLEMENTED** | 82 unique paths, 88 operations |
+| **FastAPI Core Gateway** | `backend/main.py` | **IMPLEMENTED** | 112 unique paths, 120 operations |
 | **JWT Authentication** | `backend/auth/dependencies.py` | **IMPLEMENTED** | HS256, 7-day expiry, token revocation |
 | **Argon2id Password Security** | `backend/api/v1/auth.py` | **IMPLEMENTED** | Salted Argon2id with legacy bcrypt fallback |
 | **Sliding-Window Rate Limiter** | `backend/middleware/rate_limit.py` | **IMPLEMENTED** | In-memory IP tracking, fail-safe |
-| **Security Master Sync** | `backend/market_data/exchange_universe_sync.py` | **IMPLEMENTED** | Ingests 2,639 equities from official NSE CSV |
+| **Security Master Sync** | `backend/market_data/exchange_universe_sync.py` | **IMPLEMENTED** | Ingests 2,637 equities from official NSE CSV |
 | **SEBI Risk Profiling** | `backend/api/v1/risk_assessments.py` | **IMPLEMENTED** | 5 psychometric questions, deterministic scoring |
 | **LangGraph 13-Node Graph** | `backend/agent/graph.py` | **IMPLEMENTED** | Compiles with conditional routing and 2 rework cycles |
-| **Google Gemini Reasoning** | `backend/agent/nodes.py` | **IMPLEMENTED** | Uses `gemini-3.8-flash` with local fallback |
+| **Google Gemini Reasoning** | `backend/agent/nodes.py` | **IMPLEMENTED** | Uses `gemini-4-hydrogen` with local fallback |
 | **SciPy SLSQP Optimizer** | `backend/portfolio_engine/optimizer.py` | **IMPLEMENTED** | Quadratic utility maximization with hard bounds |
 | **Whole-Share Allocator** | `backend/portfolio_engine/math_engine.py` | **IMPLEMENTED** | Floor rounding with residual cash tracking |
 | **Indian Fee Calculator** | `backend/portfolio_engine/transaction_costs.py` | **IMPLEMENTED** | STT, GST, Stamp Duty, Exchange & SEBI fees |
 | **Demat Portfolio Diagnosis** | `backend/diagnosis/service.py` | **IMPLEMENTED** | Concentration (HHI) & sector imbalance analysis |
 | **Market Hours Scheduler** | `backend/services/monitoring_scheduler.py` | **IMPLEMENTED** | 300s polling during 09:15-15:30 IST |
 | **In-App Notifications** | `backend/api/v1/notifications.py` | **IMPLEMENTED** | Persisted to DB with unread tracking |
-| **Next.js 16.4.2 Frontend** | `frontend/src/app/` | **IMPLEMENTED** | Responsive React 19 UI with Tailwind CSS v4 |
+| **Next.js 16.4.6 Frontend** | `frontend/src/app/` | **IMPLEMENTED** | Responsive React 19 UI with Tailwind CSS v4 |
 | **Automated Verification** | `scripts/validate_env.py` | **IMPLEMENTED** | 5-step pre-flight diagnostic utility |
 | **End-to-End Self-Test** | `scripts/verify_setup.py` | **IMPLEMENTED** | Database, OpenAPI, and SLSQP optimizer verification |
-| **Postman API Test Suite** | `postman/Lucid_API_Collection.json` | **IMPLEMENTED** | 96 requests across 16 categorized folders |
+| **Postman API Test Suite** | `postman/Portfolio_Creation_Application_API_Collection.postman_collection.json` | **IMPLEMENTED** | 141 requests across 18 categorized folders |
 | **Automated Broker Order Execution** | `backend/models/broker.py` | **SIMULATED / DECISION SUPPORT** | Decision support only; non-custodial manual execution |
 | **Direct Account Aggregator (AA)** | `backend/diagnosis/service.py` | **PLANNED / NOT IMPLEMENTED** | Holdings currently entered manually or via CAS JSON |
 | **SMS/WhatsApp Gateways** | `backend/services/notification_service.py` | **MOCKED IN DEV / OPTIONAL** | Internal notifications stored in PostgreSQL |

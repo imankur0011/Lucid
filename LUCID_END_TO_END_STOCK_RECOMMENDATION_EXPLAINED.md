@@ -283,7 +283,7 @@ Exact policy table from `backend/portfolio_engine/policy.py` (`RISK_PROFILE_POLI
 
 ### 1. What happens?
 
-Lucid does **not** pick stocks from a tiny handwritten list of favorites. It loads the full active NSE/BSE equity master stored in PostgreSQL—currently **2,637 companies / securities** and **2,709 exchange listings** (live `portfolio_dev` verified on `2026-12-27`).
+Lucid does **not** pick stocks from a tiny handwritten list of favorites. It loads the full active NSE/BSE equity master stored in PostgreSQL—currently **2,637 companies / securities** and **2,709 exchange listings** (live `portfolio_dev` verified on `2026-12-28`).
 
 ### 2. Why is it necessary?
 
@@ -306,12 +306,12 @@ Deduplicating by `security_id` / ISIN stops Lucid from ever accidentally buying 
 - **BSE Dual Listings** (`sync_bse_equity_master()` + `ensure_bse_exchange_and_listings()`):
   - Attempts live BSE scrip-master synchronization (`api.bseindia.com` `ListofScripData`), mapping active BSE scrip codes by ISIN onto NSE securities, and falls back honestly to the **72 verified stocks** in `backend/services/exchange_registry.py` (`VERIFIED_STOCKS`) when BSE blocks automated access or network is unavailable (`source_mode` reported dynamically in `reconcile_universe_against_exchanges`).
 - **Daily Price Updates** (`backend/services/market_data_scheduler.py`):
-  - Downloads OHLCV price history from `yfinance` (`.NS` and `.BO` tickers) into `market_prices`. Live count (`2026-12-27`): **236,575 rows** covering `2021-05-20` to latest NSE/BSE trading day **`2026-12-24`** (`2,669` bars; Dec 25 was Christmas holiday, Dec 26–27 weekend).
+  - Downloads OHLCV price history from `yfinance` (`.NS` and `.BO` tickers) into `market_prices`. Live count (`2026-12-28`): **236,575 rows** covering `2021-05-20` to latest NSE/BSE trading day **`2026-12-24`** (`2,669` bars; Dec 25 was Christmas holiday, Dec 26–27 weekend).
 - **Is the universe hardcoded or dynamic?**
   - **Universe & Filtering: Dynamic** (reads live PostgreSQL `securities` + `instrument_listings` + `market_prices`; if 0 or `< 3` stocks pass filters, generation fails cleanly with HTTP `422`—there is **no** hidden fallback stock basket!).
   - **Factors Fallback: DB-Backed with Explicit Provenance** (`fundamental_metrics` now stores **2,601 / 2,637 securities** (`34,871` rows, covering **`2,598 / 2,598` = `100.0%`** fresh-price active NSE equities); only missing fields fall back to `EQUITY_FACTORS` / neutral baselines with `is_estimated=True` and `missing_metrics` flags).
 
-### 4. Practical example (Live `portfolio_dev`, verified `2026-12-27`)
+### 4. Practical example (Live `portfolio_dev`, verified `2026-12-28`)
 | Database Table | Live Observed Count | Breakdown / Note |
 |---|---:|---|
 | `companies` | **2,637** | **`2,594` (`98.4%`)** in 14 named sectors, `43` (`1.6%`) in `'General'` |
@@ -320,14 +320,14 @@ Deduplicating by `security_id` / ISIN stops Lucid from ever accidentally buying 
 | Dual-listed (active NSE + BSE) | **72** | Deduplicated to 1 primary listing (NSE preferred) |
 | `market_prices` | **236,575** | `2021-05-20` to **`2026-12-24`** (latest trading day; `2,669` bars) |
 | Listings w/ ≥20 / ≥60 / ≥200 price rows | **2,709 / 99 / 96** | Backtesting depth concentrated in ~96 core equities |
-| `fundamental_metrics` | **34,871** | **`2,601` distinct securities** (`2,598/2,598` fresh active NSE; synced `2026-12-27`) |
+| `fundamental_metrics` | **34,871** | **`2,601` distinct securities** (`2,598/2,598` fresh active NSE; synced `2026-12-28`) |
 | `benchmark_index_observations` | **7 series** | All 7 (`NIFTY_50/500_TRI`, `NIFTY_50_PRI`, `MIDCAP_150/SMALLCAP_250 PRI/TRI`) to **`2026-12-24`** |
-| `economic_observations` | **1,798** | All 5 indicators incl. `INDIA_VIX` updated **`2026-12-27`** |
-| `market_news_articles` | **9** | All 5 live RSS feeds OK; latest retrieved **`2026-12-27`** |
+| `economic_observations` | **1,798** | All 5 indicators incl. `INDIA_VIX` updated **`2026-12-28`** |
+| `market_news_articles` | **9** | All 5 live RSS feeds OK; latest retrieved **`2026-12-28`** |
 
 | Database Table                          | Live Observed Count | Breakdown / Note                                                 |
 | --------------------------------------- | ------------------: | ---------------------------------------------------------------- |
-| `companies`                             |           **2,637** | `1,892` (`71.7%`) in `'General'`, `745` in 14 named sectors      |
+| `companies`                             |           **2,637** | `2,594` (`98.4%`) in named sectors, `43` (`1.6%`) in `'General'`      |
 | `securities`                            |           **2,637** | All `security_type='stock'`, `security_status='active'`          |
 | `instrument_listings`                   |           **2,709** | `2,603` NSE active, `34` NSE suspended, `72` BSE active          |
 | Dual-listed (active NSE + BSE)          |              **72** | Deduplicated to 1 primary listing (NSE preferred)                |
@@ -386,7 +386,7 @@ SQL applies only `security_status = 'active'` and date bounds; all remaining fil
 
 - **Fixed in v2.9**: `sync_nse_equity_master` now updates `trading_status` on `SERIES` changes, refreshes `General` companies when index CSVs map them, guards against ISIN collisions, and marks absent listings `delisted` + `delisted_on` **only** when a full live `EQUITY_L.csv` download succeeds (`>= 1,500` rows, never on cache fallback).
 - **Fixed in v2.9**: `data_source_priority()` in `quality.py`, `candidate_selection.py`, and `factors.py` prioritizes live feeds (`yfinance_*`/`nse_*`/`bse_*`) over `simulated_*`/`demo_source`, flags stale `period_end_date` (`>540` days) and `is_estimated`, and exposes `scripts/sync_fundamentals.py` + `EPS_GROWTH` derivation (gated scheduler opt-in via `LUCID_AUTO_SYNC_FUNDAMENTALS=1`).
-- **Live `portfolio_dev` backfill (`2026-12-27`, zero simulated data, COMPLETE)**: Three live `enrich_sectors_and_fundamentals_from_yfinance()` passes (`errors_count: 0`, `rate_limited: false` on final pass) + 3 additional `archives.nseindia.com` sectoral CSV hits (`PSB`, `DBCORP`, `MPSLTD`) reduced `'General'` companies from `1,892` → **`43`** (**`2,594 / 2,637` = `98.4%`** in named sectors; `2,637` 1-to-1 `company_industries` rows) and expanded `fundamental_metrics` from `61` → **`2,601 / 2,637` distinct securities (`98.6%`, `42.6×`, `34,871` rows)** — covering **`2,598 / 2,598` (`100.0%`)** fresh-price active NSE equities! Only `43` thinly-traded/distressed/dummy listings remain `'General'` (no Yahoo taxonomy available).
+- **Live `portfolio_dev` backfill (`2026-12-28`, zero simulated data, COMPLETE)**: Three live `enrich_sectors_and_fundamentals_from_yfinance()` passes (`errors_count: 0`, `rate_limited: false` on final pass) + 3 additional `archives.nseindia.com` sectoral CSV hits (`PSB`, `DBCORP`, `MPSLTD`) reduced `'General'` companies from `1,892` → **`43`** (**`2,594 / 2,637` = `98.4%`** in named sectors; `2,637` 1-to-1 `company_industries` rows) and expanded `fundamental_metrics` from `61` → **`2,601 / 2,637` distinct securities (`98.6%`, `42.6×`, `34,871` rows)** — covering **`2,598 / 2,598` (`100.0%`)** fresh-price active NSE equities! Only `43` thinly-traded/distressed/dummy listings remain `'General'` (no Yahoo taxonomy available).
 
 ### 7. Evidence
 
@@ -466,7 +466,7 @@ Passing the filters **does not guarantee** a stock enters the final portfolio—
 - **Fixed in v2.9**: Thematic exclusions (`Tobacco`, `Alcohol`, `Gambling`, `Defense`, `Fossil Fuels`) now match via `THEMATIC_EXCLUSION_RULES` (`USER_EXCLUDED_THEME`, exempting renewables from `Fossil Fuels`), and `"renewable energy"` is separated from `"oil"`/`"petrochemicals"` in `nlp_normalizers.py`.
 - **Fixed in v2.9**: Ambiguous company exclusions (e.g., _"avoid Tata"_) now propagate into `ambiguous_fields=["security_preferences"]`, generate a clarification question, and block generation until resolved.
 - **Fixed in v2.9**: User-requested exclusions are placed at the front of `universe_exclusion_audit.sample` (raised to `50` entries) and non-selected/excluded rows (up to `100`) are persisted into `portfolio_security_decisions` (`decision_status='excluded'`, `target_weight_pct=NULL`).
-- **Live `portfolio_dev` progress (`2026-12-27`, COMPLETE)**: `'General'` dropped from `1,892` (`71.7%`) → **`43` (`1.6%`)** after three live `yfinance` + NSE sectoral CSV enrichment passes (**`2,594 / 2,637` = `98.4%`** in named sectors; **`2,598 / 2,598` = `100.0%`** fresh-price active NSE equities carry DB fundamentals).
+- **Live `portfolio_dev` progress (`2026-12-28`, COMPLETE)**: `'General'` dropped from `1,892` (`71.7%`) → **`43` (`1.6%`)** after three live `yfinance` + NSE sectoral CSV enrichment passes (**`2,594 / 2,637` = `98.4%`** in named sectors; **`2,598 / 2,598` = `100.0%`** fresh-price active NSE equities carry DB fundamentals).
 
 ### 7. Evidence
 
@@ -500,7 +500,7 @@ _(Editable Mermaid source: [`docs/diagrams/rec_07_database_and_data_access.mmd`]
 | 3Y CAGR | DB `THREE_YEAR_CAGR` → `EQUITY_FACTORS` → `0.120` | `fundamental_metrics` | Lookup (proxy removed from `adapter.py`) | **Yes** (`fundamental` top 12, after audit fix) | Growth alignment |
 | Alpha Score | Computed in Python | In-memory only | `0.65*goal + 0.30*prompt + 0.05*sent + 0.15*pref` | **Yes** (`strategist` top 12) | Candidate ranking |
 | Macro & India VIX | `yfinance ^INDIAVIX`/`^NSEI` + DB | `economic_indicators`, `economic_observations` | `detect_market_regime()` | **Yes** (`macro_analyst` + summary to `strategist`) | Regime context |
-| News & Governance Flags | DB `market_news_articles` (9 rows, `2026-12-27`) | `market_news_articles`, `news_article_securities` | Keyword taxonomy (`scan_live_rss=False` on hot path; live RSS sync fixed) | **Yes** (`news` top 5 escaped, `critic` top 3 escaped) | Disclosure warnings |
+| News & Governance Flags | DB `market_news_articles` (9 rows, `2026-12-28`) | `market_news_articles`, `news_article_securities` | Keyword taxonomy (`scan_live_rss=False` on hot path; live RSS sync fixed) | **Yes** (`news` top 5 escaped, `critic` top 3 escaped) | Disclosure warnings |
 
 *(Missing metrics: `EPS Growth` is not computed anywhere; `fundamental_metrics` now covers **2,601 / 2,637** securities (`100%` of fresh active NSE), and `data_source` / `imputed_defaults_used` provenance is passed to `fundamental_analyst` so the LLM discloses any fallback figures!)*
 

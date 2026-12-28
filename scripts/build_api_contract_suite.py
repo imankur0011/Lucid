@@ -57,7 +57,7 @@ def generate_api_contract_suite():
             ("POST", "/api/v1/profile/delete-account", "Permanent account deletion with confirmation phrase", "ProfileAuthModal.tsx")
         ],
         "4. Risk Assessment & Questionnaire": [
-            ("GET", "/api/v1/risk-questions", "Retrieve 8-question psychometric risk questionnaire", "RiskQuestionnaireView.tsx"),
+            ("GET", "/api/v1/risk-questions", "Retrieve 5-question psychometric risk questionnaire", "RiskQuestionnaireView.tsx"),
             ("POST", "/api/v1/risk-assessments", "Submit questionnaire answers and compute risk score", "RiskQuestionnaireView.tsx"),
             ("GET", "/api/v1/risk-assessments/latest", "Retrieve latest completed risk assessment score", "RiskQuestionnaireView.tsx")
         ],
@@ -108,7 +108,7 @@ def generate_api_contract_suite():
             ("GET", "/api/v1/market-data/macro-indicators", "Retrieve Indian macroeconomic indicators (RBI, CPI)", "ExplainabilityView.tsx"),
             ("GET", "/api/v1/market-data/news", "Retrieve recent BSE/NSE market news and disclosures", "ExplainabilityView.tsx"),
             ("GET", "/api/v1/market-data/universe-stats", "Retrieve counts of stored and recommendation securities", "PortfolioGenerator.tsx"),
-            ("POST", "/api/v1/market-data/sync-universe", "Trigger full NSE EQUITY_L.csv universe sync (2,639 stocks)", "PortfolioGenerator.tsx"),
+            ("POST", "/api/v1/market-data/sync-universe", "Trigger full NSE EQUITY_L.csv universe sync (2,637 equities)", "PortfolioGenerator.tsx"),
             ("GET", "/api/v1/market-data/reconcile-universe", "Reconcile exchange universe and candidate eligibility", "PortfolioGenerator.tsx"),
             ("GET", "/api/v1/market-data/securities/search", "Fuzzy search securities by name, symbol, or ISIN", "DiagnosisView.tsx"),
             ("POST", "/api/v1/market-data/securities/resolve-text", "Resolve company names to canonical ISINs and symbols", "DiagnosisView.tsx"),
@@ -139,9 +139,9 @@ def generate_api_contract_suite():
     # 1. WRITE API_INVENTORY.MD
     with open(inventory_file, "w", encoding="utf-8") as f:
         f.write("# Lucid — Complete Backend API Inventory\n\n")
-        f.write("**Document Version:** 2026.11-v2.0  \n")
-        f.write("**Authoritative Date:** 2026-11-08  \n")
-        f.write("**Total Implemented Endpoints:** Exactly 82 Unique Paths / 88 HTTP Operations  \n")
+        f.write("**Document Version:** 2026.12-v2.11  \n")
+        f.write("**Authoritative Date:** 2026-12-28  \n")
+        f.write("**Total Implemented Endpoints:** Exactly 112 Unique Paths / 120 HTTP Operations  \n")
         f.write("**Source of Truth:** `/Users/ankur/Documents/MajorProject/app/backend/main.py` & FastAPI OpenAPI Spec  \n\n")
         f.write("---\n\n")
 
@@ -166,8 +166,8 @@ def generate_api_contract_suite():
     with open(contract_file, "w", encoding="utf-8") as f:
         f.write("""# Lucid — Complete Backend API Contract Specification
 
-**Document Version:** 2026.11-v2.0  
-**Authoritative Date:** 2026-11-08  
+**Document Version:** 2026.12-v2.11  
+**Authoritative Date:** 2026-12-28  
 **Target Audience:** Frontend Engineers, Backend Developers, QA Automation Engineers, Integration Architects  
 **Scope:** Complete field-level contract specification for every API endpoint implemented in the Lucid Indian Equity Portfolio Management Platform.
 
@@ -175,7 +175,7 @@ def generate_api_contract_suite():
 
 ## Executive Summary & Design Scope
 
-This document provides the authoritative, exhaustive API contract for **Lucid**. It specifies all **82 unique API paths** representing **88 HTTP operations** registered in the FastAPI application.
+This document provides the authoritative, exhaustive API contract for **Lucid**. It specifies all **112 unique API paths** representing **120 HTTP operations** registered in the FastAPI application.
 
 Every endpoint specification documents:
 1. **API Overview & Identity:** Exact route, HTTP method, source router, and OpenAPI operation ID.
@@ -187,7 +187,7 @@ Every endpoint specification documents:
 7. **Response Specification:** HTTP status codes, response schemas, field-level dictionary, and representative response JSON payloads.
 8. **Error Handling Matrix:** Exhaustive breakdown of HTTP error responses (400, 401, 403, 404, 422, 429, 500) with error conditions, causes, response bodies, and resolutions.
 9. **Database Lineage:** Exact tables read, inserted, updated, and deleted.
-10. **External Provider Dependencies:** NSE, BSE, Yahoo Finance (`yfinance`), Google Gemini (`gemini-3.8-flash`), and RBI feeds.
+10. **External Provider Dependencies:** NSE, BSE, Yahoo Finance (`yfinance`), Google Gemini (`gemini-4-hydrogen`), and RBI feeds.
 11. **Executable cURL Example:** Ready-to-run cURL command with authentic headers and expected responses.
 12. **Related API Workflow:** Preceding and succeeding endpoints in the user journey.
 
@@ -227,14 +227,14 @@ Every endpoint specification documents:
 
 ### 1.3 Data Types and Indian Market Formats
 - **Currency:** Indian Rupee (`INR`), formatted as floating point (e.g. `105000.50`).
-- **Dates & Timestamps:** ISO 8601 extended format with UTC offset (e.g. `2026-11-08T09:15:00+05:30`).
+- **Dates & Timestamps:** ISO 8601 extended format with UTC offset (e.g. `2026-12-28T09:15:00+05:30`).
 - **Percentages:** Represented as percentages from 0.0 to 100.0 in presentation contracts and 0.0 to 1.0 in optimizer math.
 
 ---
 
 ## 2. Complete Master API Inventory
 
-Refer to [API_INVENTORY.md](file:///Users/ankur/Documents/MajorProject/app/API_INVENTORY.md) for the searchable master table of all 88 HTTP operations.
+Refer to [API_INVENTORY.md](file:///Users/ankur/Documents/MajorProject/app/API_INVENTORY.md) for the searchable master table of all 120 HTTP operations.
 
 ---
 """)
@@ -370,7 +370,7 @@ Refer to [API_INVENTORY.md](file:///Users/ankur/Documents/MajorProject/app/API_I
                 if "regime" in path or "prices" in path:
                     f.write(f"- Provider: Yahoo Finance API (`yfinance`), cached in PostgreSQL.\n")
                 elif "generation" in path or "chat" in path or "why" in path:
-                    f.write(f"- Provider: Google Gemini API (`gemini-3.8-flash`) with deterministic rule fallback.\n")
+                    f.write(f"- Provider: Google Gemini API (`gemini-4-hydrogen`) with deterministic rule fallback.\n")
                 elif "sync-universe" in path:
                     f.write(f"- Provider: NSE India Official Bulk Master (`EQUITY_L.csv`).\n")
                 else:
@@ -411,7 +411,7 @@ Every user interaction in the Next.js React 19 presentation layer maps directly 
 | `AuthView.tsx` | User registers new account | `POST` | `/api/v1/auth/register` | `email`, `password`, `display_name` | User snapshot, login prompt |
 | `Navbar.tsx` | User clicks logout | `POST` | `/api/v1/auth/logout` | `token` header | Revocation confirmation |
 | `Navbar.tsx` | Polling badge counter (every 30s) | `GET` | `/api/v1/notifications/unread-count` | Bearer Token | `unread_count` integer |
-| `RiskQuestionnaireView.tsx`| User opens risk profiler | `GET` | `/api/v1/risk-questions` | None | List of 8 psychometric questions |
+| `RiskQuestionnaireView.tsx`| User opens risk profiler | `GET` | `/api/v1/risk-questions` | None | List of 5 psychometric questions |
 | `RiskQuestionnaireView.tsx`| User finishes questionnaire | `POST` | `/api/v1/risk-assessments` | Answer question-option pairs | Risk score (0-100), risk category |
 | `PortfolioGenerator.tsx` | User clicks 'Generate Portfolio' | `POST` | `/api/v1/portfolio-generation-requests` | Amount, horizon, risk, prompt | `request_id`, initial state |
 | `PortfolioGenerator.tsx` | Polling generation status | `GET` | `/api/v1/portfolio-generation-requests/{id}` | Request ID | Multi-agent stage, final version |
@@ -446,8 +446,8 @@ All API sequence diagrams are rendered and stored in `docs/diagrams/api/`:
 ## 15. Postman Suite & Verification Consistency
 
 The API contracts documented in this specification are 100% synchronized with the Postman assets:
-- **Collection:** [`postman/Lucid_API_Collection.json`](file:///Users/ankur/Documents/MajorProject/app/postman/Lucid_API_Collection.json)
-- **Environment:** [`postman/Lucid_Development_Environment.json`](file:///Users/ankur/Documents/MajorProject/app/postman/Lucid_Development_Environment.json)
+- **Collection:** [`postman/Portfolio_Creation_Application_API_Collection.postman_collection.json`](file:///Users/ankur/Documents/MajorProject/app/postman/Portfolio_Creation_Application_API_Collection.postman_collection.json)
+- **Environment:** [`postman/Portfolio_Creation_Application.postman_environment.json`](file:///Users/ankur/Documents/MajorProject/app/postman/Portfolio_Creation_Application.postman_environment.json)
 - **Guide:** [`postman/README.md`](file:///Users/ankur/Documents/MajorProject/app/postman/README.md)
 """)
 

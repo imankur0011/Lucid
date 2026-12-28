@@ -1,7 +1,7 @@
 # Lucid — Complete Backend API Inventory
 
-**Document Version:** 2026.12-v2.6  
-**Authoritative Date:** 2026-12-12  
+**Document Version:** 2026.12-v2.11  
+**Authoritative Date:** 2026-12-28  
 **Cataloged Endpoints Below:** 120 HTTP Operations (Live FastAPI OpenAPI Schema Exposes 112 Unique Paths / 120 HTTP Operations)  
 **Source of Truth:** `/Users/ankur/Documents/MajorProject/app/backend/main.py` & FastAPI OpenAPI Spec  
 
@@ -35,7 +35,7 @@
 | 22 | Extract structured profile from natural language prompt | `POST` | `/api/v1/profile/extract-from-text` | Investor Profile & Preferences | Yes (Bearer JWT) | Implemented |
 | 23 | Export comprehensive investor data package | `GET` | `/api/v1/profile/export` | Investor Profile & Preferences | Yes (Bearer JWT) | Implemented |
 | 24 | Permanent account deletion with confirmation phrase | `POST` | `/api/v1/profile/delete-account` | Investor Profile & Preferences | Yes (Bearer JWT) | Implemented |
-| 25 | Retrieve 8-question psychometric risk questionnaire | `GET` | `/api/v1/risk-questions` | Risk Assessment & Questionnaire | No (Public) | Implemented |
+| 25 | Retrieve 5-question psychometric risk questionnaire | `GET` | `/api/v1/risk-questions` | Risk Assessment & Questionnaire | No (Public) | Implemented |
 | 26 | Submit questionnaire answers and compute risk score | `POST` | `/api/v1/risk-assessments` | Risk Assessment & Questionnaire | Yes (Bearer JWT) | Implemented |
 | 27 | Retrieve latest completed risk assessment score | `GET` | `/api/v1/risk-assessments/latest` | Risk Assessment & Questionnaire | Yes (Bearer JWT) | Implemented |
 | 28 | Initiate multi-agent portfolio generation workflow | `POST` | `/api/v1/portfolio-generation-requests` | Portfolio Generation & Version Management | Yes (Bearer JWT) | Implemented |

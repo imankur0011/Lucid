@@ -96,7 +96,7 @@ Same-company ISIN differentiation (`RELIANCE` on NSE vs `500325` on BSE) is pres
 
 ## 5. Database Persistence, Schema Extension & Overlap Constraint
 
-Migration [`b1d4e8f2a9c3_extend_historical_cost_and_dp_schedules.py`](file:///Users/ankur/Documents/MajorProject/app/backend/alembic/versions/b1d4e8f2a9c3_extend_historical_cost_and_dp_schedules.py) (`down_revision = "9c2d4e6f8a1b"`) upgraded `portfolio_dev` safely (and passed full `upgrade -> downgrade -> upgrade` testing on disposable `portfolio_mig_test`):
+Migration [`b1d4e8f2a9c3_extend_historical_cost_and_dp_schedules.py`](file:///Users/ankur/Documents/MajorProject/app/backend/alembic/versions/b1d4e8f2a9c3_extend_historical_cost_and_dp_schedules.py) (`down_revision = "d3f7a1b9e2c4"`) upgraded `portfolio_dev` safely (and passed full `upgrade -> downgrade -> upgrade` testing on disposable `portfolio_mig_test`):
 
 1. Enabled PostgreSQL `btree_gist` extension (`CREATE EXTENSION IF NOT EXISTS btree_gist`).
 2. Created `historical_fee_schedules` (`18` columns, `45` initial seed rows from `build_historical_fee_schedule_seed_rows()`) with CheckConstraints on valid dates/evidence statuses AND PostgreSQL GiST `ExcludeConstraint` **`excl_hist_fee_no_overlap`** preventing overlapping `[effective_from, coalesce(effective_until, '9999-12-31')]` ranges for identical `(exchange, broker_id, cost_component, security_category, exclusive_status, dp_account_type, side)`.
@@ -147,7 +147,7 @@ Re-executed read-only against `portfolio_dev` (`RELIANCE, TCS, HDFCBANK, INFY`, 
 | `npm run lint && npx tsc --noEmit && NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1 npm run build && npm audit` | Frontend ESLint, TypeScript compiler, Next.js `16.4.6` production build & CVE scan | **0 errors/warnings, clean build, `found 0 vulnerabilities`** |
 | `.venv/bin/python -m compileall -q backend scripts && .venv/bin/bandit -r backend -ll -q && .venv/bin/python -m pip_audit -r backend/requirements-lock.txt` | Python bytecode compilation, Bandit High/Med SAST & locked dependency scan (`160` packages in `backend/requirements-lock.txt`) | **Exited 0, 0 High/Med findings, `No known vulnerabilities found`** |
 | `.venv/bin/python scripts/validate_env.py` & `scripts/verify_e2e.py` & `scripts/validate_documentation.py` | Environment (`5/5`), E2E System Check (`12/12`, `b1d4e8f2a9c3`, `70` tables), Doc & Link Consistency (`8/8`, `69` domain tables, `105` OpenAPI paths) | **All Checks Passed (`0` broken links)** |
-| PostgreSQL migration cycle check (`portfolio_mig_test`) | `upgrade head -> downgrade 9c2d4e6f8a1b -> upgrade head` + `excl_hist_fee_no_overlap` test + cleanup | **Passed; `0` leftover test/mig DBs** |
+| PostgreSQL migration cycle check (`portfolio_mig_test`) | `upgrade head -> downgrade d3f7a1b9e2c4 -> upgrade head` + `excl_hist_fee_no_overlap` test + cleanup | **Passed; `0` leftover test/mig DBs** |
 
 ---
 

@@ -317,5 +317,5 @@ To guarantee $99.9\%$ operational uptime even during external API downtime, rate
    - On the 3rd iteration, the graph automatically bypasses the Strategist and enforces a guaranteed-feasible diversified basket.
 
 ---
-*Lucid Multi-Agent Architecture Specification — Version 2026.11-v2.0*
+*Lucid Multi-Agent Architecture Specification — Version 2026.12-v2.11*
 
