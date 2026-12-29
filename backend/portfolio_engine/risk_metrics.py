@@ -28,11 +28,12 @@ def _compute_empirical_moments(
     if db is None or not symbols:
         return None
     try:
-        from sqlalchemy import desc
         try:
-            from backend.models import InstrumentListing, MarketPrice
+            from backend.models import InstrumentListing
+            from backend.market_data.quality import get_deduped_price_series_by_listing
         except ImportError:
-            from models import InstrumentListing, MarketPrice
+            from models import InstrumentListing
+            from market_data.quality import get_deduped_price_series_by_listing
 
         clean_syms = [str(s or "").strip().upper() for s in symbols]
         series_map: Dict[str, Dict[Any, float]] = {}
@@ -51,20 +52,20 @@ def _compute_empirical_moments(
         if len(listing_by_sym) != len(set(clean_syms)):
             return None
 
+        deduped = get_deduped_price_series_by_listing(
+            db,
+            list(listing_by_sym.values()),
+            limit_per_listing=lookback_days + 1,
+            use_adjusted=True,
+            single_source=True,
+            min_bars=21,
+        )
         for sym_u in set(clean_syms):
             lid = listing_by_sym[sym_u]
-            rows = (
-                db.query(MarketPrice.price_date, MarketPrice.close_price)
-                .filter(MarketPrice.listing_id == lid)
-                .order_by(desc(MarketPrice.price_date))
-                .limit(lookback_days + 1)
-                .all()
-            )
-            if len(rows) < 21:
+            bars = deduped.get(lid, [])
+            if len(bars) < 21:
                 return None
-            # Sort chronologically ascending
-            rows = list(reversed(rows))
-            pts = {r[0]: float(r[1]) for r in rows if r[1] and float(r[1]) > 0}
+            pts = {p_date: px for p_date, px, _src in bars if px > 0}
             if len(pts) < 21:
                 return None
             series_map[sym_u] = pts
@@ -136,7 +137,8 @@ def compute_portfolio_metrics(
                 get_equity_factors(sym, db=db, allow_api_fetch=False) if sym else {}
             )
             alpha = float(a.get("alpha_score", 0.5))
-            beta = float(factors.get("beta", a.get("beta", 1.0)) or 1.0)
+            raw_beta = factors.get("beta") if factors.get("beta") is not None else a.get("beta")
+            beta = float(raw_beta) if raw_beta is not None else 1.0
             cagr = factors.get("three_year_cagr")
             if a.get("expected_return_pct") is not None:
                 exp_ret = float(a["expected_return_pct"])

@@ -82,7 +82,11 @@ def try_acquire_scheduler_lock(db: Session, lock_key: int = SCHEDULER_PG_ADVISOR
             return bool(res)
         except Exception as exc:
             logger.warning(f"Error acquiring PostgreSQL advisory lock ({lock_key}): {exc}")
-            return True
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            return False
     return True
 
 
@@ -99,7 +103,7 @@ def release_scheduler_lock(db: Session, lock_key: int = SCHEDULER_PG_ADVISORY_LO
 
 def get_current_ist_time() -> datetime:
     """Returns the current wall-clock time in Indian Standard Time (IST)."""
-    return datetime.now(timezone.utc) + IST_OFFSET
+    return datetime.now(timezone(IST_OFFSET))
 
 
 def is_indian_market_hours(current_time: Optional[datetime] = None, force_run: bool = False) -> bool:

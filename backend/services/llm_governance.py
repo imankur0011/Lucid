@@ -138,7 +138,7 @@ class LLMGovernanceManager:
             return "rate_limited"
         if any(tok in msg for tok in ("api_key_invalid", "invalid api key", "unauthorized", "permission denied", "401", "403")):
             return "invalid_api_key"
-        if any(tok in msg for tok in ("timeout", "timed out", "deadline exceeded")):
+        if any(tok in msg for tok in ("timeout", "timed out", "deadline exceeded", "deadline_exceeded", "504")):
             return "timeout_exceeded"
         if any(tok in msg for tok in ("connection", "unavailable", "503", "502", "network")):
             return "provider_outage"
@@ -300,13 +300,51 @@ def extract_llm_response_text(resp: Any) -> str:
     return str(content).strip() if content is not None else ""
 
 
-def build_chat_gemini_llm(settings_obj: Any, api_key: str, *, temperature: float = 0.2):
-    """Builds a ChatGoogleGenerativeAI instance honoring configured model, thinking_level, and timeout."""
+def get_llm_model_chain(settings_obj: Any) -> list[str]:
+    """Returns ordered deduplicated Gemini model chain: primary LLM_MODEL followed by LLM_FALLBACK_MODELS."""
+    primary = ((getattr(settings_obj, "llm_model", None) if settings_obj else None) or "gemini-4-hydrogen").strip()
+    raw_fb = (getattr(settings_obj, "llm_fallback_models", "") if settings_obj else "") or ""
+    chain: list[str] = [primary] if primary else []
+    for item in str(raw_fb).split(","):
+        m = item.strip()
+        if m and m not in chain:
+            chain.append(m)
+    return chain or ["gemini-4-hydrogen"]
+
+
+def get_nlp_llm_model_chain(settings_obj: Any) -> list[str]:
+    """Returns ordered deduplicated Gemini model chain dedicated to structured NLP extraction."""
+    raw = (getattr(settings_obj, "nlp_llm_models", "") if settings_obj else "") or ""
+    chain: list[str] = []
+    for item in str(raw).split(","):
+        m = item.strip()
+        if m and m not in chain:
+            chain.append(m)
+    return chain or get_llm_model_chain(settings_obj)
+
+
+def build_chat_gemini_llm(
+    settings_obj: Any,
+    api_key: str,
+    *,
+    temperature: float = 0.2,
+    model_override: Optional[str] = None,
+    thinking_level_override: Optional[str] = None,
+):
+    """Builds a ChatGoogleGenerativeAI instance honoring configured model, thinking_level (or override), and timeout."""
     from langchain_google_genai import ChatGoogleGenerativeAI
 
     llm_governance.sync_from_settings(settings_obj)
-    model_name = (getattr(settings_obj, "llm_model", "gemini-4-hydrogen") if settings_obj else None) or "gemini-4-hydrogen"
-    thinking_level = getattr(settings_obj, "llm_thinking_level", "HIGH") if settings_obj else "HIGH"
+    model_name = (
+        model_override.strip()
+        if isinstance(model_override, str) and model_override.strip()
+        else ((getattr(settings_obj, "llm_model", "gemini-4-hydrogen") if settings_obj else None) or "gemini-4-hydrogen")
+    )
+    thinking_level = (
+        thinking_level_override
+        if thinking_level_override is not None
+        else (getattr(settings_obj, "llm_thinking_level", "HIGH") if settings_obj else "HIGH")
+    )
     kwargs: Dict[str, Any] = {
         "model": model_name,
         "google_api_key": api_key,
@@ -323,6 +361,10 @@ def build_chat_gemini_llm(settings_obj: Any, api_key: str, *, temperature: float
             logger.warning("Ignoring unsupported llm_thinking_level=%r; defaulting to HIGH.", thinking_level)
             level_upper = "HIGH"
         lower_model = model_name.lower()
-        if level_upper and ("gemini-4" in lower_model or "gemini-3" in lower_model):
+        if level_upper and (
+            "gemini-4" in lower_model
+            or "gemini-3" in lower_model
+            or "gemini-helium" in lower_model
+        ):
             kwargs["thinking_config"] = {"thinking_level": level_upper}
     return ChatGoogleGenerativeAI(**kwargs)

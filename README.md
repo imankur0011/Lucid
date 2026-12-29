@@ -350,7 +350,7 @@ A `.env` file in the root directory manages runtime settings (template in `.env.
 | `LLM_MODEL` | Optional | `gemini-4-hydrogen` | Model identifier (`LLM_THINKING_LEVEL=HIGH`) |
 | `GEMINI_API_KEY` | Optional | *Empty* | Google AI Studio key (Lucid falls back to rule-based engine if omitted) |
 | `FRED_API_KEY` | Optional | *Empty* | Federal Reserve Economic Data API key (macro cross-ref) |
-| `NEWS_API_KEY` | Optional | *Empty* | NewsAPI key (secondary news sentiment feed) |
+| `NEWS_API_KEY` | Optional | *Empty* | Reserved/unused by live code (live news uses 5 Indian financial RSS feeds) |
 
 *For complete variable details and setup instructions, see [SETUP_AND_INSTALLATION.md](SETUP_AND_INSTALLATION.md).*
 

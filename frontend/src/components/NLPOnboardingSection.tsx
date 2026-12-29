@@ -1340,12 +1340,26 @@ export function NLPOnboardingSection({
               {extractedResult.clarification_items &&
                 extractedResult.clarification_items.length > 0 && (
                   <ul className="space-y-1.5 text-xs text-[#142A3B]">
-                    {extractedResult.clarification_items.slice(0, 4).map((ci, idx) => (
-                      <li key={idx} className="p-2 rounded-lg bg-[#FAF9F5] border border-[#E3E0D6]">
-                        <span className="font-semibold block">{ci.question}</span>
-                        <span className="text-[11px] text-[#526277]">{ci.reason}</span>
-                      </li>
-                    ))}
+                    {extractedResult.clarification_items.slice(0, 4).map((ci, idx) => {
+                      const isOptional = ci.field_name === "advanced_constraints";
+                      return (
+                        <li key={idx} className="p-2 rounded-lg bg-[#FAF9F5] border border-[#E3E0D6]">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-semibold block">{ci.question}</span>
+                            <span
+                              className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border shrink-0 ${
+                                isOptional
+                                  ? "bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]"
+                                  : "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]"
+                              }`}
+                            >
+                              {isOptional ? "Optional" : "Mandatory"}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-[#526277]">{ci.reason}</span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
 

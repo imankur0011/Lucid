@@ -371,19 +371,25 @@ def _prefetch_empirical_price_stats(
 
     cutoff = date.today() - timedelta(days=lookback_days)
     try:
-        rows = (
-            db.query(MarketPrice.listing_id, MarketPrice.price_date, MarketPrice.close_price)
-            .filter(MarketPrice.listing_id.in_(probe_lids), MarketPrice.price_date >= cutoff)
-            .order_by(MarketPrice.listing_id.asc(), MarketPrice.price_date.asc())
-            .all()
+        try:
+            from backend.market_data.quality import get_deduped_price_series_by_listing
+        except ImportError:
+            from market_data.quality import get_deduped_price_series_by_listing
+        deduped = get_deduped_price_series_by_listing(
+            db,
+            probe_lids,
+            start_date=cutoff,
+            use_adjusted=True,
+            single_source=True,
+            min_bars=21,
         )
     except Exception:
         return {}
 
-    grouped: Dict[Any, List[float]] = {}
-    for lid, _dt, close_p in rows:
-        if close_p and float(close_p) > 0:
-            grouped.setdefault(lid, []).append(float(close_p))
+    grouped: Dict[Any, List[float]] = {
+        lid: [px for _dt, px, _src in bars]
+        for lid, bars in deduped.items()
+    }
 
     stats: Dict[Any, Dict[str, float]] = {}
     for lid, prices in grouped.items():
@@ -453,12 +459,12 @@ def _score_and_select_for_strategy(
         factors = _resolve_factors(cand, db_fundamentals)
         emp = emp_stats.get(cand.get("listing_id"), {})
 
-        roe = float(factors.get("roe", 0.14) or 0.14)
-        beta = float(factors.get("beta", 1.0) or 1.0)
-        pe = float(factors.get("pe", 22.0) or 22.0)
-        de = float(factors.get("debt_to_equity", 0.4) or 0.4)
-        div_y = float(factors.get("dividend_yield", 0.01) or 0.01)
-        cagr = float(factors.get("three_year_cagr", 0.12) or 0.12)
+        roe = float(factors["roe"]) if factors.get("roe") is not None else 0.14
+        beta = float(factors["beta"]) if factors.get("beta") is not None else 1.0
+        pe = float(factors["pe"]) if factors.get("pe") is not None else 22.0
+        de = float(factors["debt_to_equity"]) if factors.get("debt_to_equity") is not None else 0.4
+        div_y = float(factors["dividend_yield"]) if factors.get("dividend_yield") is not None else 0.01
+        cagr = float(factors["three_year_cagr"]) if factors.get("three_year_cagr") is not None else 0.12
         liq_norm = math.log1p(float(cand.get("avg_daily_turnover") or 0.0)) / math.log1p(max_turnover)
 
         roe_norm = max(0.0, min(roe / 0.30, 1.0))
@@ -724,12 +730,12 @@ def _build_single_scenario(
         sector_breakdown[sec] = round(sector_breakdown.get(sec, 0.0) + wt, 2)
 
         f = h.get("fundamental_factors") or _resolve_factors(h, db_fundamentals)
-        h_beta = round(float(f.get("beta", 1.0) or 1.0), 2)
-        h_roe = round(float(f.get("roe", 0.14) or 0.14) * 100.0, 1)
-        h_yield = round(float(f.get("dividend_yield", 0.01) or 0.01) * 100.0, 2)
-        h_de = round(float(f.get("debt_to_equity", 0.4) or 0.4), 2)
-        h_pe = round(float(f.get("pe", 22.0) or 22.0), 1)
-        h_cagr = round(float(f.get("three_year_cagr", 0.12) or 0.12) * 100.0, 1)
+        h_beta = round(float(f["beta"]) if f.get("beta") is not None else 1.0, 2)
+        h_roe = round((float(f["roe"]) if f.get("roe") is not None else 0.14) * 100.0, 1)
+        h_yield = round((float(f["dividend_yield"]) if f.get("dividend_yield") is not None else 0.01) * 100.0, 2)
+        h_de = round(float(f["debt_to_equity"]) if f.get("debt_to_equity") is not None else 0.4, 2)
+        h_pe = round(float(f["pe"]) if f.get("pe") is not None else 22.0, 1)
+        h_cagr = round((float(f["three_year_cagr"]) if f.get("three_year_cagr") is not None else 0.12) * 100.0, 1)
 
         w_beta += wt_frac * h_beta
         w_roe += wt_frac * h_roe

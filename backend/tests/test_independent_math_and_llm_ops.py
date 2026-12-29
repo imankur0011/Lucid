@@ -249,11 +249,14 @@ def test_gemini_4_hydrogen_xhigh_builder_and_structured_response_extraction(monk
     from backend.services.llm_governance import build_chat_gemini_llm, extract_llm_response_text
     from backend.portfolio_engine.nlp_profile_extractor import extract_investor_profile_nlp
 
-    assert settings.llm_model == "gemini-4-hydrogen"
+    from backend.config import Settings
+    default_cfg = Settings(_env_file=None)
+    assert default_cfg.llm_model == "gemini-4-hydrogen"
+    assert settings.llm_model in ("gemini-helium", "gemini-4-hydrogen")
     assert settings.llm_thinking_level == "HIGH"
 
     llm = build_chat_gemini_llm(settings, "AIzaSyDummyTestKeyLongEnoughForGate", temperature=0.2)
-    assert llm.model == "gemini-4-hydrogen"
+    assert llm.model == settings.llm_model
     assert llm.thinking_config == {"thinking_level": "HIGH"}
 
     alias_cfg = SimpleNamespace(

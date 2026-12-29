@@ -254,9 +254,10 @@ def parse_indian_currency_amount(text: str) -> Optional[float]:
         if parsed and parsed.normalized_value and 100.0 <= parsed.normalized_value <= 1_000_000_000_000.0:
             return float(parsed.normalized_value)
 
-    # Priority 2: Indian Scale Phrases inside age/horizon-stripped text
+    # Priority 2: Indian Scale Phrases inside age/horizon-stripped text (number/connector tokens only)
+    _num_word = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|twenty-five|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh|lakhs|lac|lacs|crore|crores|and|point|[0-9][0-9.,]*)"
     scale_matches = re.finditer(
-        r"\b([0-9\.,]+|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|twenty-five|thirty|forty|fifty|hundred|thousand|lakh|crore|point)\b[\w\s\.-]*?)\s*(?:cr|crore|crores|lakh|lakhs|lac|lacs|l|k|thousand|million|billion)\b",
+        rf"\b{_num_word}(?:[\s-]+{_num_word}){{0,5}}\s*(?:cr|crore|crores|lakh|lakhs|lac|lacs|l|k|thousand|million|billion)\b",
         stripped,
         re.IGNORECASE,
     )
@@ -734,17 +735,17 @@ def extract_investment_horizon_detailed(text: str) -> Dict[str, Any]:
     anchored_patterns = [
         (
             r"\b(?:invest(?:ing)?|stay\s+invested|remain\s+invested|hold(?:\s+(?:my|the|these)?\s*investments?)?|lock[- ]?in|need(?:\s+(?:the|this))?\s*(?:money|funds|corpus|amount|capital)?\s+(?:after|in|for)|for\s+my\s+(?:child(?:\'s)?\s+education|retirement|goal|house|home)\s+(?:after|in))\s+"
-            r"(?:for\s+)?(?:the\s+next\s+)?(?:(approx(?:imately)?|around|about|roughly|nearly)\s+)?((?:one|two|three|four|five|six|seven|eight|nine|ten)\s+point\s+[a-z]+|\d+(?:\.\d+)?|[a-zA-Z\-]+)\s*(years?|yrs?|yr|months?|mos?|mo)\b(?!\s+(?:available|old|experience|of\s+experience))",
+            r"(?:for\s+)?(?:the\s+next\s+)?(?:(?:a|an)\s+)?(?:(approx(?:imately)?|around|about|roughly|nearly)\s+)?((?:one|two|three|four|five|six|seven|eight|nine|ten)\s+point\s+[a-z]+|\d+(?:\.\d+)?|[a-zA-Z\-]+)[-\s]*(years?|yrs?|yr|months?|mos?|mo)\b(?![-\s]+(?:available|old|experience|of\s+experience))",
             False,
         ),
         (
             r"\b(?:horizon(?:\s+is|\s+of)?|timeframe(?:\s+is|\s+of)?|investment\s+(?:period|duration|term|horizon)(?:\s+is|\s+of)?|period\s+of|span\s+of|duration\s+of|over(?:\s+the\s+next)?|for\s+the\s+next|at\s+least|minimum(?:\s+of)?)\s*"
-            r"(?:(approx(?:imately)?|around|about|roughly|nearly)\s+)?((?:one|two|three|four|five|six|seven|eight|nine|ten)\s+point\s+[a-z]+|\d+(?:\.\d+)?|[a-zA-Z\-]+)\s*(years?|yrs?|yr|months?|mos?|mo)\b(?!\s+(?:available|old|experience|of\s+experience))",
+            r"(?:(?:a|an)\s+)?(?:(approx(?:imately)?|around|about|roughly|nearly)\s+)?((?:one|two|three|four|five|six|seven|eight|nine|ten)\s+point\s+[a-z]+|\d+(?:\.\d+)?|[a-zA-Z\-]+)[-\s]*(years?|yrs?|yr|months?|mos?|mo)\b(?![-\s]+(?:available|old|experience|of\s+experience))",
             False,
         ),
-        # Prepositional 'for X years/months' (only when NOT 'for a few years' or 'for X years available')
+        # Prepositional 'for (a) X(-)years/months' (only when NOT 'for a few years', 'for a 10-year-old', or 'for X years available')
         (
-            r"\bfor\s+(?:(approx(?:imately)?|around|about|roughly|nearly)\s+)?((?:one|two|three|four|five|six|seven|eight|nine|ten)\s+point\s+[a-z]+|\d+(?:\.\d+)?|[a-zA-Z\-]+)\s*(years?|yrs?|yr|months?|mos?|mo)\b(?!\s+(?:available|old|experience|of\s+experience))",
+            r"\bfor\s+(?:(?:a|an)\s+)?(?:(approx(?:imately)?|around|about|roughly|nearly)\s+)?((?:one|two|three|four|five|six|seven|eight|nine|ten)\s+point\s+[a-z]+|\d+(?:\.\d+)?|[a-zA-Z\-]+)[-\s]*(years?|yrs?|yr|months?|mos?|mo)\b(?![-\s]+(?:available|old|experience|of\s+experience))",
             False,
         ),
         # Compound hyphenated/adjective modifier: "15-year investment horizon", "5 year ₹2 lakh retirement goal"

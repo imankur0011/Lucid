@@ -708,28 +708,50 @@ def evaluate_completeness_and_clarifications(
             )
         )
 
-    # 4. Risk Tolerance
+    # 4. Risk Tolerance (wording adapts to beginner / intermediate / experienced investors)
+    exp_tier = profile.experience.experience_level
     if profile.risk.tolerance_category == RiskCategoryEnum.UNASSESSED:
         missing_mandatory.append("risk_tolerance")
+        if exp_tier == "beginner":
+            tol_q = "If you invested ₹1,00,000 and the market temporarily dropped to ₹80,000–₹85,000, how would you feel?"
+            tol_reason = "Uses a simple rupee example so we pick a comfort level you can stick with without panic selling."
+            tol_opts = ["Uncomfortable — keep it steady (Conservative)", "Okay with normal ups & downs (Moderate)", "Okay waiting patiently for recovery (Growth/Aggressive)"]
+        elif exp_tier == "experienced":
+            tol_q = "What peak-to-trough portfolio drawdown (e.g., 15–25% equity correction) are you prepared to hold through or rebalance into?"
+            tol_reason = "Calibrates target volatility and SLSQP drawdown corridor independently from financial capacity."
+            tol_opts = ["Low drawdown <=10–12% (Conservative)", "Moderate drawdown ~15% (Moderate)", "High drawdown tolerance 20%+ (Growth/Aggressive)"]
+        else:
+            tol_q = "How comfortable are you with temporary 15–20% market declines in pursuit of long-term returns?"
+            tol_reason = "Required to determine psychological risk tolerance without guessing."
+            tol_opts = ["Prefer stability / low volatility (Conservative)", "Balanced fluctuations (Moderate)", "Comfortable with swings for growth (Growth/Aggressive)"]
         clarifications.append(
             ClarificationQuestionItem(
                 field_name="risk_tolerance",
-                question="How comfortable are you with temporary 15–20% market declines in pursuit of long-term returns?",
-                reason="Required to determine psychological risk tolerance without guessing.",
+                question=tol_q,
+                reason=tol_reason,
                 priority=1,
                 input_kind="choice",
-                options=["Prefer stability / low volatility (Conservative)", "Balanced fluctuations (Moderate)", "Comfortable with swings for growth (Growth/Aggressive)"],
+                options=tol_opts,
             )
         )
 
-    # 5. Risk Capacity / Emergency Reserve
+    # 5. Risk Capacity / Emergency Reserve (wording adapts to experience tier)
     if profile.risk.emergency_fund_status == "unspecified":
         missing_mandatory.append("emergency_reserve")
+        if exp_tier == "beginner":
+            ef_q = "Do you keep at least 6 months of rent, food, and bills safely set aside in a bank account or FD (separate from stocks)?"
+            ef_reason = "Ensures you will not have to sell stocks during an unexpected expense or emergency."
+        elif exp_tier == "experienced":
+            ef_q = "Do you maintain an unencumbered 6+ month liquid reserve (outside equity exposure) for core obligations?"
+            ef_reason = "Verifies Risk Capacity separately from drawdown tolerance before lifting Conservative caps."
+        else:
+            ef_q = "Do you already maintain at least 6 months of living expenses in an emergency reserve outside this investment?"
+            ef_reason = "Required to verify financial loss capacity safely before equity allocation."
         clarifications.append(
             ClarificationQuestionItem(
                 field_name="emergency_reserve",
-                question="Do you already maintain at least 6 months of living expenses in an emergency reserve outside this investment?",
-                reason="Required to verify financial loss capacity safely before equity allocation.",
+                question=ef_q,
+                reason=ef_reason,
                 priority=2,
                 input_kind="choice",
                 options=["Yes (6+ months covered)", "Partial (1–5 months)", "No emergency reserve yet"],
@@ -749,6 +771,19 @@ def evaluate_completeness_and_clarifications(
                 options=["Beginner (new to stocks)", "Intermediate (mutual funds/SIPs)", "Experienced (direct equities)"],
             )
         )
+    elif exp_tier == "experienced" and profile.horizon_months is not None and profile.risk.emergency_fund_status != "unspecified":
+        # Optional non-blocking prompt for experienced users to express custom factor/cap constraints
+        if not profile.preferences.excluded_sectors and not profile.preferences.preferred_sectors and profile.preferences.max_single_stock_pct is None:
+            clarifications.append(
+                ClarificationQuestionItem(
+                    field_name="advanced_constraints",
+                    question="Optional: Would you like to specify a tighter single-stock cap (e.g., 15%), debt-to-equity preference, or sector exclusions/tilts?",
+                    reason="Tailored optional refinement for experienced direct-equity investors (does not block generation).",
+                    priority=5,
+                    input_kind="choice",
+                    options=["Keep default <=25% stock / <=40% sector", "Prefer tighter 15% single-stock cap", "Avoid high-debt companies"],
+                )
+            )
 
     # 7. Sector Subsector & Ambiguous Security Group Clarifications
     for cc in profile.preferences.conditional_constraints:
@@ -1064,7 +1099,7 @@ def apply_continuation_update(
     merged.input_revision = followup_profile.input_revision
     merged.input_fingerprint = followup_profile.input_fingerprint
 
-    if followup_profile.cleaned_user_prompt:
+    if followup_profile is not base_profile and followup_profile.cleaned_user_prompt:
         merged.cleaned_user_prompt = (
             f"{base_profile.cleaned_user_prompt}\n[Clarification]: {followup_profile.cleaned_user_prompt}".strip()
         )
@@ -1084,7 +1119,21 @@ def apply_continuation_update(
         if "investment_amount" in locked and not (structured_overrides and "investment_amount" in structured_overrides):
             merged.validation_warnings.append("Retained your manually edited investment capital instead of overwriting from follow-up text.")
         else:
+            prev_cap = base_profile.capital
             merged.capital = followup_profile.capital.model_copy(deep=True)
+            # Preserve previously captured liquidity/income/savings fields when the follow-up omits them
+            if merged.capital.liquidity_needed_months is None:
+                merged.capital.liquidity_needed_months = prev_cap.liquidity_needed_months
+            if not merged.capital.liquidity_notes:
+                merged.capital.liquidity_notes = prev_cap.liquidity_notes
+            if merged.capital.monthly_income is None:
+                merged.capital.monthly_income = prev_cap.monthly_income
+            if merged.capital.annual_income is None:
+                merged.capital.annual_income = prev_cap.annual_income
+            if merged.capital.emergency_reserve_amount is None:
+                merged.capital.emergency_reserve_amount = prev_cap.emergency_reserve_amount
+            if merged.capital.existing_portfolio_value is None:
+                merged.capital.existing_portfolio_value = prev_cap.existing_portfolio_value
             merged.field_evidence["investment_amount"] = new_cap_ev.model_copy(deep=True)
 
     # Horizon replacement if specified
@@ -1367,7 +1416,7 @@ def apply_continuation_update(
 
     # Re-evaluate risk suitability strictly using separated tolerance & capacity on updated merged text
     re_risk, re_contradictions, _ = evaluate_separated_risk_assessment(
-        text=merged.cleaned_user_prompt if not structured_overrides or not structured_overrides.get("risk_tolerance") else (merged.risk.stated_tolerance or ""),
+        text=merged.cleaned_user_prompt or "",
         horizon_months=merged.horizon_months,
         goals=merged.goals,
         emergency_fund_status=merged.risk.emergency_fund_status,
@@ -1377,7 +1426,7 @@ def apply_continuation_update(
         experience_level=merged.experience.experience_level,
         max_single_stock_pct=merged.preferences.max_single_stock_pct,
     )
-    # Preserve explicit structured risk tolerance if selected via button
+    # Preserve explicit structured risk tolerance if selected via button, while keeping safety caps & conflicts
     if structured_overrides and structured_overrides.get("risk_tolerance"):
         rt_str = str(structured_overrides["risk_tolerance"]).lower()
         for r_enum in RiskCategoryEnum:
@@ -1389,12 +1438,17 @@ def apply_continuation_update(
             merged.risk.capacity_category = re_risk.capacity_category
             merged.risk.risk_capacity_status = re_risk.risk_capacity_status
             rank = min(CATEGORY_RANKS[merged.risk.tolerance_category], CATEGORY_RANKS[re_risk.capacity_category])
+            exp_lvl = (merged.experience.experience_level or "").lower()
+            if exp_lvl == "beginner":
+                rank = min(rank, CATEGORY_RANKS[RiskCategoryEnum.MODERATE])
             merged.risk.assessed_risk_category = RANK_TO_CATEGORY[rank]
             merged.risk.risk_assessment_status = RiskAssessmentStatus.ASSESSED_DETERMINISTICALLY
             merged.risk.target_volatility_pct = TARGET_VOL_BY_CATEGORY[merged.risk.assessed_risk_category]
-            merged.contradictions = []
-            merged.risk.is_conflict_detected = False
-            merged.risk.conflict_description = None
+            merged.contradictions = re_contradictions
+            merged.risk.is_conflict_detected = bool(re_contradictions)
+            merged.risk.conflict_description = (
+                "; ".join(c.description for c in re_contradictions) if re_contradictions else None
+            )
     else:
         merged.risk = re_risk
         merged.contradictions = re_contradictions

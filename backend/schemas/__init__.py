@@ -225,6 +225,8 @@ class RiskQuestionRead(BaseModel):
     is_required: bool
     display_order: int
     scoring_config: Optional[Dict[str, Any]] = None
+    guidance: Optional[Dict[str, str]] = None
+    guidance_by_tier: Optional[Dict[str, Dict[str, str]]] = None
     options: List[RiskQuestionOptionRead] = []
 
     model_config = ConfigDict(from_attributes=True)

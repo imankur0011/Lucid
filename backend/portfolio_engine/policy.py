@@ -127,10 +127,10 @@ POLICY_RULES: Dict[str, PolicyRule] = {
         rule_id="POL-SECTBREADTH-01",
         name="Minimum Sector Diversity Breadth",
         category=RuleCategory.CRITIC_FIDUCIARY_DEFECT,
-        threshold=2,
+        threshold=3,
         unit="sectors",
         regulatory_basis="SEBI Diversification Framework",
-        rationale="A portfolio must span at least 2 distinct economic sectors to respect the 40% maximum sector concentration ceiling.",
+        rationale="A portfolio must span at least 3 distinct economic sectors to mathematically satisfy the 40% maximum sector concentration ceiling (ceil(100 / 40) = 3).",
     ),
 
     # 3. SOFT DISCLOSURE WARNINGS (Informational Transparency)

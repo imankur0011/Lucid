@@ -3,6 +3,7 @@
  * Validates preflight checks, historical simulations, charts, exports, and run management.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { completeGuidedOnboardingAndGenerate } from './helpers/onboarding';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api/v1';
 
@@ -35,13 +36,8 @@ async function registerFreshInvestorAndGeneratePortfolio(page: Page, emailPrefix
   await expect(startBtn).toBeVisible({ timeout: 10000 });
   await startBtn.click();
 
-  // Complete 6-step guided onboarding to generate a real Lucid portfolio
-  for (let i = 1; i <= 5; i++) {
-    await expect(page.locator(`text=Step ${i} of 6`)).toBeVisible({ timeout: 15000 });
-    await page.click('button:has-text("Continue →"), button:has-text("Continue")');
-  }
-  await expect(page.locator('text=Step 6 of 6')).toBeVisible({ timeout: 15000 });
-  await page.click('button:has-text("Generate My Portfolio")');
+  // Complete 6-step guided onboarding (answering mandatory Step 4 risk questions) to generate a real Lucid portfolio
+  await completeGuidedOnboardingAndGenerate(page);
   await expect(page.locator('text=Your Money, in Perspective')).toBeVisible({ timeout: 45000 });
 
   return { token, email: uniqueEmail };

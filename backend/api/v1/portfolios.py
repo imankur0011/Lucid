@@ -208,12 +208,16 @@ def create_portfolio_generation_request(
             )
             .first()
         )
-        if assessment:
-            valid_risk_assessment_id = assessment.risk_assessment_id
-            if assessment.risk_category:
-                risk_category = assessment.risk_category.strip().lower()
-    elif not risk_category:
-        # Check latest completed assessment
+        if not assessment:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Specified risk assessment not found for current user.",
+            )
+        valid_risk_assessment_id = assessment.risk_assessment_id
+        if assessment.risk_category:
+            risk_category = assessment.risk_category.strip().lower()
+    else:
+        # Check latest completed assessment to either infer risk or cap an explicit risk_category override
         latest_assessment = (
             db.query(RiskAssessment)
             .filter(
@@ -224,8 +228,22 @@ def create_portfolio_generation_request(
             .first()
         )
         if latest_assessment and latest_assessment.risk_category:
-            risk_category = latest_assessment.risk_category.strip().lower()
+            assessed_cat = latest_assessment.risk_category.strip().lower()
             valid_risk_assessment_id = latest_assessment.risk_assessment_id
+            if not risk_category:
+                risk_category = assessed_cat
+            elif (
+                risk_category in _RISK_ORDER
+                and assessed_cat in _RISK_ORDER
+                and _RISK_ORDER[risk_category] > _RISK_ORDER[assessed_cat]
+            ):
+                logger.info(
+                    "Capping explicit risk_category '%s' to assessed suitability '%s' (assessment %s).",
+                    risk_category,
+                    assessed_cat,
+                    latest_assessment.risk_assessment_id,
+                )
+                risk_category = assessed_cat
     if not risk_category and draft_payload_for_checks:
         d_risk_init = ((draft_payload_for_checks.get("risk") or {}).get("assessed_risk_category") or "").strip().lower()
         if d_risk_init in _RISK_ORDER:
@@ -311,8 +329,12 @@ def create_portfolio_generation_request(
             )
             .first()
         )
-        if goal:
-            valid_goal_id = goal.goal_id
+        if not goal:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Specified financial goal not found for current user.",
+            )
+        valid_goal_id = goal.goal_id
 
     # Create or retrieve InvestorPortfolio container
     if payload.portfolio_id:
@@ -485,6 +507,22 @@ def list_portfolios(
             .order_by(desc(PortfolioVersion.version_number))
             .all()
         )
+        ver_ids = [row[1] for row in version_rows]
+        val_status_by_ver: Dict[uuid.UUID, str] = {}
+        if ver_ids:
+            val_rows = (
+                db.query(
+                    PortfolioValidationRun.portfolio_version_id,
+                    PortfolioValidationRun.validation_status,
+                )
+                .filter(PortfolioValidationRun.portfolio_version_id.in_(ver_ids))
+                .order_by(desc(PortfolioValidationRun.started_at))
+                .all()
+            )
+            for v_id, v_stat in val_rows:
+                if v_id not in val_status_by_ver and v_stat:
+                    val_status_by_ver[v_id] = v_stat
+
         for pid, pvid, vnum, vstat, rcat, inv_amt, gen_at in version_rows:
             versions_by_pid.setdefault(pid, []).append(
                 PortfolioVersionSummaryItem(
@@ -493,7 +531,7 @@ def list_portfolios(
                     version_status=vstat or "active",
                     risk_category=rcat,
                     investment_amount=inv_amt,
-                    validation_status="passed",
+                    validation_status=val_status_by_ver.get(pvid, "pending"),
                     generated_at=gen_at,
                 )
             )
@@ -955,9 +993,9 @@ def get_portfolio_version(
         currency_code=version.currency_code,
         investment_horizon_months=version.investment_horizon_months,
         risk_category=version.risk_category,
-        expected_return_pct=float(version.expected_return_pct) if version.expected_return_pct else None,
-        expected_volatility_pct=float(version.expected_volatility_pct) if version.expected_volatility_pct else None,
-        diversification_score=float(version.diversification_score) if version.diversification_score else None,
+        expected_return_pct=float(version.expected_return_pct) if version.expected_return_pct is not None else None,
+        expected_volatility_pct=float(version.expected_volatility_pct) if version.expected_volatility_pct is not None else None,
+        diversification_score=float(version.diversification_score) if version.diversification_score is not None else None,
         generated_at=version.generated_at,
         holdings=holdings,
         validation_status=val_status,
@@ -1098,11 +1136,11 @@ def run_portfolio_scenario(
             f"Portfolio impact is -{loss_pct:.2f}% (₹{loss_amt:,.2f})."
         )
     else:
-        # Interest rate hike
-        stressed_val = round(baseline_val * Decimal("0.96"), 2)
+        # Interest rate hike (respects caller's drop_pct; default UI passes 4.0%)
+        stressed_val = round(baseline_val * (Decimal("1.0") - drop_fraction), 2)
         loss_amt = round(baseline_val - stressed_val, 2)
-        loss_pct = 4.0
-        summary = "Simulated 50 bps RBI repo rate hike. Moderate valuation contraction of 4.0%."
+        loss_pct = float(payload.drop_pct)
+        summary = f"Simulated 50 bps RBI repo rate hike. Projected valuation contraction of {loss_pct:.1f}% (₹{loss_amt:,.2f})."
 
     # Construct unique scenario code (sanitizing sector for sector shocks)
     if payload.scenario_type == "sector_shock" and payload.affected_sector:
@@ -2430,14 +2468,18 @@ def get_portfolio_change_log(
     entries = []
 
     v1 = details[0]
+    v1_risk = (v1.risk_category or "Unassessed").replace("_", " ").title()
+    v1_ret_txt = f"{v1.expected_return_pct:.2f}%" if v1.expected_return_pct is not None else "N/A"
+    v1_vol_txt = f"{v1.expected_volatility_pct:.2f}%" if v1.expected_volatility_pct is not None else "N/A"
+    v1_div_txt = f"{v1.diversification_score:.1f}/100" if v1.diversification_score is not None else "N/A"
     entries.append({
         "from_version_number": None,
         "to_version_number": v1.version_number,
         "generated_at": v1.generated_at.isoformat() if v1.generated_at else None,
         "headline": f"Initial Construction (v{v1.version_number}): {len(v1.holdings)} core holdings at ₹{float(v1.investment_amount):,.0f}",
         "summary_text": (
-            f"Constructed initial {v1.risk_category.replace('_', ' ').title()} portfolio with {len(v1.holdings)} whole-share NSE holdings "
-            f"(Expected Return {v1.expected_return_pct:.2f}%, Volatility {v1.expected_volatility_pct:.2f}%, Diversification {v1.diversification_score:.1f}/100)."
+            f"Constructed initial {v1_risk} portfolio with {len(v1.holdings)} whole-share NSE holdings "
+            f"(Expected Return {v1_ret_txt}, Volatility {v1_vol_txt}, Diversification {v1_div_txt})."
         ),
         "counts": {"added": len(v1.holdings), "removed": 0, "increased": 0, "trimmed": 0, "unchanged": 0},
         "metric_impacts": [],

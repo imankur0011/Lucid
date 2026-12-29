@@ -166,6 +166,18 @@ def words_to_number(text: str) -> Optional[float]:
     total = 0.0
     current = 0.0
     found_any = False
+    chunk_has_scale = False
+    chunks: List[Tuple[float, bool]] = []
+
+    def _flush_chunk() -> None:
+        """Stores the current contiguous number phrase so unrelated digits are never added across words."""
+        nonlocal total, current, found_any, chunk_has_scale
+        if found_any:
+            chunks.append((total + current, chunk_has_scale))
+            total = 0.0
+            current = 0.0
+            found_any = False
+            chunk_has_scale = False
 
     for token in tokens:
         token = token.rstrip(".,;")
@@ -178,31 +190,37 @@ def words_to_number(text: str) -> Optional[float]:
         elif token == "hundred":
             current = (current if current != 0 else 1.0) * 100.0
             found_any = True
+            chunk_has_scale = True
         elif token in ["thousand", "k"]:
             current = (current if current != 0 else 1.0) * 1_000.0
             total += current
             current = 0.0
             found_any = True
+            chunk_has_scale = True
         elif token in ["lakh", "lakhs", "lac", "lacs"]:
             current = (current if current != 0 else 1.0) * 100_000.0
             total += current
             current = 0.0
             found_any = True
+            chunk_has_scale = True
         elif token in ["million", "m"]:
             current = (current if current != 0 else 1.0) * 1_000_000.0
             total += current
             current = 0.0
             found_any = True
+            chunk_has_scale = True
         elif token in ["crore", "crores", "cr"]:
             current = (current if current != 0 else 1.0) * 10_000_000.0
             total += current
             current = 0.0
             found_any = True
+            chunk_has_scale = True
         elif token in ["billion", "b"]:
             current = (current if current != 0 else 1.0) * 1_000_000_000.0
             total += current
             current = 0.0
             found_any = True
+            chunk_has_scale = True
         elif token.isdigit():
             current += float(token)
             found_any = True
@@ -212,12 +230,17 @@ def words_to_number(text: str) -> Optional[float]:
                 current += num
                 found_any = True
             except ValueError:
-                pass
+                _flush_chunk()
 
-    if not found_any:
+    _flush_chunk()
+    if not chunks:
         return None
 
-    return total + current
+    # Prefer the largest scaled phrase (e.g. 'fourteen lakh' over age '29'); else take the first contiguous phrase.
+    scaled = [val for val, has_scale in chunks if has_scale]
+    if scaled:
+        return max(scaled)
+    return chunks[0][0]
 
 
 # ---------------------------------------------------------------------------
@@ -242,23 +265,24 @@ class FinancialNumberParser:
     YEAR_REGEX = re.compile(r'\b(?:years?|yrs?|yr)\b', re.IGNORECASE)
     MONTH_REGEX = re.compile(r'\b(?:months?|mos?|mo)\b', re.IGNORECASE)
 
-    # Comparison Operator Regex
+    # Comparison Operator Regex (capture operand-1 unit inside group 3; bound single-value captures)
+    _NUM_EXPR = r"((?:₹|rs\.?|inr)?\s*[0-9]+(?:[\.,][0-9]+)?\s*(?:%|bps|basis\s+points?|percent|percentage|pct|lakh|lakhs|lac|lacs|l|cr|crore|crores|k|thousand|million|billion)?|(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh|lakhs|lac|lacs|crore|crores|and|point)[\s-]+){0,5}(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh|lakhs|lac|lacs|crore|crores))"
     BETWEEN_REGEX = re.compile(
-        r'(?:\bbetween\s+([₹\w\.\,\s]+?)\s+and\s+([₹\w\.\,\s]+)|(?:₹|rs\.?|inr)?\s*(\d+(?:[\.,]\d+)?)\s*(?:lakh|lakhs|lac|lacs|l|cr|crore|crores|k)?\s*(?:to|[-–—])\s*(?:₹|rs\.?|inr)?\s*(\d+(?:[\.,]\d+)?(?:\s*(?:lakh|lakhs|lac|lacs|l|cr|crore|crores|k|thousand|million))?))',
+        r'(?:\bbetween\s+([₹\w\.\,\s]+?)\s+and\s+([₹\w\.\,\s]+?)(?=[,;.]|\s+(?:for|with|in|over|per)\b|$)|(?:₹|rs\.?|inr)?\s*(\d+(?:[\.,]\d+)?(?:\s*(?:lakh|lakhs|lac|lacs|l|cr|crore|crores|k|thousand|million))?)\s*(?:to|[-–—])\s*(?:₹|rs\.?|inr)?\s*(\d+(?:[\.,]\d+)?(?:\s*(?:lakh|lakhs|lac|lacs|l|cr|crore|crores|k|thousand|million))?))',
         re.IGNORECASE,
     )
     LTE_REGEX = re.compile(
-        r'\b(?:(?:do\s+not|don\'t|not|never|no)\s+(?:\w+\s+)?(?:more\s+than|exceed|exceeding)|at\s+most|maximum\s+(?:of\s+)?|max\s+|capped\s+at|less\s+than\s+or\s+equal\s+to|no\s+more\s+than|up\s+to|ceiling\s+of)\s+([₹\w\.\,\s%]+)',
+        rf'\b(?:(?:do\s+not|don\'t|not|never|no)\s+(?:\w+\s+)?(?:more\s+than|exceed|exceeding)|at\s+most|maximum\s+(?:of\s+)?|max\s+|capped\s+at|less\s+than\s+or\s+equal\s+to|no\s+more\s+than|up\s+to|ceiling\s+of)\s+{_NUM_EXPR}',
         re.IGNORECASE,
     )
     GTE_REGEX = re.compile(
-        r'\b(?:(?:do\s+not|don\'t|not|never|no)\s+(?:\w+\s+)?(?:less\s+than|under|below)|at\s+least|minimum\s+(?:of\s+)?|min\s+|greater\s+than\s+or\s+equal\s+to|not\s+less\s+than|floor\s+of)\s+([₹\w\.\,\s%]+)',
+        rf'\b(?:(?:do\s+not|don\'t|not|never|no)\s+(?:\w+\s+)?(?:less\s+than|under|below)|at\s+least|minimum\s+(?:of\s+)?|min\s+|greater\s+than\s+or\s+equal\s+to|not\s+less\s+than|floor\s+of)\s+{_NUM_EXPR}',
         re.IGNORECASE,
     )
-    LT_REGEX = re.compile(r'\b(?:less\s+than|under|below|strictly\s+less\s+than)\s+([₹\w\.\,\s%]+)', re.IGNORECASE)
-    GT_REGEX = re.compile(r'\b(?:more\s+than|over|above|exceeding)\s+([₹\w\.\,\s%]+)', re.IGNORECASE)
-    APPROX_REGEX = re.compile(r'\b(?:approx(?:imately)?|around|about|nearly)\s+([₹\w\.\,\s%]+)', re.IGNORECASE)
-    DELTA_NEG_REGEX = re.compile(r'\b(?:reduce\s+by|down\s+by|trim\s+by|minus)\s+([₹\w\.\,\s%]+)', re.IGNORECASE)
+    LT_REGEX = re.compile(rf'\b(?:less\s+than|under|below|strictly\s+less\s+than)\s+{_NUM_EXPR}', re.IGNORECASE)
+    GT_REGEX = re.compile(rf'\b(?:more\s+than|over|above|exceeding)\s+{_NUM_EXPR}', re.IGNORECASE)
+    APPROX_REGEX = re.compile(rf'\b(?:approx(?:imately)?|around|about|nearly)\s+{_NUM_EXPR}', re.IGNORECASE)
+    DELTA_NEG_REGEX = re.compile(rf'\b(?:reduce\s+by|down\s+by|trim\s+by|minus)\s+{_NUM_EXPR}', re.IGNORECASE)
 
     def parse_single_magnitude_expression(self, text: str) -> Optional[Tuple[float, Optional[str]]]:
         """
@@ -358,13 +382,14 @@ class FinancialNumberParser:
             if res_a and res_b:
                 val_a = res_a[0]
                 val_b = res_b[0]
-                # If unit omitted on first operand (e.g. "between 1 and 2 lakh" or "₹2-3 lakh")
-                if val_a < 100.0 and val_b >= 100_000.0 and res_b[1] == "Lakh":
-                    val_a = val_a * 100_000.0
-                elif val_a < 100.0 and val_b >= 10_000_000.0 and res_b[1] == "Crore":
-                    val_a = val_a * 10_000_000.0
-                elif val_a < 1000.0 and val_b >= 1_000.0 and res_b[1] == "Thousand":
-                    val_a = val_a * 1_000.0
+                # Propagate operand-2's unit ONLY when operand 1 omitted its own unit (e.g. "2 to 3 lakh", NOT "50k to 2 lakh")
+                if res_a[1] is None:
+                    if val_a < 100.0 and val_b >= 100_000.0 and res_b[1] == "Lakh":
+                        val_a = val_a * 100_000.0
+                    elif val_a < 100.0 and val_b >= 10_000_000.0 and res_b[1] == "Crore":
+                        val_a = val_a * 10_000_000.0
+                    elif val_a < 1000.0 and val_b >= 1_000.0 and res_b[1] == "Thousand":
+                        val_a = val_a * 1_000.0
 
                 min_val = min(val_a, val_b)
                 max_val = max(val_a, val_b)

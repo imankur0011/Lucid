@@ -1,13 +1,14 @@
 """
 Market Regime Detection and Macroeconomic Context Engine.
 Analyzes market conditions (India VIX, realized equity volatility, macro indicators)
-and computes canonical regimes: CALM, MODERATE, VOLATILE, and EXTREME.
+and computes canonical regimes: BULL, NORMAL, and VOLATILE.
 """
 
 from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime, date, timedelta, timezone
 from decimal import Decimal
 import copy
+import math
 import threading
 import time
 import numpy as np
@@ -221,6 +222,8 @@ def fetch_nifty50_trend(db: Optional[Session] = None, use_cache: bool = True) ->
                 dma_50 = float(close.rolling(50).mean().iloc[-1])
                 dma_200 = float(close.rolling(min(200, len(close))).mean().iloc[-1])
                 slope_20d = float((close.iloc[-1] - close.iloc[-min(20, len(close))]) / close.iloc[-min(20, len(close))] * 100)
+                if not (math.isfinite(cur_p) and math.isfinite(dma_50) and math.isfinite(dma_200)):
+                    raise ValueError("Non-finite Nifty 50 price observation")
                 obs_date_obj = close.index[-1].date() if hasattr(close.index[-1], "date") else today
                 quality = (
                     "DELAYED_PROVIDER_OBSERVATION"

@@ -3,6 +3,7 @@
  * Exercises cancel preservation, single/batch portfolio removal, and safety confirmations.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { completeGuidedOnboardingAndGenerate } from './helpers/onboarding';
 
 // Helper to ensure user is authenticated and viewing the dashboard
 async function ensureAuthenticatedDashboard(page: Page) {
@@ -37,13 +38,8 @@ async function ensureAuthenticatedDashboard(page: Page) {
     }
   }
 
-  // Step through all 6 stages properly
-  for (let i = 1; i <= 5; i++) {
-    await expect(page.locator(`text=Step ${i} of 6`)).toBeVisible({ timeout: 15000 });
-    await page.click('button:has-text("Continue →")');
-  }
-  await expect(page.locator('text=Step 6 of 6')).toBeVisible({ timeout: 15000 });
-  await page.click('button:has-text("Generate My Portfolio")');
+  // Step through all 6 stages properly (answering mandatory Step 4 risk questions)
+  await completeGuidedOnboardingAndGenerate(page);
   await expect(page.locator('text=Your Money, in Perspective')).toBeVisible({ timeout: 35000 });
 }
 

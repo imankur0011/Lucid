@@ -2,7 +2,8 @@
 Market Data API endpoints (Fetch prices, trigger ingestion, view ingestion history).
 """
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Security, status
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import date, timedelta
@@ -24,7 +25,7 @@ try:
     from backend.market_data.adapter import SimulatedMarketProvider, YFinanceProvider
     from backend.market_data.regime import detect_market_regime, seed_macro_and_news_data
     from backend.schemas import IngestionRunRead
-    from backend.auth.dependencies import get_current_user
+    from backend.auth.dependencies import get_current_user, security_bearer
     from backend.config import settings
 except ImportError:
     from database import get_db
@@ -42,7 +43,7 @@ except ImportError:
     from market_data.adapter import SimulatedMarketProvider, YFinanceProvider
     from market_data.regime import detect_market_regime, seed_macro_and_news_data
     from schemas import IngestionRunRead
-    from auth.dependencies import get_current_user
+    from auth.dependencies import get_current_user, security_bearer
     from config import settings
 
 router = APIRouter(prefix="/market-data", tags=["Market Data"])
@@ -230,7 +231,7 @@ def trigger_ingestion(
 
     if use_yfinance:
         provider = YFinanceProvider()
-        source_code = "yfinance_source"
+        source_code = "yfinance_historical"
     else:
         provider = SimulatedMarketProvider()
         source_code = "demo_source"
@@ -300,9 +301,14 @@ def get_symbol_prices(
     db: Session = Depends(get_db),
 ):
     """Retrieve historical market prices for an exchange symbol."""
-    listing = db.query(InstrumentListing).filter(InstrumentListing.symbol == symbol).first()
+    sym_clean = symbol.upper().strip()
+    listing = (
+        db.query(InstrumentListing)
+        .filter(InstrumentListing.symbol == sym_clean, InstrumentListing.trading_status == "active")
+        .first()
+    )
     if not listing:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Symbol {symbol} not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Symbol {sym_clean} not found")
 
     start_date = date.today() - timedelta(days=days)
     prices = (
@@ -336,8 +342,8 @@ def get_market_regime(
     db: Session = Depends(get_db),
 ):
     """
-    6.11 Evaluates live market regime (CALM, MODERATE, VOLATILE, EXTREME)
-    using India VIX and realized equity volatility to guide portfolio risk parameters.
+    6.11 Evaluates live market regime (BULL, NORMAL, VOLATILE)
+    using India VIX and Nifty 50 trend to guide portfolio risk parameters.
     """
     return detect_market_regime(db=db, current_vix=vix)
 
@@ -411,13 +417,18 @@ def get_market_news(
             .filter(InstrumentListing.symbol == sym_clean)
         )
 
+    try:
+        from backend.market_data.quality import select_primary_listing
+    except ImportError:
+        from market_data.quality import select_primary_listing
+
     articles = query.order_by(MarketNewsArticle.published_at.desc()).limit(limit).all()
     results = []
     for art in articles:
         related_symbols = [
-            link.security.listings[0].symbol
+            primary_lst.symbol
             for link in art.security_links
-            if link.security and link.security.listings
+            if link.security and (primary_lst := select_primary_listing(link.security.listings)) is not None
         ]
         results.append({
             "news_article_id": str(art.news_article_id),
@@ -437,12 +448,17 @@ def get_market_news(
 def get_corporate_news_risk_alerts(
     symbols: Optional[str] = Query(None, description="Comma-separated NSE ticker filter"),
     scan_live: bool = Query(False, description="Fetch & classify live Indian market RSS feeds"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
     db: Session = Depends(get_db),
 ):
     """
     FR-D08 Corporate Scandal, SEBI Enforcement & Credit Risk Radar.
-    Audits stored disclosures and optional live RSS feeds for governance risk flags.
+    Audits stored disclosures (public read) and optional live RSS feeds (authenticated write/scan).
     """
+    if scan_live:
+        # Live RSS scanning performs external HTTP fetches and writes DB rows, so require auth
+        get_current_user(credentials=credentials, db=db)
+
     try:
         from backend.services.news_risk_monitor import scan_corporate_news_risks
     except ImportError:

@@ -201,6 +201,7 @@ try:
         llm_governance,
         build_chat_gemini_llm,
         extract_llm_response_text,
+        get_llm_model_chain,
     )
 except ImportError:
     try:
@@ -209,6 +210,7 @@ except ImportError:
             llm_governance,
             build_chat_gemini_llm,
             extract_llm_response_text,
+            get_llm_model_chain,
         )
     except ImportError:
         settings = None
@@ -216,12 +218,17 @@ except ImportError:
             llm_governance,
             build_chat_gemini_llm,
             extract_llm_response_text,
+            get_llm_model_chain,
         )
 
 logger = logging.getLogger(__name__)
 
 
-def get_llm(user_id: Optional[str] = None):
+def get_llm(
+    user_id: Optional[str] = None,
+    thinking_level_override: Optional[str] = None,
+    model_override: Optional[str] = None,
+):
     """Returns ChatGoogleGenerativeAI instance if API key is provided and circuit breaker/user quota permit, else None."""
     if not settings:
         return None
@@ -233,7 +240,13 @@ def get_llm(user_id: Optional[str] = None):
     api_key = getattr(settings, "gemini_api_key", None)
     if api_key and api_key != "your_gemini_api_key_here" and len(api_key) > 10:
         try:
-            return build_chat_gemini_llm(settings, api_key, temperature=0.2)
+            return build_chat_gemini_llm(
+                settings,
+                api_key,
+                temperature=0.2,
+                model_override=model_override,
+                thinking_level_override=thinking_level_override,
+            )
         except Exception:
             return None
     return None
@@ -250,50 +263,96 @@ def _invoke_governed_llm(
 ) -> Tuple[Optional[str], Optional[str], str]:
     """
     Shared governed LLM invocation helper across specialist nodes.
-    Enforces circuit breaker, daily budget, per-user quota, and per-graph wall-clock deadline.
+    Tries the configured model chain (primary -> fallbacks) before tripping the circuit breaker.
     Returns (response_text_or_None, fallback_reason_or_None, model_name).
     """
     if deadline_mono is not None and time.monotonic() >= deadline_mono:
         llm_governance.record_fallback("graph_llm_latency_budget_exceeded")
         return None, "graph_llm_latency_budget_exceeded", "fiduciary-rule-engine"
 
-    llm = get_llm(user_id=user_id)
-    if not llm:
-        _, cb_reason = llm_governance.is_available(user_id=user_id)
-        return None, (cb_reason or "no_api_key_configured"), "fiduciary-rule-engine"
-
     try:
         from backend.agent.prompts import sanitize_guarantee_claims
     except ImportError:
         from agent.prompts import sanitize_guarantee_claims
+    from langchain_core.messages import SystemMessage, HumanMessage
 
-    model_name = getattr(llm, "model", None) or (getattr(settings, "llm_model", "gemini-4-hydrogen") if settings else "gemini-4-hydrogen")
-    t0 = time.perf_counter()
-    llm_governance.record_attempt(user_id=user_id)
-    try:
-        from langchain_core.messages import SystemMessage, HumanMessage
-        resp = llm.invoke([
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=user_prompt),
-        ])
-        latency_ms = (time.perf_counter() - t0) * 1000.0
-        text = sanitize_guarantee_claims(extract_llm_response_text(resp)) if resp else ""
-        if len(text) >= min_len:
-            llm_governance.record_success(
-                resp,
-                node_name=node_name,
-                model=str(model_name),
-                latency_ms=latency_ms,
-                user_id=user_id,
-            )
-            return text, None, str(model_name)
-        llm_governance.record_fallback("malformed_or_empty_response")
-        return None, "malformed_or_empty_response", str(model_name)
-    except Exception as exc:
-        latency_ms = (time.perf_counter() - t0) * 1000.0
-        reason = llm_governance.record_failure(exc, node_name=node_name, latency_ms=latency_ms)
-        logger.debug("%s LLM synthesis fallback (%s): %s", node_name, reason, exc)
-        return None, reason, str(model_name)
+    model_chain = get_llm_model_chain(settings)
+    messages = [
+        SystemMessage(content=system_prompt),
+        HumanMessage(content=user_prompt),
+    ]
+    last_exc: Optional[Exception] = None
+    last_reason: Optional[str] = None
+    last_model = "fiduciary-rule-engine"
+    attempted_any = False
+    t0_all = time.perf_counter()
+
+    for idx, candidate_model in enumerate(model_chain):
+        if deadline_mono is not None and time.monotonic() >= deadline_mono:
+            last_reason = "graph_llm_latency_budget_exceeded"
+            break
+        supports_model_kw = True
+        try:
+            llm = get_llm(user_id=user_id, model_override=candidate_model)
+        except TypeError:
+            supports_model_kw = False
+            llm = get_llm(user_id=user_id)
+        if not llm:
+            if not attempted_any:
+                _, cb_reason = llm_governance.is_available(user_id=user_id)
+                return None, (cb_reason or "no_api_key_configured"), "fiduciary-rule-engine"
+            break
+
+        model_name = str(getattr(llm, "model", None) or candidate_model)
+        last_model = model_name
+        attempted_any = True
+        t0 = time.perf_counter()
+        llm_governance.record_attempt(user_id=user_id)
+        try:
+            resp = llm.invoke(messages)
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+            text = sanitize_guarantee_claims(extract_llm_response_text(resp)) if resp else ""
+            if len(text) >= min_len:
+                llm_governance.record_success(
+                    resp,
+                    node_name=node_name,
+                    model=model_name,
+                    latency_ms=latency_ms,
+                    user_id=user_id,
+                )
+                return text, None, model_name
+            last_reason = "malformed_or_empty_response"
+            last_exc = None
+            if not supports_model_kw or idx == len(model_chain) - 1:
+                llm_governance.record_fallback(last_reason)
+                return None, last_reason, model_name
+            logger.info("%s model %s returned empty/short text; trying next fallback model.", node_name, model_name)
+        except Exception as exc:
+            last_exc = exc
+            classified = llm_governance.classify_error(exc)
+            last_reason = classified
+            # Stop immediately on invalid API key or patched single-mock get_llm
+            if classified == "invalid_api_key" or not supports_model_kw:
+                break
+            if idx < len(model_chain) - 1:
+                logger.info(
+                    "%s model %s failed (%s); falling back to %s.",
+                    node_name,
+                    model_name,
+                    classified,
+                    model_chain[idx + 1],
+                )
+
+    if last_exc is not None:
+        reason = llm_governance.record_failure(
+            last_exc,
+            node_name=node_name,
+            latency_ms=(time.perf_counter() - t0_all) * 1000.0,
+        )
+        logger.debug("%s LLM synthesis fallback (%s): %s", node_name, reason, last_exc)
+        return None, reason, last_model
+    llm_governance.record_fallback(last_reason or "llm_unavailable")
+    return None, (last_reason or "llm_unavailable"), last_model
 
 
 # ==============================================================================
@@ -621,7 +680,7 @@ def fundamental_analyst_node(state: PortfolioAgentState, db: Session) -> Dict[st
         div_y = f_extra.get("dividend_yield")
         beta_v = f_extra.get("beta")
         cagr_v = f_extra.get("three_year_cagr")
-        src_v = f_extra.get("source") or ("estimated_fallback" if f_extra.get("is_estimated") else "db_or_unknown")
+        src_v = f_extra.get("provenance") or f_extra.get("source") or ("estimated_fallback" if f_extra.get("is_estimated") else "db_or_unknown")
         extra_str = (
             f"dividend_yield_pct={round(float(div_y)*100, 2) if div_y is not None else 'N/A'}, "
             f"beta={round(float(beta_v), 2) if beta_v is not None else 'N/A'}, "
@@ -1327,9 +1386,9 @@ def deterministic_optimizer_node(state: PortfolioAgentState, db: Optional[Sessio
         day0_trades = [
             {
                 "symbol": h.get("symbol", ""),
-                "side": "BUY",
-                "quantity": int(h.get("shares_quantity", 0) or 0),
-                "price": float(h.get("latest_price", 0.0) or 0.0),
+                "action": "BUY",
+                "trade_quantity": int(h.get("shares_quantity", 0) or 0),
+                "latest_price": float(h.get("latest_price", 0.0) or 0.0),
                 "trade_date": date.today(),
             }
             for h in enriched
@@ -1343,7 +1402,7 @@ def deterministic_optimizer_node(state: PortfolioAgentState, db: Optional[Sessio
                 as_of=date.today(),
                 include_dp_charges=False,  # DP charges apply only on delivery sells
             )
-            tot_cost = float(tc_res.get("total_cost") or tc_res.get("total_charges") or 0.0)
+            tot_cost = float(tc_res.get("total_estimated_costs") or tc_res.get("total_cost") or 0.0)
             gross_inv = float(invested)
             estimated_buy_costs = {
                 "broker_profile_id": str(prefs.get("broker_profile_id") or "flat_20"),
@@ -1353,9 +1412,9 @@ def deterministic_optimizer_node(state: PortfolioAgentState, db: Optional[Sessio
                 "net_cash_after_estimated_costs_inr": round(float(unallocated) - tot_cost, 2),
                 "brokerage_inr": round(float(tc_res.get("brokerage") or 0.0), 2),
                 "stt_inr": round(float(tc_res.get("stt") or 0.0), 2),
-                "exchange_charges_inr": round(float(tc_res.get("exchange_charges") or tc_res.get("exchange_txn_charges") or 0.0), 2),
-                "ipft_inr": round(float(tc_res.get("ipft") or tc_res.get("ipft_charges") or 0.0), 2),
-                "sebi_inr": round(float(tc_res.get("sebi_charges") or tc_res.get("sebi_turnover_fee") or 0.0), 2),
+                "exchange_charges_inr": round(float(tc_res.get("exchange_charges") or 0.0), 2),
+                "ipft_inr": round(float(tc_res.get("nse_ipft_charges") or tc_res.get("ipft") or 0.0), 2),
+                "sebi_inr": round(float(tc_res.get("sebi_charges") or 0.0), 2),
                 "stamp_duty_inr": round(float(tc_res.get("stamp_duty") or 0.0), 2),
                 "gst_inr": round(float(tc_res.get("gst") or 0.0), 2),
                 "note": "Indicative Day-0 NSE delivery buy estimate (gross whole-share reserve does not deduct statutory fees upfront).",
@@ -2027,9 +2086,9 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
                 db_ev = DBEvidenceItem(
                     evidence_item_id=uuid.uuid4(),
                     security_id=ev_sec_uuid,
-                    evidence_type=str(ev_data.get("source_type") or ev_data.get("evidence_type") or "policy")[:40],
+                    evidence_type=str(ev_data.get("evidence_type") or ev_data.get("source_type") or "policy")[:40],
                     title=str(ev_data.get("source_name") or ev_data.get("title") or ev_key)[:300],
-                    evidence_summary=str(ev_data.get("raw_snippet") or ev_data.get("summary") or "")[:1000] or None,
+                    evidence_summary=str(ev_data.get("notes") or ev_data.get("raw_snippet") or ev_data.get("summary") or "")[:1000] or None,
                     source_url=str(ev_data.get("source_url")) if ev_data.get("source_url") else None,
                     source_record_reference=str(ev_key)[:300],
                     observed_at=now,
@@ -2086,7 +2145,9 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
                 )
                 db.add(agent_def)
                 db.flush()
-            ver_label = str(step_entry.get("model") or "deterministic-v2")[:80]
+            resolved_model_name = step_entry.get("model_name") or step_entry.get("model")
+            used_gemini = (step_entry.get("ai_provider") == "gemini") or bool(step_entry.get("llm_used"))
+            ver_label = str(resolved_model_name or "deterministic-v2")[:80]
             agent_ver = (
                 db.query(AgentVersion)
                 .filter(AgentVersion.agent_id == agent_def.agent_id, AgentVersion.version_label == ver_label)
@@ -2097,8 +2158,8 @@ def persistence_node(state: PortfolioAgentState, db: Session) -> Dict[str, Any]:
                     agent_version_id=uuid.uuid4(),
                     agent_id=agent_def.agent_id,
                     version_label=ver_label,
-                    llm_provider="google_gemini" if step_entry.get("llm_used") else "deterministic_python",
-                    model_name=str(step_entry.get("model"))[:160] if step_entry.get("model") else None,
+                    llm_provider="google_gemini" if used_gemini else "deterministic_python",
+                    model_name=str(resolved_model_name)[:160] if resolved_model_name else None,
                     prompt_version=str(step_entry.get("prompt_version"))[:100] if step_entry.get("prompt_version") else None,
                     is_active=True,
                 )

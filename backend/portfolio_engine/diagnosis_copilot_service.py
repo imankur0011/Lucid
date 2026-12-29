@@ -113,25 +113,27 @@ def get_diagnosis_copilot_context(
     unallocated_cash = _safe_float(diag_metrics.get("post_rebalance_unallocated_cash"), 0.0)
 
     # Reconstruct current holdings breakdown
+    try:
+        from backend.market_data.quality import get_latest_price_for_listing, select_primary_listing
+    except ImportError:
+        from market_data.quality import get_latest_price_for_listing, select_primary_listing
+
     current_holdings = []
     sector_exposure_current: Dict[str, float] = {}
     for h in current_holdings_rows:
         sec = h.security
-        listing = sec.listings[0] if sec and sec.listings else None
+        listing = select_primary_listing(sec.listings) if sec and sec.listings else None
         sym = listing.symbol if listing else (sec.isin if sec else "EQUITY")
         name = sec.security_name if sec else sym
         qty = int(h.quantity)
         price = _safe_float(h.average_purchase_price, 100.0)
-        # Use latest price ordered by price_date DESC (never unsorted relationship tail)
+        # Use latest prioritized DB spot price (live before simulated on duplicate dates)
         if listing:
-            latest_px = (
-                db.query(MarketPrice.close_price)
-                .filter(MarketPrice.listing_id == listing.listing_id, MarketPrice.close_price > 0)
-                .order_by(desc(MarketPrice.price_date))
-                .first()
+            latest_bar = get_latest_price_for_listing(
+                db, listing.listing_id, use_adjusted=False
             )
-            if latest_px and latest_px[0] is not None:
-                price = _safe_float(latest_px[0], price)
+            if latest_bar is not None:
+                price = _safe_float(latest_bar[1], price)
         val = round(qty * price, 2)
         wt = round((val / total_market_val * 100.0), 2) if total_market_val > 0 else 0.0
 
@@ -171,7 +173,7 @@ def get_diagnosis_copilot_context(
 
     for s in suggestions:
         sec = s.security
-        listing = sec.listings[0] if sec and sec.listings else None
+        listing = select_primary_listing(sec.listings) if sec and sec.listings else None
         sym = listing.symbol if listing else (sec.isin if sec else "EQUITY")
         name = sec.security_name if sec else sym
         action = (s.suggested_action or "hold").upper()
@@ -189,8 +191,12 @@ def get_diagnosis_copilot_context(
             price = round(cur_val / cur_qty, 2)
         elif tgt_qty > 0 and tgt_val > 0:
             price = round(tgt_val / tgt_qty, 2)
-        elif listing and listing.prices:
-            price = _safe_float(listing.prices[-1].close_price, 100.0)
+        elif listing:
+            latest_bar = get_latest_price_for_listing(
+                db, listing.listing_id, use_adjusted=False
+            )
+            if latest_bar is not None:
+                price = _safe_float(latest_bar[1], 100.0)
 
         cur_wt = round((cur_val / total_market_val * 100.0), 2) if total_market_val > 0 else 0.0
         tgt_wt = round((tgt_val / total_market_val * 100.0), 2) if total_market_val > 0 else 0.0

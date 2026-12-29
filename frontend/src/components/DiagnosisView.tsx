@@ -1034,7 +1034,9 @@ export function DiagnosisView({
                   Baseline Sharpe Ratio
                 </div>
                 <div className="text-xl font-bold text-[#285C4D] mt-1 tabular-nums font-mono">
-                  {diagnosisResult.current_metrics?.sharpe_ratio || "0.44"}
+                  {diagnosisResult.current_metrics?.sharpe_ratio != null
+                    ? diagnosisResult.current_metrics.sharpe_ratio
+                    : "N/A"}
                 </div>
               </div>
 
@@ -1043,7 +1045,9 @@ export function DiagnosisView({
                   Diversification Score
                 </div>
                 <div className="text-xl font-bold text-[#142A3B] mt-1 tabular-nums font-mono">
-                  {diagnosisResult.current_metrics?.diversification_score || "88.0"}/100
+                  {diagnosisResult.current_metrics?.diversification_score != null
+                    ? `${diagnosisResult.current_metrics.diversification_score}/100`
+                    : "N/A"}
                 </div>
               </div>
             </div>
@@ -1110,7 +1114,11 @@ export function DiagnosisView({
                     <IconAlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
                     <div>
                       <div className="font-bold text-amber-950">
-                        {w.includes("single-stock") ? "Single-Stock Concentration Policy Breach" : "High Sector Cluster Risk"}
+                        {w.toLowerCase().includes("single-stock")
+                          ? "Single-Stock Concentration Policy Breach"
+                          : w.toLowerCase().includes("sector")
+                          ? "High Sector Cluster Risk"
+                          : "Portfolio Risk Advisory"}
                       </div>
                       <p className="mt-0.5 opacity-90 leading-relaxed">{w}</p>
                     </div>
@@ -1162,7 +1170,7 @@ export function DiagnosisView({
                       <span>No Trades Required</span>
                     </>
                   ) : (
-                    `Rebalance Proposed (${diagnosisResult.trades_required_count || diagnosisResult.suggestions.filter(s => s.action !== "hold").length} Trades)`
+                    `Rebalance Proposed (${diagnosisResult.trades_required_count ?? diagnosisResult.suggestions.filter(s => s.action !== "hold").length} Trades)`
                   )}
                 </span>
               </div>
@@ -1270,7 +1278,7 @@ export function DiagnosisView({
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold">
                           <span className={isBuy ? "text-emerald-700" : isSell ? "text-rose-700" : "text-[#526277]"}>
-                            {s.change_value > 0 ? "+" : ""}₹{Math.abs(Number(s.change_value)).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                            {s.change_value > 0 ? "+" : s.change_value < 0 ? "-" : ""}₹{Math.abs(Number(s.change_value)).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-xs">

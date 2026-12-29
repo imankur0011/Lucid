@@ -3,6 +3,7 @@
  * Verifies all 10 research sections render cleanly and follow-up chat works from a holding row.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { completeGuidedOnboardingAndGenerate } from './helpers/onboarding';
 
 /** Ensures the browser is authenticated and viewing the portfolio dashboard before opening stock modals. */
 async function ensureInDashboard(page: Page) {
@@ -31,12 +32,7 @@ async function ensureInDashboard(page: Page) {
     }
   }
 
-  for (let i = 1; i <= 5; i++) {
-    await expect(page.locator(`text=Step ${i} of 6`)).toBeVisible({ timeout: 15000 });
-    await page.click('button:has-text("Continue →"), button:has-text("Continue")');
-  }
-  await expect(page.locator('text=Step 6 of 6')).toBeVisible({ timeout: 15000 });
-  await page.click('button:has-text("Generate My Portfolio")');
+  await completeGuidedOnboardingAndGenerate(page);
   await expect(page.locator('text=Your Money, in Perspective')).toBeVisible({ timeout: 35000 });
 }
 

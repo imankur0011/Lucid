@@ -141,13 +141,25 @@ export function BacktestingWorkspace({
         title: overrideRebalanceFreq
           ? `${String(st.title || "Backtest")} (${overrideRebalanceFreq.replace(/_/g, " ")})`
           : `${String(st.title || "Backtest")} (Copy)`,
+        backtest_mode: st.backtest_mode,
+        source_type: st.source_type,
         holdings: st.input_composition || [],
         initial_capital: st.initial_capital || 100000,
+        cash_reserve_pct: st.cash_reserve_pct,
         allocation_method: st.allocation_method || "custom",
         rebalance_frequency: nextFreq,
+        drift_threshold_pct: st.drift_threshold_pct,
+        dividend_handling: st.dividend_handling,
         start_date: st.requested_start_date,
         end_date: st.requested_end_date,
+        include_transaction_costs: st.include_transaction_costs,
         broker_profile_id: st.broker_profile_id,
+        custom_brokerage_pct: st.custom_brokerage_pct,
+        custom_brokerage_flat: st.custom_brokerage_flat,
+        slippage_bps: st.slippage_bps,
+        include_dp_charges: st.include_dp_charges,
+        dp_account_type: st.dp_account_type,
+        custom_dp_charge: st.custom_dp_charge,
       });
       setActivePreload(null);
       setSubView("configure");
@@ -390,7 +402,13 @@ export function BacktestingWorkspace({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => exportBacktestFile(r.backtest_id, "pdf")}
+                                  onClick={() =>
+                                    exportBacktestFile(r.backtest_id, "pdf").catch((err) =>
+                                      setErrorMsg(
+                                        err instanceof Error ? err.message : "Failed to export PDF report."
+                                      )
+                                    )
+                                  }
                                   className="p-1.5 rounded-lg bg-[#F7F6F1] border border-[#E3E0D6] text-[#142A3B] cursor-pointer"
                                   title="Export PDF Report"
                                 >

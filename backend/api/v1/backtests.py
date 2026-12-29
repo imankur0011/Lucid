@@ -256,16 +256,16 @@ def _resolve_dates_from_inputs(
     end_date: Optional[date],
 ) -> tuple[date, date]:
     """Resolve a preset or custom start/end dates into a validated date window, raising HTTP 422 on invalid input."""
-    if date_preset and date_preset.strip().upper() != "CUSTOM":
-        s_dt, e_dt = resolve_date_preset(date_preset)
-    else:
-        if not start_date or not end_date:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Custom date range requires both start_date and end_date.",
-            )
-        s_dt, e_dt = start_date, end_date
     try:
+        if date_preset and date_preset.strip().upper() != "CUSTOM":
+            s_dt, e_dt = resolve_date_preset(date_preset)
+        else:
+            if not start_date or not end_date:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Custom date range requires both start_date and end_date.",
+                )
+            s_dt, e_dt = start_date, end_date
         return validate_backtest_date_range(s_dt, e_dt)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
@@ -857,11 +857,18 @@ async def create_and_run_backtest(
     # Deduplicate rapid duplicate backtest submissions cleanly
     idem_payload = {
         "u": str(current_user.user_id),
+        "p": str(portfolio_id_ref) if portfolio_id_ref else None,
+        "pv": str(version_id_ref) if version_id_ref else None,
         "m": payload.backtest_mode,
         "pit": pit_universe_code if payload.backtest_mode == "MODE_B_POINT_IN_TIME" else None,
         "sty": style_benchmark_code,
         "reg": regime_tilt_enabled,
         "mh": payload.mode_b_max_holdings if payload.backtest_mode == "MODE_B_POINT_IN_TIME" else None,
+        "rc": payload.risk_category,
+        "mdp": payload.missing_data_policy,
+        "alf": bool(payload.allow_live_fetch),
+        "apif": bool(payload.allow_price_index_fallback),
+        "amb": bool(payload.allow_missing_benchmarks),
         "s": s_dt.isoformat(),
         "e": e_dt.isoformat(),
         "cap": round(float(payload.initial_capital), 2),

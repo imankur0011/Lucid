@@ -689,6 +689,73 @@ _FACTORS_CACHE: Dict[str, Dict[str, Any]] = {}
 _FACTORS_CACHE_EXPIRY: Dict[str, datetime] = {}
 
 
+def _compute_cagr_from_db_prices(db: Any, listing_id: Any) -> tuple[Optional[float], str, int]:
+    """
+    Computes trailing 3-year (up to 756 trading days) price CAGR directly from PostgreSQL
+    `market_prices` via `math_engine.calculate_cagr`, preferring non-simulated sources.
+    Returns (cagr_or_none, status_code, trading_days_span).
+    """
+    try:
+        from backend.models.market_data import MarketPrice
+        from backend.models import DataSource
+        from backend.market_data.quality import data_source_priority
+        from backend.portfolio_engine.math_engine import (
+            LOOKBACK_WINDOW_BETA_DAYS,
+            calculate_cagr,
+        )
+
+        rows = (
+            db.query(
+                MarketPrice.price_date,
+                MarketPrice.adjusted_close_price,
+                MarketPrice.close_price,
+                DataSource.source_code,
+            )
+            .outerjoin(DataSource, MarketPrice.data_source_id == DataSource.data_source_id)
+            .filter(MarketPrice.listing_id == listing_id)
+            .order_by(MarketPrice.price_date.desc())
+            .limit(LOOKBACK_WINDOW_BETA_DAYS + 1)
+            .all()
+        )
+        if not rows:
+            return None, "NO_PRICE_HISTORY", 0
+
+        # Group strictly by single source_code so legacy/synthetic rows are NEVER stitched to live Yahoo bars!
+        by_src: Dict[str, Dict[Any, float]] = {}
+        for p_date, adj_close, close_px, scode in rows:
+            px = adj_close if (adj_close is not None and float(adj_close) > 0) else close_px
+            if px is None or float(px) <= 0:
+                continue
+            sk = str(scode or "unknown")
+            by_src.setdefault(sk, {})
+            if p_date not in by_src[sk]:
+                by_src[sk][p_date] = float(px)
+
+        eligible_srcs = [(sk, dmap) for sk, dmap in by_src.items() if len(dmap) >= 31]
+        if not eligible_srcs:
+            max_days = max((len(dmap) for dmap in by_src.values()), default=0)
+            return None, "INSUFFICIENT_OBSERVATION_DAYS", max(0, max_days - 1)
+
+        best_src, best_dmap = min(
+            eligible_srcs,
+            key=lambda kv: (data_source_priority(kv[0]), -len(kv[1])),
+        )
+        usable = sorted(best_dmap.items(), key=lambda x: x[0], reverse=True)
+
+        # Rows are sorted newest -> oldest, so usable[0] is end and usable[-1] is start.
+        end_price = usable[0][1]
+        start_price = usable[-1][1]
+        trading_days = len(usable) - 1
+        cagr_val, status = calculate_cagr(
+            start_price=start_price,
+            end_price=end_price,
+            trading_days=trading_days,
+        )
+        return cagr_val, status, trading_days
+    except Exception:
+        return None, "PRICE_HISTORY_UNAVAILABLE", 0
+
+
 def get_equity_factors(
     symbol: str, db: Optional[Any] = None, allow_api_fetch: bool = False
 ) -> Dict[str, Any]:
@@ -814,6 +881,24 @@ def get_equity_factors(
                             "MARKET_CAP",
                         )
                         missing_metrics = [c for c in _core_codes if c not in metric_map]
+                        cagr_value = metric_map.get("THREE_YEAR_CAGR")
+                        cagr_source = "DB_FUNDAMENTAL_METRICS" if cagr_value is not None else "MISSING_DEFAULT_BASELINE"
+                        cagr_status = "STORED_IN_DB" if cagr_value is not None else "MISSING_DEFAULT_12PCT"
+                        cagr_trading_days = 0
+                        if cagr_value is None and listing.listing_id:
+                            db_cagr, db_cagr_status, db_cagr_days = _compute_cagr_from_db_prices(db, listing.listing_id)
+                            if db_cagr is not None:
+                                cagr_value = db_cagr
+                                cagr_source = "MARKET_PRICES_HISTORY"
+                                cagr_status = db_cagr_status
+                                cagr_trading_days = db_cagr_days
+                                if db_cagr_status == "AUDITED_3Y_CAGR" and "THREE_YEAR_CAGR" in missing_metrics:
+                                    missing_metrics.remove("THREE_YEAR_CAGR")
+                            else:
+                                cagr_status = db_cagr_status
+                        if cagr_value is None:
+                            cagr_value = 0.12
+
                         factors = {
                             "dividend_yield": metric_map.get("DIVIDEND_YIELD", 0.012),
                             "roe": metric_map.get("ROE", 0.15),
@@ -821,7 +906,10 @@ def get_equity_factors(
                             "pe": metric_map.get("PE", 25.0),
                             "pb": metric_map.get("PB", 3.0),
                             "debt_to_equity": metric_map.get("DEBT_TO_EQUITY", 0.50),
-                            "three_year_cagr": metric_map.get("THREE_YEAR_CAGR", 0.12),
+                            "three_year_cagr": cagr_value,
+                            "cagr_source": cagr_source,
+                            "cagr_status": cagr_status,
+                            "cagr_trading_days": cagr_trading_days,
                             "profit_margins": metric_map.get("PROFIT_MARGINS", 0.12),
                             "revenue_growth": metric_map.get("REVENUE_GROWTH", 0.10),
                             "eps_growth": metric_map.get("EPS_GROWTH"),
@@ -851,7 +939,11 @@ def get_equity_factors(
                             .all()
                         )
                         if fms2:
-                            metric_map = {code.upper(): float(fm.metric_value) for fm, code in fms2}
+                            metric_map = {
+                                code.upper(): float(fm.metric_value)
+                                for fm, code in fms2
+                                if fm.metric_value is not None
+                            }
                             keywords = {sym.lower()}
                             sec = listing.security
                             if sec and sec.company:
@@ -859,6 +951,18 @@ def get_equity_factors(
                                 for part in c_name.replace("&", " ").replace(".", " ").replace("-", " ").split():
                                     if len(part) > 2 and part not in ["ltd", "limited", "corp", "corporation", "the", "and", "india"]:
                                         keywords.add(part)
+                            cagr_val2 = metric_map.get("THREE_YEAR_CAGR")
+                            cagr_src2 = "DB_FUNDAMENTAL_METRICS" if cagr_val2 is not None else "MISSING_DEFAULT_BASELINE"
+                            cagr_stat2 = "STORED_IN_DB" if cagr_val2 is not None else "MISSING_DEFAULT_12PCT"
+                            cagr_days2 = 0
+                            if cagr_val2 is None and listing.listing_id:
+                                db_c, db_s, db_d = _compute_cagr_from_db_prices(db, listing.listing_id)
+                                if db_c is not None:
+                                    cagr_val2, cagr_src2, cagr_stat2, cagr_days2 = db_c, "MARKET_PRICES_HISTORY", db_s, db_d
+                                else:
+                                    cagr_stat2 = db_s
+                            if cagr_val2 is None:
+                                cagr_val2 = 0.12
                             factors = {
                                 "dividend_yield": metric_map.get("DIVIDEND_YIELD", 0.012),
                                 "roe": metric_map.get("ROE", 0.15),
@@ -866,11 +970,16 @@ def get_equity_factors(
                                 "pe": metric_map.get("PE", 25.0),
                                 "pb": metric_map.get("PB", 3.0),
                                 "debt_to_equity": metric_map.get("DEBT_TO_EQUITY", 0.50),
-                                "three_year_cagr": metric_map.get("THREE_YEAR_CAGR", 0.12),
+                                "three_year_cagr": cagr_val2,
+                                "cagr_source": cagr_src2,
+                                "cagr_status": cagr_stat2,
+                                "cagr_trading_days": cagr_days2,
                                 "profit_margins": metric_map.get("PROFIT_MARGINS", 0.12),
                                 "revenue_growth": metric_map.get("REVENUE_GROWTH", 0.10),
                                 "market_cap": metric_map.get("MARKET_CAP", 50000000000.0),
                                 "keywords": keywords,
+                                "provenance": "DB_FUNDAMENTAL_METRICS",
+                                "is_estimated": cagr_stat2 != "AUDITED_3Y_CAGR" and cagr_stat2 != "STORED_IN_DB",
                             }
                     except Exception:
                         pass

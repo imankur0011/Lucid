@@ -874,31 +874,50 @@ export function ExplainabilityView({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#142A3B]">Single-Stock Cap</span>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">PASSED</span>
-                </div>
-                <div className="text-base font-bold text-[#142A3B] tabular-nums">
-                  {Math.max(...holdings.map(h => Number(h.target_weight_pct) || 0)).toFixed(1)}% / {stockCapPct.toFixed(1)}%
-                </div>
-                <p className="text-xs text-[#4A5568]">
-                  All individual positions are strictly capped under the {stockCapPct.toFixed(1)}% ceiling.
-                </p>
-              </div>
+              {(() => {
+                const maxStockWt =
+                  holdings.length > 0
+                    ? Math.max(...holdings.map((h) => Number(h.target_weight_pct) || 0))
+                    : 0;
+                const stockCapOk = maxStockWt <= stockCapPct + 0.01;
+                const topSecWt = sectorsSorted[0]?.[1] || 0;
+                const sectorCapOk = topSecWt <= sectorCapPct + 0.01;
+                return (
+                  <>
+                    <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#142A3B]">Single-Stock Cap</span>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${stockCapOk ? "bg-[#ECF3F0] text-[#285C4D]" : "bg-[#FEF2F2] text-[#991B1B]"}`}>
+                          {stockCapOk ? "PASSED" : "CHECK"}
+                        </span>
+                      </div>
+                      <div className="text-base font-bold text-[#142A3B] tabular-nums">
+                        {holdings.length > 0 ? `${maxStockWt.toFixed(1)}%` : "N/A"} / {stockCapPct.toFixed(1)}%
+                      </div>
+                      <p className="text-xs text-[#4A5568]">
+                        {stockCapOk
+                          ? `All individual positions are strictly capped under the ${stockCapPct.toFixed(1)}% ceiling.`
+                          : `Largest position exceeds the ${stockCapPct.toFixed(1)}% ceiling and requires review.`}
+                      </p>
+                    </div>
 
-              <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#142A3B]">Sector Ceiling</span>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ECF3F0] text-[#285C4D]">PASSED</span>
-                </div>
-                <div className="text-base font-bold text-[#142A3B] tabular-nums">
-                  {(sectorsSorted[0]?.[1] || 0).toFixed(1)}% / {sectorCapPct.toFixed(1)}%
-                </div>
-                <p className="text-xs text-[#4A5568]">
-                  Capital distributed across {uniqueSectors.length} distinct economic sectors.
-                </p>
-              </div>
+                    <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#142A3B]">Sector Ceiling</span>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${sectorCapOk ? "bg-[#ECF3F0] text-[#285C4D]" : "bg-[#FEF2F2] text-[#991B1B]"}`}>
+                          {sectorCapOk ? "PASSED" : "CHECK"}
+                        </span>
+                      </div>
+                      <div className="text-base font-bold text-[#142A3B] tabular-nums">
+                        {topSecWt.toFixed(1)}% / {sectorCapPct.toFixed(1)}%
+                      </div>
+                      <p className="text-xs text-[#4A5568]">
+                        Capital distributed across {uniqueSectors.length} distinct economic sectors.
+                      </p>
+                    </div>
+                  </>
+                );
+              })()}
 
               <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1">
                 <div className="flex items-center justify-between">

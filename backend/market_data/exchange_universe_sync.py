@@ -214,20 +214,38 @@ def _populate_missing_listing_prices(
         .all()
     )
 
-    latest_close_by_listing = {}
-    for row in (
-        db.query(MarketPrice.listing_id, MarketPrice.close_price, MarketPrice.price_date)
-        .order_by(MarketPrice.listing_id, MarketPrice.price_date.desc())
-        .all()
-    ):
-        if row[0] not in latest_close_by_listing:
-            latest_close_by_listing[row[0]] = float(row[1])
-
     all_active_listings = (
         db.query(InstrumentListing)
         .filter(InstrumentListing.trading_status == "active")
         .all()
     )
+
+    missing_listing_ids = [
+        lst.listing_id for lst in all_active_listings if lst.listing_id not in fresh_listing_ids
+    ]
+    latest_close_by_listing: Dict[Any, float] = {}
+    if missing_listing_ids:
+        from sqlalchemy import func as sa_func
+        max_dt_subq = (
+            db.query(
+                MarketPrice.listing_id,
+                sa_func.max(MarketPrice.price_date).label("max_dt"),
+            )
+            .filter(MarketPrice.listing_id.in_(missing_listing_ids))
+            .group_by(MarketPrice.listing_id)
+            .subquery()
+        )
+        for lid, p_close in (
+            db.query(MarketPrice.listing_id, MarketPrice.close_price)
+            .join(
+                max_dt_subq,
+                (MarketPrice.listing_id == max_dt_subq.c.listing_id)
+                & (MarketPrice.price_date == max_dt_subq.c.max_dt),
+            )
+            .all()
+        ):
+            if lid not in latest_close_by_listing and p_close is not None:
+                latest_close_by_listing[lid] = float(p_close)
 
     prices_created = 0
     batch: List[MarketPrice] = []
@@ -1103,7 +1121,8 @@ def enrich_sectors_and_fundamentals_from_yfinance(
     listings = query.order_by(InstrumentListing.symbol.asc()).all()
 
     today = date.today()
-    # Pre-cache which securities already have >=5 fresh yfinance metrics today and which companies are GENERAL
+    # Pre-cache which securities already have >=5 fresh yfinance metrics within 7 days and which companies are GENERAL
+    from sqlalchemy import func as sa_func
     fresh_yf_sec_ids = {
         row[0]
         for row in db.query(FundamentalMetric.security_id)
@@ -1112,6 +1131,7 @@ def enrich_sectors_and_fundamentals_from_yfinance(
             FundamentalMetric.period_end_date >= (today - timedelta(days=7)),
         )
         .group_by(FundamentalMetric.security_id)
+        .having(sa_func.count(FundamentalMetric.fundamental_metric_id) >= 5)
         .all()
     }
     comp_ci_map: Dict[Any, List[CompanyIndustry]] = {}
@@ -1410,11 +1430,12 @@ def sync_company_fundamentals(
         sym = listing.symbol.upper()
         sec_id = listing.security_id
 
-        # Check if fresh metrics already exist for this security (at least 5 metrics)
+        # Check if fresh metrics from THIS data source already exist for this security (at least 5 metrics)
         metric_count = (
             db.query(FundamentalMetric)
             .filter(
                 FundamentalMetric.security_id == sec_id,
+                FundamentalMetric.data_source_id == data_source.data_source_id,
                 FundamentalMetric.period_end_date >= cutoff_date,
             )
             .count()
@@ -1520,6 +1541,8 @@ def sync_company_fundamentals(
                     .filter(
                         FundamentalMetric.security_id == sec_id,
                         FundamentalMetric.metric_definition_id == eg_def.metric_definition_id,
+                        FundamentalMetric.data_source_id == target_source.data_source_id,
+                        FundamentalMetric.period_type == eps_rows[0].period_type,
                         FundamentalMetric.period_end_date == eps_rows[0].period_end_date,
                     )
                     .first()

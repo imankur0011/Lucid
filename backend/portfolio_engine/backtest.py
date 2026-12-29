@@ -289,6 +289,11 @@ class PortfolioBacktestEngine:
         if self.db is None or not unique_lids:
             return {}
 
+        try:
+            from backend.market_data.quality import data_source_priority, _extract_bar_price
+        except ImportError:
+            from market_data.quality import data_source_priority, _extract_bar_price
+
         source_codes = {
             ds_id: code
             for ds_id, code in self.db.query(DataSource.data_source_id, DataSource.source_code).all()
@@ -299,6 +304,7 @@ class PortfolioBacktestEngine:
                 MarketPrice.listing_id,
                 MarketPrice.data_source_id,
                 MarketPrice.price_date,
+                MarketPrice.adjusted_close_price,
                 MarketPrice.close_price,
             )
             .filter(MarketPrice.listing_id.in_(unique_lids), MarketPrice.price_date >= cutoff)
@@ -310,18 +316,21 @@ class PortfolioBacktestEngine:
             .all()
         )
         by_lid_src: Dict[Any, Dict[Any, Dict[Any, float]]] = {}
-        for lid, dsid, p_date, p_close in rows:
-            if p_close is None or float(p_close) <= 0:
+        for lid, dsid, p_date, p_adj, p_close in rows:
+            px = _extract_bar_price(p_adj, p_close, use_adjusted=True)
+            if px is None:
                 continue
-            by_lid_src.setdefault(lid, {}).setdefault(dsid, {})[p_date] = float(p_close)
+            by_lid_src.setdefault(lid, {}).setdefault(dsid, {})[p_date] = px
 
         returns_map: Dict[Any, pd.Series] = {}
         for lid, src_map in by_lid_src.items():
-            _, best_date_map = max(
+            # Keep single-source scale consistency while preferring authoritative feeds over simulated ones
+            _, best_date_map = min(
                 src_map.items(),
                 key=lambda kv: (
-                    1 if source_codes.get(kv[0]) == "yfinance_historical" and len(kv[1]) >= 12 else 0,
-                    len(kv[1]),
+                    0 if len(kv[1]) >= 12 else 1,
+                    data_source_priority(source_codes.get(kv[0])),
+                    -len(kv[1]),
                 ),
             )
             if len(best_date_map) < 12:

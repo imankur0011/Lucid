@@ -3,6 +3,10 @@
  * Verifies holdings views, explanations, comparisons, stress tests, and export controls.
  */
 import { test, expect, type Page } from '@playwright/test';
+import {
+  answerMandatoryRiskQuestions,
+  completeGuidedOnboardingAndGenerate,
+} from './helpers/onboarding';
 
 // Helper to ensure page is loaded directly in Dashboard view
 async function ensureInDashboard(page: Page) {
@@ -32,13 +36,8 @@ async function ensureInDashboard(page: Page) {
     }
   }
 
-  // Step through all 6 stages properly
-  for (let i = 1; i <= 5; i++) {
-    await expect(page.locator(`text=Step ${i} of 6`)).toBeVisible({ timeout: 15000 });
-    await page.click('button:has-text("Continue →")');
-  }
-  await expect(page.locator('text=Step 6 of 6')).toBeVisible({ timeout: 15000 });
-  await page.click('button:has-text("Generate My Portfolio")');
+  // Step through all 6 stages properly (answering mandatory Step 4 risk questions)
+  await completeGuidedOnboardingAndGenerate(page);
   await expect(page.locator('text=Your Money, in Perspective')).toBeVisible({ timeout: 35000 });
 }
 
@@ -130,15 +129,12 @@ test.describe.serial('Intelligent Portfolio Creator - User Journey & Modules', (
     await expect(page.locator('text=Risk Capacity:').first()).toBeVisible();
     await expect(page.locator('text=Risk Tolerance:').first()).toBeVisible();
 
-    // Select conservative / zero emergency fund option to verify SEBI loss-capacity constraint
-    const noEmergencyBtn = page.locator('button:has-text("No emergency reserve set aside")');
-    if (await noEmergencyBtn.isVisible()) {
-      await noEmergencyBtn.click();
-      // Verified: Must dynamically calculate as CONSERVATIVE, NEVER falsely AGGRESSIVE
-      const riskPill = page.locator('[data-testid="assessed-risk-category"]');
-      await expect(riskPill).toBeVisible();
-      await expect(riskPill).toHaveText(/conservative/i);
-    }
+    // Answer all 3 mandatory questions with zero emergency reserve to verify conservative cap
+    await answerMandatoryRiskQuestions(page, { emergencyCode: 'EMERGENCY_NO' });
+    // Verified: Must dynamically calculate as CONSERVATIVE, NEVER falsely AGGRESSIVE
+    const riskPill = page.locator('[data-testid="assessed-risk-category"]');
+    await expect(riskPill).toBeVisible();
+    await expect(riskPill).toHaveText(/conservative/i);
 
     await page.click('button:has-text("Continue →")');
 
@@ -169,6 +165,7 @@ test.describe.serial('Intelligent Portfolio Creator - User Journey & Modules', (
     await expect(page.locator('text=Step 3 of 6')).toBeVisible({ timeout: 5000 });
     await page.click('button:has-text("Continue →")');
     await expect(page.locator('text=Step 4 of 6')).toBeVisible({ timeout: 5000 });
+    await answerMandatoryRiskQuestions(page);
     await page.click('button:has-text("Continue →")');
     await expect(page.locator('text=Step 5 of 6')).toBeVisible({ timeout: 5000 });
     await page.click('button:has-text("Continue →")');
@@ -196,11 +193,7 @@ test.describe.serial('Intelligent Portfolio Creator - User Journey & Modules', (
       const demoBtn = page.locator('button:has-text("Try as Demo Investor")').first();
       if (await demoBtn.isVisible()) {
         await demoBtn.click();
-        for (let i = 1; i <= 5; i++) {
-          await expect(page.locator(`text=Step ${i} of 6`)).toBeVisible({ timeout: 5000 });
-          await page.click('button:has-text("Continue →")');
-        }
-        await page.click('button:has-text("Generate My Portfolio")');
+        await completeGuidedOnboardingAndGenerate(page);
       }
     }
 

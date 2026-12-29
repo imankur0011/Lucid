@@ -3,6 +3,7 @@
  * changelog narration, corporate risk radar, crisis replay, CAS PDF upload UI, and benchmark charts.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { completeGuidedOnboardingAndGenerate } from "./helpers/onboarding";
 
 /** Navigates to the dashboard using an existing portfolio or completes demo onboarding to generate one. */
 async function enterDashboardWithPortfolio(page: Page) {
@@ -36,18 +37,7 @@ async function enterDashboardWithPortfolio(page: Page) {
     .first();
   await demoBtn.click();
 
-  for (let i = 1; i <= 5; i++) {
-    await expect(page.locator(`text=Step ${i} of 6`)).toBeVisible({
-      timeout: 15000,
-    });
-    await page.click(
-      'button:has-text("Continue →"), button:has-text("Continue")',
-    );
-  }
-  await expect(page.locator("text=Step 6 of 6")).toBeVisible({
-    timeout: 15000,
-  });
-  await page.click('button:has-text("Generate My Portfolio")');
+  await completeGuidedOnboardingAndGenerate(page);
   await expect(page.locator("text=Your Money, in Perspective")).toBeVisible({
     timeout: 60000,
   });

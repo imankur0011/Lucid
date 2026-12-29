@@ -71,9 +71,16 @@ class PortfolioMonitoringService:
         results: Dict[str, Dict[str, Any]] = {}
         today = date.today()
 
+        try:
+            from backend.market_data.quality import get_latest_price_for_listing
+        except ImportError:
+            from market_data.quality import get_latest_price_for_listing
+
         for sym in symbols:
-            s_clean = sym.strip().upper()
+            orig_key = sym.strip().upper()
+            s_clean = orig_key
             # If symbol is a numeric BSE scrip code, resolve to primary NSE ticker symbol
+            target_listing = None
             if s_clean.isdigit():
                 bse_listing = db.query(InstrumentListing).filter(InstrumentListing.symbol == s_clean).first()
                 if bse_listing:
@@ -81,20 +88,28 @@ class PortfolioMonitoringService:
                     nse_listing = next((l for l in all_listings if not l.symbol.isdigit()), None)
                     if nse_listing:
                         s_clean = nse_listing.symbol
+                        target_listing = nse_listing
+                    else:
+                        target_listing = bse_listing
+            else:
+                target_listing = (
+                    db.query(InstrumentListing)
+                    .filter(InstrumentListing.symbol == s_clean)
+                    .first()
+                )
 
-            # 1. Query latest market price from DB (prefer newest date, then newest retrieved timestamp)
-            latest_db_price = (
-                db.query(MarketPrice)
-                .join(InstrumentListing, MarketPrice.listing_id == InstrumentListing.listing_id)
-                .filter(InstrumentListing.symbol == s_clean)
-                .order_by(desc(MarketPrice.price_date), desc(MarketPrice.retrieved_at))
-                .first()
+            # 1. Query latest prioritized market price from DB (prefer live source over simulated on ties)
+            latest_bar = (
+                get_latest_price_for_listing(db, target_listing.listing_id, use_adjusted=False)
+                if target_listing
+                else None
             )
 
-            if latest_db_price and latest_db_price.close_price and float(latest_db_price.close_price) > 0:
-                results[s_clean] = {
-                    "price": float(latest_db_price.close_price),
-                    "price_date": latest_db_price.price_date.isoformat(),
+            if latest_bar is not None:
+                p_date, p_val, _src_code = latest_bar
+                entry = {
+                    "price": float(p_val),
+                    "price_date": p_date.isoformat(),
                     "source": "database_market_price",
                 }
             else:
@@ -104,17 +119,22 @@ class PortfolioMonitoringService:
                 try:
                     q = provider.fetch_latest_quote(s_clean)
                     p = float(q.get("close") or q.get("open") or 100.0)
-                    results[s_clean] = {
+                    entry = {
                         "price": p,
                         "price_date": today.isoformat(),
                         "source": type(provider).__name__,
                     }
                 except Exception:
-                    results[s_clean] = {
+                    entry = {
                         "price": 100.0,
                         "price_date": today.isoformat(),
                         "source": "fallback_default",
                     }
+
+            results[s_clean] = entry
+            # Preserve the caller's original key too (e.g. numeric BSE scrip code) so lookups never miss
+            if orig_key != s_clean:
+                results[orig_key] = entry
 
         return results
 

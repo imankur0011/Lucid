@@ -102,14 +102,15 @@ def generate_stock_why_explanation(
                 target_amt = float(alloc_ctx.get("target_amount") or round((inv_amt * weight) / 100.0, 2))
                 latest_price = float(alloc_ctx.get("latest_price") or 0.0)
                 if latest_price <= 0 and listing:
-                    latest_row = (
-                        db.query(MarketPrice)
-                        .filter(MarketPrice.listing_id == listing.listing_id)
-                        .order_by(desc(MarketPrice.price_date), desc(MarketPrice.retrieved_at))
-                        .first()
+                    try:
+                        from backend.market_data.quality import get_latest_price_for_listing
+                    except ImportError:
+                        from market_data.quality import get_latest_price_for_listing
+                    latest_bar = get_latest_price_for_listing(
+                        db, listing.listing_id, use_adjusted=False
                     )
-                    if latest_row and latest_row.close_price:
-                        latest_price = float(latest_row.close_price)
+                    if latest_bar is not None:
+                        latest_price = float(latest_bar[1])
                 if latest_price <= 0:
                     latest_price = 100.0
                 shares = int(alloc_ctx.get("shares_quantity") if alloc_ctx.get("shares_quantity") is not None else (int(target_amt / latest_price) if latest_price > 0 else 0))

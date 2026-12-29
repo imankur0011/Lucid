@@ -5,28 +5,38 @@
  */
 import React from "react";
 import { RiskQuestion } from "../lib/api";
+import {
+  getDisplayOptionLabel,
+  getDisplayQuestionText,
+  getQuestionGuidance,
+} from "../lib/questionnaireGuidance";
 import { IconTarget, IconCheck } from "./icons";
 
 interface RiskQuestionnaireViewProps {
   questions: RiskQuestion[];
   selectedAnswers: Record<string, string>;
   setSelectedAnswers: (answers: Record<string, string>) => void;
+  experienceLevel?: "beginner" | "intermediate" | "experienced";
   loading: boolean;
   onSubmit: () => void;
 }
 
-/** Renders the investor suitability questionnaire with completion progress and submit control. */
+/** Renders the investor suitability questionnaire with completion progress, tier guidance, and submit control. */
 export function RiskQuestionnaireView({
   questions,
   selectedAnswers,
   setSelectedAnswers,
+  experienceLevel = "beginner",
   loading,
   onSubmit,
 }: RiskQuestionnaireViewProps) {
-  const answeredCount = Object.keys(selectedAnswers).length;
+  const requiredQuestions = questions.filter((q) => q.is_required !== false);
+  const answeredCount = questions.filter((q) => Boolean(selectedAnswers[q.question_id])).length;
   const totalCount = questions.length;
   const progressPct = totalCount > 0 ? (answeredCount / totalCount) * 100 : 0;
-  const isComplete = answeredCount === totalCount && totalCount > 0;
+  const isComplete =
+    requiredQuestions.length > 0 &&
+    requiredQuestions.every((q) => Boolean(selectedAnswers[q.question_id]));
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -44,7 +54,8 @@ export function RiskQuestionnaireView({
           <span>Investor Risk Assessment Questionnaire</span>
         </h2>
         <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
-          Evaluates your investment horizon, financial loss capacity, and psychological risk tolerance to compute a deterministic risk envelope: Very Conservative, Conservative, Moderate, Growth, or Aggressive.
+          Evaluates your investment horizon, financial loss capacity, and psychological risk tolerance to compute a deterministic risk envelope: Very Conservative, Conservative, Moderate, Growth, or Aggressive.{" "}
+          <strong className="text-[#0C192C]">All {totalCount} questions are mandatory.</strong>
         </p>
 
         {/* Progress Bar */}
@@ -79,10 +90,21 @@ export function RiskQuestionnaireView({
                   : "border-[#CBD5E1] shadow-xs"
               }`}
             >
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-[#1E4B7A] uppercase tracking-wider">
-                  Question {idx + 1} of {questions.length}
-                </span>
+              <div className="flex justify-between items-center gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-[#1E4B7A] uppercase tracking-wider">
+                    Question {idx + 1} of {questions.length}
+                  </span>
+                  {q.is_required === false ? (
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                      Optional
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">
+                      Mandatory
+                    </span>
+                  )}
+                </div>
                 {isAnswered && (
                   <span className="text-xs font-bold text-[#166534] bg-[#F0FDF4] px-2.5 py-0.5 rounded border border-[#BBF7D0] flex items-center gap-1">
                     <IconCheck className="w-3 h-3 text-[#166534]" />
@@ -92,8 +114,27 @@ export function RiskQuestionnaireView({
               </div>
 
               <h3 className="text-base font-semibold text-[#0C192C] leading-snug">
-                {q.question_text}
+                {getDisplayQuestionText(q.question_code, q.question_text, experienceLevel)}
               </h3>
+
+              {(() => {
+                const guide = getQuestionGuidance(
+                  q.question_code,
+                  experienceLevel,
+                  undefined,
+                  q.guidance_by_tier
+                );
+                if (!guide) return null;
+                return (
+                  <div className="p-3 rounded-lg bg-[#FAF9F5] border border-[#E5E5DF] text-xs text-[#475569] space-y-1 leading-relaxed">
+                    <p>{guide.helper_text}</p>
+                    <p className="text-[#0C192C] font-medium">{guide.example_text}</p>
+                    <p className="text-[11px] text-[#285C4D]">
+                      <strong>Why we ask:</strong> {guide.why_we_ask}
+                    </p>
+                  </div>
+                );
+              })()}
 
               <div className="space-y-2 pt-1">
                 {q.options.map((opt) => {
@@ -114,7 +155,13 @@ export function RiskQuestionnaireView({
                           : "bg-white border-[#E5E5DF] text-[#475569] hover:border-[#CBD5E1] hover:bg-[#FAF9F5]"
                       }`}
                     >
-                      <span>{opt.option_label}</span>
+                      <span>
+                        {getDisplayOptionLabel(
+                          opt.option_code,
+                          opt.option_label,
+                          experienceLevel
+                        )}
+                      </span>
                       {isSelected ? (
                         <span className="w-5 h-5 rounded-full bg-[#0C192C] text-white flex items-center justify-center flex-shrink-0">
                           <IconCheck className="w-3 h-3 text-white" />

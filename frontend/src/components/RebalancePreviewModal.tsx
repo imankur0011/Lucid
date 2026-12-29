@@ -33,8 +33,14 @@ interface RebalancePreviewModalProps {
 }
 
 /** Renders the rebalancing trade preview, post-trade allocation view, copy slip, and apply controls. */
-export function RebalancePreviewModal({
-  isOpen,
+export function RebalancePreviewModal(props: RebalancePreviewModalProps) {
+  if (!props.isOpen) return null;
+  const resetKey = `${props.previewData?.portfolio_id ?? "none"}`;
+  return <RebalancePreviewModalInner key={resetKey} {...props} />;
+}
+
+/** Inner stateful body keyed by portfolio_id so closing or switching portfolios resets applied banners cleanly. */
+function RebalancePreviewModalInner({
   onClose,
   previewData,
   isLoading = false,
@@ -47,8 +53,6 @@ export function RebalancePreviewModal({
   const [appliedVersion, setAppliedVersion] = useState<PortfolioVersion | null>(null);
   const [applySuccessMsg, setApplySuccessMsg] = useState<string | null>(null);
   const [applyErrorMsg, setApplyErrorMsg] = useState<string | null>(null);
-
-  if (!isOpen) return null;
 
   /** Formats the proposed rebalancing trades and turnover summary and copies them to the clipboard. */
   const handleCopy = () => {

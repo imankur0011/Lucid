@@ -848,6 +848,274 @@ def get_market_data_scheduler_status(db: Optional[Session] = None) -> Dict[str, 
     }
 
 
+def _get_max_benchmark_date(db: Session, index_code: str, index_type: str) -> Optional[date]:
+    """Return the latest stored `index_date` for a benchmark index series, or None if empty."""
+    from backend.models import BenchmarkIndexObservation
+    return (
+        db.query(func.max(BenchmarkIndexObservation.index_date))
+        .filter(
+            BenchmarkIndexObservation.index_code == index_code,
+            BenchmarkIndexObservation.index_type == index_type,
+        )
+        .scalar()
+    )
+
+
+def _sync_all_benchmarks_and_regime(
+    db: Session,
+    target_eod: date,
+    max_bar_date: date,
+    force: bool = False,
+) -> Dict[str, Any]:
+    """Refresh stale TRI/PRI benchmark indices and macro regime series (^INDIAVIX, ^NSEI)."""
+    from backend.market_data.historical_data_service import (
+        BENCHMARK_INDEX_MAPPING,
+        STYLE_BENCHMARK_MAPPING,
+        _fetch_niftyindices_tri_series,
+        _upsert_benchmark_series_rows,
+    )
+    from backend.market_data.historical_regime_service import (
+        NIFTY_REGIME_BENCHMARK_CODE,
+        sync_historical_regime_series,
+    )
+    from backend.models import EconomicIndicator, EconomicObservation
+
+    results: Dict[str, Any] = {"tri": {}, "style_pri": {}, "regime": None}
+    win_start = max_bar_date - timedelta(days=14)
+
+    # 1. Official Total Returns Indices (Nifty 50, Nifty 500, Midcap 150, Smallcap 250)
+    for idx_code, meta in BENCHMARK_INDEX_MAPPING.items():
+        latest = _get_max_benchmark_date(db, idx_code, "TOTAL_RETURNS_INDEX")
+        if not force and latest is not None and latest >= target_eod:
+            results["tri"][idx_code] = {"status": "up_to_date", "latest_date": latest.isoformat()}
+            continue
+        try:
+            raw_rows = _fetch_niftyindices_tri_series(idx_code, win_start, max_bar_date) or []
+            parsed = [
+                (r["index_date"], float(r["tri_value"]))
+                for r in raw_rows
+                if r.get("index_date") is not None and r.get("tri_value") is not None
+            ]
+            written = _upsert_benchmark_series_rows(
+                db,
+                index_code=idx_code,
+                index_type="TOTAL_RETURNS_INDEX",
+                source_name=meta["source_name"],
+                rows=parsed,
+            )
+            new_latest = _get_max_benchmark_date(db, idx_code, "TOTAL_RETURNS_INDEX")
+            results["tri"][idx_code] = {
+                "status": "synced" if written else "no_new_rows",
+                "rows_upserted": written,
+                "latest_date": new_latest.isoformat() if new_latest else None,
+            }
+        except Exception as exc:
+            db.rollback()
+            results["tri"][idx_code] = {"status": "error", "error": str(exc)[:160]}
+
+    # 2. Style Price Indices (Yahoo fallback used by style-matched backtests)
+    for style_key, meta in STYLE_BENCHMARK_MAPPING.items():
+        pri_code = meta["pri_code"]
+        latest = _get_max_benchmark_date(db, pri_code, "PRICE_INDEX")
+        if not force and latest is not None and latest >= target_eod:
+            results["style_pri"][pri_code] = {"status": "up_to_date", "latest_date": latest.isoformat()}
+            continue
+        try:
+            batch = _download_yahoo_batch([meta["yf_symbol"]], win_start, max_bar_date)
+            bars = batch.get(meta["yf_symbol"]) or []
+            rows = [(b["price_date"], float(b["close"])) for b in bars if b.get("close")]
+            written = _upsert_benchmark_series_rows(
+                db,
+                index_code=pri_code,
+                index_type="PRICE_INDEX",
+                source_name=f"Yahoo Finance ({meta['yf_symbol']}) — {meta['pri_label']}",
+                rows=rows,
+            )
+            new_latest = _get_max_benchmark_date(db, pri_code, "PRICE_INDEX")
+            results["style_pri"][pri_code] = {
+                "status": "synced" if written else "no_new_rows",
+                "rows_upserted": written,
+                "latest_date": new_latest.isoformat() if new_latest else None,
+            }
+        except Exception as exc:
+            db.rollback()
+            results["style_pri"][pri_code] = {"status": "error", "error": str(exc)[:160]}
+
+    # 3. Macro Regime Series (^INDIAVIX and ^NSEI NIFTY_50_PRI)
+    vix_latest = (
+        db.query(func.max(EconomicObservation.observation_date))
+        .join(EconomicIndicator, EconomicIndicator.economic_indicator_id == EconomicObservation.economic_indicator_id)
+        .filter(EconomicIndicator.indicator_code == "INDIA_VIX")
+        .scalar()
+    )
+    nsei_latest = _get_max_benchmark_date(db, NIFTY_REGIME_BENCHMARK_CODE, "PRICE_INDEX")
+    if force or vix_latest is None or vix_latest < target_eod or nsei_latest is None or nsei_latest < target_eod:
+        try:
+            regime_res = sync_historical_regime_series(
+                db,
+                start_date=max_bar_date - timedelta(days=40),
+                end_date=max_bar_date,
+            )
+            results["regime"] = {"status": "synced", **regime_res}
+        except Exception as exc:
+            db.rollback()
+            results["regime"] = {"status": "error", "error": str(exc)[:160]}
+    else:
+        results["regime"] = {
+            "status": "up_to_date",
+            "vix_latest": vix_latest.isoformat(),
+            "nsei_latest": nsei_latest.isoformat(),
+        }
+    return results
+
+
+def _sync_exchange_universe_if_due(
+    db: Session,
+    max_bar_date: date,
+    force: bool = False,
+) -> Dict[str, Any]:
+    """Refresh NSE and BSE security masters once per day (without synthetic prices) to catch IPOs/delistings."""
+    from backend.market_data.exchange_universe_sync import (
+        sync_bse_equity_master,
+        sync_nse_equity_master,
+    )
+
+    yf_source = _ensure_yfinance_historical_source(db)
+    already_ran = (
+        db.query(DataIngestionRun)
+        .filter(
+            DataIngestionRun.data_type == "universe_master",
+            DataIngestionRun.run_status.in_(["succeeded", "partial"]),
+            func.date(DataIngestionRun.started_at) >= max_bar_date,
+        )
+        .first()
+    )
+    if not force and already_ran is not None:
+        return {"status": "skipped_up_to_date", "last_run_id": str(already_ran.ingestion_run_id)}
+
+    run = DataIngestionRun(
+        ingestion_run_id=uuid.uuid4(),
+        data_source_id=yf_source.data_source_id,
+        data_type="universe_master",
+        run_status="running",
+        started_at=datetime.now(timezone.utc),
+        records_seen=0,
+        records_inserted=0,
+        records_updated=0,
+        metadata_={"sync_kind": "UNIVERSE_DAILY", "target_date": max_bar_date.isoformat()},
+    )
+    db.add(run)
+    db.commit()
+
+    try:
+        nse_res = sync_nse_equity_master(db, populate_prices=False)
+        bse_res = sync_bse_equity_master(db)
+        inserted = int(nse_res.get("listings_added", 0) or 0) + int(bse_res.get("listings_added", 0) or 0)
+        run.run_status = "succeeded"
+        run.records_inserted = inserted
+        run.finished_at = max(datetime.now(timezone.utc), run.started_at)
+        run.metadata_ = {
+            **run.metadata_,
+            "nse_status": nse_res.get("status"),
+            "bse_source_mode": bse_res.get("source_mode"),
+            "nse_listings_added": nse_res.get("listings_added", 0),
+            "bse_listings_added": bse_res.get("listings_added", 0),
+        }
+        db.commit()
+        return {"status": "synced", "nse": nse_res.get("status"), "bse_mode": bse_res.get("source_mode"), "listings_added": inserted}
+    except Exception as exc:
+        db.rollback()
+        try:
+            run.run_status = "failed"
+            run.error_summary = str(exc)[:300]
+            run.finished_at = max(datetime.now(timezone.utc), run.started_at)
+            db.add(run)
+            db.commit()
+        except Exception:
+            db.rollback()
+        return {"status": "error", "error": str(exc)[:180]}
+
+
+def _env_flag_enabled(env_name: str, default_when_not_pytest: bool = True) -> bool:
+    """Read an optional `LUCID_AUTO_SYNC_*` env flag, defaulting to enabled outside pytest."""
+    raw = os.getenv(env_name)
+    if raw is not None:
+        return raw.strip() == "1"
+    return default_when_not_pytest and not bool(os.getenv("PYTEST_CURRENT_TEST"))
+
+
+def run_full_startup_data_sync(
+    db: Session,
+    force_all: bool = False,
+) -> Dict[str, Any]:
+    """
+    Run Lucid's complete live data refresh in safe, independent stages:
+    prices -> TRI/PRI benchmarks & macro regime -> stale/missing fundamentals -> balanced RSS news -> daily universe master.
+    """
+    ist_now = datetime.now(IST)
+    target_eod = get_last_completed_nse_trading_day(ist_now)
+    max_bar_date = min(ist_now.date(), date.today())
+
+    summary = run_market_data_sync_cycle(db, force_run=force_all)
+    sub_syncs: Dict[str, Any] = {}
+
+    if _env_flag_enabled("LUCID_AUTO_SYNC_BENCHMARKS"):
+        try:
+            sub_syncs["benchmarks_and_regime"] = _sync_all_benchmarks_and_regime(
+                db, target_eod=target_eod, max_bar_date=max_bar_date, force=force_all
+            )
+        except Exception as b_exc:
+            db.rollback()
+            sub_syncs["benchmarks_and_regime"] = {"status": "error", "error": str(b_exc)[:160]}
+
+    if _env_flag_enabled("LUCID_AUTO_SYNC_FUNDAMENTALS") and (
+        summary.get("run_status") == "succeeded"
+        or summary.get("status") in ("COMPLETED", "SKIPPED_UP_TO_DATE")
+    ):
+        try:
+            try:
+                from backend.market_data.exchange_universe_sync import sync_company_fundamentals
+            except ImportError:
+                from market_data.exchange_universe_sync import sync_company_fundamentals
+            sub_syncs["fundamentals"] = sync_company_fundamentals(db, max_symbols=50)
+            summary["fundamentals_sync"] = sub_syncs["fundamentals"]
+        except Exception as f_exc:
+            db.rollback()
+            sub_syncs["fundamentals"] = {"status": "skipped_error", "error": str(f_exc)[:160]}
+            summary["fundamentals_sync"] = sub_syncs["fundamentals"]
+
+    if _env_flag_enabled("LUCID_AUTO_SYNC_NEWS"):
+        try:
+            try:
+                from backend.services.news_risk_monitor import scan_corporate_news_risks
+            except ImportError:
+                from services.news_risk_monitor import scan_corporate_news_risks
+            news_res = scan_corporate_news_risks(db, scan_live_rss=True)
+            sub_syncs["news_rss"] = {
+                "status": "synced",
+                "feeds_online": f"{news_res.get('live_rss_online_feeds', 0)}/{news_res.get('live_rss_total_feeds', 0)}",
+                "articles_scanned": news_res.get("live_articles_scanned", 0),
+                "ingested": news_res.get("live_rss_ingested_count", 0),
+                "alerts": news_res.get("alerts_count", 0),
+            }
+        except Exception as n_exc:
+            db.rollback()
+            sub_syncs["news_rss"] = {"status": "error", "error": str(n_exc)[:160]}
+
+    if _env_flag_enabled("LUCID_AUTO_SYNC_UNIVERSE"):
+        try:
+            sub_syncs["universe_master"] = _sync_exchange_universe_if_due(
+                db, max_bar_date=max_bar_date, force=force_all
+            )
+        except Exception as u_exc:
+            db.rollback()
+            sub_syncs["universe_master"] = {"status": "error", "error": str(u_exc)[:160]}
+
+    summary["sub_syncs"] = sub_syncs
+    LAST_MARKET_SYNC_SUMMARY["sub_syncs"] = sub_syncs
+    return summary
+
+
 class BackgroundMarketDataScheduler:
     """Asynchronous background cron/scheduler refreshing NSE & BSE market prices."""
 
@@ -860,29 +1128,10 @@ class BackgroundMarketDataScheduler:
 
     @staticmethod
     def _run_cycle_sync() -> Dict[str, Any]:
-        """Run one price-sync cycle inside a worker-owned DB session and optionally refresh up to 25 company fundamentals."""
+        """Run the full startup/hourly live data sync inside a worker-owned DB session."""
         db = SessionLocal()
         try:
-            summary = run_market_data_sync_cycle(db, force_run=False)
-            # Incrementally refresh stale/missing fundamental metrics after EOD sync by default in live runtime
-            # (disabled automatically during pytest or when LUCID_AUTO_SYNC_FUNDAMENTALS=0).
-            auto_fund_env = os.getenv("LUCID_AUTO_SYNC_FUNDAMENTALS")
-            should_sync_fundamentals = (
-                auto_fund_env == "1"
-                if auto_fund_env is not None
-                else not bool(os.getenv("PYTEST_CURRENT_TEST"))
-            )
-            if should_sync_fundamentals and summary.get("status") in ("succeeded", "skipped"):
-                try:
-                    try:
-                        from backend.market_data.exchange_universe_sync import sync_company_fundamentals
-                    except ImportError:
-                        from market_data.exchange_universe_sync import sync_company_fundamentals
-                    fund_res = sync_company_fundamentals(db, max_symbols=25)
-                    summary["fundamentals_sync"] = fund_res
-                except Exception as f_exc:
-                    summary["fundamentals_sync"] = {"status": "skipped_error", "error": str(f_exc)[:160]}
-            return summary
+            return run_full_startup_data_sync(db, force_all=False)
         finally:
             try:
                 db.close()

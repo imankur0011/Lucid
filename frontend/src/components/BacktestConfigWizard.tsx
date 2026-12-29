@@ -150,18 +150,62 @@ export function BacktestConfigWizard({
           setHoldings(dupHoldings);
           setSourceTab("manual");
           setTitle(String(duplicateConfig.title || ""));
+          if (
+            duplicateConfig.backtest_mode === "MODE_A_HISTORICAL_BASKET" ||
+            duplicateConfig.backtest_mode === "MODE_B_POINT_IN_TIME"
+          ) {
+            setBacktestMode(duplicateConfig.backtest_mode);
+          }
           setInitialCapital(String(duplicateConfig.initial_capital || "100000"));
+          if (duplicateConfig.cash_reserve_pct != null) {
+            setCashReservePct(String(duplicateConfig.cash_reserve_pct));
+          }
           setAllocationMethod(
             (duplicateConfig.allocation_method as "lucid_recommended" | "equal_weight" | "custom") || "custom",
           );
           setRebalanceFrequency(String(duplicateConfig.rebalance_frequency || "monthly"));
+          if (duplicateConfig.drift_threshold_pct != null) {
+            setDriftThresholdPct(String(duplicateConfig.drift_threshold_pct));
+          }
+          if (
+            duplicateConfig.dividend_handling === "reinvest_pro_rata" ||
+            duplicateConfig.dividend_handling === "accumulate_cash"
+          ) {
+            setDividendHandling(duplicateConfig.dividend_handling);
+          }
           if (duplicateConfig.start_date && duplicateConfig.end_date) {
             setDatePreset("CUSTOM");
             setCustomStartDate(String(duplicateConfig.start_date));
             setCustomEndDate(String(duplicateConfig.end_date));
           }
+          if (typeof duplicateConfig.include_transaction_costs === "boolean") {
+            setIncludeCosts(duplicateConfig.include_transaction_costs);
+          }
           if (duplicateConfig.broker_profile_id) {
             setBrokerProfileId(String(duplicateConfig.broker_profile_id));
+          }
+          if (duplicateConfig.custom_brokerage_pct != null) {
+            setCustomBrokeragePct(String(duplicateConfig.custom_brokerage_pct));
+          }
+          if (duplicateConfig.custom_brokerage_flat != null) {
+            setCustomBrokerageFlat(String(duplicateConfig.custom_brokerage_flat));
+          }
+          if (duplicateConfig.slippage_bps != null) {
+            setSlippageBps(String(duplicateConfig.slippage_bps));
+          }
+          if (typeof duplicateConfig.include_dp_charges === "boolean") {
+            setIncludeDpCharges(duplicateConfig.include_dp_charges);
+          }
+          if (
+            duplicateConfig.dp_account_type === "standard" ||
+            duplicateConfig.dp_account_type === "female_primary" ||
+            duplicateConfig.dp_account_type === "custom_dp" ||
+            duplicateConfig.dp_account_type === "none"
+          ) {
+            setDpAccountType(duplicateConfig.dp_account_type);
+          }
+          if (duplicateConfig.custom_dp_charge != null) {
+            setCustomDpCharge(String(duplicateConfig.custom_dp_charge));
           }
         } else if (list.length > 0) {
           const targetPort =

@@ -130,7 +130,7 @@ PROMPT_REGISTRY: Dict[str, PromptSpec] = {
             "3. If a metric is null/unavailable or sourced from fallback defaults, state that limitation explicitly.\n"
             "4. Produce 2 concise factual sentences on balance-sheet quality, profitability, and valuation dispersion. No buy guarantees, no emojis."
         ),
-        input_schema="List of top candidates (up to 6): ticker, sector, pe, roe_pct, debt_to_equity, dividend_yield_pct, beta, three_year_cagr_pct, data_source",
+        input_schema="List of top candidates (up to 12): ticker, sector, pe, roe_pct, debt_to_equity, dividend_yield_pct, beta, three_year_cagr_pct, data_source",
         output_schema="Plain text (2 concise factual sentences, >= 20 chars)",
         validation_method="Minimum length check + appended as INFO AgentFinding (cannot alter optimizer weights) + guarantee sanitization",
         techniques=("role_definition", "evidence_grounding", "constraint_based", "xml_delimitation", "sector_aware_rules", "uncertainty_disclosure", "output_sanitization"),

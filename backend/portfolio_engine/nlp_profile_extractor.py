@@ -11,6 +11,7 @@ Authoritative Date: 2026-12-13
 
 from __future__ import annotations
 
+from datetime import datetime
 import hashlib
 import json
 import logging
@@ -1011,98 +1012,155 @@ def _invoke_llm_for_chunk(
     *,
     user_id: Optional[str] = None,
 ) -> Tuple[Optional[_LLMExtractionPayload], Optional[str], str]:
-    """Invokes configured Gemini model on a bounded untrusted chunk using the central prompt registry."""
+    """Invokes the ordered Gemini model chain on a bounded untrusted chunk using the central prompt registry."""
     try:
-        from backend.services.llm_governance import llm_governance, extract_llm_response_text
+        from backend.services.llm_governance import llm_governance, extract_llm_response_text, get_nlp_llm_model_chain
         from backend.agent.prompts import get_prompt_spec, escape_untrusted_text
     except ImportError:
-        from services.llm_governance import llm_governance, extract_llm_response_text
+        from services.llm_governance import llm_governance, extract_llm_response_text, get_nlp_llm_model_chain
         from agent.prompts import get_prompt_spec, escape_untrusted_text
+    from langchain_core.messages import SystemMessage, HumanMessage
 
     llm_governance.sync_from_settings(settings)
-    llm = get_llm(user_id=user_id)
-    if not llm:
-        _, reason = llm_governance.is_available(user_id=user_id)
-        return None, reason or "no_api_key_configured", "deterministic_structured_extractor"
+    nlp_thinking = getattr(settings, "nlp_llm_thinking_level", "MEDIUM") or "MEDIUM"
+    model_chain = get_nlp_llm_model_chain(settings)
+    prompt_spec = get_prompt_spec("nlp_profile_extractor")
+    safe_user_payload = escape_untrusted_text(chunk_text, "UNTRUSTED_INVESTOR_TEXT")
+    messages = [
+        SystemMessage(content=prompt_spec.system_prompt),
+        HumanMessage(content=safe_user_payload),
+    ]
 
-    used_model = str(getattr(llm, "model", None) or getattr(settings, "llm_model", "gemini-4-hydrogen") or "gemini-4-hydrogen")
-    _t0 = _time.perf_counter()
-    llm_governance.record_attempt(user_id=user_id)
-    try:
-        from langchain_core.messages import SystemMessage, HumanMessage
+    _t0_all = _time.perf_counter()
+    last_exc: Optional[Exception] = None
+    last_reason: Optional[str] = None
+    last_model = "deterministic_structured_extractor"
+    attempted_any = False
 
-        prompt_spec = get_prompt_spec("nlp_profile_extractor")
-        safe_user_payload = escape_untrusted_text(chunk_text, "UNTRUSTED_INVESTOR_TEXT")
-        messages = [
-            SystemMessage(content=prompt_spec.system_prompt),
-            HumanMessage(content=safe_user_payload),
-        ]
-
-        resp: Any = None
-        validated: Optional[_LLMExtractionPayload] = None
-        structured_mode = "prompt_json_pydantic"
-
-        # Prefer native Gemini JSON-schema structured output when available on ChatGoogleGenerativeAI
-        if type(llm).__name__ == "ChatGoogleGenerativeAI" and callable(getattr(llm, "with_structured_output", None)):
+    for idx, candidate_model in enumerate(model_chain):
+        supports_model_kw = True
+        try:
+            llm = get_llm(user_id=user_id, thinking_level_override=nlp_thinking, model_override=candidate_model)
+        except TypeError:
+            supports_model_kw = False
             try:
-                structured_runner = llm.with_structured_output(
-                    _LLMExtractionPayload,
-                    method="json_schema",
-                    include_raw=True,
-                )
-                s_out = structured_runner.invoke(messages)
-                if isinstance(s_out, dict) and s_out.get("parsed") is not None and not s_out.get("parsing_error"):
-                    resp = s_out.get("raw")
-                    parsed_obj = s_out["parsed"]
-                    validated = (
-                        parsed_obj
-                        if isinstance(parsed_obj, _LLMExtractionPayload)
-                        else _LLMExtractionPayload.model_validate(parsed_obj)
+                llm = get_llm(user_id=user_id, thinking_level_override=nlp_thinking)
+            except TypeError:
+                llm = get_llm(user_id=user_id)
+        if not llm:
+            if not attempted_any:
+                _, reason = llm_governance.is_available(user_id=user_id)
+                return None, reason or "no_api_key_configured", "deterministic_structured_extractor"
+            break
+
+        used_model = str(getattr(llm, "model", None) or candidate_model)
+        last_model = used_model
+        attempted_any = True
+        _t0 = _time.perf_counter()
+        llm_governance.record_attempt(user_id=user_id)
+        try:
+            resp: Any = None
+            validated: Optional[_LLMExtractionPayload] = None
+            structured_mode = "prompt_json_pydantic"
+
+            # Prefer native Gemini JSON-schema structured output when available on ChatGoogleGenerativeAI
+            if type(llm).__name__ == "ChatGoogleGenerativeAI" and callable(getattr(llm, "with_structured_output", None)):
+                try:
+                    structured_runner = llm.with_structured_output(
+                        _LLMExtractionPayload,
+                        method="json_schema",
+                        include_raw=True,
                     )
-                    structured_mode = "native_json_schema"
-            except Exception as schema_exc:
-                err_name = type(schema_exc).__name__.lower()
-                err_msg = str(schema_exc).lower()
-                # Never retry quota/rate-limit/auth/timeout errors — let governance circuit breaker open immediately
-                if any(
-                    tok in err_name or tok in err_msg
-                    for tok in ("ratelimit", "429", "quota", "resourceexhausted", "unauthenticated", "401", "403", "timeout", "deadline")
-                ):
-                    raise
+                    s_out = structured_runner.invoke(messages)
+                    if isinstance(s_out, dict) and s_out.get("parsed") is not None and not s_out.get("parsing_error"):
+                        resp = s_out.get("raw")
+                        parsed_obj = s_out["parsed"]
+                        validated = (
+                            parsed_obj
+                            if isinstance(parsed_obj, _LLMExtractionPayload)
+                            else _LLMExtractionPayload.model_validate(parsed_obj)
+                        )
+                        structured_mode = "native_json_schema"
+                except Exception as schema_exc:
+                    err_name = type(schema_exc).__name__.lower()
+                    err_msg = str(schema_exc).lower()
+                    elapsed_s = _time.perf_counter() - _t0
+                    timeout_s = float(getattr(settings, "llm_timeout_seconds", 60.0) or 60.0)
+                    # Never retry quota/rate-limit/auth/timeout/503 errors on the SAME model — jump straight to fallback model
+                    if elapsed_s >= max(5.0, timeout_s - 2.0) or any(
+                        tok in err_name or tok in err_msg
+                        for tok in ("ratelimit", "429", "quota", "resourceexhausted", "unauthenticated", "401", "403", "timeout", "deadline", "503", "504", "unavailable")
+                    ):
+                        raise
+                    logger.info(
+                        "Native json_schema structured output unavailable on %s (%s); falling back to prompt JSON + Pydantic.",
+                        used_model,
+                        type(schema_exc).__name__,
+                    )
+
+            if validated is None:
+                resp = llm.invoke(messages)
+                raw = extract_llm_response_text(resp)
+                clean_json = raw.strip()
+                if clean_json.startswith("```"):
+                    clean_json = re.sub(r"^```(?:json)?\n?", "", clean_json)
+                    clean_json = re.sub(r"\n?```$", "", clean_json)
+
+                parsed_raw = json.loads(clean_json)
+                validated = _LLMExtractionPayload.model_validate(parsed_raw)
+
+            # Record success ONLY after JSON parsing and Pydantic validation pass
+            llm_governance.record_success(
+                resp,
+                node_name=f"nlp_profile_extractor:{structured_mode}",
+                model=used_model,
+                latency_ms=(_time.perf_counter() - _t0) * 1000.0,
+                user_id=user_id,
+            )
+            return validated, None, used_model
+        except (json.JSONDecodeError, ValidationError, TypeError) as parse_exc:
+            last_exc = parse_exc
+            last_reason = "invalid_model_output"
+            if not supports_model_kw:
+                break
+            if idx < len(model_chain) - 1:
                 logger.info(
-                    "Native json_schema structured output unavailable (%s); falling back to prompt JSON + Pydantic.",
-                    type(schema_exc).__name__,
+                    "NLP model %s returned invalid JSON/schema (%s); falling back to %s.",
+                    used_model,
+                    type(parse_exc).__name__,
+                    model_chain[idx + 1],
+                )
+        except Exception as exc:
+            last_exc = exc
+            classified = llm_governance.classify_error(exc)
+            last_reason = classified
+            if classified == "invalid_api_key" or not supports_model_kw:
+                break
+            if idx < len(model_chain) - 1:
+                logger.info(
+                    "NLP model %s failed (%s); falling back to %s.",
+                    used_model,
+                    classified,
+                    model_chain[idx + 1],
                 )
 
-        if validated is None:
-            resp = llm.invoke(messages)
-            raw = extract_llm_response_text(resp)
-            clean_json = raw.strip()
-            if clean_json.startswith("```"):
-                clean_json = re.sub(r"^```(?:json)?\n?", "", clean_json)
-                clean_json = re.sub(r"\n?```$", "", clean_json)
-
-            parsed_raw = json.loads(clean_json)
-            validated = _LLMExtractionPayload.model_validate(parsed_raw)
-
-        # Record success ONLY after JSON parsing and Pydantic validation pass (avoids double-counting failures)
-        llm_governance.record_success(
-            resp,
-            node_name=f"nlp_profile_extractor:{structured_mode}",
-            model=used_model,
-            latency_ms=(_time.perf_counter() - _t0) * 1000.0,
-            user_id=user_id,
+    if last_exc is not None:
+        if last_reason == "invalid_model_output":
+            llm_governance.record_failure(
+                last_exc,
+                node_name="nlp_profile_extractor",
+                latency_ms=(_time.perf_counter() - _t0_all) * 1000.0,
+            )
+            logger.warning("Rejected invalid LLM JSON/schema output: %s", type(last_exc).__name__)
+            return None, last_reason, last_model
+        reason = llm_governance.record_failure(
+            last_exc,
+            node_name="nlp_profile_extractor",
+            latency_ms=(_time.perf_counter() - _t0_all) * 1000.0,
         )
-        return validated, None, used_model
-    except (json.JSONDecodeError, ValidationError, TypeError) as parse_exc:
-        reason = "invalid_model_output"
-        llm_governance.record_failure(parse_exc, node_name="nlp_profile_extractor", latency_ms=(_time.perf_counter() - _t0) * 1000.0)
-        logger.warning("Rejected invalid LLM JSON/schema output: %s", type(parse_exc).__name__)
-        return None, reason, used_model
-    except Exception as exc:
-        reason = llm_governance.record_failure(exc, node_name="nlp_profile_extractor", latency_ms=(_time.perf_counter() - _t0) * 1000.0)
-        logger.warning("LLM extraction failed (%s); deterministic fallback ready.", reason)
-        return None, reason, used_model
+        logger.warning("LLM extraction failed across model chain (%s); deterministic fallback ready.", reason)
+        return None, reason, last_model
+    return None, (last_reason or "llm_unavailable"), last_model
 
 
 # Complete extraction pipeline: checks text length, runs Python rules, calls Gemini per chunk,
@@ -1418,9 +1476,47 @@ def extract_investor_profile_nlp(
                 det_profile.capital.contribution_type = ContributionType.MONTHLY_SIP
                 det_profile.capital.contribution_frequency = ContributionFrequency.MONTHLY
                 det_profile.capital.capital_status = CapitalAvailabilityStatus.SPECIFIED
+                mc_meta = det_profile.field_evidence.get("monthly_contribution")
+                if mc_meta:
+                    mc_meta.value = llm_monthly
+                    mc_meta.normalized_value = llm_monthly
+                    mc_meta.status = FieldCompletenessStatus.PROVIDED
+                    mc_meta.extraction_status = ExtractionStatus.EXPLICIT
+                    mc_meta.validation_status = ValidationStatus.VALID
+                    mc_meta.extraction_source = "llm"
+                else:
+                    det_profile.field_evidence["monthly_contribution"] = ExtractedFieldMeta(
+                        field_name="monthly_contribution",
+                        value=llm_monthly,
+                        normalized_value=llm_monthly,
+                        data_type="number",
+                        status=FieldCompletenessStatus.PROVIDED,
+                        extraction_status=ExtractionStatus.EXPLICIT,
+                        validation_status=ValidationStatus.VALID,
+                        extraction_source="llm",
+                        is_explicit=True,
+                    )
+                if cap_field_meta and cap_field_meta.value is None:
+                    cap_field_meta.value = llm_monthly
+                    cap_field_meta.normalized_value = llm_monthly
+                    cap_field_meta.status = FieldCompletenessStatus.PROVIDED
+                    cap_field_meta.extraction_status = ExtractionStatus.EXPLICIT
+                    cap_field_meta.validation_status = ValidationStatus.VALID
+                    cap_field_meta.extraction_source = "llm"
             if det_profile.capital.quarterly_contribution is None and llm_quarterly is not None and llm_quarterly not in disallowed_cap_vals:
                 if has_money_context and re.search(r"\b(?:quarter|quarterly|every\s+3\s+months)\b", low_text):
                     det_profile.capital.quarterly_contribution = llm_quarterly
+                    det_profile.field_evidence["quarterly_contribution"] = ExtractedFieldMeta(
+                        field_name="quarterly_contribution",
+                        value=llm_quarterly,
+                        normalized_value=llm_quarterly,
+                        data_type="number",
+                        status=FieldCompletenessStatus.PROVIDED,
+                        extraction_status=ExtractionStatus.EXPLICIT,
+                        validation_status=ValidationStatus.VALID,
+                        extraction_source="llm",
+                        is_explicit=True,
+                    )
                     if det_profile.capital.initial_lump_sum is None and det_profile.capital.monthly_contribution is None:
                         det_profile.capital.contribution_type = ContributionType.QUARTERLY_SIP
                         det_profile.capital.contribution_frequency = ContributionFrequency.QUARTERLY
@@ -1428,6 +1524,17 @@ def extract_investor_profile_nlp(
             if det_profile.capital.annual_contribution is None and llm_annual is not None and llm_annual not in disallowed_cap_vals:
                 if has_money_context and re.search(r"\b(?:annual|annually|yearly|every\s+year|per\s+year)\b", low_text):
                     det_profile.capital.annual_contribution = llm_annual
+                    det_profile.field_evidence["annual_contribution"] = ExtractedFieldMeta(
+                        field_name="annual_contribution",
+                        value=llm_annual,
+                        normalized_value=llm_annual,
+                        data_type="number",
+                        status=FieldCompletenessStatus.PROVIDED,
+                        extraction_status=ExtractionStatus.EXPLICIT,
+                        validation_status=ValidationStatus.VALID,
+                        extraction_source="llm",
+                        is_explicit=True,
+                    )
                     if det_profile.capital.initial_lump_sum is None and det_profile.capital.monthly_contribution is None and det_profile.capital.quarterly_contribution is None:
                         det_profile.capital.contribution_type = ContributionType.ANNUAL_CONTRIBUTION
                         det_profile.capital.contribution_frequency = ContributionFrequency.ANNUAL
@@ -1463,6 +1570,25 @@ def extract_investor_profile_nlp(
 
         if det_profile.risk.emergency_fund_status == "unspecified" and llm_emg:
             det_profile.risk.emergency_fund_status = llm_emg
+            emg_meta = det_profile.field_evidence.get("emergency_reserve")
+            if emg_meta:
+                emg_meta.value = llm_emg
+                emg_meta.status = FieldCompletenessStatus.PROVIDED
+                emg_meta.extraction_status = ExtractionStatus.EXPLICIT
+                emg_meta.validation_status = ValidationStatus.VALID
+                emg_meta.extraction_source = "llm"
+                emg_meta.is_explicit = True
+            else:
+                det_profile.field_evidence["emergency_reserve"] = ExtractedFieldMeta(
+                    field_name="emergency_reserve",
+                    value=llm_emg,
+                    data_type="string",
+                    status=FieldCompletenessStatus.PROVIDED,
+                    extraction_status=ExtractionStatus.EXPLICIT,
+                    validation_status=ValidationStatus.VALID,
+                    extraction_source="llm",
+                    is_explicit=True,
+                )
 
         if det_profile.experience.experience_level == "unspecified" and llm_exp:
             # Never infer experience solely from occupation/age when no experience phrase exists

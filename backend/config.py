@@ -15,9 +15,12 @@ class Settings(BaseSettings):
     gemini_api_key: Optional[str] = None
     llm_provider: str = "gemini"
     llm_model: str = "gemini-4-hydrogen"
+    llm_fallback_models: str = "gemini-4-hydrogen,gemini-3-flash-preview,gemini-3.5-flash-lite"
+    nlp_llm_models: str = "gemini-3-flash-preview,gemini-3.5-flash-lite"  # Fast dedicated chain for NLP extraction
     llm_thinking_level: Optional[str] = "HIGH"
-    llm_timeout_seconds: float = 30.0
-    llm_max_retries: int = 1
+    nlp_llm_thinking_level: Optional[str] = "MEDIUM"  # Balanced thinking level for structured NLP extraction
+    llm_timeout_seconds: float = 60.0
+    llm_max_retries: int = 2
     llm_quota_cooldown_seconds: int = 180
     llm_daily_cost_budget_usd: float = 5.0
     llm_daily_user_limit: int = 200

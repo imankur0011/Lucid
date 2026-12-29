@@ -191,8 +191,11 @@ def _migrate_and_seed_isolated_db() -> None:
         if db.query(Security).count() < 2000:
             try:
                 sync_full_exchange_universe(db, populate_benchmark_prices=True)
-            except Exception:
-                # Deterministic offline fallback when NSE CSV archive is unreachable
+            except Exception as sync_exc:
+                # Reset failed transaction before deterministic offline fallback when NSE CSV archive fails
+                import logging
+                logging.getLogger(__name__).warning("sync_full_exchange_universe fallback triggered: %s", sync_exc)
+                db.rollback()
                 seed_market_universe(db)
                 ensure_bse_exchange_and_listings(db)
     finally:

@@ -158,7 +158,7 @@ def optimize_portfolio_allocations(
         factors = cand.get("fundamental_factors") or get_equity_factors(sym, db=db, allow_api_fetch=False)
         # Clamp alpha into [0.0, 1.0] so prompt keyword/rebalance lifts never fabricate >+3% excess expected return
         alpha = max(0.0, min(float(cand.get("alpha_score", 0.5)), 1.0))
-        beta = float(factors.get("beta", 1.0) or 1.0)
+        beta = float(factors["beta"]) if factors.get("beta") is not None else 1.0
         betas_list.append(beta)
         sec = cand.get("sector_name") or "General"
         sectors_list.append(sec)
@@ -321,7 +321,7 @@ def optimize_portfolio_allocations(
 
     w_res_pct = w_res_frac * 100.0
 
-    # Clean tiny allocations (< 0.5% weight)
+    # Clean tiny allocations (< 0.5% weight) ONLY while remaining pool still satisfies stock & sector caps
     threshold_pct = 0.5
     filtered_allocations = []
     for idx, cand in enumerate(candidates):
@@ -331,6 +331,18 @@ def optimize_portfolio_allocations(
             cand_copy["target_weight_pct"] = weight
             filtered_allocations.append(cand_copy)
 
+    rem_secs = {a.get("sector_name") or "General" for a in filtered_allocations}
+    pruned_feasible = (
+        bool(filtered_allocations)
+        and len(filtered_allocations) * max_stock_pct >= 100.0 - 1e-4
+        and len(rem_secs) * max_sector_pct >= 100.0 - 1e-4
+    )
+    if not pruned_feasible:
+        filtered_allocations = [
+            dict(cand, target_weight_pct=float(w_res_pct[idx]))
+            for idx, cand in enumerate(candidates)
+            if float(w_res_pct[idx]) > 1e-6
+        ]
     if not filtered_allocations:
         filtered_allocations = [
             dict(cand, target_weight_pct=float(w_res_pct[idx]))

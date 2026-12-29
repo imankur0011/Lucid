@@ -1233,21 +1233,23 @@ def get_security_market_info(sym: str) -> Dict[str, Any]:
     filing_res = resolve_stock_filings(sym_u, info.get("bse_code"))
     bse_code_resolved = filing_res.get("bse_code") or "NSE Listed"
 
-    pe_val = info.get("pe") or factors.get("pe", 24.5)
+    pe_val = info.get("pe") if info.get("pe") is not None else factors.get("pe", 24.5)
     pe_str = f"{pe_val:.1f}x" if isinstance(pe_val, (int, float)) and pe_val > 0 else str(pe_val)
-    roe_val = info.get("roe") or factors.get("roe", 0.15)
+    roe_val = info.get("roe") if info.get("roe") is not None else factors.get("roe", 0.15)
     roe_str = f"{roe_val * 100:.1f}%" if isinstance(roe_val, (int, float)) and -1.0 < roe_val < 1.0 else str(roe_val)
-    beta_val = float(info.get("beta") or factors.get("beta", 1.0))
+    raw_beta = info.get("beta") if info.get("beta") is not None else factors.get("beta")
+    beta_val = float(raw_beta) if raw_beta is not None else 1.0
     de_val = info.get("debt_to_equity")
     if de_val is None:
         de_val = factors.get("debt_to_equity", 0.45)
     de_str = f"{de_val:.2f}" if isinstance(de_val, (int, float)) else str(de_val)
-    div_val = info.get("dividend_yield") or factors.get("dividend_yield", 0.012)
+    div_val = info.get("dividend_yield") if info.get("dividend_yield") is not None else factors.get("dividend_yield", 0.012)
     div_str = f"{div_val * 100:.2f}%" if isinstance(div_val, (int, float)) and 0.0 <= div_val < 1.0 else str(div_val)
-    cagr_val = info.get("three_year_cagr") or factors.get("three_year_cagr", 0.14)
+    cagr_val = info.get("three_year_cagr") if info.get("three_year_cagr") is not None else factors.get("three_year_cagr", 0.14)
     cagr_str = f"{cagr_val * 100:.1f}%" if isinstance(cagr_val, (int, float)) and -1.0 < cagr_val < 1.0 else str(cagr_val)
 
-    price_val = info.get("price") or db_info.get("price") or 1500.0
+    raw_price = info.get("price") if info.get("price") is not None else db_info.get("price")
+    price_val = raw_price if raw_price is not None else 1500.0
 
     return {
         **info,
@@ -2536,7 +2538,7 @@ def format_comprehensive_stock_evidence(
         f"| **Market Beta (β)** | **{beta_num:.2f}** | 0.80 – 1.30 Balanced Band | {beta_eval} | NSE 3-Year Daily Closing Covariance |\n"
         f"| **Annualized Volatility** | **{vol_num:.1f}%** | Statistical Band | Volatility modeled against Nifty 50 | Statistical Historical Variance |\n"
         f"| **Dividend Yield** | **{div_val}** | Cash Return Cushion | {div_eval} | Official Corporate Actions Registrar |\n"
-        f"| **3-Year Historical CAGR** | **{cagr_val}** | Compounding Trend | Compounded operational return metric | BSE 3-Year Compounded Return |\n\n"
+        f"| **3-Year Historical CAGR** | **{cagr_val}** | Compounding Trend | Compounded operational return metric | Computed from Yahoo Finance Historical Prices / Baseline (252d/yr) |\n\n"
         f"**3. Multi-Agent AI Committee Deliberation Transcripts**\n"
         f"• **Strategist Agent Selection Criteria:**\n"
         f"  Selected for high capital efficiency and Sharpe contribution. Aligned with your portfolio goal to capture secular Indian market growth while preventing single-stock overconcentration.\n"
@@ -2709,7 +2711,7 @@ def format_comprehensive_unrecommended_evidence(
         f"| **Market Beta (β)** | **{beta_num:.2f}** | 0.80 – 1.30 Balanced Band | {beta_status} | {beta_eval} |\n"
         f"| **Annualized Volatility** | **{vol_num:.1f}%** | Statistical Drawdown Band | {'ELEVATED' if vol_num > 25.0 else 'CONTROLLED'} | Modeled historical standard deviation vs Nifty 50 |\n"
         f"| **Dividend Yield** | **{div_val}** | Capital Return Cushion | CASH DISTRIBUTION | BSE Corporate Actions Registrar filings |\n"
-        f"| **3-Year Historical CAGR** | **{cagr_val}** | Compounded Growth Trend | {'NEGATIVE' if '-' in cagr_val else 'COMPOUNDING'} | BSE Trailing 3-Year Compounded Return |\n\n"
+        f"| **3-Year Historical CAGR** | **{cagr_val}** | Compounded Growth Trend | {'NEGATIVE' if '-' in cagr_val else 'COMPOUNDING'} | Computed from Yahoo Finance Historical Prices / Baseline (252d/yr) |\n\n"
         f"**3. Multi-Agent AI Committee Exclusion Deliberation**\n"
         f"• **Strategist Agent Allocation Trade-off:**\n"
         f"  {'Barred from portfolio candidate universe. Allocating retail client capital here introduces uncompensated ruin risk and detracts from long-term compounding.' if is_defect_rejection else f'Candidate evaluated positively, but omitted by the optimizer because higher-conviction holdings in {sec} delivered a superior risk-adjusted return under your profile without exceeding concentration caps.'}\n"

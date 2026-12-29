@@ -122,6 +122,7 @@ def _apply_profile_versioned_update(
     update_data: Dict[str, Any],
     *,
     change_summary_prefix: str = "Updated attributes",
+    commit: bool = True,
 ) -> UserProfile:
     """Safely versions existing UserProfile into UserProfileVersion before mutating fields."""
     profile = db.query(UserProfile).filter(UserProfile.user_id == current_user.user_id).first()
@@ -179,10 +180,15 @@ def _apply_profile_versioned_update(
 
                 profile.version_number = next_ver + 1
                 profile.updated_at = datetime.now(timezone.utc)
-                db.commit()
-                db.refresh(profile)
+                if commit:
+                    db.commit()
+                    db.refresh(profile)
+                else:
+                    db.flush()
                 break
             except Exception:
+                if not commit:
+                    raise
                 db.rollback()
                 if attempt == 2:
                     profile = db.query(UserProfile).filter(UserProfile.user_id == current_user.user_id).first()
@@ -193,8 +199,11 @@ def _apply_profile_versioned_update(
                     db.commit()
                     db.refresh(profile)
     else:
-        db.commit()
-        db.refresh(profile)
+        if commit:
+            db.commit()
+            db.refresh(profile)
+        else:
+            db.flush()
 
     return profile
 
@@ -684,10 +693,13 @@ def confirm_profile_draft(
             InvestorProfileDraft.draft_id == draft_id,
             InvestorProfileDraft.user_id == current_user.user_id,
         )
+        .with_for_update()
         .first()
     )
     if not draft:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile draft not found.")
+    if draft.draft_status == "confirmed":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This profile draft has already been confirmed.")
     if draft.draft_status == "superseded":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot confirm a superseded draft; analyze current input first.")
     if payload.input_revision < draft.input_revision:
@@ -735,6 +747,7 @@ def confirm_profile_draft(
             current_user,
             profile_updates,
             change_summary_prefix="Confirmed from NLP draft",
+            commit=False,
         )
 
     # Persist confirmed sector & security preferences into normalized relational tables

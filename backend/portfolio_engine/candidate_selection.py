@@ -60,11 +60,11 @@ SECTOR_EXCLUSION_ALIASES: Dict[str, Set[str]] = {
     "CHEMICALS": {"CHEMICALS", "SPECIALTY CHEMICALS"},
     "CONSUMER DISCRETIONARY": {"CONSUMER", "CONSUMER DISCRETIONARY"},
     "SERVICES & LOGISTICS": {"SERVICES", "SERVICES & LOGISTICS"},
-    "RENEWABLE & CLEAN ENERGY": {"RENEWABLE", "POWER", "POWER & UTILITIES"},
-    "RENEWABLE ENERGY": {"RENEWABLE", "POWER", "POWER & UTILITIES"},
-    "CLEAN ENERGY": {"RENEWABLE", "POWER", "POWER & UTILITIES"},
-    "GREEN ENERGY": {"RENEWABLE", "POWER", "POWER & UTILITIES"},
-    "RENEWABLES": {"RENEWABLE", "POWER", "POWER & UTILITIES"},
+    "RENEWABLE & CLEAN ENERGY": {"RENEWABLE & CLEAN ENERGY", "RENEWABLE", "POWER", "POWER & UTILITIES"},
+    "RENEWABLE ENERGY": {"RENEWABLE & CLEAN ENERGY", "RENEWABLE", "POWER", "POWER & UTILITIES"},
+    "CLEAN ENERGY": {"RENEWABLE & CLEAN ENERGY", "RENEWABLE", "POWER", "POWER & UTILITIES"},
+    "GREEN ENERGY": {"RENEWABLE & CLEAN ENERGY", "RENEWABLE", "POWER", "POWER & UTILITIES"},
+    "RENEWABLES": {"RENEWABLE & CLEAN ENERGY", "RENEWABLE", "POWER", "POWER & UTILITIES"},
 }
 
 # Verified thematic / business-activity exclusion rules for categories that do not exist as standalone
@@ -252,47 +252,17 @@ class CandidateUniverseSelector:
         )
         self.last_initial_universe_size = len(securities)
 
-        # Batch-load latest (price_date, close_price, source_code) per listing bounded by target_date
-        # Prioritizes authoritative live sources over simulated/demo fallback rows on duplicate max_date
-        latest_price_map: Dict[Any, Any] = {}
+        # Batch-load latest prioritized (price_date, close_price, source_code, priority) per listing
         try:
-            max_date_subq = (
-                self.db.query(
-                    MarketPrice.listing_id,
-                    func.max(MarketPrice.price_date).label("max_date"),
-                )
-                .filter(MarketPrice.price_date <= target_date)
-                .group_by(MarketPrice.listing_id)
-                .subquery()
+            try:
+                from backend.market_data.quality import get_latest_prices_by_listing
+            except ImportError:
+                from market_data.quality import get_latest_prices_by_listing
+            latest_price_map = get_latest_prices_by_listing(
+                self.db,
+                as_of_date=target_date,
+                use_adjusted=False,
             )
-            latest_rows = (
-                self.db.query(
-                    MarketPrice.listing_id,
-                    MarketPrice.price_date,
-                    MarketPrice.close_price,
-                    DataSource.source_code,
-                )
-                .join(
-                    max_date_subq,
-                    (MarketPrice.listing_id == max_date_subq.c.listing_id)
-                    & (MarketPrice.price_date == max_date_subq.c.max_date),
-                )
-                .outerjoin(
-                    DataSource,
-                    MarketPrice.data_source_id == DataSource.data_source_id,
-                )
-                .all()
-            )
-            for lid, p_date, p_close, src_code in latest_rows:
-                prio = data_source_priority(src_code)
-                prev = latest_price_map.get(lid)
-                if prev is None or prio < prev[3]:
-                    latest_price_map[lid] = (
-                        p_date,
-                        float(p_close) if p_close is not None else None,
-                        src_code or "unknown",
-                        prio,
-                    )
         except Exception:
             latest_price_map = {}
 
@@ -548,12 +518,12 @@ class CandidateUniverseSelector:
             )
             prompt_score = 1.0 if exact_match else min(prompt_matches * 0.35, 0.85)
 
-            # 2. Factor-Based Goal Alignment Score
-            div_yield = factors.get("dividend_yield", 0.012)
-            roe = factors.get("roe", 0.15)
-            beta = factors.get("beta", 1.0)
-            debt_ratio = factors.get("debt_to_equity", 0.5)
-            cagr = factors.get("three_year_cagr", 0.12)
+            # 2. Factor-Based Goal Alignment Score (guard None values explicitly while preserving valid 0.0)
+            div_yield = float(factors["dividend_yield"]) if factors.get("dividend_yield") is not None else 0.012
+            roe = float(factors["roe"]) if factors.get("roe") is not None else 0.15
+            beta = float(factors["beta"]) if factors.get("beta") is not None else 1.0
+            debt_ratio = float(factors["debt_to_equity"]) if factors.get("debt_to_equity") is not None else 0.5
+            cagr = float(factors["three_year_cagr"]) if factors.get("three_year_cagr") is not None else 0.12
 
             if "dividend" in goal or "income" in goal or "dividend" in prompt_lower:
                 # Prioritize high dividend yield, low debt, moderate beta
@@ -562,7 +532,7 @@ class CandidateUniverseSelector:
                 goal_score = 0.55 * yield_norm + 0.25 * debt_norm + 0.20 * min(roe / 0.25, 1.0)
             elif "preserv" in goal or "safety" in goal or risk in ["very_conservative", "conservative"]:
                 # Prioritize low beta (<0.8), defensive sectors (FMCG, Healthcare, Utilities), low debt
-                beta_norm = max(0.0, (1.30 - beta) / 0.80)
+                beta_norm = max(0.0, min((1.30 - beta) / 0.80, 1.0))
                 defensive_bonus = 0.30 if sec_name in [
                     "Fast Moving Consumer Goods",
                     "Healthcare & Pharmaceuticals",
@@ -578,7 +548,7 @@ class CandidateUniverseSelector:
             else:
                 # Balanced moderate strategy: Sharpe ratio prior
                 roe_norm = min(roe / 0.25, 1.0)
-                beta_norm = max(0.0, (1.40 - beta) / 0.80)
+                beta_norm = max(0.0, min((1.40 - beta) / 0.80, 1.0))
                 cagr_norm = min(cagr / 0.22, 1.0)
                 goal_score = 0.40 * roe_norm + 0.30 * beta_norm + 0.30 * cagr_norm
 

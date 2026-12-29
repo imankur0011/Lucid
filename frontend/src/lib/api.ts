@@ -597,15 +597,25 @@ export interface RiskOption {
   display_order: number;
 }
 
+export interface RiskQuestionGuidance {
+  audience_label: string;
+  helper_text: string;
+  example_text: string;
+  why_we_ask: string;
+}
+
 export interface RiskQuestion {
   question_id: string;
   question_code: string;
   question_text: string;
   answer_type: string;
+  is_required?: boolean;
   scoring_config?: {
     weight?: number;
     category?: string;
   };
+  guidance?: RiskQuestionGuidance | null;
+  guidance_by_tier?: Record<string, RiskQuestionGuidance> | null;
   options: RiskOption[];
 }
 
@@ -984,8 +994,11 @@ export async function updateProfile(
 }
 
 /** Retrieves the list of active suitability risk-profiling questions and weighted options. */
-export async function fetchRiskQuestions(): Promise<RiskQuestion[]> {
-  const res = await fetch(`${API_BASE}/risk-questions`, {
+export async function fetchRiskQuestions(experienceLevel?: string): Promise<RiskQuestion[]> {
+  const qs = experienceLevel
+    ? `?experience_level=${encodeURIComponent(experienceLevel)}`
+    : "";
+  const res = await fetch(`${API_BASE}/risk-questions${qs}`, {
     headers: getHeaders(),
   });
   if (!res.ok) throw new Error("Failed to load risk questions");
@@ -1691,7 +1704,7 @@ export async function getProfileVersions(): Promise<UserProfileVersion[]> {
 }
 
 export interface MarketRegimeData {
-  regime: "CALM" | "MODERATE" | "VOLATILE" | "EXTREME";
+  regime: "BULL" | "NORMAL" | "CALM" | "MODERATE" | "VOLATILE" | "EXTREME";
   india_vix: number;
   realized_volatility_pct: number;
   risk_multiplier: number;
@@ -1704,9 +1717,10 @@ export interface MarketRegimeData {
 
 /** Fetches the active India VIX market volatility regime (optionally evaluated at a custom VIX level). */
 export async function getMarketRegime(vix?: number): Promise<MarketRegimeData> {
-  const url = vix
-    ? `${API_BASE}/market-data/regime?vix=${vix}`
-    : `${API_BASE}/market-data/regime`;
+  const url =
+    vix != null
+      ? `${API_BASE}/market-data/regime?vix=${vix}`
+      : `${API_BASE}/market-data/regime`;
   const res = await fetch(url);
   if (!res.ok) throw new Error("Failed to fetch market regime");
   return res.json();

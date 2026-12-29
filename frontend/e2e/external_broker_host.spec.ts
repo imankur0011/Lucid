@@ -3,6 +3,7 @@
  * Spawns an isolated broker server bound to portfolio_e2e_isolated and verifies end-to-end rendering.
  */
 import { expect, test } from '@playwright/test';
+import { completeGuidedOnboardingAndGenerate } from './helpers/onboarding';
 import { spawn, type ChildProcess } from 'child_process';
 import fs from 'fs';
 import http from 'http';
@@ -113,12 +114,7 @@ test.describe.serial('External Broker Backtesting Host (Separate Origin) Workflo
     await expect(startBtn).toBeVisible({ timeout: 10000 });
     await startBtn.click();
 
-    for (let i = 1; i <= 5; i++) {
-      await expect(page.locator(`text=Step ${i} of 6`)).toBeVisible({ timeout: 15000 });
-      await page.click('button:has-text("Continue →"), button:has-text("Continue")');
-    }
-    await expect(page.locator('text=Step 6 of 6')).toBeVisible({ timeout: 15000 });
-    await page.click('button:has-text("Generate My Portfolio")');
+    await completeGuidedOnboardingAndGenerate(page);
     await expect(page.locator('text=Your Money, in Perspective')).toBeVisible({ timeout: 45000 });
 
     // Spy on window.open to verify exact cross-host handoff URL without relying on an external port 4000 listener

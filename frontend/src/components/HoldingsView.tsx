@@ -75,7 +75,12 @@ export function HoldingsView({
   onPortfolioUpdated,
   onViewBenchmarks,
 }: HoldingsViewProps) {
-  const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
+  const currentVersionKey = `${portfolio?.portfolio_id ?? ""}:${portfolio?.portfolio_version_id ?? ""}`;
+  const [expandedState, setExpandedState] = useState<{ ownerKey: string; symbol: string | null }>({
+    ownerKey: "",
+    symbol: null,
+  });
+  const expandedSymbol = expandedState.ownerKey === currentVersionKey ? expandedState.symbol : null;
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [copiedState, setCopiedState] = useState(false);
@@ -84,15 +89,17 @@ export function HoldingsView({
 
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
-  const [monitoringData, setMonitoringData] =
-    useState<PortfolioMonitoringResponse | null>(null);
+  const [monitoringState, setMonitoringState] = useState<{
+    ownerKey: string;
+    data: PortfolioMonitoringResponse | null;
+  }>({ ownerKey: "", data: null });
+  const monitoringData = monitoringState.ownerKey === currentVersionKey ? monitoringState.data : null;
   const [rebalancePreview, setRebalancePreview] =
     useState<RebalancePreviewResponse | null>(null);
   const [isRebalanceModalOpen, setIsRebalanceModalOpen] = useState(false);
   const [rebalanceChecking, setRebalanceChecking] = useState(false);
 
   // FR-D03 Alternative Scenarios, FR-D07 Narrated Change Log, FR-D08 Corporate Risk Radar
-  const currentVersionKey = `${portfolio?.portfolio_id ?? ""}:${portfolio?.portfolio_version_id ?? ""}`;
   const [altState, setAltState] = useState<{
     ownerKey: string;
     data: PortfolioAlternativesResponse | null;
@@ -113,12 +120,16 @@ export function HoldingsView({
   const expandedAltKeys = isAltStateCurrent ? altState.expandedKeys : {};
   const [alternativesLoading, setAlternativesLoading] = useState(false);
   const [adoptingKey, setAdoptingKey] = useState<string | null>(null);
-  const [changeLogEntries, setChangeLogEntries] = useState<
-    NarratedChangeLogEntry[]
-  >([]);
-  const [riskScan, setRiskScan] = useState<CorporateRiskScanResponse | null>(
-    null,
-  );
+  const [changeLogState, setChangeLogState] = useState<{
+    ownerKey: string;
+    entries: NarratedChangeLogEntry[];
+  }>({ ownerKey: "", entries: [] });
+  const changeLogEntries = changeLogState.ownerKey === currentVersionKey ? changeLogState.entries : [];
+  const [riskScanState, setRiskScanState] = useState<{
+    ownerKey: string;
+    data: CorporateRiskScanResponse | null;
+  }>({ ownerKey: "", data: null });
+  const riskScan = riskScanState.ownerKey === currentVersionKey ? riskScanState.data : null;
   const [scanningRisks, setScanningRisks] = useState(false);
   const [showLiveFeedDetails, setShowLiveFeedDetails] = useState(false);
   const [showMarketWideAlerts, setShowMarketWideAlerts] = useState(true);
@@ -132,25 +143,26 @@ export function HoldingsView({
 
   useEffect(() => {
     if (!portfolio?.portfolio_id) return;
+    const ownerKey = `${portfolio.portfolio_id}:${portfolio.portfolio_version_id ?? ""}`;
     let isSubscribed = true;
     fetchPortfolioMonitoring(portfolio.portfolio_id)
       .then((data) => {
         if (isSubscribed && data) {
-          setMonitoringData(data);
+          setMonitoringState({ ownerKey, data });
         }
       })
       .catch((err) => console.debug("Monitoring fetch error:", err));
 
     fetchPortfolioChangeLog(portfolio.portfolio_id)
       .then((res) => {
-        if (isSubscribed && res?.entries) setChangeLogEntries(res.entries);
+        if (isSubscribed && res?.entries) setChangeLogState({ ownerKey, entries: res.entries });
       })
       .catch(() => {});
 
     const syms = holdingSymbolsKey ? holdingSymbolsKey.split(",") : [];
     fetchCorporateRiskAlerts(syms, false)
       .then((res) => {
-        if (isSubscribed && res) setRiskScan(res);
+        if (isSubscribed && res) setRiskScanState({ ownerKey, data: res });
       })
       .catch(() => {});
 
@@ -254,12 +266,13 @@ export function HoldingsView({
 
   /** Triggers an on-demand live corporate news risk scan for the active portfolio's stock symbols. */
   const handleTriggerLiveRiskScan = async () => {
+    const requestOwnerKey = currentVersionKey;
     setScanningRisks(true);
     try {
       const syms = holdingSymbolsKey ? holdingSymbolsKey.split(",") : [];
       const res = await triggerCorporateNewsRiskScan(true, syms);
       if (res) {
-        setRiskScan(res);
+        setRiskScanState({ ownerKey: requestOwnerKey, data: res });
         setShowLiveFeedDetails(true);
       }
     } catch (err) {
@@ -272,13 +285,14 @@ export function HoldingsView({
   /** Evaluates portfolio drift, opens the rebalance preview modal, and refreshes monitoring telemetry. */
   const handleCheckDriftAndRebalance = async () => {
     if (!portfolio?.portfolio_id) return;
+    const requestOwnerKey = currentVersionKey;
     setRebalanceChecking(true);
     setIsRebalanceModalOpen(true);
     try {
       const res = await checkPortfolioDriftAndTrigger(portfolio.portfolio_id);
       setRebalancePreview(res);
       const updatedMon = await fetchPortfolioMonitoring(portfolio.portfolio_id);
-      if (updatedMon) setMonitoringData(updatedMon);
+      if (updatedMon) setMonitoringState({ ownerKey: requestOwnerKey, data: updatedMon });
     } catch (err) {
       console.error("Failed to check drift and rebalance:", err);
     } finally {
@@ -337,15 +351,20 @@ export function HoldingsView({
   // Liquid cash reserve remaining due to integer rounding
   const unallocatedCash = Math.max(0, totalBudget - actualInvestedCapital);
 
-  // Sharpe ratio with 7.0% risk free rate
-  const sharpeRatio = (
-    (portfolio.expected_return_pct - 7.0) /
-    (portfolio.expected_volatility_pct || 1)
-  ).toFixed(2);
+  // Sharpe ratio using the backend's 7.0% risk-free rate proxy (N/A if inputs are missing)
+  const sharpeRatio =
+    portfolio.expected_return_pct != null &&
+    portfolio.expected_volatility_pct != null &&
+    portfolio.expected_volatility_pct > 0
+      ? ((portfolio.expected_return_pct - 7.0) / portfolio.expected_volatility_pct).toFixed(2)
+      : "N/A";
 
   /** Expands or collapses the inline detail drawer for the clicked holding symbol. */
   const toggleExpand = (symbol: string) => {
-    setExpandedSymbol((prev) => (prev === symbol ? null : symbol));
+    setExpandedState((prev) => ({
+      ownerKey: currentVersionKey,
+      symbol: prev.ownerKey === currentVersionKey && prev.symbol === symbol ? null : symbol,
+    }));
   };
 
   /** Exports portfolio trade orders as a standard or Zerodha-formatted CSV file download. */
@@ -760,9 +779,9 @@ export function HoldingsView({
               Expected Annual Return
             </div>
             <div className="text-2xl sm:text-3xl font-medium text-[#1E5645] mt-1.5 tabular-nums font-editorial">
-              {portfolio.expected_return_pct
+              {portfolio.expected_return_pct != null
                 ? `${portfolio.expected_return_pct.toFixed(2)}%`
-                : "12.50%"}
+                : "N/A"}
             </div>
             <div className="text-xs text-[#526277] mt-1">
               Weighted historical projection
@@ -774,9 +793,9 @@ export function HoldingsView({
               Expected Volatility
             </div>
             <div className="text-2xl sm:text-3xl font-medium text-[#8F570E] mt-1.5 tabular-nums font-editorial">
-              {portfolio.expected_volatility_pct
+              {portfolio.expected_volatility_pct != null
                 ? `${portfolio.expected_volatility_pct.toFixed(2)}%`
-                : "9.80%"}
+                : "N/A"}
             </div>
             <div className="text-xs text-[#526277] mt-1">
               Annualized standard deviation
@@ -800,9 +819,9 @@ export function HoldingsView({
               Diversification Score
             </div>
             <div className="text-2xl sm:text-3xl font-medium text-[#1B6B6E] mt-1.5 tabular-nums font-editorial">
-              {portfolio.diversification_score
+              {portfolio.diversification_score != null
                 ? `${portfolio.diversification_score.toFixed(1)}/100`
-                : "88/100"}
+                : "N/A"}
             </div>
             <div className="text-xs text-[#526277] mt-1">
               Herfindahl normalized index
@@ -1690,18 +1709,15 @@ export function HoldingsView({
                                           </span>
                                         </td>
                                         <td className="py-1 pr-2 text-right tabular-nums">
-                                          {(h.beta ?? 1.0).toFixed(2)}x
+                                          {h.beta != null ? `${h.beta.toFixed(2)}x` : "N/A"}
                                           <span className="block text-[9px] text-[#526277]">
-                                            {(h.roe_pct ?? 14.0).toFixed(1)}%
+                                            {h.roe_pct != null ? `${h.roe_pct.toFixed(1)}%` : "N/A"}
                                           </span>
                                         </td>
                                         <td className="py-1 text-right tabular-nums">
-                                          {(h.dividend_yield_pct ?? 1.0).toFixed(
-                                            2,
-                                          )}
-                                          %
+                                          {h.dividend_yield_pct != null ? `${h.dividend_yield_pct.toFixed(2)}%` : "N/A"}
                                           <span className="block text-[9px] text-[#526277]">
-                                            {(h.pe_ratio ?? 22.0).toFixed(1)}x
+                                            {h.pe_ratio != null ? `${h.pe_ratio.toFixed(1)}x` : "N/A"}
                                           </span>
                                         </td>
                                       </tr>
@@ -2046,8 +2062,9 @@ export function HoldingsView({
           onSelectVersion(newVer);
           onPortfolioUpdated?.(newVer);
           if (portfolio?.portfolio_id) {
+            const newOwnerKey = `${newVer.portfolio_id}:${newVer.portfolio_version_id}`;
             fetchPortfolioMonitoring(portfolio.portfolio_id).then((m) => {
-              if (m) setMonitoringData(m);
+              if (m) setMonitoringState({ ownerKey: newOwnerKey, data: m });
             });
           }
         }}

@@ -18,6 +18,12 @@ import {
 } from "../lib/api";
 import { NLPOnboardingSection } from "./NLPOnboardingSection";
 import {
+  getDisplayOptionLabel,
+  getDisplayQuestionText,
+  getQuestionGuidance,
+  type ExperienceTier,
+} from "../lib/questionnaireGuidance";
+import {
   IconShield,
   IconCheck,
   IconArrowUpRight,
@@ -80,7 +86,7 @@ export function OnboardingWizard({
   const [currentStep, setCurrentStep] = useState<number>(1);
   const totalSteps = 6;
 
-  // Step 1: About You
+  // Step 1: About You (single unified experience selector also drives knowledge & Q4)
   const [experience, setExperience] = useState<string>(
     profile?.investment_experience || "beginner"
   );
@@ -100,11 +106,11 @@ export function OnboardingWizard({
   const [capital, setCapital] = useState<number>(250000);
   const [horizonMonths, setHorizonMonths] = useState<number>(60);
 
-  // Step 4: Risk Assessment
+  // Step 4: Risk Assessment (never fake "moderate" before all mandatory questions are answered)
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [calculatedRisk, setCalculatedRisk] = useState<string>(
-    existingAssessment?.risk_category || "moderate"
-  );
+  const [reuseSavedAssessment, setReuseSavedAssessment] = useState<boolean>(false);
+  const [validationError, setValidationError] = useState<string>("");
+  const [calculatedRisk, setCalculatedRisk] = useState<string>("");
 
   // Step 5: Preferences & Exclusions
   const [excludedSectors, setExcludedSectors] = useState<string[]>([]);
@@ -145,6 +151,18 @@ export function OnboardingWizard({
       setTargetCorpus(p.target_corpus);
     }
     setExcludedSectors(p.excluded_sectors || []);
+    setPreferredSectors(p.preferred_sectors || []);
+    setSectorPrefMode(
+      p.sector_preference_mode === "include_only" ? "include_only" : "soft_prefer"
+    );
+    const exclSyms = Array.isArray(p.excluded_securities)
+      ? p.excluded_securities
+          .map((s) => (typeof s === "string" ? s : s.resolved_symbol || ""))
+          .filter(Boolean)
+      : [];
+    setExcludedSymbolsText(exclSyms.join(", "));
+    setReuseSavedAssessment(false);
+    setValidationError("");
 
     // Replace questionnaire answers cleanly rather than keeping stale answers from previous drafts
     const newAns: Record<string, string> = {};
@@ -206,8 +224,13 @@ export function OnboardingWizard({
           }));
           const newAssessment = await submitRiskAssessment(payload);
           savedAssessmentId = newAssessment.risk_assessment_id;
-        } catch {
-          // Non-blocking
+        } catch (err) {
+          setValidationError(
+            err instanceof Error
+              ? `Could not save risk assessment: ${err.message}`
+              : "Could not save risk assessment. Please review and try again."
+          );
+          return;
         }
       }
 
@@ -260,11 +283,27 @@ export function OnboardingWizard({
     onComplete(config);
   };
 
-  // Synchronize Question 4 answer if knowledge is chosen in Stage 1 without effect cascading
+  // Synchronize Q1 (from Step 3 horizon) and Q4 (from Step 1 knowledge) without effect cascading
   const resolvedAnswers = useMemo(() => {
     if (!questions || questions.length === 0) return answers;
+    const next: Record<string, string> = { ...answers };
+    const horizonQ = questions.find((q) => q.question_code === "INVESTMENT_HORIZON");
+    if (horizonQ && !next[horizonQ.question_id]) {
+      const targetCode =
+        horizonMonths < 12
+          ? "HORIZON_LESS_1YR"
+          : horizonMonths <= 36
+          ? "HORIZON_1_3YR"
+          : horizonMonths <= 60
+          ? "HORIZON_3_5YR"
+          : "HORIZON_5PLUS";
+      const targetOpt = horizonQ.options.find((o) => o.option_code === targetCode);
+      if (targetOpt) {
+        next[horizonQ.question_id] = targetOpt.option_id;
+      }
+    }
     const knowQ = questions.find((q) => q.question_code === "INVESTMENT_KNOWLEDGE");
-    if (knowQ && !answers[knowQ.question_id]) {
+    if (knowQ && !next[knowQ.question_id]) {
       const codeMap: Record<string, string> = {
         basic: "EXP_NONE",
         intermediate: "EXP_MUTUAL_FUNDS",
@@ -272,14 +311,48 @@ export function OnboardingWizard({
       };
       const targetOpt = knowQ.options.find((o) => o.option_code === codeMap[knowledge]);
       if (targetOpt) {
-        return { ...answers, [knowQ.question_id]: targetOpt.option_id };
+        next[knowQ.question_id] = targetOpt.option_id;
       }
     }
-    return answers;
-  }, [questions, knowledge, answers]);
+    return next;
+  }, [questions, knowledge, horizonMonths, answers]);
 
-  // Helper for step progression
+  // Compute unanswered mandatory risk questions for strict Step 4 & final submit enforcement
+  const requiredQuestions = useMemo(
+    () => questions.filter((q) => q.is_required !== false),
+    [questions]
+  );
+  const unansweredRequiredQuestions = useMemo(
+    () => requiredQuestions.filter((q) => !resolvedAnswers[q.question_id]),
+    [requiredQuestions, resolvedAnswers]
+  );
+  const isStep3Valid = capital >= 10000 && horizonMonths > 0 && horizonMonths <= 360;
+  const isStep4Valid =
+    questions.length === 0
+      ? Boolean(calculatedRisk)
+      : reuseSavedAssessment && Boolean(existingAssessment)
+      ? true
+      : unansweredRequiredQuestions.length === 0;
+  const canProceedFromCurrentStep =
+    currentStep === 3 ? isStep3Valid : currentStep === 4 ? isStep4Valid : true;
+
+  // Helper for step progression (blocks advancing past incomplete mandatory steps)
   const handleNext = () => {
+    if (currentStep === 3 && !isStep3Valid) {
+      setValidationError(
+        "Please enter an investment capital of at least ₹10,000 and a valid horizon (1–360 months)."
+      );
+      return;
+    }
+    if (currentStep === 4 && !isStep4Valid) {
+      setValidationError(
+        `Please answer all ${requiredQuestions.length} mandatory risk questions (${unansweredRequiredQuestions.length} remaining)${
+          existingAssessment ? ' or click "Use saved assessment"' : ""
+        } before continuing.`
+      );
+      return;
+    }
+    setValidationError("");
     if (currentStep < totalSteps) {
       setCurrentStep(currentStep + 1);
       if (typeof window !== "undefined") {
@@ -419,8 +492,10 @@ export function OnboardingWizard({
   const handleSelectAnswer = (questionId: string, optionId: string) => {
     const updated = { ...resolvedAnswers, [questionId]: optionId };
     setAnswers(updated);
+    setReuseSavedAssessment(false);
+    setValidationError("");
 
-    // Sync knowledge level if this is the INVESTMENT_KNOWLEDGE question
+    // Sync knowledge level (Q4) and horizon months (Q1) bidirectionally so users never face contradictions
     const q = questions.find((item) => item.question_id === questionId);
     if (q && q.question_code === "INVESTMENT_KNOWLEDGE") {
       const opt = q.options.find((o) => o.option_id === optionId);
@@ -433,10 +508,26 @@ export function OnboardingWizard({
           setKnowledge("advanced");
         }
       }
+    } else if (q && q.question_code === "INVESTMENT_HORIZON") {
+      const opt = q.options.find((o) => o.option_id === optionId);
+      if (opt) {
+        const monthsMap: Record<string, number> = {
+          HORIZON_LESS_1YR: 9,
+          HORIZON_1_3YR: 36,
+          HORIZON_3_5YR: 60,
+          HORIZON_5PLUS: 84,
+        };
+        if (monthsMap[opt.option_code]) {
+          setHorizonMonths(monthsMap[opt.option_code]);
+        }
+      }
     }
 
-    const newRisk = computeFiduciaryRiskCategory(updated);
-    setCalculatedRisk(newRisk);
+    // Only surface a computed risk tier once ALL mandatory questions are answered
+    const allReqAnswered =
+      requiredQuestions.length > 0 &&
+      requiredQuestions.every((rq) => Boolean(updated[rq.question_id]));
+    setCalculatedRisk(allReqAnswered ? computeFiduciaryRiskCategory(updated) : "");
   };
 
   /** Toggles a sector in the exclusion list and removes it from preferred sectors if newly excluded. */
@@ -477,6 +568,25 @@ export function OnboardingWizard({
       return;
     }
 
+    // Strict mandatory validation — never silently fall back to "moderate"
+    if (!isStep3Valid) {
+      setCurrentStep(3);
+      setValidationError(
+        "Please enter an investment capital of at least ₹10,000 and a valid horizon (1–360 months)."
+      );
+      return;
+    }
+    if (!isStep4Valid) {
+      setCurrentStep(4);
+      setValidationError(
+        `Please answer all ${requiredQuestions.length} mandatory risk questions (${unansweredRequiredQuestions.length} remaining)${
+          existingAssessment ? ' or click "Use saved assessment"' : ""
+        } before generating your portfolio.`
+      );
+      return;
+    }
+    setValidationError("");
+
     // Optionally persist goal and profile changes in background
     try {
       const validExperiences = ["beginner", "intermediate", "experienced"];
@@ -501,24 +611,41 @@ export function OnboardingWizard({
       // Non-blocking persistence
     }
 
-    let savedAssessmentId: string | undefined = undefined;
+    let savedAssessmentId: string | undefined =
+      reuseSavedAssessment && existingAssessment
+        ? existingAssessment.risk_assessment_id
+        : undefined;
+    let effectiveRiskCategory =
+      reuseSavedAssessment && existingAssessment
+        ? existingAssessment.risk_category
+        : calculatedRisk;
     const answeredPairs = Object.entries(resolvedAnswers)
       .filter(([, optId]) => Boolean(optId))
       .map(([qId, optId]) => ({ question_id: qId, selected_option_id: optId }));
 
-    if (answeredPairs.length > 0) {
+    if (!reuseSavedAssessment && answeredPairs.length > 0 && unansweredRequiredQuestions.length === 0) {
       try {
         const saved = await submitRiskAssessment(answeredPairs);
         if (saved && saved.risk_assessment_id) {
           savedAssessmentId = saved.risk_assessment_id;
+          effectiveRiskCategory = saved.risk_category || effectiveRiskCategory;
         }
       } catch (err) {
-        console.warn("Non-blocking assessment save error:", err);
+        console.warn("Risk assessment submission error:", err);
+        setCurrentStep(4);
+        setValidationError("Could not save your risk assessment. Please check all 5 answers and try again.");
+        return;
       }
     }
 
+    if (!effectiveRiskCategory) {
+      setCurrentStep(4);
+      setValidationError("Please complete the mandatory risk assessment before generating your portfolio.");
+      return;
+    }
+
     const config: OnboardingConfig = {
-      portfolioName: goalName ? `${goalName} Portfolio` : "Personalized Equity Portfolio",
+      portfolioName: goalName.trim() ? `${goalName.trim()} Portfolio` : "Personalized Equity Portfolio",
       investmentAmount: capital,
       horizonMonths: horizonMonths,
       excludedSectors: excludedSectors,
@@ -528,13 +655,13 @@ export function OnboardingWizard({
       excludedInstruments: parsedExcludedSymbols,
       maxStockWeight: maxStockWeight,
       maxSectorWeight: maxSectorWeight,
-      userPrompt: `Disciplined Indian equity portfolio designed for ${experience} investor with ${calculatedRisk} risk profile targeting ${goalName} (${goalType}) with dynamically optimized holdings for capital ₹${capital.toLocaleString("en-IN")}.`,
+      userPrompt: `Disciplined Indian equity portfolio designed for ${experience} investor with ${effectiveRiskCategory} risk profile targeting ${goalName || "Wealth Creation"} (${goalType}) with dynamically optimized holdings for capital ₹${capital.toLocaleString("en-IN")}.`,
       experienceLevel: experience,
       knowledgeLevel: knowledge,
       goalType: goalType,
-      goalName: goalName,
+      goalName: goalName.trim() || "Wealth Creation",
       targetCorpus: targetCorpus,
-      riskCategory: calculatedRisk,
+      riskCategory: effectiveRiskCategory,
       riskAssessmentId: savedAssessmentId,
       selectedAnswers: resolvedAnswers,
     };
@@ -723,8 +850,11 @@ export function OnboardingWizard({
             </div>
 
             <div className="space-y-4">
-              <label className="block text-sm font-bold text-[#142A3B]">
-                What is your experience with the Indian stock market?
+              <label className="flex items-center gap-2 text-sm font-bold text-[#142A3B]">
+                <span>What is your experience with the Indian stock market?</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">
+                  Mandatory
+                </span>
               </label>
 
               <div className="grid grid-cols-1 gap-3">
@@ -751,7 +881,28 @@ export function OnboardingWizard({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setExperience(item.id)}
+                    onClick={() => {
+                      setExperience(item.id);
+                      const expToKnow: Record<string, string> = {
+                        beginner: "basic",
+                        intermediate: "intermediate",
+                        experienced: "advanced",
+                      };
+                      const mappedKnow = expToKnow[item.id] || "basic";
+                      setKnowledge(mappedKnow);
+                      const knowQ = questions.find((q) => q.question_code === "INVESTMENT_KNOWLEDGE");
+                      if (knowQ) {
+                        const codeMap: Record<string, string> = {
+                          basic: "EXP_NONE",
+                          intermediate: "EXP_MUTUAL_FUNDS",
+                          advanced: "EXP_DIRECT_EQUITY",
+                        };
+                        const targetOpt = knowQ.options.find((o) => o.option_code === codeMap[mappedKnow]);
+                        if (targetOpt) {
+                          handleSelectAnswer(knowQ.question_id, targetOpt.option_id);
+                        }
+                      }
+                    }}
                     className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
                       experience === item.id
                         ? "border-[#142A3B] bg-[#F7F6F1] shadow-xs"
@@ -781,84 +932,13 @@ export function OnboardingWizard({
               </div>
             </div>
 
-            {/* Market Knowledge Level */}
-            <div className="space-y-4">
-              <label className="block text-sm font-bold text-[#142A3B]">
-                What is your equity market knowledge level?
-              </label>
-
-              <div className="grid grid-cols-1 gap-3">
-                {[
-                  {
-                    id: "basic",
-                    title: "Basic / Beginner",
-                    desc: "Primary background in bank deposits, fixed income, or mutual fund SIPs.",
-                    badge: "Guided Foundation",
-                  },
-                  {
-                    id: "intermediate",
-                    title: "Intermediate",
-                    desc: "Understands balance sheets, index benchmarks, and diversification principles.",
-                    badge: "Market Informed",
-                  },
-                  {
-                    id: "advanced",
-                    title: "Advanced",
-                    desc: "Understands standard deviation, drawdowns, valuation multiples, and financial statements.",
-                    badge: "Quantitative Depth",
-                  },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setKnowledge(item.id);
-                      const knowQ = questions.find((q) => q.question_code === "INVESTMENT_KNOWLEDGE");
-                      if (knowQ) {
-                        const codeMap: Record<string, string> = {
-                          basic: "EXP_NONE",
-                          intermediate: "EXP_MUTUAL_FUNDS",
-                          advanced: "EXP_DIRECT_EQUITY",
-                        };
-                        const targetOpt = knowQ.options.find((o) => o.option_code === codeMap[item.id]);
-                        if (targetOpt) {
-                          handleSelectAnswer(knowQ.question_id, targetOpt.option_id);
-                        }
-                      }
-                    }}
-                    className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
-                      knowledge === item.id
-                        ? "border-[#142A3B] bg-[#F7F6F1] shadow-xs"
-                        : "border-[#E3E0D6] hover:border-[#D6D3C8]"
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-base font-bold text-[#142A3B]">{item.title}</span>
-                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-[#EFECE4] text-[#4A5568]">
-                          {item.badge}
-                        </span>
-                      </div>
-                      <p className="text-sm text-[#4A5568] mt-1 leading-relaxed">{item.desc}</p>
-                    </div>
-                    <div
-                      className={`w-5 h-5 rounded-full border flex items-center justify-center flex-shrink-0 mt-0.5 ${
-                        knowledge === item.id
-                          ? "border-[#142A3B] bg-[#142A3B] text-white"
-                          : "border-[#D6D3C8]"
-                      }`}
-                    >
-                      {knowledge === item.id && <IconCheck className="w-3 h-3 text-white" />}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Mobile Contact Number (Optional) */}
             <div className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-light)] space-y-2">
-              <label htmlFor="onboarding-mobile" className="block text-sm font-bold text-[var(--text-primary)]">
-                Mobile Phone Number (Optional)
+              <label htmlFor="onboarding-mobile" className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+                <span>Mobile Phone Number</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                  Optional
+                </span>
               </label>
               <input
                 id="onboarding-mobile"
@@ -894,8 +974,11 @@ export function OnboardingWizard({
               <span className="text-xs font-bold text-[#285C4D] uppercase tracking-wider">
                 STAGE 2 &bull; FINANCIAL GOAL
               </span>
-              <h2 className="text-2xl font-editorial text-[#142A3B] mt-1">
-                What are you investing this capital for?
+              <h2 className="text-2xl font-editorial text-[#142A3B] mt-1 flex flex-wrap items-center gap-2">
+                <span>What are you investing this capital for?</span>
+                <span className="text-[10px] font-sans font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                  Optional
+                </span>
               </h2>
               <p className="text-sm text-[#4A5568] mt-1">
                 Every rupee should have a clear purpose and destination.
@@ -935,6 +1018,14 @@ export function OnboardingWizard({
                   onClick={() => {
                     setGoalType(g.id);
                     setGoalName(g.title);
+                    // Pre-fill Q2 (PRIMARY_OBJECTIVE) when user explicitly chooses Capital Preservation
+                    if (g.id === "capital_preservation") {
+                      const objQ = questions.find((q) => q.question_code === "PRIMARY_OBJECTIVE");
+                      const capOpt = objQ?.options.find((o) => o.option_code === "OBJ_CAPITAL_PRESERVATION");
+                      if (objQ && capOpt) {
+                        handleSelectAnswer(objQ.question_id, capOpt.option_id);
+                      }
+                    }
                   }}
                   className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
                     goalType === g.id
@@ -952,8 +1043,11 @@ export function OnboardingWizard({
             </div>
 
             <div className="space-y-3 pt-2">
-              <label className="block text-sm font-bold text-[#142A3B]">
-                Goal Name / Label
+              <label className="flex items-center gap-2 text-sm font-bold text-[#142A3B]">
+                <span>Goal Name / Label</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                  Optional
+                </span>
               </label>
               <input
                 type="text"
@@ -966,8 +1060,11 @@ export function OnboardingWizard({
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <label className="text-sm font-bold text-[#142A3B]">
-                  Target Future Corpus (Optional)
+                <label className="flex items-center gap-2 text-sm font-bold text-[#142A3B]">
+                  <span>Target Future Corpus</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                    Optional
+                  </span>
                 </label>
                 <span className="text-sm font-bold text-[#285C4D] tabular-nums">
                   {formatINR(targetCorpus)}
@@ -1014,8 +1111,11 @@ export function OnboardingWizard({
 
             {/* Capital Amount Input */}
             <div className="space-y-3">
-              <label className="block text-sm font-bold text-[#142A3B]">
-                Initial Investment Capital (₹)
+              <label className="flex items-center gap-2 text-sm font-bold text-[#142A3B]">
+                <span>Initial Investment Capital (₹)</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">
+                  Mandatory
+                </span>
               </label>
               <div className="relative">
                 <span className="absolute left-3.5 top-2.5 text-base font-bold text-[#526277]">
@@ -1025,8 +1125,11 @@ export function OnboardingWizard({
                   type="number"
                   min={10000}
                   step={5000}
-                  value={capital}
-                  onChange={(e) => setCapital(Math.max(10000, Number(e.target.value) || 0))}
+                  value={capital === 0 ? "" : capital}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setCapital(raw === "" ? 0 : Math.max(0, Number(raw) || 0));
+                  }}
                   className="w-full pl-8 pr-4 py-2.5 rounded-xl border border-[#D6D3C8] bg-white text-base font-bold text-[#142A3B] focus:outline-none focus:ring-2 focus:ring-[#142A3B] tabular-nums"
                 />
               </div>
@@ -1052,12 +1155,21 @@ export function OnboardingWizard({
 
             {/* Time Horizon */}
             <div className="space-y-3 pt-2">
-              <label className="block text-sm font-bold text-[#142A3B]">
-                Intended Investment Horizon
+              <label className="flex items-center gap-2 text-sm font-bold text-[#142A3B]">
+                <span>Intended Investment Horizon</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">
+                  Mandatory
+                </span>
               </label>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {[
+                  {
+                    months: 9,
+                    label: "< 1 Year",
+                    sub: "Short-Term",
+                    desc: "Near-term goal; caps portfolio risk at Conservative.",
+                  },
                   {
                     months: 36,
                     label: "3 Years",
@@ -1080,7 +1192,31 @@ export function OnboardingWizard({
                   <button
                     key={h.months}
                     type="button"
-                    onClick={() => setHorizonMonths(h.months)}
+                    onClick={() => {
+                      setHorizonMonths(h.months);
+                      const horizonQ = questions.find((q) => q.question_code === "INVESTMENT_HORIZON");
+                      if (horizonQ) {
+                        const targetCode =
+                          h.months < 12
+                            ? "HORIZON_LESS_1YR"
+                            : h.months <= 36
+                            ? "HORIZON_1_3YR"
+                            : h.months <= 60
+                            ? "HORIZON_3_5YR"
+                            : "HORIZON_5PLUS";
+                        const targetOpt = horizonQ.options.find((o) => o.option_code === targetCode);
+                        if (targetOpt) {
+                          const updated = { ...resolvedAnswers, [horizonQ.question_id]: targetOpt.option_id };
+                          setAnswers(updated);
+                          const allReqDone =
+                            requiredQuestions.length > 0 &&
+                            requiredQuestions.every((rq) => Boolean(updated[rq.question_id]));
+                          if (!reuseSavedAssessment && allReqDone) {
+                            setCalculatedRisk(computeFiduciaryRiskCategory(updated));
+                          }
+                        }
+                      }
+                    }}
                     className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
                       horizonMonths === h.months
                         ? "border-[#142A3B] bg-[#F7F6F1] shadow-xs"
@@ -1146,12 +1282,141 @@ export function OnboardingWizard({
               </div>
             </div>
 
-            {/* Questions List */}
+            {/* Experience-Adaptive Guidance Banner */}
+            <div className="p-3.5 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+              <span className="font-bold text-[#142A3B]">
+                Tailored for:{" "}
+                <span className="text-[#285C4D]">
+                  {experience === "experienced"
+                    ? "Experienced (Valuation & Drawdown Context)"
+                    : experience === "intermediate"
+                    ? "Intermediate (Mutual Fund & SIP Context)"
+                    : "Beginner (Plain-English Examples)"}
+                </span>
+              </span>
+              <span className="text-[#526277]">
+                All {questions.length || 5} questions are <strong className="text-[#991B1B]">Mandatory</strong> &amp; share identical scoring for fair SEBI-aligned assessment.
+              </span>
+            </div>
+
+            {existingAssessment && (
+              <div className="p-3.5 rounded-xl bg-[#ECF3F0] border border-[#C6D8D1] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs">
+                <div className="text-[#142A3B]">
+                  <strong>Saved assessment on file:</strong>{" "}
+                  <span className="uppercase font-bold text-[#285C4D]">
+                    {existingAssessment.risk_category.replace("_", " ")}
+                  </span>
+                  . Answer all {requiredQuestions.length || 5} questions below to recalculate, or explicitly reuse your saved assessment.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !reuseSavedAssessment;
+                    setReuseSavedAssessment(next);
+                    if (next) {
+                      setCalculatedRisk(existingAssessment.risk_category);
+                      setValidationError("");
+                    } else if (unansweredRequiredQuestions.length > 0) {
+                      setCalculatedRisk("");
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-lg font-bold border transition-all cursor-pointer shrink-0 ${
+                    reuseSavedAssessment
+                      ? "bg-[#285C4D] text-white border-[#285C4D]"
+                      : "bg-white text-[#285C4D] border-[#285C4D] hover:bg-[#F0FDF4]"
+                  }`}
+                >
+                  {reuseSavedAssessment ? "✓ Using saved assessment" : "Use saved assessment"}
+                </button>
+              </div>
+            )}
+
+            {/* Already Captured Summary Bar (avoids re-asking Horizon & Experience in Step 4) */}
+            {questions.length > 0 && (
+              <div className="p-3.5 rounded-xl bg-white border border-[#C6D8D1] grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#ECF3F0]">
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#285C4D]">
+                      Carried Over from Step 1 (15% Knowledge)
+                    </span>
+                    <span className="font-bold text-[#142A3B] capitalize">
+                      Experience: {experience}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentStep(1)}
+                    className="text-[#1E4B7A] font-bold hover:underline cursor-pointer shrink-0"
+                  >
+                    Edit
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#ECF3F0]">
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#285C4D]">
+                      Carried Over from Step 3 (20% Capacity)
+                    </span>
+                    <span className="font-bold text-[#142A3B]">
+                      Horizon: {horizonMonths < 12 ? "< 1 Year" : `${horizonMonths / 12} Years`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentStep(3)}
+                    className="text-[#1E4B7A] font-bold hover:underline cursor-pointer shrink-0"
+                  >
+                    Edit
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Questions List (shows only remaining non-duplicate questions; Q1 & Q4 are carried over above) */}
             <div className="space-y-5">
-              {(questions.length > 0 ? questions : []).map((q, idx) => (
+              {(questions.length > 0
+                ? questions.filter(
+                    (q) =>
+                      q.question_code !== "INVESTMENT_HORIZON" &&
+                      q.question_code !== "INVESTMENT_KNOWLEDGE"
+                  )
+                : []
+              ).map((q, idx) => {
+                const activeTier: ExperienceTier =
+                  experience === "experienced" || experience === "intermediate"
+                    ? experience
+                    : "beginner";
+                const tierGuide = getQuestionGuidance(
+                  q.question_code,
+                  activeTier,
+                  capital,
+                  q.guidance_by_tier
+                );
+                return (
                 <div key={q.question_id} className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-3">
-                  <div className="text-sm font-bold text-[#142A3B]">
-                    {idx + 1}. {q.question_text}
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-sm font-bold text-[#142A3B]">
+                        {idx + 1}. {getDisplayQuestionText(q.question_code, q.question_text, activeTier, capital)}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {q.is_required === false ? (
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                            Optional
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">
+                            Mandatory
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {tierGuide && (
+                      <div className="p-2.5 rounded-lg bg-white border border-[#E3E0D6] text-xs text-[#4A5568] space-y-1 leading-relaxed">
+                        <p>{tierGuide.helper_text}</p>
+                        <p className="text-[#142A3B] font-medium">{tierGuide.example_text}</p>
+                        <p className="text-[11px] text-[#285C4D]"><strong>Why we ask:</strong> {tierGuide.why_we_ask}</p>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 gap-2">
@@ -1161,6 +1426,7 @@ export function OnboardingWizard({
                         <button
                           key={opt.option_id}
                           type="button"
+                          data-option-code={opt.option_code}
                           onClick={() => handleSelectAnswer(q.question_id, opt.option_id)}
                           className={`p-3.5 rounded-lg border text-left text-sm font-medium transition-all cursor-pointer flex items-center justify-between ${
                             isSelected
@@ -1168,7 +1434,13 @@ export function OnboardingWizard({
                               : "border-[#E3E0D6] bg-white text-[#4A5568] hover:border-[#D6D3C8]"
                           }`}
                         >
-                          <span>{opt.option_label}</span>
+                          <span>
+                            {getDisplayOptionLabel(
+                              opt.option_code,
+                              opt.option_label,
+                              activeTier
+                            )}
+                          </span>
                           <span
                             className={`w-4 h-4 rounded-full border flex items-center justify-center text-xs ${
                               isSelected
@@ -1182,8 +1454,26 @@ export function OnboardingWizard({
                       );
                     })}
                   </div>
+                  {activeTier === "beginner" &&
+                    q.question_code === "MARKET_DOWNTURN_REACTION" &&
+                    (() => {
+                      const saferOpt = q.options.find(
+                        (o) => o.option_code === "REACT_SELL_SOME"
+                      );
+                      if (!saferOpt) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAnswer(q.question_id, saferOpt.option_id)}
+                          className="text-xs font-semibold text-[#285C4D] hover:underline cursor-pointer"
+                        >
+                          Not sure yet? Choose the safer option for me
+                        </button>
+                      );
+                    })()}
                 </div>
-              ))}
+                );
+              })}
 
               {/* If no backend questions yet loaded, show fallback selector */}
               {questions.length === 0 && (
@@ -1238,6 +1528,7 @@ export function OnboardingWizard({
                   </span>
                 </div>
                 <p className="text-xs text-[#4A5568] mt-1 max-w-lg leading-relaxed">
+                  {!calculatedRisk && "Answer all 5 mandatory questions above (or reuse your saved assessment) to compute your SEBI-aligned risk category."}
                   {calculatedRisk === "aggressive" && "High risk tolerance and complete emergency reserve capacity. Calibrated for maximum equity compounding."}
                   {calculatedRisk === "growth" && "Growth orientation with confirmed capacity to absorb market cyclicality for above-benchmark returns."}
                   {calculatedRisk === "moderate" && "Balanced growth and measured drawdown exposure; calibrated for disciplined wealth creation."}
@@ -1247,7 +1538,9 @@ export function OnboardingWizard({
               <span
                 data-testid="assessed-risk-category"
                 className={`px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider shrink-0 ${
-                calculatedRisk === "aggressive"
+                !calculatedRisk
+                  ? "bg-[#EFECE4] text-[#526277] border border-[#D6D3C8]"
+                  : calculatedRisk === "aggressive"
                   ? "bg-[#991B1B] text-white"
                   : calculatedRisk === "growth"
                   ? "bg-[#C2410C] text-white"
@@ -1255,7 +1548,7 @@ export function OnboardingWizard({
                   ? "bg-[#166534] text-white"
                   : "bg-[#1E4B7A] text-white"
               }`}>
-                {calculatedRisk.replace("_", " ")}
+                {calculatedRisk ? calculatedRisk.replace("_", " ") : "Pending"}
               </span>
             </div>
           </div>
@@ -1281,8 +1574,11 @@ export function OnboardingWizard({
             {/* Sector & Activity Exclusions */}
             <div className="space-y-3">
               <div>
-                <label className="block text-sm font-bold text-[#142A3B]">
-                  Do you wish to exclude any industries or themes? (Optional)
+                <label className="flex items-center gap-2 text-sm font-bold text-[#142A3B]">
+                  <span>Do you wish to exclude any industries or themes?</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                    Optional
+                  </span>
                 </label>
                 <p className="text-xs text-[#64748B] mt-0.5">
                   Thematic exclusions apply company &amp; activity rules (e.g. Tobacco, Alcohol, Defense, Fossil Fuels); sector exclusions remove the entire NSE/BSE sector.
@@ -1330,8 +1626,11 @@ export function OnboardingWizard({
             <div className="space-y-4 pt-2 border-t border-[#EFECE4]">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div>
-                  <label className="block text-sm font-bold text-[#142A3B]">
-                    Preferred or Restrict-Only Sectors (Optional)
+                  <label className="flex items-center gap-2 text-sm font-bold text-[#142A3B]">
+                    <span>Preferred or Restrict-Only Sectors</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                      Optional
+                    </span>
                   </label>
                   <p className="text-xs text-[#64748B] mt-0.5">
                     Leave empty for zero sector bias. &ldquo;Soft Boost&rdquo; adds ranking priority; &ldquo;Restrict Only&rdquo; limits picks solely to chosen sectors.
@@ -1366,15 +1665,15 @@ export function OnboardingWizard({
               <div className="flex flex-wrap gap-2">
                 {[
                   "Information Technology",
-                  "Financial Services",
-                  "Healthcare & Pharma",
-                  "Consumer Staples & FMCG",
-                  "Automobile",
-                  "Capital Goods & Industrials",
-                  "Energy",
+                  "Banking & Financial Services",
+                  "Healthcare & Pharmaceuticals",
+                  "Fast Moving Consumer Goods",
+                  "Automotive",
+                  "Infrastructure & Capital Goods",
+                  "Energy & Petrochemicals",
                   "Metals & Mining",
                   "Power & Utilities",
-                  "Telecom",
+                  "Telecommunications",
                 ].map((sec) => {
                   const isSelected = preferredSectors.includes(sec);
                   return (
@@ -1400,9 +1699,12 @@ export function OnboardingWizard({
               <div className="space-y-1.5">
                 <label
                   htmlFor="wizard-excluded-symbols"
-                  className="block text-xs font-bold text-[#142A3B]"
+                  className="flex items-center gap-2 text-xs font-bold text-[#142A3B]"
                 >
-                  Exclude Specific Stock Tickers (Optional)
+                  <span>Exclude Specific Stock Tickers</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                    Optional
+                  </span>
                 </label>
                 <input
                   id="wizard-excluded-symbols"
@@ -1539,7 +1841,7 @@ export function OnboardingWizard({
                 <div>
                   <div className="text-xs text-[#526277] uppercase font-bold">Assessed Risk Profile</div>
                   <div className="text-lg font-bold text-[#285C4D] uppercase tracking-wide">
-                    {calculatedRisk.replace("_", " ")}
+                    {calculatedRisk ? calculatedRisk.replace("_", " ") : "Pending"}
                   </div>
                 </div>
                 <button
@@ -1620,6 +1922,24 @@ export function OnboardingWizard({
           </div>
         )}
 
+        {/* Validation Notice for Mandatory Steps */}
+        {(validationError || !canProceedFromCurrentStep) && (
+          <div
+            role="alert"
+            data-testid="wizard-mandatory-alert"
+            className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#991B1B]"
+          >
+            {validationError ||
+              (currentStep === 3
+                ? "Please enter an investment capital of at least ₹10,000 and a valid horizon (1–360 months)."
+                : requiredQuestions.length === 0
+                ? "Please select a risk profile category to continue."
+                : `Please answer all ${requiredQuestions.length} mandatory risk questions (${unansweredRequiredQuestions.length} remaining)${
+                    existingAssessment ? ' or click "Use saved assessment" above' : ""
+                  } to continue.`)}
+          </div>
+        )}
+
         {/* Wizard Navigation Footer */}
         <div className="flex items-center justify-between pt-4 border-t border-[#E3E0D6]">
           {currentStep > 1 ? (
@@ -1643,16 +1963,18 @@ export function OnboardingWizard({
           {currentStep < totalSteps ? (
             <button
               onClick={handleNext}
+              disabled={!canProceedFromCurrentStep}
               type="button"
-              className="px-7 py-2.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-sm font-bold transition-all shadow-sm cursor-pointer flex items-center gap-1.5"
+              className="px-7 py-2.5 rounded-xl bg-[#142A3B] hover:bg-[#0E1E2B] text-white text-sm font-bold transition-all shadow-sm cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed flex items-center gap-1.5"
             >
               <span>Continue →</span>
             </button>
           ) : (
             <button
               onClick={handleFinalSubmit}
+              disabled={!isStep3Valid || !isStep4Valid}
               type="button"
-              className="px-8 py-3 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-sm font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
+              className="px-8 py-3 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-sm font-bold transition-all shadow-md hover:shadow-lg cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed flex items-center gap-2"
             >
               <IconSparkles className="w-4 h-4 text-emerald-300" />
               <span>Generate My Portfolio</span>

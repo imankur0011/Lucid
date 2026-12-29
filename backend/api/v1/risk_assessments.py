@@ -3,7 +3,7 @@ Risk Assessment Questionnaire and Submission API endpoints.
 Implements deterministic scoring rules and persistent versioned assessment history.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from typing import List, Optional
 import uuid
@@ -24,6 +24,10 @@ try:
         RiskAssessmentSubmit,
         RiskAssessmentRead,
     )
+    from backend.portfolio_engine.questionnaire_guidance import (
+        get_experience_guidance,
+        get_guidance_by_tier,
+    )
 except ImportError:
     from database import get_db
     from models import (
@@ -38,6 +42,10 @@ except ImportError:
         RiskQuestionRead,
         RiskAssessmentSubmit,
         RiskAssessmentRead,
+    )
+    from portfolio_engine.questionnaire_guidance import (
+        get_experience_guidance,
+        get_guidance_by_tier,
     )
 
 router = APIRouter(prefix="", tags=["Risk Assessment"])
@@ -149,17 +157,28 @@ def calculate_risk_scores(db: Session, answers: list) -> tuple[float, float, str
 
 
 @router.get("/risk-questions", response_model=List[RiskQuestionRead])
-def get_risk_questions(db: Session = Depends(get_db)):
-    """Retrieve active risk questionnaire questions and options."""
+def get_risk_questions(
+    experience_level: Optional[str] = Query(
+        default=None,
+        description="Optional investor experience tier (beginner, intermediate, experienced) to tailor helper guidance without changing canonical scoring.",
+    ),
+    db: Session = Depends(get_db),
+):
+    """Retrieve active risk questionnaire questions with optional experience-tier guidance."""
     questions = (
         db.query(RiskQuestion)
         .filter(RiskQuestion.is_active == True)
         .order_by(RiskQuestion.display_order.asc())
         .all()
     )
+    payload: List[RiskQuestionRead] = []
     for q in questions:
         q.options.sort(key=lambda opt: opt.display_order)
-    return questions
+        item = RiskQuestionRead.model_validate(q)
+        item.guidance_by_tier = get_guidance_by_tier(q.question_code)
+        item.guidance = get_experience_guidance(q.question_code, experience_level)
+        payload.append(item)
+    return payload
 
 
 @router.post("/risk-assessments", response_model=RiskAssessmentRead, status_code=status.HTTP_201_CREATED)
@@ -182,10 +201,21 @@ def submit_risk_assessment(
 
     seen_qids = set()
     for ans in payload.answers:
+        if ans.question_id in seen_qids:
+            raise HTTPException(
+                status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+                detail=f"Duplicate answer submitted for question {ans.question_id}",
+            )
         if ans.question_id not in active_questions:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Question {ans.question_id} is not part of the active questionnaire",
+            )
+        q_obj = active_questions[ans.question_id]
+        if q_obj.answer_type == "single_choice" and not ans.selected_option_id:
+            raise HTTPException(
+                status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+                detail=f"Question {q_obj.question_code} requires selecting an option",
             )
         if ans.selected_option_id:
             opt = (

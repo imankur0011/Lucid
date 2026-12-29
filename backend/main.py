@@ -152,7 +152,25 @@ app.add_middleware(
 app.add_middleware(InMemoryRateLimiterMiddleware, enabled=True)
 
 
-def _cors_error_response(request: Request, status_code: int, detail: str) -> JSONResponse:
+def _is_allowed_cors_origin(origin: str) -> bool:
+    """Checks origin against explicit allowlist, allowing exact localhost hostnames only in dev-like envs."""
+    if not origin:
+        return False
+    if origin in allowed_origins:
+        return True
+    if not _is_dev_like:
+        return False
+    from urllib.parse import urlparse
+    parsed = urlparse(origin)
+    return parsed.scheme in ("http", "https") and (parsed.hostname or "").lower() in ("localhost", "127.0.0.1", "::1")
+
+
+def _cors_error_response(
+    request: Request,
+    status_code: int,
+    detail: str,
+    headers: Optional[Dict[str, str]] = None,
+) -> JSONResponse:
     """
     Returns a JSONResponse with CORS headers injected manually.
     FastAPI's CORSMiddleware only adds Access-Control-Allow-Origin on successful
@@ -163,9 +181,8 @@ def _cors_error_response(request: Request, status_code: int, detail: str) -> JSO
     origin header on every error response so browsers always see the real error.
     """
     origin = request.headers.get("origin", "")
-    response = JSONResponse(status_code=status_code, content={"detail": detail})
-    is_local_origin = any(h in origin for h in ("localhost", "127.0.0.1", "[::1]")) if origin else False
-    if origin and (origin in allowed_origins or is_local_origin):
+    response = JSONResponse(status_code=status_code, content={"detail": detail}, headers=headers)
+    if _is_allowed_cors_origin(origin):
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Access-Control-Allow-Credentials"] = "true"
         response.headers["Access-Control-Allow-Methods"] = "*"
@@ -190,7 +207,7 @@ async def global_exception_handler(request: Request, exc: Exception) -> JSONResp
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
     """HTTPException handler that also injects CORS headers."""
-    return _cors_error_response(request, exc.status_code, exc.detail)
+    return _cors_error_response(request, exc.status_code, exc.detail, headers=getattr(exc, "headers", None))
 
 
 @app.middleware("http")
@@ -218,8 +235,7 @@ async def add_security_headers(request, call_next):
 
     origin = request.headers.get("origin", "")
     if origin and "access-control-allow-origin" not in response.headers and "Access-Control-Allow-Origin" not in response.headers:
-        is_local = any(h in origin for h in ("localhost", "127.0.0.1", "[::1]"))
-        if is_local or origin in allowed_origins:
+        if _is_allowed_cors_origin(origin):
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Access-Control-Allow-Credentials"] = "true"
             response.headers["Access-Control-Allow-Methods"] = "*"

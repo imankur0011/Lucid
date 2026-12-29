@@ -604,24 +604,22 @@ def market_technical_tool(
     else:
         breadth_score = 50.0
 
-    # Compute realized 30d annualized volatility from DB MarketPrice bars when available
+    # Compute realized 30d annualized volatility from deduped adjusted DB MarketPrice bars
     realized_vols: List[float] = []
     if db and candidates:
         try:
             import math as _math
-            from backend.models.market_data import MarketPrice
-            for c in candidates[:12]:
-                lid = c.get("listing_id")
-                if not lid:
-                    continue
-                px_rows = (
-                    db.query(MarketPrice.close_price)
-                    .filter(MarketPrice.listing_id == lid, MarketPrice.close_price > 0)
-                    .order_by(MarketPrice.price_date.desc())
-                    .limit(31)
-                    .all()
-                )
-                closes = [float(r[0]) for r in reversed(px_rows) if r[0] is not None and float(r[0]) > 0]
+            try:
+                from backend.market_data.quality import get_deduped_price_series_by_listing
+            except ImportError:
+                from market_data.quality import get_deduped_price_series_by_listing
+            probe_lids = [c.get("listing_id") for c in candidates[:12] if c.get("listing_id")]
+            series_by_lid = get_deduped_price_series_by_listing(
+                db, probe_lids, limit_per_listing=31, use_adjusted=True, single_source=True, min_bars=11
+            )
+            for lid in probe_lids:
+                bars = series_by_lid.get(lid, [])
+                closes = [px for _dt, px, _src in bars if px > 0]
                 if len(closes) >= 11:
                     rets = [_math.log(closes[i] / closes[i - 1]) for i in range(1, len(closes))]
                     mean_r = sum(rets) / len(rets)
@@ -763,7 +761,7 @@ def fundamental_research_tool(
         )
 
         # 2. Return on Equity (ROE)
-        roe_pct = round(roe * 100.0 if roe < 1.0 else roe, 1)
+        roe_pct = round(roe * 100.0 if abs(roe) <= 5.0 else roe, 1)
         metrics.append(
             MetricObservation(
                 metric_name="Return on Equity (ROE)",
@@ -915,14 +913,20 @@ def fundamental_research_tool(
 def news_filings_audit_tool(
     symbols: List[str],
     db: Optional[Session] = None,
-    max_age_days: int = 30,
+    max_age_days: Optional[int] = None,
     max_articles: int = 8,
 ) -> NewsAnalystOutput:
     """
     Inspects exchange disclosures, corporate filings, auditor remarks, and sentiment.
-    Enforces publication recency filtering (max_age_days), title deduplication,
-    and symbol relevance matching to prevent stale or syndicated noise.
+    Enforces publication recency filtering (max_age_days, defaulting to the shared
+    DEFAULT_NEWS_LOOKBACK_DAYS constant of 30 days), title deduplication, and
+    symbol relevance matching to prevent stale or syndicated noise.
     """
+    try:
+        from backend.services.news_risk_monitor import DEFAULT_NEWS_LOOKBACK_DAYS, classify_article_risk
+    except ImportError:
+        from services.news_risk_monitor import DEFAULT_NEWS_LOOKBACK_DAYS, classify_article_risk
+    effective_max_age_days = DEFAULT_NEWS_LOOKBACK_DAYS if max_age_days is None else max_age_days
     start_time = datetime.now()
     headlines: List[str] = []
     sentiment_scores: List[float] = []
@@ -935,7 +939,7 @@ def news_filings_audit_tool(
     if db:
         try:
             now_utc = datetime.now(timezone.utc)
-            recency_cutoff = now_utc - timedelta(days=max_age_days)
+            recency_cutoff = now_utc - timedelta(days=effective_max_age_days)
 
             # Query recent news filtered to candidate symbols (via NewsArticleSecurity) OR general unlinked market-wide articles
             sym_set = {s.upper() for s in symbols if s}
@@ -944,9 +948,10 @@ def news_filings_audit_tool(
                 .filter(MarketNewsArticle.published_at >= recency_cutoff)
                 .order_by(MarketNewsArticle.published_at.desc())
             )
-            articles = query.limit(max_articles * 4).all()
+            articles = query.limit(max_articles * 8).all()
 
-            # If no articles within strict recency cutoff, check recent database cache
+            # If no articles within strict recency cutoff, check recent database cache (flagged stale)
+            used_stale_cache = False
             if not articles:
                 articles = (
                     db.query(MarketNewsArticle)
@@ -954,6 +959,7 @@ def news_filings_audit_tool(
                     .limit(max_articles * 3)
                     .all()
                 )
+                used_stale_cache = bool(articles)
 
             # Resolve symbol -> linked article IDs cleanly when tables exist
             article_ticker_map: Dict[Any, List[str]] = {}
@@ -993,6 +999,14 @@ def news_filings_audit_tool(
                 if linked_syms and not matched_syms:
                     continue
 
+                # Skip legacy false-positive Live RSS risk rows that no longer match the risk taxonomy,
+                # and keep unlinked single-company scandal rows out of a candidate pool's general market tone.
+                if (getattr(a, "licensing_notes", None) or "").startswith("Live RSS Monitor"):
+                    if classify_article_risk(raw_h, a.summary or "") is None:
+                        continue
+                    if sym_set and not matched_syms:
+                        continue
+
                 seen_normalized_headlines.add(norm_h)
 
                 if a.headline:
@@ -1030,7 +1044,7 @@ def news_filings_audit_tool(
                 from backend.services.news_risk_monitor import scan_corporate_news_risks
             except ImportError:
                 from services.news_risk_monitor import scan_corporate_news_risks
-            risk_scan = scan_corporate_news_risks(db, symbols=symbols, lookback_days=max_age_days, scan_live_rss=False)
+            risk_scan = scan_corporate_news_risks(db, symbols=symbols, lookback_days=effective_max_age_days, scan_live_rss=False)
             for al in risk_scan.get("alerts", []):
                 governance_flags.append({
                     "symbols": al.get("symbols", []),
@@ -1043,7 +1057,7 @@ def news_filings_audit_tool(
         except Exception as e:
             logger.debug(f"Corporate news risk scan warning: {e}")
 
-    used_db_news = len(events) > 0
+    used_db_news = bool(headlines) and len(events) > 0
 
     if not headlines:
         headlines = [
@@ -1084,13 +1098,17 @@ def news_filings_audit_tool(
     else:
         sentiment_label = "neutral"
 
-    is_live_data = bool(db and used_db_news)
-    data_sufficiency = "LIVE_AUDITED" if is_live_data else "FALLBACK_ASSUMPTION"
+    is_live_data = bool(db and used_db_news and not locals().get("used_stale_cache", False))
+    data_sufficiency = (
+        "LIVE_AUDITED"
+        if is_live_data
+        else ("STALE_CACHE" if (used_db_news and locals().get("used_stale_cache", False)) else "FALLBACK_ASSUMPTION")
+    )
 
     governance_notice = (
         f"Detected {len(governance_flags)} corporate governance/regulatory alert(s) requiring exclusion or heightened monitoring."
         if governance_flags
-        else "Zero critical regulatory alerts or auditor qualifications detected."
+        else "Zero candidate-specific regulatory alerts or auditor qualifications detected."
     )
     news_summary = (
         f"Corporate disclosures and market filings reflect a {sentiment_label} tone (sentiment score: {avg_sentiment:+.2f}) "
@@ -1163,6 +1181,7 @@ def critic_fiduciary_audit_tool(
     iteration: int = 1,
     max_rework_count: int = 2,
     governance_flags: Optional[List[Dict[str, Any]]] = None,
+    max_sector_pct: float = 40.0,
 ) -> CriticOutput:
     """
     Rigorous independent risk critic:
@@ -1221,21 +1240,27 @@ def critic_fiduciary_audit_tool(
         )
         rework_instructions.append("Expand candidate selection universe to include at least 3 distinct securities.")
 
-    # 2. Sector Breadth Check (Lucid 40% Sector Policy implies >= 2 sectors)
+    # 2. Sector Breadth Check (e.g., 40% sector cap requires ceil(100/40) = 3 distinct sectors)
+    import math as _math
     sectors = {c.get("sector_name") for c in candidates if c.get("sector_name")}
-    if len(sectors) < 2:
+    safe_sector_cap = max(10.0, min(float(max_sector_pct or 40.0), 100.0))
+    required_sectors = max(2, _math.ceil(100.0 / safe_sector_cap))
+    if len(sectors) < required_sectors:
         audited_constraints["sector_breadth"] = False
-        msg = "Universe has fewer than 2 distinct sectors; single-sector exposure cap of 40% cannot be maintained safely."
+        msg = (
+            f"Universe has {len(sectors)} distinct sector(s); at least {required_sectors} are required "
+            f"to mathematically satisfy the {safe_sector_cap:.0f}% single-sector exposure cap."
+        )
         objections.append(
             CriticObjection(
                 objection_id="OBJ-LIMITED-SECTORS",
                 category="CONCENTRATION_RISK",
                 severity="CRITICAL",
                 objection=msg,
-                required_correction="Diversify candidate selection across at least 2 distinct economic sectors.",
+                required_correction=f"Diversify candidate selection across at least {required_sectors} distinct economic sectors.",
             )
         )
-        rework_instructions.append("Diversify candidate selection across at least 2 distinct economic sectors.")
+        rework_instructions.append(f"Diversify candidate selection across at least {required_sectors} distinct economic sectors.")
 
     # 3. Balance Sheet Leverage and ROE Quality Audit
     for c in candidates:
@@ -1427,11 +1452,11 @@ def critic_final_validation_tool(
     """
     Post-Optimizer Critic Validation:
     Independently audits the final mathematical output of the SLSQP optimizer and integer share allocation:
-    - Verifies no single stock exceeds the 25.0% single-stock ceiling.
-    - Verifies no economic sector exceeds the 40.0% sector cap.
-    - Verifies all shares quantities are integers >= 1.
-    - Verifies total allocated capital + cash buffer == total_capital.
+    - Verifies no single stock exceeds the configured single-stock ceiling (default 25.0%).
+    - Verifies no economic sector exceeds the configured sector cap (default 40.0%).
+    - Verifies all share quantities are non-negative whole integers.
     - Verifies cash buffer is non-negative and appropriate.
+    - Audits `min_holdings_count` (supplied from RISK_PROFILE_POLICIES; defaults to 3) as a HIGH warning.
     """
     start_time = datetime.now()
     objections: List[CriticObjection] = []
@@ -1440,6 +1465,7 @@ def critic_final_validation_tool(
         "final_sector_cap": True,
         "final_integer_shares": True,
         "final_cash_integrity": True,
+        "final_min_holdings": True,
     }
 
     sector_totals: Dict[str, float] = {}
@@ -1517,8 +1543,8 @@ def critic_final_validation_tool(
             )
         )
 
-    # 5. Minimum holdings breadth policy check
-    effective_min = max(1, int(min_holdings_count or 3))
+    # 5. Minimum holdings breadth policy check (HIGH advisory unless severe violation)
+    effective_min = max(1, int(min_holdings_count if min_holdings_count is not None else 3))
     if len(allocations) < effective_min:
         audited_constraints["final_min_holdings"] = False
         objections.append(

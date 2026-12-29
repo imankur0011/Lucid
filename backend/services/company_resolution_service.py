@@ -43,7 +43,7 @@ class CandidateMatch(BaseModel):
     """Potential matching equity listing returned during company lookup or ambiguity resolution."""
     symbol: str
     company_name: str
-    exchange: str = "NSE"
+    exchange: Optional[str] = "NSE"
     bse_code: Optional[str] = None
     isin: Optional[str] = None
     sector: Optional[str] = None
@@ -55,7 +55,7 @@ class CompanyResolutionResult(BaseModel):
     query: str
     matched_symbol: Optional[str] = None
     company_name: Optional[str] = None
-    exchange: str = "NSE"
+    exchange: Optional[str] = "NSE"
     bse_code: Optional[str] = None
     isin: Optional[str] = None
     sector: Optional[str] = None
@@ -71,7 +71,7 @@ class ResolvedCompanyEntity(BaseModel):
     raw_mention: str
     resolved_symbol: Optional[str] = None
     company_name: Optional[str] = None
-    exchange: str = "NSE"
+    exchange: Optional[str] = "NSE"
     bse_code: Optional[str] = None
     isin: Optional[str] = None
     sector: Optional[str] = None
@@ -354,16 +354,17 @@ class SecurityMasterRepository:
                 matches.append(CandidateMatch(**d, score=0.98))
                 seen_syms.add(sym)
 
-        # 3. Substring / Token matches
-        for norm_name, sym in self._all_normalized_names:
-            if sym in seen_syms:
-                continue
-            if norm_q in norm_name or norm_name in norm_q:
-                d = self._by_symbol[sym]
-                matches.append(CandidateMatch(**d, score=0.85))
-                seen_syms.add(sym)
-                if len(matches) >= limit:
-                    break
+        # 3. Substring / Token matches (skip empty/1-char normalized queries like "Ltd." or "&")
+        if len(norm_q) >= 2:
+            for norm_name, sym in self._all_normalized_names:
+                if sym in seen_syms:
+                    continue
+                if norm_q in norm_name or norm_name in norm_q:
+                    d = self._by_symbol[sym]
+                    matches.append(CandidateMatch(**d, score=0.85))
+                    seen_syms.add(sym)
+                    if len(matches) >= limit:
+                        break
 
         return matches[:limit]
 

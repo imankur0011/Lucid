@@ -161,8 +161,8 @@ def resolve_listing_and_price(
     raw_symbol: str,
     db: Session,
     isin: Optional[str] = None,
-) -> Optional[Tuple[InstrumentListing, Security, float]]:
-    """Normalizes symbol or ISIN, strips broker/exchange artifacts, and retrieves active listing and closing price."""
+) -> Optional[Tuple[InstrumentListing, Security, Optional[float]]]:
+    """Normalizes symbol or ISIN, strips broker/exchange artifacts, and retrieves active listing and latest DB spot price (or None if unavailable)."""
     listing: Optional[InstrumentListing] = None
 
     if isin:
@@ -216,13 +216,12 @@ def resolve_listing_and_price(
     if not listing or not listing.security:
         return None
 
-    mp = (
-        db.query(MarketPrice)
-        .filter(MarketPrice.listing_id == listing.listing_id)
-        .order_by(desc(MarketPrice.price_date))
-        .first()
-    )
-    price = float(mp.close_price) if mp else 1000.0
+    try:
+        from backend.market_data.quality import get_latest_price_for_listing
+    except ImportError:
+        from market_data.quality import get_latest_price_for_listing
+    latest_bar = get_latest_price_for_listing(db, listing.listing_id, use_adjusted=False)
+    price = float(latest_bar[1]) if latest_bar is not None else None
     return listing, listing.security, price
 
 
@@ -248,6 +247,16 @@ def _append_resolved_holding(
         return 0.0
 
     listing, sec, mkt_price = res
+    if mkt_price is None:
+        if price_val is not None and price_val > 0:
+            mkt_price = float(price_val)
+        else:
+            invalid_rows.append(InvalidRowError(
+                row_number=row_idx,
+                raw_symbol=listing.symbol,
+                error=f"No DB market price available for '{listing.symbol}' and no average buy price supplied.",
+            ))
+            return 0.0
     cur_val = round(qty_val * mkt_price, 2)
 
     unrealized_pnl = None
@@ -532,8 +541,12 @@ def parse_holdings_text(
     total_val = 0.0
 
     for row_idx, line in enumerate(lines, start=1):
-        # Format 1: SYMBOL: QTY (or SYMBOL: QTY @ PRICE)
-        m_colon = re.match(r"^([A-Za-z0-9_\.]{2,15})\s*[:=]\s*(\d+(?:\.\d+)?)(?:\s*[@at]\s*(\d+(?:\.\d+)?))?", line)
+        # Format 1: SYMBOL: QTY (or SYMBOL: QTY @ PRICE / at PRICE), supporting '-' and '&' tickers
+        m_colon = re.match(
+            r"^([A-Za-z0-9_\.\-&]{2,15})\s*[:=]\s*(\d+(?:\.\d+)?)(?:\s*(?:@|\bat\b)\s*(\d+(?:\.\d+)?))?",
+            line,
+            re.IGNORECASE,
+        )
         if m_colon:
             raw_sym = m_colon.group(1).strip()
             raw_qty = m_colon.group(2).strip()
@@ -583,6 +596,16 @@ def parse_holdings_text(
             continue
 
         listing, sec, mkt_price = res
+        if mkt_price is None:
+            if price_val is not None and price_val > 0:
+                mkt_price = float(price_val)
+            else:
+                invalid_rows.append(InvalidRowError(
+                    row_number=row_idx,
+                    raw_symbol=listing.symbol,
+                    error=f"No DB market price available for '{listing.symbol}' and no average buy price supplied.",
+                ))
+                continue
         cur_val = round(qty_val * mkt_price, 2)
         total_val += cur_val
 
@@ -638,11 +661,13 @@ def create_existing_portfolio(
 ):
     """Saves a user's existing brokerage portfolio and its current stock holdings to PostgreSQL."""
     # Create existing portfolio record
+    # Map copy_paste to 'manual' to satisfy DB CheckConstraint ck_existing_portfolios_source
+    db_source_type = "manual" if payload.source_type == "copy_paste" else payload.source_type
     port = ExistingPortfolio(
         existing_portfolio_id=uuid.uuid4(),
         user_id=current_user.user_id,
         portfolio_name=payload.portfolio_name,
-        source_type=payload.source_type,
+        source_type=db_source_type,
         as_of_date=date.today(),
         currency_code="INR",
         portfolio_status="active",
@@ -650,6 +675,8 @@ def create_existing_portfolio(
     db.add(port)
     db.flush()
 
+    # Merge duplicate securities (e.g. RELIANCE + RELIANCE.NS) so uq_existing_holding_security never 500s
+    merged_holdings: Dict[uuid.UUID, Tuple[Any, Decimal, Optional[Decimal]]] = {}
     for h_input in payload.holdings:
         res = resolve_listing_and_price(h_input.symbol, db)
         if not res:
@@ -658,14 +685,32 @@ def create_existing_portfolio(
                 detail=f"Security symbol '{h_input.symbol}' is not recognized in active universe",
             )
 
-        listing, sec, _ = res
+        listing, _, _ = res
+        qty_dec = Decimal(str(h_input.quantity))
+        avg_dec = (
+            Decimal(str(h_input.average_purchase_price))
+            if h_input.average_purchase_price is not None
+            else None
+        )
+        if listing.security_id in merged_holdings:
+            prev_listing, prev_qty, prev_avg = merged_holdings[listing.security_id]
+            new_qty = prev_qty + qty_dec
+            if prev_avg is not None and avg_dec is not None and new_qty > 0:
+                new_avg = ((prev_qty * prev_avg) + (qty_dec * avg_dec)) / new_qty
+            else:
+                new_avg = avg_dec if avg_dec is not None else prev_avg
+            merged_holdings[listing.security_id] = (prev_listing, new_qty, new_avg)
+        else:
+            merged_holdings[listing.security_id] = (listing, qty_dec, avg_dec)
+
+    for sec_id, (listing, qty_dec, avg_dec) in merged_holdings.items():
         holding = ExistingPortfolioHolding(
             existing_portfolio_holding_id=uuid.uuid4(),
             existing_portfolio_id=port.existing_portfolio_id,
-            security_id=listing.security_id,
+            security_id=sec_id,
             listing_id=listing.listing_id,
-            quantity=Decimal(str(h_input.quantity)),
-            average_purchase_price=Decimal(str(h_input.average_purchase_price)) if h_input.average_purchase_price else None,
+            quantity=qty_dec,
+            average_purchase_price=avg_dec,
             currency_code="INR",
         )
         db.add(holding)

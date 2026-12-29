@@ -218,7 +218,7 @@ class TestSpecialistAgentExecution:
         with patch("backend.agent.nodes.get_llm", return_value=mock_llm):
             out = news_analyst_node(base_test_state, db_session)
             news = NewsAnalystOutput.model_validate(out["news_output"])
-            assert news.sentiment_score >= 0
+            assert -1.0 <= news.sentiment_score <= 1.0
             assert news.model_name == "gemini-3.8-flash"
             assert "auditor certifications" in news.news_summary
 

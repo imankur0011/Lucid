@@ -283,6 +283,147 @@ def test_fr_d08_news_risk_monitor_and_agent_exclusion_flags(db_and_client):
         db.commit()
 
 
+def test_balanced_news_sentiment_and_scandal_separation(db_and_client, monkeypatch):
+    """Verify balanced RSS sentiment scoring stores positive/neutral/negative items and isolates unlinked scandals."""
+    from types import SimpleNamespace
+    from backend.services.news_risk_monitor import (
+        _fetch_and_ingest_live_rss_risks,
+        score_article_sentiment,
+    )
+
+    pos = score_article_sentiment("TCS profit jumps 18% on strong deal wins and record high margin expansion")
+    assert pos["sentiment_label"] == "positive"
+    assert pos["sentiment_score"] > 0.15
+    assert pos["risk_info"] is None
+
+    neu = score_article_sentiment("NSE announces quarterly index review schedule for March 2027")
+    assert neu["sentiment_label"] == "neutral"
+    assert neu["sentiment_score"] == 0.0
+    assert neu["risk_info"] is None
+
+    mild_neg = score_article_sentiment("Auto stocks slip as demand slowdown and margin pressure weigh on sector")
+    assert mild_neg["sentiment_label"] == "negative"
+    assert -0.50 <= mild_neg["sentiment_score"] < -0.15
+    assert mild_neg["risk_info"] is None
+
+    negated = score_article_sentiment("Management reports no loss and no penalty in quarterly update")
+    assert negated["sentiment_label"] == "neutral"
+    assert negated["sentiment_score"] == 0.0
+
+    risk = score_article_sentiment("SEBI imposes ban over forensic audit fraud in promoter entity")
+    assert risk["sentiment_label"] == "negative"
+    assert risk["risk_info"] is not None
+    assert risk["sentiment_score"] <= -0.85
+
+    db, _, _ = db_and_client
+    tag = uuid.uuid4().hex[:8]
+    fake_entries = [
+        SimpleNamespace(
+            title=f"UNITTEST-{tag} Sensex surges to record high on strong profit growth",
+            summary="Broad market rallies with resilient earnings.",
+            link=f"https://example.test/rss/{tag}-pos",
+            published="Mon, 29 Dec 2026 09:00:00 GMT",
+        ),
+        SimpleNamespace(
+            title=f"UNITTEST-{tag} Exchange publishes holiday calendar update for 2027",
+            summary="Routine circular issued to trading members.",
+            link=f"https://example.test/rss/{tag}-neu",
+            published="Mon, 29 Dec 2026 08:55:00 GMT",
+        ),
+        SimpleNamespace(
+            title=f"UNITTEST-{tag} Unrelated Airline XYZ insolvency risk flagged by lessor",
+            summary="Court hearing sought over unpaid dues.",
+            link=f"https://example.test/rss/{tag}-risk",
+            published="Mon, 29 Dec 2026 09:05:00 GMT",
+        ),
+    ]
+    import requests
+    import feedparser
+
+    monkeypatch.setattr(
+        "backend.services.news_risk_monitor.LIVE_RSS_FEEDS",
+        [("UnitTest Feed", f"https://example.test/feed-{tag}.xml")],
+    )
+    monkeypatch.setattr(requests, "get", lambda *a, **kw: SimpleNamespace(status_code=200, text="<rss/>"))
+    monkeypatch.setattr(feedparser, "parse", lambda *a, **kw: SimpleNamespace(entries=fake_entries))
+
+    try:
+        ingested, statuses, sample = _fetch_and_ingest_live_rss_risks(db, timeout_sec=1.0)
+        assert ingested == 3
+        assert statuses[0]["flagged_count"] == 1
+        assert len(sample) == 3
+
+        rows = (
+            db.query(MarketNewsArticle)
+            .filter(MarketNewsArticle.headline.like(f"UNITTEST-{tag}%"))
+            .all()
+        )
+        assert len(rows) == 3
+        by_label = {r.sentiment_label: r for r in rows}
+        assert set(by_label.keys()) == {"positive", "neutral", "negative"}
+        assert by_label["positive"].licensing_notes.startswith("Live RSS Feed (UnitTest Feed)")
+        assert by_label["neutral"].licensing_notes.startswith("Live RSS Feed (UnitTest Feed)")
+        assert by_label["negative"].licensing_notes.startswith("Live RSS Monitor (UnitTest Feed)")
+
+        # General market tone for an unrelated candidate pool excludes the unlinked scandal row.
+        tool_out = news_filings_audit_tool(["TCS", "INFY"], db=db, max_age_days=30, max_articles=2)
+        assert not any("insolvency" in h.lower() for h in tool_out.headlines_analyzed)
+    finally:
+        ids = [
+            r.news_article_id
+            for r in db.query(MarketNewsArticle).filter(MarketNewsArticle.headline.like(f"UNITTEST-{tag}%")).all()
+        ]
+        if ids:
+            db.query(NewsArticleSecurity).filter(NewsArticleSecurity.news_article_id.in_(ids)).delete(synchronize_session=False)
+            db.query(MarketNewsArticle).filter(MarketNewsArticle.news_article_id.in_(ids)).delete(synchronize_session=False)
+            db.commit()
+
+
+def test_hybrid_gemini_batch_news_sentiment_and_fallback():
+    """Verify batched Gemini scoring clamps bounds, preserves risk_taxonomy priority, and falls back on errors."""
+    import json
+    from backend.services.news_risk_monitor import score_articles_hybrid_batch
+
+    items = [
+        {"headline": "NBFC stocks down 30% in 3 months; InCred sees 70% upside", "summary": "Analyst note."},
+        {"headline": "SEBI imposes ban over forensic audit fraud", "summary": "Regulatory action."},
+        {"headline": "Quarterly index review circular issued", "summary": "Routine notice."},
+    ]
+
+    def _mock_llm(chunk):
+        """Return deterministic sentiment JSON for non-risk test items while asserting risk items are excluded."""
+        # Risk item id=1 must never be sent to the LLM.
+        assert all(idx != 1 for idx, _, _ in chunk)
+        return json.dumps([
+            {"id": 0, "score": 0.42},
+            {"id": 2, "score": -0.99},  # must clamp to -0.50 floor
+        ])
+
+    out = score_articles_hybrid_batch(items, use_llm=True, llm_invoker=_mock_llm)
+    assert out[0]["scoring_method"] == "gemini_hybrid"
+    assert out[0]["sentiment_score"] == 0.42
+    assert out[0]["sentiment_label"] == "positive"
+    assert out[1]["scoring_method"] == "risk_taxonomy"
+    assert out[1]["sentiment_score"] <= -0.85
+    assert out[2]["scoring_method"] == "gemini_hybrid"
+    assert out[2]["sentiment_score"] == -0.50
+    assert out[2]["sentiment_label"] == "negative"
+
+    # Malformed LLM output / outage falls back smoothly to deterministic Python lexicon.
+    def _broken_llm(_chunk):
+        """Simulate a Gemini quota error to verify automatic fallback to the Python lexicon."""
+        raise RuntimeError("429 quota exceeded")
+
+    fb = score_articles_hybrid_batch(
+        [{"headline": "TCS profit jumps on strong order win", "summary": ""}],
+        use_llm=True,
+        llm_invoker=_broken_llm,
+    )
+    assert fb[0]["scoring_method"] == "python_lexicon_fallback"
+    assert fb[0]["sentiment_label"] == "positive"
+    assert fb[0]["sentiment_score"] > 0.15
+
+
 def test_empirical_historical_backtesting_engine(db_and_client):
     """Empirical Backtest Upgrade: Verifies real PostgreSQL MarketPrice daily return backtest & equity curve."""
     db, _, client = db_and_client

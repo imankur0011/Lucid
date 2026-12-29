@@ -34,14 +34,20 @@ export function StressScenariosView({
   initialQuery,
   existingPortfolioId,
 }: StressScenariosViewProps) {
-  const [crisisReplay, setCrisisReplay] = useState<PortfolioCrisisReplayResponse | null>(null);
+  const currentVersionKey = `${portfolio?.portfolio_id ?? ""}:${portfolio?.portfolio_version_id ?? ""}`;
+  const [crisisState, setCrisisState] = useState<{
+    ownerKey: string;
+    data: PortfolioCrisisReplayResponse | null;
+  }>({ ownerKey: "", data: null });
+  const crisisReplay = crisisState.ownerKey === currentVersionKey ? crisisState.data : null;
 
   useEffect(() => {
     if (!portfolio?.portfolio_id) return;
+    const ownerKey = `${portfolio.portfolio_id}:${portfolio.portfolio_version_id ?? ""}`;
     let active = true;
     fetchPortfolioCrisisReplay(portfolio.portfolio_id)
       .then((res) => {
-        if (active && res) setCrisisReplay(res);
+        if (active && res) setCrisisState({ ownerKey, data: res });
       })
       .catch(() => {});
     return () => {

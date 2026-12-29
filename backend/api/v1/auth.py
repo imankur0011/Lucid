@@ -374,18 +374,21 @@ def request_verification(
     recipient = payload.recipient.strip().lower()
     user = None
 
-    # 1. Prefer authenticated user context if JWT token is provided
+    # 1. Prefer authenticated user context if JWT token is provided (and not revoked)
     if credentials and credentials.credentials:
         try:
-            token_payload = jwt.decode(
-                credentials.credentials,
-                settings.jwt_secret_key,
-                algorithms=["HS256"],
-                options={"verify_exp": True},
-            )
-            sub = token_payload.get("sub") or token_payload.get("user_id")
-            if sub:
-                user = db.query(AppUser).filter(AppUser.user_id == uuid.UUID(str(sub))).first()
+            thash = hash_token(credentials.credentials)
+            is_revoked = db.query(RevokedToken).filter(RevokedToken.token_hash == thash).first() is not None
+            if not is_revoked:
+                token_payload = jwt.decode(
+                    credentials.credentials,
+                    settings.jwt_secret_key,
+                    algorithms=["HS256"],
+                    options={"verify_exp": True},
+                )
+                sub = token_payload.get("sub") or token_payload.get("user_id")
+                if sub:
+                    user = db.query(AppUser).filter(AppUser.user_id == uuid.UUID(str(sub))).first()
         except (jwt.PyJWTError, ValueError, TypeError) as exc:
             logger.debug("Optional bearer token ignored in /request-verification: %s", type(exc).__name__)
 
@@ -407,8 +410,9 @@ def request_verification(
             detail="User not found for the requested recipient",
         )
 
-    # Invalidate older pending codes of this type for this recipient
+    # Invalidate older pending codes of this type scoped to this user & recipient
     db.query(UserVerificationCode).filter(
+        UserVerificationCode.user_id == user.user_id,
         UserVerificationCode.recipient == recipient,
         UserVerificationCode.code_type == payload.code_type,
         UserVerificationCode.is_used == False,
@@ -455,19 +459,22 @@ def verify_code(
     code_val = payload.code.strip()
     now = datetime.now(timezone.utc)
 
-    # Optional authenticated user id
+    # Optional authenticated user id (skip revoked tokens)
     auth_user_id = None
     if credentials and credentials.credentials:
         try:
-            token_payload = jwt.decode(
-                credentials.credentials,
-                settings.jwt_secret_key,
-                algorithms=["HS256"],
-                options={"verify_exp": True},
-            )
-            sub = token_payload.get("sub") or token_payload.get("user_id")
-            if sub:
-                auth_user_id = uuid.UUID(str(sub))
+            thash = hash_token(credentials.credentials)
+            is_revoked = db.query(RevokedToken).filter(RevokedToken.token_hash == thash).first() is not None
+            if not is_revoked:
+                token_payload = jwt.decode(
+                    credentials.credentials,
+                    settings.jwt_secret_key,
+                    algorithms=["HS256"],
+                    options={"verify_exp": True},
+                )
+                sub = token_payload.get("sub") or token_payload.get("user_id")
+                if sub:
+                    auth_user_id = uuid.UUID(str(sub))
         except (jwt.PyJWTError, ValueError, TypeError) as exc:
             logger.debug("Optional bearer token ignored in /verify-code: %s", type(exc).__name__)
 
@@ -498,6 +505,16 @@ def verify_code(
     user = db.query(AppUser).filter(AppUser.user_id == target_user_id).first()
     if user:
         if payload.code_type == "email_verification":
+            existing_owner = (
+                db.query(AppUser)
+                .filter(func.lower(AppUser.email) == recipient, AppUser.user_id != user.user_id)
+                .first()
+            )
+            if existing_owner:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This email address is already registered to another account.",
+                )
             user.email_verified = True
             user.email = recipient
         elif payload.code_type == "mobile_verification":
