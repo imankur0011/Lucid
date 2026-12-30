@@ -500,10 +500,17 @@ export function ProfileAuthModal({
     }
   };
 
+  // Helper date parser avoiding UTC midnight shift on YYYY-MM-DD strings across timezones.
+  const parseIsoDateSafe = (raw: string): Date => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return new Date(raw);
+  };
+
   // Helper date formatter
   const memberCreatedAt = currentUser?.created_at || userProfile?.created_at;
   const formattedMemberSince = memberCreatedAt
-    ? new Date(memberCreatedAt).toLocaleDateString("en-IN", {
+    ? parseIsoDateSafe(memberCreatedAt).toLocaleDateString("en-IN", {
         year: "numeric",
         month: "long",
         day: "numeric",
@@ -530,18 +537,19 @@ export function ProfileAuthModal({
   // Compute accurate horizon label from goal target_date or active portfolio horizon months
   const formatHorizonLabel = (): string => {
     if (primaryGoal?.target_date) {
-      const targetMs = new Date(primaryGoal.target_date).getTime();
-      const baseMs = horizonRefMs ?? (primaryGoal.created_at ? new Date(primaryGoal.created_at).getTime() : null);
+      const targetDateObj = parseIsoDateSafe(primaryGoal.target_date);
+      const targetMs = targetDateObj.getTime();
+      const baseMs = horizonRefMs ?? (primaryGoal.created_at ? parseIsoDateSafe(primaryGoal.created_at).getTime() : null);
       if (!Number.isNaN(targetMs)) {
         if (baseMs && !Number.isNaN(baseMs)) {
           const diffMonths = Math.max(1, Math.round((targetMs - baseMs) / (1000 * 60 * 60 * 24 * 30.4375)));
           if (diffMonths >= 12) {
             const yrs = diffMonths / 12;
-            return `${Number.isInteger(yrs) ? yrs : yrs.toFixed(1)} Years (${new Date(primaryGoal.target_date).getFullYear()})`;
+            return `${Number.isInteger(yrs) ? yrs : yrs.toFixed(1)} Years (${targetDateObj.getFullYear()})`;
           }
           return `${diffMonths} Months`;
         }
-        return `Target ${new Date(primaryGoal.target_date).getFullYear()}`;
+        return `Target ${targetDateObj.getFullYear()}`;
       }
     }
     const portMonths = activePortfolio?.investment_horizon_months;

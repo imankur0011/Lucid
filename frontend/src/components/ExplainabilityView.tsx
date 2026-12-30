@@ -5,7 +5,7 @@
  * for the active generated portfolio version.
  */
 import React, { useState } from "react";
-import { PortfolioVersion } from "../lib/api";
+import { PortfolioVersion, safeExternalHref } from "../lib/api";
 import {
   IconLightbulb,
   IconShield,
@@ -786,7 +786,7 @@ export function ExplainabilityView({
                     <div className="flex items-center gap-2.5 w-full sm:w-auto">
                       {/* Direct External Hyperlink to Official BSE / NSE Filing */}
                       <a
-                        href={h.filing_url || `https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=${encodeURIComponent(h.symbol)}`}
+                        href={safeExternalHref(h.filing_url) || `https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=${encodeURIComponent(h.symbol)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         title={`Open ${h.filing_source_label || "NSE Corporate Disclosures"} in verified exchange portal`}

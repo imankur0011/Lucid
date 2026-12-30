@@ -49,6 +49,9 @@ except ImportError:
 
 # Canonical lookback window (days) shared by the news_analyst agent tool and risk radar endpoints.
 DEFAULT_NEWS_LOOKBACK_DAYS: int = 30
+GOOGLE_NEWS_RSS_SEARCH_URL: str = "https://news.google.com/rss/search"
+DEFAULT_PER_STOCK_NEWS_CAP: int = 8
+DEFAULT_PER_STOCK_CACHE_HOURS: int = 6
 
 LIVE_RSS_FEEDS: List[Tuple[str, str]] = [
     ("Economic Times Markets", "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms"),
@@ -472,6 +475,9 @@ def _match_symbols_in_text(
     seen_secs = set()
 
     for sym, listing in symbol_map.items():
+        # Never link common English words (GLOBAL, WEALTH, STAR, GREEN, etc.) via bare token matching.
+        if sym in _GENERIC_TICKER_WORDS:
+            continue
         if sym in tokens and listing.security_id not in seen_secs:
             matches.append(listing)
             seen_secs.add(listing.security_id)
@@ -690,6 +696,364 @@ def _fetch_and_ingest_live_rss_risks(
     return ingested, feed_statuses, live_headlines_sample
 
 
+_GENERIC_TICKER_WORDS: set[str] = {
+    "GLOBAL", "WEALTH", "VALUE", "INDIA", "INDIAN", "BANK", "POWER", "STEEL", "TECH",
+    "AUTO", "LIFE", "STAR", "PRIME", "FIRST", "NEXT", "FUTURE", "CAPITAL", "FINANCE",
+    "HOLDING", "ENERGY", "INFRA", "MEDIA", "FOCUS", "EXCEL", "UNITED", "NATIONAL",
+    "SUPREME", "ALPHA", "DELTA", "SMART", "SUPER", "ROYAL", "GOLDEN", "METRO", "GREEN",
+    "BLUE", "GOLD", "SILVER", "OIL", "GAS", "SUGAR", "DATA", "TIME", "CITY", "PARK",
+    "CARE", "HEALTH", "TRADE", "CREDIT", "TRUST", "INFO", "SOFT", "NETWORK", "SYSTEM",
+    "GROUP", "BHARAT", "INDUS", "APEX", "SUN", "MAX", "ONE", "NEW", "TOP", "BEST",
+    "FINE", "SAFE", "FAST", "OPEN", "TRUE", "REAL", "PURE", "FREE", "CORE", "EDGE",
+    "LINK", "PORT", "HOME", "FOOD", "MILK", "AGRO", "IDEAS", "EQUITY", "SHARES",
+}
+_FOREIGN_EXCHANGE_TAG_RE = re.compile(r"\b(?:TSX|NYSE|NASDAQ|ASX|LSE|SGX|HKEX|FWB|EPA|OTC|OTCMKTS|CVE)\s*:", re.IGNORECASE)
+_EMPTY_STOCK_NEWS_CACHE: Dict[str, datetime] = {}
+
+
+def normalize_headline_dedup_key(headline: str) -> str:
+    """Normalize a headline across RSS/Google News sources by stripping trailing ' - Publisher' tags."""
+    hl = (headline or "").strip()
+    # Google News RSS frequently appends " - Publication Name" at the end of syndicated headlines.
+    hl = re.sub(r"\s+[-–—|]\s+[A-Za-z0-9 .&'()]{2,40}$", "", hl)
+    return re.sub(r"[^a-z0-9]", "", hl.lower())[:90]
+
+
+def _is_relevant_stock_article(headline: str, summary: str, symbol: str, company_name: Optional[str]) -> bool:
+    """Reject foreign-exchange or generic-word false positives when querying Google News RSS for a stock."""
+    hl = headline or ""
+    hl_low = re.sub(r"\s+", " ", hl.lower())
+    combined_low = re.sub(r"\s+", " ", f"{hl} {summary or ''}".lower())
+    has_india_ctx = bool(re.search(r"\b(nse|bse|sensex|nifty|india|indian|rs\.?|₹|crore|lakh|sebi)\b", combined_low))
+    if _FOREIGN_EXCHANGE_TAG_RE.search(hl) and not has_india_ctx:
+        return False
+
+    sym_u = (symbol or "").strip().upper()
+    name_clean = _normalize_company_phrase(company_name or "")
+    # Require generic-ticker companies (GLOBAL, WEALTH, etc.) to match in the HEADLINE itself so
+    # incidental phrases inside philanthropic/macro summaries never attach wrong companies.
+    search_low = hl_low if sym_u in _GENERIC_TICKER_WORDS else combined_low
+    if name_clean and len(name_clean) >= 6:
+        if sym_u in _GENERIC_TICKER_WORDS:
+            # Generic English company names (e.g., "Global Education") must also carry an Indian market/corporate clue
+            # and must not match a different prefixed entity like "Virtual Global Education".
+            has_corp_ctx = has_india_ctx or bool(re.search(r"\b(ltd|limited|q[1-4]|fy\d{2}|profit|revenue|results|market cap|trading window|stake|dividend|order)\b", hl_low))
+            if not has_corp_ctx:
+                return False
+            if re.search(rf"\bvirtual\s+{re.escape(name_clean)}\b", hl_low):
+                return False
+        if name_clean in search_low:
+            return True
+        name_words = [w for w in name_clean.split() if len(w) >= 3]
+        if len(name_words) >= 2 and " ".join(name_words[:2]) in search_low:
+            return True
+    # Allow exact ticker match only when the ticker is NOT a common English word like GLOBAL or WEALTH.
+    if sym_u and len(sym_u) >= 3 and sym_u not in _GENERIC_TICKER_WORDS:
+        if re.search(rf"\b{re.escape(sym_u)}\b", f"{hl} {summary or ''}".upper()):
+            return True
+    return False
+
+
+def _build_stock_google_news_query(symbol: str, company_name: Optional[str], lookback_days: int) -> str:
+    """Build a targeted India-focused Google News RSS search query for one equity symbol."""
+    sym_clean = (symbol or "").strip().upper()
+    name_clean = _normalize_company_phrase(company_name or "")
+    # Avoid bare generic English tickers (GLOBAL, WEALTH, STAR, etc.) that return unrelated global news.
+    if name_clean and len(name_clean) >= 4 and name_clean.upper() != sym_clean:
+        pretty_name = " ".join(w.capitalize() for w in name_clean.split()[:4])
+        if sym_clean in _GENERIC_TICKER_WORDS or len(sym_clean) < 3:
+            entity_expr = f'"{pretty_name}"'
+        else:
+            entity_expr = f'("{pretty_name}" OR "{sym_clean}")'
+    else:
+        entity_expr = f'"{sym_clean}"'
+    return f"{entity_expr} (NSE OR BSE OR stock OR share OR results OR earnings) when:{max(1, int(lookback_days))}d"
+
+
+def fetch_and_ingest_stock_news_google_rss(
+    db: Session,
+    symbols: List[str],
+    *,
+    lookback_days: int = DEFAULT_NEWS_LOOKBACK_DAYS,
+    max_per_stock: int = DEFAULT_PER_STOCK_NEWS_CAP,
+    max_symbols: int = 20,
+    cache_ttl_hours: int = DEFAULT_PER_STOCK_CACHE_HOURS,
+    timeout_sec: float = 4.0,
+) -> Dict[str, Any]:
+    """
+    Fetch targeted per-stock Indian financial news via Google News RSS for up to `max_symbols` stocks.
+    Applies a PostgreSQL TTL cache per stock, enforces the shared lookback window and per-stock cap,
+    deduplicates against existing RSS rows, links NewsArticleSecurity directly, and scores new
+    headlines through `score_articles_hybrid_batch`.
+    """
+    clean_syms: List[str] = []
+    seen_syms: set[str] = set()
+    for raw in (symbols or []):
+        sym = (raw or "").strip().upper()
+        if sym and sym not in seen_syms:
+            seen_syms.add(sym)
+            clean_syms.append(sym)
+        if len(clean_syms) >= max(1, int(max_symbols)):
+            break
+
+    if not clean_syms:
+        return {"status": "skipped_no_symbols", "symbols_queried": 0, "symbols_cached": 0, "ingested": 0, "errors": 0}
+
+    try:
+        import feedparser
+        import requests
+        from urllib.parse import urlencode
+    except ImportError:
+        return {"status": "error", "error": "feedparser/requests unavailable", "symbols_queried": 0, "symbols_cached": 0, "ingested": 0, "errors": 1}
+
+    from sqlalchemy import or_
+    from sqlalchemy.orm import joinedload
+
+    data_source = db.query(DataSource).filter(DataSource.source_code == "google_news_rss").first()
+    if not data_source:
+        data_source = DataSource(
+            data_source_id=uuid.uuid4(),
+            source_code="google_news_rss",
+            display_name="Google News RSS (Per-Stock India Search)",
+            source_type="news",
+            base_url=GOOGLE_NEWS_RSS_SEARCH_URL,
+            is_active=True,
+        )
+        db.add(data_source)
+        db.commit()
+
+    listings = (
+        db.query(InstrumentListing)
+        .options(joinedload(InstrumentListing.security), joinedload(InstrumentListing.exchange))
+        .filter(InstrumentListing.symbol.in_(clean_syms), InstrumentListing.trading_status == "active")
+        .all()
+    )
+    listing_by_sym: Dict[str, InstrumentListing] = {}
+    for lst in listings:
+        su = (lst.symbol or "").upper()
+        # Prefer NSE primary listing when a symbol is dual-listed.
+        if su not in listing_by_sym or (getattr(lst, "exchange", None) and getattr(lst.exchange, "exchange_code", "").upper() == "NSE"):
+            listing_by_sym[su] = lst
+
+    now_utc = datetime.now(timezone.utc)
+    recency_cutoff = now_utc - timedelta(days=max(1, int(lookback_days)))
+    cache_cutoff = now_utc - timedelta(hours=max(0, int(cache_ttl_hours)))
+
+    # Preload cross-source normalized headline keys inside the lookback window to stop
+    # "Headline - Publisher" Google News entries duplicating existing Indian RSS rows.
+    recent_existing = (
+        db.query(MarketNewsArticle.news_article_id, MarketNewsArticle.headline)
+        .filter(MarketNewsArticle.published_at >= recency_cutoff)
+        .all()
+    )
+    existing_by_dedup_key: Dict[str, uuid.UUID] = {}
+    for e_id, e_hl in recent_existing:
+        ek = normalize_headline_dedup_key(e_hl or "")
+        if ek and ek not in existing_by_dedup_key:
+            existing_by_dedup_key[ek] = e_id
+
+    pending_new_items: List[Dict[str, Any]] = []
+    seen_pending_ids: set[str] = set()
+    seen_pending_dedup_keys: set[str] = set()
+    symbols_queried = 0
+    symbols_cached = 0
+    errors = 0
+    per_stock_fetched: Dict[str, int] = {}
+
+    for sym in clean_syms:
+        lst = listing_by_sym.get(sym)
+        if not lst:
+            continue
+
+        if cache_ttl_hours > 0:
+            recent_empty_at = _EMPTY_STOCK_NEWS_CACHE.get(sym)
+            if recent_empty_at and recent_empty_at >= cache_cutoff:
+                symbols_cached += 1
+                continue
+            recent_link = (
+                db.query(MarketNewsArticle.news_article_id)
+                .join(NewsArticleSecurity, NewsArticleSecurity.news_article_id == MarketNewsArticle.news_article_id)
+                .filter(
+                    NewsArticleSecurity.security_id == lst.security_id,
+                    MarketNewsArticle.data_source_id == data_source.data_source_id,
+                    MarketNewsArticle.retrieved_at >= cache_cutoff,
+                )
+                .first()
+            )
+            if recent_link is not None:
+                symbols_cached += 1
+                continue
+
+        sec_name = lst.security.security_name if getattr(lst, "security", None) else sym
+        query_str = _build_stock_google_news_query(sym, sec_name, lookback_days)
+        qs = urlencode({"q": query_str, "hl": "en-IN", "gl": "IN", "ceid": "IN:en"})
+        url = f"{GOOGLE_NEWS_RSS_SEARCH_URL}?{qs}"
+        symbols_queried += 1
+
+        try:
+            resp = requests.get(
+                url,
+                timeout=timeout_sec,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; LucidFiduciaryMonitor/1.0)"},
+            )
+            if resp.status_code != 200 or not resp.text:
+                errors += 1
+                continue
+            parsed = feedparser.parse(resp.text)
+            entries = parsed.entries or []
+            # Sort newest first and cap per stock so one noisy company never dominates ingestion.
+            dated_entries = sorted(
+                ((_parse_entry_published_at(e), e) for e in entries),
+                key=lambda pair: pair[0],
+                reverse=True,
+            )
+            kept = 0
+            for pub_dt, entry in dated_entries:
+                if pub_dt < recency_cutoff:
+                    continue
+                headline = (getattr(entry, "title", "") or "").strip()
+                if not headline:
+                    continue
+                summary = re.sub(r"<[^>]+>", " ", (getattr(entry, "summary", "") or "")).strip()
+                # Reject unrelated global/foreign-exchange articles for generic tickers like GLOBAL or WEALTH.
+                if not _is_relevant_stock_article(headline, summary, sym, sec_name):
+                    continue
+                link = (getattr(entry, "link", "") or "").strip() or None
+                dedup_key = normalize_headline_dedup_key(headline)
+                prov_id = hashlib.sha256(f"google_news_rss:{headline.lower()}".encode("utf-8")).hexdigest()[:64]
+                if prov_id in seen_pending_ids or (dedup_key and dedup_key in seen_pending_dedup_keys):
+                    continue
+
+                dup_clauses = [MarketNewsArticle.provider_article_id == prov_id]
+                if link:
+                    dup_clauses.append(MarketNewsArticle.article_url == link)
+                exists = db.query(MarketNewsArticle).filter(or_(*dup_clauses)).first()
+                if not exists and dedup_key and dedup_key in existing_by_dedup_key:
+                    exists = (
+                        db.query(MarketNewsArticle)
+                        .filter(MarketNewsArticle.news_article_id == existing_by_dedup_key[dedup_key])
+                        .first()
+                    )
+                if exists:
+                    # Ensure this security is linked when an existing broad RSS article already holds the story.
+                    has_link = (
+                        db.query(NewsArticleSecurity)
+                        .filter(
+                            NewsArticleSecurity.news_article_id == exists.news_article_id,
+                            NewsArticleSecurity.security_id == lst.security_id,
+                        )
+                        .first()
+                    )
+                    if not has_link:
+                        try:
+                            with db.begin_nested():
+                                db.add(
+                                    NewsArticleSecurity(
+                                        news_article_id=exists.news_article_id,
+                                        security_id=lst.security_id,
+                                        relevance_score=0.95,
+                                        link_method="entity_match",
+                                    )
+                                )
+                        except Exception:
+                            pass
+                    kept += 1
+                    if kept >= max_per_stock:
+                        break
+                    continue
+
+                seen_pending_ids.add(prov_id)
+                if dedup_key:
+                    seen_pending_dedup_keys.add(dedup_key)
+                pending_new_items.append({
+                    "symbol": sym,
+                    "security_id": lst.security_id,
+                    "headline": headline,
+                    "summary": summary,
+                    "link": link,
+                    "pub_dt": pub_dt,
+                    "prov_id": prov_id,
+                })
+                kept += 1
+                if kept >= max_per_stock:
+                    break
+            per_stock_fetched[sym] = kept
+            if kept == 0 and cache_ttl_hours > 0:
+                _EMPTY_STOCK_NEWS_CACHE[sym] = now_utc
+            else:
+                _EMPTY_STOCK_NEWS_CACHE.pop(sym, None)
+        except Exception as exc:
+            logger.debug("Google News RSS fetch failed for %s: %s", sym, exc)
+            errors += 1
+            continue
+
+    ingested = 0
+    flagged = 0
+    if pending_new_items:
+        scored_items = score_articles_hybrid_batch(
+            [{"headline": it["headline"], "summary": it["summary"]} for it in pending_new_items],
+            batch_size=25,
+        )
+        for it, sc in zip(pending_new_items, scored_items):
+            risk_info = sc["risk_info"]
+            if risk_info:
+                flagged += 1
+            notes_label = "Google News RSS (Monitor)" if risk_info else "Google News RSS (Stock Feed)"
+            try:
+                with db.begin_nested():
+                    article = MarketNewsArticle(
+                        news_article_id=uuid.uuid4(),
+                        data_source_id=data_source.data_source_id,
+                        provider_article_id=it["prov_id"],
+                        article_url=it["link"],
+                        headline=it["headline"][:500],
+                        summary=it["summary"][:1200] if it["summary"] else it["headline"],
+                        language_code="en",
+                        published_at=it["pub_dt"],
+                        retrieved_at=now_utc,
+                        sentiment_score=sc["sentiment_score"],
+                        sentiment_label=sc["sentiment_label"],
+                        licensing_notes=f"{notes_label} ({it['symbol']}) [{sc['scoring_method']}]",
+                    )
+                    db.add(article)
+                    db.flush()
+                    db.add(
+                        NewsArticleSecurity(
+                            news_article_id=article.news_article_id,
+                            security_id=it["security_id"],
+                            relevance_score=0.95,
+                            link_method="entity_match",
+                        )
+                    )
+                ingested += 1
+            except Exception as exc:
+                logger.warning("Skipping duplicate/invalid Google News row for %s: %s", it["symbol"], exc)
+                continue
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        return {
+            "status": "error",
+            "symbols_queried": symbols_queried,
+            "symbols_cached": symbols_cached,
+            "ingested": 0,
+            "flagged": 0,
+            "errors": errors + 1,
+        }
+
+    return {
+        "status": "synced",
+        "symbols_queried": symbols_queried,
+        "symbols_cached": symbols_cached,
+        "ingested": ingested,
+        "flagged": flagged,
+        "errors": errors,
+        "per_stock_fetched": per_stock_fetched,
+    }
+
+
 def scan_corporate_news_risks(
     db: Session,
     symbols: Optional[List[str]] = None,
@@ -712,7 +1076,7 @@ def scan_corporate_news_risks(
         db.query(MarketNewsArticle)
         .filter(MarketNewsArticle.published_at >= cutoff)
         .order_by(MarketNewsArticle.published_at.desc())
-        .limit(120)
+        .limit(500)
         .all()
     )
     if not articles:
@@ -731,7 +1095,9 @@ def scan_corporate_news_risks(
     for art in articles:
         # Live RSS rows carry rule-derived scores, so re-evaluate headline/summary directly
         # to keep general-news sentiment separated from corporate risk alerts and avoid false positives.
-        is_live_rss_row = bool((art.licensing_notes or "").startswith("Live RSS "))
+        is_live_rss_row = bool(
+            (art.licensing_notes or "").startswith(("Live RSS ", "Google News RSS ("))
+        )
         score_input = None if is_live_rss_row else art.sentiment_score
         risk = classify_article_risk(art.headline or "", art.summary or "", score_input)
         if not risk:

@@ -528,6 +528,8 @@ def simulate_backtest(
         Callable[[date, Dict[str, float]], Tuple[Dict[str, float], float, Dict[str, Any]]]
     ] = None,
     universe_index_code: Optional[str] = None,
+    risk_category: Optional[str] = None,
+    regime_tilt_enabled: bool = True,
 ) -> Dict[str, Any]:
     """
     Deterministic historical equity backtesting engine supporting both:
@@ -1616,9 +1618,15 @@ def simulate_backtest(
         "total_sell_value_inr": _round2(sum(float(e.get("total_sell_value_inr", 0.0)) for e in rebalance_history_snapshots)),
         "total_rebalance_costs_inr": _round2(sum(float(e.get("total_cost_inr", 0.0)) for e in rebalance_history_snapshots)),
         "note": (
-            "Mode A evaluates a fixed historical equity basket: Day 0 establishes the starting positions, "
-            "and each scheduled rebalance records positions newly entered from 0 shares, bought/increased, "
-            "trimmed/sold, exited, or held unchanged."
+            f"Mode B dynamically re-selects and re-weights {universe_index_code or 'NIFTY_50'} constituents at every "
+            "scheduled rebalance strictly using NSE XBRL filings, trailing prices, and India VIX/Nifty regime known <= signal_date "
+            "(T+1 execution; exits rotated-out or delisted stocks)."
+            if is_mode_b
+            else (
+                "Mode A evaluates a fixed historical equity basket: Day 0 establishes the starting positions, "
+                "and each scheduled rebalance records positions newly entered from 0 shares, bought/increased, "
+                "trimmed/sold, exited, or held unchanged."
+            )
         ),
     }
 
@@ -1732,7 +1740,9 @@ def simulate_backtest(
             f"MODE B — POINT-IN-TIME ZERO-LOOK-AHEAD STRATEGY SIMULATION: Rebalances across "
             f"{effective_start.isoformat()}..{effective_end.isoformat()} evaluated constituents active on each signal date "
             f"({universe_index_code or 'NIFTY_50'}), quarterly NSE XBRL fundamentals with filing timestamps strictly "
-            "<= signal_date 15:30 IST, trailing price volatility strictly <= signal_date, and point-in-time India VIX / Nifty 50 regime states."
+            "<= signal_date 15:30 IST, trailing price volatility strictly <= signal_date, and point-in-time India VIX / Nifty 50 regime states. "
+            "Historical news sentiment and Gemini LLM agents are intentionally excluded (free RSS lacks multi-year history and LLMs retain post-training memorization bias); "
+            f"a constant {rf:.1f}% risk-free rate is applied across the window."
         )
     else:
         primary_disclosure = (
@@ -1778,13 +1788,59 @@ def simulate_backtest(
         "calendar_reconciliation": calendar_reconciliation,
         "warnings": list(dict.fromkeys(warnings)),
         "has_warnings": len(warnings) > 0,
+        "replay_metadata": {
+            "replay_type": "CONTROLLED_RESEARCH_REPLAY" if is_mode_b else "RETROSPECTIVE_BASKET_SIMULATION",
+            "replay_type_note": (
+                "Frozen current deterministic recommendation/optimizer code applied to historical PIT data. "
+                "Not a historical production replay (prior release/LLM prompt/model archives are unavailable)."
+                if is_mode_b
+                else "Today's or user-supplied stock basket simulated backwards over historical prices."
+            ),
+            "application_version": ENGINE_VERSION,
+            "methodology_version": METHODOLOGY_VERSION,
+            "optimizer_version": "SLSQP_SCIPY_V1",
+            "cost_model_version": COST_MODEL_VERSION,
+            "llm_mode": "EXCLUDED_DETERMINISTIC_PIT" if is_mode_b else "NOT_APPLICABLE_FIXED_BASKET",
+            "prompt_hash": None,
+            "news_archive_mode": "EXCLUDED_NO_MULTIYEAR_ARCHIVE" if is_mode_b else "NOT_USED",
+            "investor_profile_used": {
+                "profile_mode": "FIXED_PROFILE",
+                "risk_category": risk_category or "moderate",
+                "universe_index_code": universe_index_code if is_mode_b else "USER_BASKET",
+                "regime_tilt_enabled": bool(regime_tilt_enabled) if is_mode_b else False,
+                "initial_capital_inr": _round2(initial_capital),
+                "cash_reserve_pct": _round2(effective_cash_pct),
+                "rebalance_frequency": rebalance_frequency,
+                "dividend_handling": dividend_handling,
+            },
+            "execution_timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        },
         "provenance": data_provenance or {
             "provider": "Synthetic / Caller Supplied",
             "provider_tier": "TEST_OR_CUSTOM",
             "is_realtime_licensed": False,
             "commercial_redistribution_permitted": False,
         },
-        "benchmark_sources": benchmark_metadata or {},
+        "benchmark_sources": {
+            **(benchmark_metadata or {}),
+            **(
+                {
+                    style_code: {
+                        "label": style_meta.get("label") or style_code,
+                        "index_code": style_code,
+                        "index_type": style_meta.get("index_type"),
+                        "is_price_only": bool(style_meta.get("is_price_only")),
+                        "source_name": (
+                            "NSE Indices Limited (niftyindices.com) — Total Returns Index"
+                            if not style_meta.get("is_price_only")
+                            else f"Yahoo Finance Price Index ({style_code}, excludes dividends)"
+                        ),
+                    }
+                }
+                if (style_code and style_base > 0)
+                else {}
+            ),
+        },
         "assumptions": {
             "timezone": "Asia/Kolkata",
             "whole_shares_enforced": True,
@@ -1811,6 +1867,8 @@ def simulate_backtest(
         "limitations": (
             [
                 "Mode B enforces point-in-time NSE XBRL filings (`reported_at <= signal_date 15:30 IST`), historical Nifty 50 reconstitution dates, and strict historical regime states; non-Nifty50 indices remain snapshot-constrained where multi-year reconstitution CSVs are not publicly published.",
+                "Historical news sentiment and Gemini LLM agents are excluded from Mode B (no free multi-year Indian RSS archive, and LLM pretraining introduces future-outcome memorization bias).",
+                f"Risk-adjusted ratios (Sharpe, Sortino, Jensen Alpha) apply a flat {rf:.1f}% risk-free benchmark rather than historical daily 10Y G-Sec yield series.",
                 "Historical OHLCV from public research feeds is delayed/EOD and non-commercial unless upgraded to a licensed vendor feed.",
                 "Indian capital gains income tax (STCG/LTCG) is excluded from transaction costs.",
             ]
@@ -2123,6 +2181,8 @@ def run_persisted_backtest_job(
             regime_series=regime_series_map,
             target_weight_resolver=weight_resolver_fn,
             universe_index_code=pit_universe_code if backtest_mode == "MODE_B_POINT_IN_TIME" else None,
+            risk_category=str(payload.get("risk_category", "moderate")),
+            regime_tilt_enabled=regime_tilt_enabled,
         )
 
         # Merge benchmark + history + Mode B warnings cleanly

@@ -49,7 +49,7 @@ export function BacktestingWorkspace({
     preloadPortfolio ? "configure" : "overview",
   );
   const [runs, setRuns] = useState<BacktestRunSummary[]>([]);
-  const [loadingList, setLoadingList] = useState(false);
+  const [loadingList, setLoadingList] = useState(true);
   const [loadingResults, setLoadingResults] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -69,6 +69,7 @@ export function BacktestingWorkspace({
 
   const [duplicateConfig, setDuplicateConfig] = useState<Record<string, unknown> | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const openResultsReqIdRef = React.useRef(0);
   const [activePreload, setActivePreload] = useState<{ portfolioId: string; versionId?: string } | null>(
     preloadPortfolio || null,
   );
@@ -101,7 +102,12 @@ export function BacktestingWorkspace({
       .then((res) => {
         if (active) setRuns(res.backtests || []);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (active) setErrorMsg(err instanceof Error ? err.message : "Unable to load saved backtests");
+      })
+      .finally(() => {
+        if (active) setLoadingList(false);
+      });
     return () => {
       active = false;
     };
@@ -109,6 +115,7 @@ export function BacktestingWorkspace({
 
   /** Fetches results, equity curve, trades, and contributions for a run in parallel and opens results view. */
   const handleOpenResults = async (backtestId: string) => {
+    const reqId = ++openResultsReqIdRef.current;
     setLoadingResults(true);
     setErrorMsg(null);
     try {
@@ -118,6 +125,7 @@ export function BacktestingWorkspace({
         fetchBacktestTrades(backtestId),
         fetchBacktestContributions(backtestId),
       ]);
+      if (reqId !== openResultsReqIdRef.current) return;
       setActiveResults(res);
       setActivePoints(curve.points || []);
       setActiveTrades(tr.trades || []);
@@ -125,9 +133,10 @@ export function BacktestingWorkspace({
       setActiveSectorContribs(ct.sector_contributions || []);
       setSubView("results");
     } catch (err: unknown) {
+      if (reqId !== openResultsReqIdRef.current) return;
       setErrorMsg(err instanceof Error ? err.message : "Failed to load backtest details");
     } finally {
-      setLoadingResults(false);
+      if (reqId === openResultsReqIdRef.current) setLoadingResults(false);
     }
   };
 
@@ -143,6 +152,13 @@ export function BacktestingWorkspace({
           : `${String(st.title || "Backtest")} (Copy)`,
         backtest_mode: st.backtest_mode,
         source_type: st.source_type,
+        portfolio_id: st.portfolio_id,
+        portfolio_version_id: st.portfolio_version_id,
+        pit_universe_code: st.pit_universe_code,
+        style_benchmark_code: st.style_benchmark_code,
+        regime_tilt_enabled: st.regime_tilt_enabled,
+        risk_category: st.risk_category,
+        mode_b_max_holdings: st.mode_b_max_holdings,
         holdings: st.input_composition || [],
         initial_capital: st.initial_capital || 100000,
         cash_reserve_pct: st.cash_reserve_pct,
@@ -273,6 +289,7 @@ export function BacktestingWorkspace({
       {/* Page 3: Complete Results Dashboard */}
       {subView === "results" && activeResults && (
         <BacktestResultsDashboard
+          key={activeResults.backtest_id}
           results={activeResults}
           equityPoints={activePoints}
           trades={activeTrades}
@@ -424,13 +441,22 @@ export function BacktestingWorkspace({
                               Duplicate
                             </button>
                             {deleteConfirmId === r.backtest_id ? (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteBacktest(r.backtest_id)}
-                                className="px-2 py-1 rounded-lg bg-[#B91C1C] text-white text-[11px] font-bold cursor-pointer"
-                              >
-                                Confirm Delete
-                              </button>
+                              <span className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteBacktest(r.backtest_id)}
+                                  className="px-2 py-1 rounded-lg bg-[#B91C1C] text-white text-[11px] font-bold cursor-pointer"
+                                >
+                                  Confirm Delete
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteConfirmId(null)}
+                                  className="px-2 py-1 rounded-lg bg-[#F7F6F1] border border-[#E3E0D6] text-[#4A5568] text-[11px] font-semibold cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </span>
                             ) : (
                               <button
                                 type="button"

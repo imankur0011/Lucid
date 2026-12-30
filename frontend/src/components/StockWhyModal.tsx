@@ -8,6 +8,7 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   fetchStockWhyExplanation,
   sendStockWhyChat,
+  safeExternalHref,
   StockWhyExplanationResponse,
 } from "../lib/api";
 import {
@@ -62,10 +63,15 @@ export function StockWhyModal({
   const [chatInput, setChatInput] = useState<string>("");
   const [isSendingChat, setIsSendingChat] = useState<boolean>(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const activeStockKeyRef = useRef<string>("");
 
   const requestKey = isOpen && symbol && portfolioId && versionId ? `${portfolioId}:${versionId}:${symbol}` : "";
   const error = loadError && loadError.key === requestKey ? loadError.message : null;
   const loading = Boolean(requestKey) && loadedKey !== requestKey && !error;
+
+  useEffect(() => {
+    activeStockKeyRef.current = `${portfolioId}:${versionId}:${symbol}`;
+  }, [portfolioId, versionId, symbol]);
 
   useEffect(() => {
     if (!requestKey || !symbol) return;
@@ -113,6 +119,7 @@ export function StockWhyModal({
     const textToSend = promptText || chatInput;
     if (!textToSend.trim() || !symbol || !portfolioId || !versionId || isSendingChat) return;
 
+    const reqKey = activeStockKeyRef.current;
     const newMessages: ChatMessage[] = [...chatMessages, { role: "user", content: textToSend }];
     setChatMessages(newMessages);
     setChatInput("");
@@ -121,8 +128,10 @@ export function StockWhyModal({
     try {
       const historyPayload = newMessages.map((m) => ({ role: m.role, content: m.content }));
       const res = await sendStockWhyChat(portfolioId, versionId, symbol, textToSend, historyPayload);
+      if (activeStockKeyRef.current !== reqKey) return;
       setChatMessages((prev) => [...prev, { role: "assistant", content: res.reply }]);
     } catch (err: unknown) {
+      if (activeStockKeyRef.current !== reqKey) return;
       const msg = err instanceof Error ? err.message : "Network error";
       setChatMessages((prev) => [
         ...prev,
@@ -132,7 +141,7 @@ export function StockWhyModal({
         },
       ]);
     } finally {
-      setIsSendingChat(false);
+      if (activeStockKeyRef.current === reqKey) setIsSendingChat(false);
     }
   };
 
@@ -523,9 +532,9 @@ export function StockWhyModal({
                         <div className="text-[11px] font-bold text-[#526277] uppercase tracking-wider">
                           Verified Exchange Filings (BSE / NSE):
                         </div>
-                        {data.section_5_macro_and_news.primary_filing_url && (
+                        {safeExternalHref(data.section_5_macro_and_news.primary_filing_url) && (
                           <a
-                            href={data.section_5_macro_and_news.primary_filing_url}
+                            href={safeExternalHref(data.section_5_macro_and_news.primary_filing_url)!}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-xs text-[#285C4D] hover:text-[#1E463A] font-bold flex items-center gap-1 hover:underline"
@@ -544,9 +553,9 @@ export function StockWhyModal({
                               <span className="text-[10px] font-mono text-[#526277] bg-white px-2 py-0.5 rounded border border-[#E3E0D6]">
                                 {filing.date}
                               </span>
-                              {filing.portal_url && (
+                              {safeExternalHref(filing.portal_url) && (
                                 <a
-                                  href={filing.portal_url}
+                                  href={safeExternalHref(filing.portal_url)!}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-[11px] font-bold text-[#285C4D] hover:underline flex items-center gap-1"

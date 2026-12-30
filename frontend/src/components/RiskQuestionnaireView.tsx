@@ -31,6 +31,7 @@ export function RiskQuestionnaireView({
   onSubmit,
 }: RiskQuestionnaireViewProps) {
   const requiredQuestions = questions.filter((q) => q.is_required !== false);
+  const requiredAnsweredCount = requiredQuestions.filter((q) => Boolean(selectedAnswers[q.question_id])).length;
   const answeredCount = questions.filter((q) => Boolean(selectedAnswers[q.question_id])).length;
   const totalCount = questions.length;
   const progressPct = totalCount > 0 ? (answeredCount / totalCount) * 100 : 0;
@@ -55,7 +56,11 @@ export function RiskQuestionnaireView({
         </h2>
         <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
           Evaluates your investment horizon, financial loss capacity, and psychological risk tolerance to compute a deterministic risk envelope: Very Conservative, Conservative, Moderate, Growth, or Aggressive.{" "}
-          <strong className="text-[#0C192C]">All {totalCount} questions are mandatory.</strong>
+          <strong className="text-[#0C192C]">
+            {requiredQuestions.length === totalCount
+              ? `All ${totalCount} questions are mandatory.`
+              : `${requiredQuestions.length} of ${totalCount} questions are mandatory.`}
+          </strong>
         </p>
 
         {/* Progress Bar */}
@@ -200,7 +205,7 @@ export function RiskQuestionnaireView({
 
           {!isComplete && (
             <p className="text-center text-xs text-[#B45309] font-medium">
-              Please answer all {totalCount} questions before submitting ({totalCount - answeredCount} remaining).
+              Please answer all {requiredQuestions.length} required questions before submitting ({Math.max(0, requiredQuestions.length - requiredAnsweredCount)} remaining).
             </p>
           )}
         </div>

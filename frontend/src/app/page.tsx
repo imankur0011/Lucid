@@ -232,6 +232,12 @@ export default function Home() {
     setScenarioResult(null);
     setBenchmarkData(null);
     setBacktestPreloadTarget(null);
+    setExplainabilityInitialSymbol(null);
+    setAssistantInitialQuery(null);
+    setErrorMessage(null);
+    setIsAuthModalOpen(false);
+    setIsCompareModalOpen(false);
+    setIsStockWhyModalOpen(false);
     setAppView("landing");
   };
 
@@ -706,6 +712,7 @@ export default function Home() {
 
       {/* Profile & Security Modal */}
       <ProfileAuthModal
+        key={jwtToken || "anon"}
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         profile={profile}

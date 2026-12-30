@@ -105,6 +105,8 @@ export function NLPOnboardingSection({
   const [isExtracting, setIsExtracting] = useState<boolean>(false);
   const [isSubmittingClarification, setIsSubmittingClarification] =
     useState<boolean>(false);
+  const [isSubmittingAction, setIsSubmittingAction] = useState<boolean>(false);
+  const isSubmittingActionRef = useRef<boolean>(false);
   const [nlpError, setNlpError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [extractedResult, setExtractedResult] =
@@ -139,6 +141,7 @@ export function NLPOnboardingSection({
     }
     activeRequestIdRef.current = null;
     setIsExtracting(false);
+    setIsSubmittingClarification(false);
     setNlpError(null);
     setStatusNotice(null);
 
@@ -171,6 +174,8 @@ export function NLPOnboardingSection({
     setNlpInput(sampleText);
     setExtractedResult(null);
     setIsStale(false);
+    setIsExtracting(false);
+    setIsSubmittingClarification(false);
     setNlpError(null);
     setStatusNotice(null);
     setFollowupInput("");
@@ -192,6 +197,7 @@ export function NLPOnboardingSection({
     setNlpError(null);
     setStatusNotice(null);
     setIsExtracting(false);
+    setIsSubmittingClarification(false);
     lastAnalyzedTextRef.current = "";
   };
 
@@ -313,19 +319,30 @@ export function NLPOnboardingSection({
       setManualCapInput("");
       setStatusNotice("Profile draft updated with your clarification.");
     } catch (err: unknown) {
+      if (
+        activeRequestIdRef.current !== reqId ||
+        inputRevisionRef.current !== reqRevision
+      ) {
+        return;
+      }
       setNlpError(
         err instanceof Error
           ? err.message
           : "Failed to apply clarification update.",
       );
     } finally {
-      setIsSubmittingClarification(false);
+      if (
+        activeRequestIdRef.current === reqId &&
+        inputRevisionRef.current === reqRevision
+      ) {
+        setIsSubmittingClarification(false);
+      }
     }
   };
 
   /** Saves an incomplete extracted profile draft server-side without fabricating missing fields. */
   const handleSaveIncompleteDraft = async () => {
-    if (!extractedResult || isStale) return;
+    if (!extractedResult || isStale || isSubmittingActionRef.current) return;
     if (!getAuthToken()) {
       onRequireAuth?.();
       return;
@@ -334,6 +351,8 @@ export function NLPOnboardingSection({
       setStatusNotice("Draft preserved locally for completion.");
       return;
     }
+    isSubmittingActionRef.current = true;
+    setIsSubmittingAction(true);
     try {
       const saved = await saveProfileDraft(extractedResult.draft_id);
       setExtractedResult(saved);
@@ -344,12 +363,15 @@ export function NLPOnboardingSection({
       setNlpError(
         err instanceof Error ? err.message : "Unable to save profile draft.",
       );
+    } finally {
+      isSubmittingActionRef.current = false;
+      setIsSubmittingAction(false);
     }
   };
 
   /** Confirms the current extracted profile draft and saves it to the user's versioned account profile. */
   const handleConfirmProfileOnly = async () => {
-    if (!extractedResult || isStale) return;
+    if (!extractedResult || isStale || isSubmittingActionRef.current) return;
     if (!getAuthToken()) {
       onRequireAuth?.();
       return;
@@ -358,6 +380,8 @@ export function NLPOnboardingSection({
       setStatusNotice("Please analyze requirements before confirming.");
       return;
     }
+    isSubmittingActionRef.current = true;
+    setIsSubmittingAction(true);
     try {
       const confirmed = await confirmProfileDraft(extractedResult.draft_id, {
         input_revision: extractedResult.input_revision || inputRevisionRef.current,
@@ -376,6 +400,9 @@ export function NLPOnboardingSection({
           ? err.message
           : "Unable to confirm investor profile draft.",
       );
+    } finally {
+      isSubmittingActionRef.current = false;
+      setIsSubmittingAction(false);
     }
   };
 
@@ -384,7 +411,8 @@ export function NLPOnboardingSection({
     if (
       !extractedResult ||
       isStale ||
-      !extractedResult.eligible_for_portfolio_generation
+      !extractedResult.eligible_for_portfolio_generation ||
+      isSubmittingActionRef.current
     ) {
       return;
     }
@@ -393,6 +421,8 @@ export function NLPOnboardingSection({
       return;
     }
     if (extractedResult.draft_id) {
+      isSubmittingActionRef.current = true;
+      setIsSubmittingAction(true);
       try {
         const confirmed = await confirmProfileDraft(extractedResult.draft_id, {
           input_revision:
@@ -412,6 +442,9 @@ export function NLPOnboardingSection({
             : "Unable to confirm profile draft before generation.",
         );
         return;
+      } finally {
+        isSubmittingActionRef.current = false;
+        setIsSubmittingAction(false);
       }
     }
     onConfirmAndGenerate(extractedResult);
@@ -1543,7 +1576,7 @@ export function NLPOnboardingSection({
               {!isEligible && (
                 <button
                   type="button"
-                  disabled={isStale}
+                  disabled={isStale || isSubmittingAction}
                   onClick={handleSaveIncompleteDraft}
                   className="px-4 py-2.5 rounded-xl border border-[#142A3B] bg-white hover:bg-[#F7F6F1] text-[#142A3B] text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
                 >
@@ -1553,7 +1586,7 @@ export function NLPOnboardingSection({
 
               <button
                 type="button"
-                disabled={isStale}
+                disabled={isStale || isSubmittingAction}
                 onClick={handleConfirmProfileOnly}
                 className="px-4 py-2.5 rounded-xl border border-[#285C4D] bg-white hover:bg-[#ECF3F0] text-[#285C4D] text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
               >
@@ -1562,7 +1595,7 @@ export function NLPOnboardingSection({
 
               <button
                 type="button"
-                disabled={isStale || !isEligible}
+                disabled={isStale || !isEligible || isSubmittingAction}
                 title={
                   !isEligible
                     ? (extractedResult.eligibility_blocking_reasons || []).join(" ")
@@ -1570,7 +1603,7 @@ export function NLPOnboardingSection({
                 }
                 onClick={handleConfirmAndGenerate}
                 className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md flex items-center gap-2 ${
-                  isStale || !isEligible
+                  isStale || !isEligible || isSubmittingAction
                     ? "bg-[#CBD5E1] text-[#64748B] cursor-not-allowed shadow-none"
                     : "bg-[#285C4D] hover:bg-[#1E463A] text-white hover:shadow-lg cursor-pointer"
                 }`}

@@ -161,13 +161,13 @@ function slugMetricName(name: string): string {
 
 /** Formats a nullable numeric amount as rounded Indian Rupees (or em-dash when unavailable). */
 function fmtInr(val: number | null | undefined): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  if (val === null || val === undefined || !Number.isFinite(val)) return "—";
   return `₹${Math.round(val).toLocaleString("en-IN")}`;
 }
 
 /** Formats a nullable percentage with explicit +/- sign and two decimals (or "Unavailable"). */
 function fmtPct(val: number | null | undefined): string {
-  if (val === null || val === undefined || Number.isNaN(val))
+  if (val === null || val === undefined || !Number.isFinite(val))
     return "Unavailable";
   return `${val >= 0 ? "+" : ""}${val.toFixed(2)}%`;
 }
@@ -191,9 +191,11 @@ export function BacktestResultsDashboard({
   const [activeLedgerFilter, setActiveLedgerFilter] = useState<
     "ALL" | "BUY" | "SELL" | "DIVIDEND"
   >("ALL");
+  const [showAllTrades, setShowAllTrades] = useState(false);
   const [expandedRebalanceKey, setExpandedRebalanceKey] = useState<
     string | null
   >(null);
+  const [selectedTimelineIdx, setSelectedTimelineIdx] = useState<number>(0);
   const [showInitialAllocationRow, setShowInitialAllocationRow] =
     useState<boolean>(false);
 
@@ -211,7 +213,7 @@ export function BacktestResultsDashboard({
   const warnings = dq.warnings || [];
 
   const handleExport = async (
-    fmt: "pdf" | "performance_csv" | "trades_csv" | "contributions_csv",
+    fmt: "pdf" | "performance_csv" | "trades_csv" | "contributions_csv" | "recommendations_csv",
   ) => {
     setExportingFmt(fmt);
     setExportError(null);
@@ -403,7 +405,7 @@ export function BacktestResultsDashboard({
                 <span className="px-2 py-0.5 rounded-md bg-white/10 border border-white/20 font-bold text-white">
                   {results.backtest_mode === "MODE_A_HISTORICAL_BASKET"
                     ? "Mode A: Historical Basket Simulation"
-                    : "Mode B: Point-in-Time Strategy"}
+                    : `Mode B: Point-in-Time Strategy (${results.config.pit_universe_code || sm.universe_index_code || "NIFTY_50"})`}
                 </span>
                 {warnings.length > 0 && (
                   <span className="px-2 py-0.5 rounded-md bg-[#F59E0B]/20 border border-[#F59E0B]/40 font-bold text-[#FDE68A]">
@@ -482,6 +484,14 @@ export function BacktestResultsDashboard({
               >
                 Contributions CSV
               </button>
+              <button
+                type="button"
+                disabled={exportingFmt !== null}
+                onClick={() => handleExport("recommendations_csv")}
+                className="h-9 px-3 rounded-xl bg-white/8 hover:bg-white/15 border border-white/15 text-white text-xs font-bold cursor-pointer"
+              >
+                Recommendations CSV
+              </button>
             </div>
           </div>
 
@@ -492,19 +502,34 @@ export function BacktestResultsDashboard({
           )}
         </div>
 
-        {/* Retrospective Mode A Selection-Bias Banner */}
-        <div className="p-3.5 rounded-xl bg-[#FDF7EA] border border-[#F1DCAD] text-xs text-[#78350F] flex items-start gap-2.5">
-          <IconAlertCircle className="w-4 h-4 text-[#8F570E] shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <strong className="block">
-              Hypothetical Historical Basket Simulation (Not a Track Record)
-            </strong>
-            <p className="leading-relaxed">
-              {results.disclosures?.[0] ||
-                "Evaluates the selected stock basket retrospectively over historical market data. Selection and look-ahead bias apply; past results do not guarantee future performance."}
-            </p>
+        {/* Mode-accurate Selection-Bias / Point-in-Time Disclosure Banner */}
+        {results.backtest_mode === "MODE_B_POINT_IN_TIME" ? (
+          <div className="p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs text-[#065F46] flex items-start gap-2.5">
+            <IconShield className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <strong className="block">
+                Zero-Look-Ahead Point-in-Time Strategy Simulation (Not Real-Money Advice)
+              </strong>
+              <p className="leading-relaxed">
+                {results.disclosures?.[0] ||
+                  "Rebalanced historically using only filings, prices, and regime states available on each signal date. Historical news sentiment and Gemini LLM agents are excluded to prevent archive gaps and memorization bias."}
+              </p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="p-3.5 rounded-xl bg-[#FDF7EA] border border-[#F1DCAD] text-xs text-[#78350F] flex items-start gap-2.5">
+            <IconAlertCircle className="w-4 h-4 text-[#8F570E] shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <strong className="block">
+                Hypothetical Historical Basket Simulation (Not a Track Record)
+              </strong>
+              <p className="leading-relaxed">
+                {results.disclosures?.[0] ||
+                  "Evaluates the selected stock basket retrospectively over historical market data. Selection and look-ahead bias apply; past results do not guarantee future performance."}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Primary Hypothetical Investment Comparison Card (Lucid vs Nifty 50 TRI vs Nifty 500 TRI) */}
@@ -519,7 +544,7 @@ export function BacktestResultsDashboard({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pb-4 border-b border-[#EFECE4]">
+        <div className={`grid grid-cols-1 ${hasStyle ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3"} gap-4 pb-4 border-b border-[#EFECE4]`}>
           <div className="p-4 rounded-xl bg-[#F0FDF4]/60 border border-[#BBF7D0]">
             <div className="text-xs font-bold text-[#166534]">
               Lucid portfolio
@@ -576,6 +601,35 @@ export function BacktestResultsDashboard({
               )}
             </div>
           </div>
+
+          {hasStyle && styleBench && (
+            <div className="p-4 rounded-xl bg-[#F5F3FF]/70 border border-[#DDD6FE]">
+              <div className="text-xs font-bold text-[#6D28D9] truncate" title={styleLabel}>
+                {styleLabel}
+              </div>
+              <div className="text-2xl font-black text-[#142A3B] tabular-nums mt-1">
+                {fmtInr(styleBench.final_value)}
+              </div>
+              <div className="text-xs text-[#4A5568] mt-1">
+                Final value &bull;{" "}
+                <strong>{fmtPct(styleBench.total_return_pct)}</strong>{" "}
+                {styleBench.excess_return_pct !== undefined &&
+                  styleBench.excess_return_pct !== null && (
+                    <span
+                      className={`ml-1 font-bold ${
+                        styleBench.excess_return_pct >= 0
+                          ? "text-[#166534]"
+                          : "text-[#B91C1C]"
+                      }`}
+                    >
+                      (Lucid{" "}
+                      {styleBench.excess_return_pct >= 0 ? "+" : "−"}
+                      {Math.abs(styleBench.excess_return_pct).toFixed(2)}%)
+                    </span>
+                  )}
+              </div>
+            </div>
+          )}
 
           <div className="p-4 rounded-xl bg-[#FFFBEB]/70 border border-[#FDE68A]">
             <div className="text-xs font-bold text-[#B45309]">
@@ -814,6 +868,9 @@ export function BacktestResultsDashboard({
                 <th className="px-4 py-3">Performance / Risk Metric</th>
                 <th className="px-4 py-3 text-right">Lucid Portfolio</th>
                 <th className="px-4 py-3 text-right">Nifty 50 TRI</th>
+                {hasStyle && styleBench && (
+                  <th className="px-4 py-3 text-right">{styleLabel}</th>
+                )}
                 <th className="px-4 py-3 text-right">Nifty 500 TRI</th>
               </tr>
             </thead>
@@ -823,103 +880,117 @@ export function BacktestResultsDashboard({
                   name: "Initial Investment",
                   l: fmtInr(sm.initial_value),
                   a: fmtInr(n50?.initial_value),
+                  s: fmtInr(styleBench?.initial_value),
                   b: fmtInr(n500?.initial_value),
                 },
                 {
                   name: "Final Value",
                   l: fmtInr(sm.final_value),
                   a: fmtInr(n50?.final_value),
+                  s: fmtInr(styleBench?.final_value),
                   b: fmtInr(n500?.final_value),
                 },
                 {
                   name: "Total Return",
                   l: fmtPct(sm.total_return_pct),
                   a: fmtPct(n50?.total_return_pct),
+                  s: fmtPct(styleBench?.total_return_pct),
                   b: fmtPct(n500?.total_return_pct),
                 },
                 {
                   name: "Excess Return (Lucid - Index)",
                   l: "—",
                   a: fmtPct(sm.excess_return_vs_nifty50_tri_pct),
+                  s: fmtPct(styleBench?.excess_return_pct),
                   b: fmtPct(sm.excess_return_vs_nifty500_tri_pct),
                 },
                 {
                   name: "CAGR",
                   l: fmtPct(sm.cagr_pct),
                   a: fmtPct(n50?.cagr_pct),
+                  s: fmtPct(styleBench?.cagr_pct),
                   b: fmtPct(n500?.cagr_pct),
                 },
                 {
                   name: "Annualized Volatility",
                   l:
-                    sm.annualized_volatility_pct !== null
+                    sm.annualized_volatility_pct != null
                       ? `${sm.annualized_volatility_pct.toFixed(2)}%`
                       : "Unavailable",
                   a:
-                    n50?.annualized_volatility_pct !== null &&
-                    n50?.annualized_volatility_pct !== undefined
+                    n50?.annualized_volatility_pct != null
                       ? `${n50.annualized_volatility_pct.toFixed(2)}%`
                       : "Unavailable",
+                  s:
+                    styleBench?.annualized_volatility_pct != null
+                      ? `${styleBench.annualized_volatility_pct.toFixed(2)}%`
+                      : "Unavailable",
                   b:
-                    n500?.annualized_volatility_pct !== null &&
-                    n500?.annualized_volatility_pct !== undefined
+                    n500?.annualized_volatility_pct != null
                       ? `${n500.annualized_volatility_pct.toFixed(2)}%`
                       : "Unavailable",
                 },
                 {
                   name: "Maximum Drawdown",
-                  l: `-${sm.max_drawdown_pct.toFixed(2)}%`,
-                  a: n50 ? `-${n50.max_drawdown_pct.toFixed(2)}%` : "—",
-                  b: n500 ? `-${n500.max_drawdown_pct.toFixed(2)}%` : "—",
+                  l: Number.isFinite(sm.max_drawdown_pct) ? `-${sm.max_drawdown_pct.toFixed(2)}%` : "Unavailable",
+                  a: n50 && Number.isFinite(n50.max_drawdown_pct) ? `-${n50.max_drawdown_pct.toFixed(2)}%` : "—",
+                  s: styleBench && Number.isFinite(styleBench.max_drawdown_pct) ? `-${styleBench.max_drawdown_pct.toFixed(2)}%` : "—",
+                  b: n500 && Number.isFinite(n500.max_drawdown_pct) ? `-${n500.max_drawdown_pct.toFixed(2)}%` : "—",
                 },
                 {
                   name: "Sharpe Ratio",
                   l:
-                    sm.sharpe_ratio !== null
+                    sm.sharpe_ratio != null
                       ? sm.sharpe_ratio.toFixed(2)
                       : "Unavailable",
                   a:
-                    n50?.sharpe_ratio !== null &&
-                    n50?.sharpe_ratio !== undefined
+                    n50?.sharpe_ratio != null
                       ? n50.sharpe_ratio.toFixed(2)
                       : "Unavailable",
+                  s:
+                    styleBench?.sharpe_ratio != null
+                      ? styleBench.sharpe_ratio.toFixed(2)
+                      : "Unavailable",
                   b:
-                    n500?.sharpe_ratio !== null &&
-                    n500?.sharpe_ratio !== undefined
+                    n500?.sharpe_ratio != null
                       ? n500.sharpe_ratio.toFixed(2)
                       : "Unavailable",
                 },
                 {
                   name: "Sortino Ratio",
                   l:
-                    sm.sortino_ratio !== null
+                    sm.sortino_ratio != null
                       ? sm.sortino_ratio.toFixed(2)
                       : "Unavailable",
                   a:
-                    n50?.sortino_ratio !== null &&
-                    n50?.sortino_ratio !== undefined
+                    n50?.sortino_ratio != null
                       ? n50.sortino_ratio.toFixed(2)
                       : "Unavailable",
+                  s:
+                    styleBench?.sortino_ratio != null
+                      ? styleBench.sortino_ratio.toFixed(2)
+                      : "Unavailable",
                   b:
-                    n500?.sortino_ratio !== null &&
-                    n500?.sortino_ratio !== undefined
+                    n500?.sortino_ratio != null
                       ? n500.sortino_ratio.toFixed(2)
                       : "Unavailable",
                 },
                 {
                   name: "Calmar Ratio",
                   l:
-                    sm.calmar_ratio !== null
+                    sm.calmar_ratio != null
                       ? sm.calmar_ratio.toFixed(2)
                       : "Unavailable",
                   a:
-                    n50?.calmar_ratio !== null &&
-                    n50?.calmar_ratio !== undefined
+                    n50?.calmar_ratio != null
                       ? n50.calmar_ratio.toFixed(2)
                       : "Unavailable",
+                  s:
+                    styleBench?.calmar_ratio != null
+                      ? styleBench.calmar_ratio.toFixed(2)
+                      : "Unavailable",
                   b:
-                    n500?.calmar_ratio !== null &&
-                    n500?.calmar_ratio !== undefined
+                    n500?.calmar_ratio != null
                       ? n500.calmar_ratio.toFixed(2)
                       : "Unavailable",
                 },
@@ -927,9 +998,10 @@ export function BacktestResultsDashboard({
                   name: "Beta vs Benchmark",
                   l:
                     sm.beta_nifty50_tri != null || sm.beta_nifty500_tri != null
-                      ? `N50: ${sm.beta_nifty50_tri != null ? sm.beta_nifty50_tri.toFixed(2) : "Unavailable"} | N500: ${sm.beta_nifty500_tri != null ? sm.beta_nifty500_tri.toFixed(2) : "Unavailable"}`
+                      ? `N50: ${sm.beta_nifty50_tri != null ? sm.beta_nifty50_tri.toFixed(2) : "—"} | N500: ${sm.beta_nifty500_tri != null ? sm.beta_nifty500_tri.toFixed(2) : "—"}`
                       : "Unavailable",
                   a: n50 ? "1.00" : "—",
+                  s: styleBench ? "1.00" : "—",
                   b: n500 ? "1.00" : "—",
                 },
                 {
@@ -939,18 +1011,20 @@ export function BacktestResultsDashboard({
                     sm.alpha_nifty500_tri_pct != null
                       ? `N50: ${fmtPct(sm.alpha_nifty50_tri_pct)} | N500: ${fmtPct(sm.alpha_nifty500_tri_pct)}`
                       : "Unavailable",
-                  a: "0.00%",
-                  b: "0.00%",
+                  a: n50 ? "0.00%" : "—",
+                  s: styleBench ? "0.00%" : "—",
+                  b: n500 ? "0.00%" : "—",
                 },
                 {
                   name: "Tracking Error / Info Ratio",
                   l:
                     sm.tracking_error_nifty50_tri_pct != null ||
                     sm.information_ratio_nifty50_tri != null
-                      ? `N50: ${sm.tracking_error_nifty50_tri_pct != null ? `${sm.tracking_error_nifty50_tri_pct.toFixed(2)}%` : "Unavailable"} / ${sm.information_ratio_nifty50_tri != null ? sm.information_ratio_nifty50_tri.toFixed(2) : "Unavailable"}`
+                      ? `N50: ${sm.tracking_error_nifty50_tri_pct != null ? `${sm.tracking_error_nifty50_tri_pct.toFixed(2)}%` : "—"} / ${sm.information_ratio_nifty50_tri != null ? sm.information_ratio_nifty50_tri.toFixed(2) : "—"}`
                       : "Unavailable",
-                  a: "0.00%",
-                  b: "0.00%",
+                  a: n50 ? "0.00% / N/A" : "—",
+                  s: styleBench ? "0.00% / N/A" : "—",
+                  b: n500 ? "0.00% / N/A" : "—",
                 },
               ].map((row) => {
                 const def = METRIC_DEFINITIONS[row.name];
@@ -1292,6 +1366,138 @@ export function BacktestResultsDashboard({
         </div>
       </div>
 
+      {/* Section F1b: Mode B Historical Replay Timeline & Point-in-Time Recommendations */}
+      {results.backtest_mode === "MODE_B_POINT_IN_TIME" && (() => {
+        const timelineEvents: Array<{
+          label: string;
+          signalDate: string;
+          execDate: string;
+          cashPct: number;
+          pitMeta?: RebalanceSnapshotItem["pit_metadata"];
+          weights: Record<string, number>;
+          newCount: number;
+          exitCount: number;
+          holdCount: number;
+        }> = [];
+        if (initialAlloc) {
+          timelineEvents.push({
+            label: `${initialAlloc.date.slice(0, 7)} · Init`,
+            signalDate: initialAlloc.date,
+            execDate: initialAlloc.date,
+            cashPct: Number(initialAlloc.cash_pct || 0),
+            pitMeta: initialAlloc.pit_metadata,
+            weights: initialAlloc.weights || {},
+            newCount: rbSummary.initial_stocks_added,
+            exitCount: 0,
+            holdCount: 0,
+          });
+        }
+        for (const ev of rebalanceEvents) {
+          timelineEvents.push({
+            label: ev.month_label || ev.execution_date.slice(0, 7),
+            signalDate: ev.signal_date,
+            execDate: ev.execution_date,
+            cashPct: Number(ev.cash_pct || 0),
+            pitMeta: ev.pit_metadata,
+            weights: ev.weights || {},
+            newCount: ev.new_stocks_added_count ?? 0,
+            exitCount: ev.stocks_exited_count ?? 0,
+            holdCount: ev.stocks_held_count ?? 0,
+          });
+        }
+        if (timelineEvents.length === 0) return null;
+        const activeEvt = timelineEvents[Math.min(selectedTimelineIdx, timelineEvents.length - 1)];
+        const details = activeEvt.pitMeta?.selection_details || [];
+        return (
+          <div className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-4" data-testid="mode-b-replay-timeline">
+            <div>
+              <h3 className="text-base font-bold text-[#142A3B]">
+                Historical Replay Timeline — Point-in-Time Recommendations
+              </h3>
+              <p className="text-xs text-[#526277]">
+                Click any historical decision date to inspect the exact stocks, weights, XBRL filing coverage, and market regime available on that date.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {timelineEvents.map((ev, i) => (
+                <button
+                  key={`${ev.execDate}-${i}`}
+                  type="button"
+                  onClick={() => setSelectedTimelineIdx(i)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                    selectedTimelineIdx === i
+                      ? "bg-[#142A3B] text-white border-[#142A3B]"
+                      : "bg-[#F7F6F1] text-[#334155] border-[#E3E0D6] hover:bg-[#EFECE4]"
+                  }`}
+                >
+                  {ev.label}
+                </button>
+              ))}
+            </div>
+            <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E3E0D6] space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-[#142A3B]">
+                  Signal {activeEvt.signalDate} &rarr; Executed {activeEvt.execDate}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {activeEvt.pitMeta?.regime && (
+                    <span className="px-2 py-0.5 rounded bg-[#ECFDF5] text-[#065F46] font-bold">
+                      Regime: {activeEvt.pitMeta.regime}
+                      {activeEvt.pitMeta.india_vix != null ? ` (VIX ${Number(activeEvt.pitMeta.india_vix).toFixed(1)})` : ""}
+                    </span>
+                  )}
+                  {activeEvt.pitMeta?.pit_covered_count != null && (
+                    <span className="px-2 py-0.5 rounded bg-[#EEF4FA] text-[#1E4B7A] font-bold">
+                      XBRL PIT: {activeEvt.pitMeta.pit_covered_count}/{activeEvt.pitMeta.eligible_count ?? "?"}
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] font-bold text-[#334155]">
+                    +{activeEvt.newCount} added &bull; {activeEvt.holdCount} held &bull; {activeEvt.exitCount} exited &bull; Cash {activeEvt.cashPct.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+              {details.length > 0 ? (
+                <div className="overflow-x-auto rounded-lg border border-[#E3E0D6] bg-white">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="bg-[#F7F6F1] text-[#4A5568] uppercase text-[10px] font-bold border-b border-[#E3E0D6]">
+                      <tr>
+                        <th className="px-3 py-2">Symbol</th>
+                        <th className="px-3 py-2 text-right">Target Wt</th>
+                        <th className="px-3 py-2 text-right">PIT Alpha</th>
+                        <th className="px-3 py-2 text-right">PIT ROE</th>
+                        <th className="px-3 py-2 text-right">PIT P/E</th>
+                        <th className="px-3 py-2 text-right">PIT D/E</th>
+                        <th className="px-3 py-2">Latest Filing &le; t</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EFECE4]">
+                      {details.map((d) => (
+                        <tr key={d.symbol}>
+                          <td className="px-3 py-1.5 font-bold text-[#142A3B]">{d.symbol}</td>
+                          <td className="px-3 py-1.5 text-right tabular-nums">{d.target_weight_pct.toFixed(1)}%</td>
+                          <td className="px-3 py-1.5 text-right tabular-nums font-bold text-[#166534]">{d.alpha_score.toFixed(3)}</td>
+                          <td className="px-3 py-1.5 text-right tabular-nums">{d.pit_roe_pct != null ? `${d.pit_roe_pct.toFixed(1)}%` : "—"}</td>
+                          <td className="px-3 py-1.5 text-right tabular-nums">{d.pit_pe != null ? d.pit_pe.toFixed(1) : "—"}</td>
+                          <td className="px-3 py-1.5 text-right tabular-nums">{d.pit_de != null ? d.pit_de.toFixed(2) : "—"}</td>
+                          <td className="px-3 py-1.5 text-[#526277] tabular-nums">{d.pit_reported_at ? d.pit_reported_at.slice(0, 10) : "Price/Mom only"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="text-[11px] text-[#4A5568]">
+                  Executed weights: {Object.entries(activeEvt.weights).map(([s, w]) => `${s} ${Number(w).toFixed(1)}%`).join(" · ")}
+                </div>
+              )}
+              <div className="text-[10.5px] text-[#526277]">
+                News sentiment &amp; Gemini LLM agents: excluded (no free multi-year archive; prevents post-training memorization look-ahead bias).
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Section F2: Periodic & Monthly Rebalancing Breakdown */}
       <div
         className="p-6 rounded-2xl bg-white border border-[#E3E0D6] shadow-sm space-y-5"
@@ -1479,6 +1685,17 @@ export function BacktestResultsDashboard({
                           >
                             {ev.reason}
                           </div>
+                          {ev.pit_metadata?.regime && (
+                            <div className="text-[10px] text-[#065F46] font-semibold mt-0.5">
+                              {ev.pit_metadata.regime}
+                              {ev.pit_metadata.india_vix != null
+                                ? ` · VIX ${Number(ev.pit_metadata.india_vix).toFixed(1)}`
+                                : ""}
+                              {ev.pit_metadata.pit_covered_count != null
+                                ? ` · ${ev.pit_metadata.pit_covered_count}/${ev.pit_metadata.eligible_count ?? "?"} PIT`
+                                : ""}
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2.5 tabular-nums text-[#4A5568]">
                           {ev.signal_date} &rarr;{" "}
@@ -1876,7 +2093,7 @@ export function BacktestResultsDashboard({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFECE4]">
-              {filteredTrades.slice(0, 150).map((t) => (
+              {(showAllTrades ? filteredTrades : filteredTrades.slice(0, 150)).map((t) => (
                 <tr key={t.trade_id} className="hover:bg-[#FAF9F5]">
                   <td className="px-3 py-2 tabular-nums">{t.execution_date}</td>
                   <td className="px-3 py-2 tabular-nums text-[#526277]">
@@ -1934,6 +2151,20 @@ export function BacktestResultsDashboard({
             </tbody>
           </table>
         </div>
+        {filteredTrades.length > 150 && (
+          <div className="flex items-center justify-between text-xs text-[#526277] pt-1">
+            <span>
+              Showing {showAllTrades ? filteredTrades.length : 150} of {filteredTrades.length} ledger rows.
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowAllTrades((v) => !v)}
+              className="font-bold text-[#285C4D] hover:underline cursor-pointer"
+            >
+              {showAllTrades ? "Show First 150 Rows" : `Show All ${filteredTrades.length} Rows`}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Section I: Expandable Data Quality, Methodology & Disclosures */}
@@ -2003,6 +2234,19 @@ export function BacktestResultsDashboard({
                   {dq.observations_evaluated ?? equityPoints.length} trading
                   sessions
                 </p>
+                {dq.replay_metadata && (
+                  <>
+                    <p>
+                      <strong>Replay Type:</strong>{" "}
+                      {String(dq.replay_metadata.replay_type || results.backtest_mode)}
+                    </p>
+                    <p>
+                      <strong>LLM / News Mode:</strong>{" "}
+                      {String(dq.replay_metadata.llm_mode || "N/A")} &bull;{" "}
+                      {String(dq.replay_metadata.news_archive_mode || "N/A")}
+                    </p>
+                  </>
+                )}
               </div>
 
               <div className="p-4 rounded-xl bg-[#F7F6F1] border border-[#E3E0D6] space-y-1.5">

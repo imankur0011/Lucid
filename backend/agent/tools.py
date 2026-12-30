@@ -17,6 +17,7 @@ from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime, date, timedelta, timezone
 from decimal import Decimal
 import logging
+import os
 import re
 from sqlalchemy.orm import Session
 
@@ -923,9 +924,17 @@ def news_filings_audit_tool(
     symbol relevance matching to prevent stale or syndicated noise.
     """
     try:
-        from backend.services.news_risk_monitor import DEFAULT_NEWS_LOOKBACK_DAYS, classify_article_risk
+        from backend.services.news_risk_monitor import (
+            DEFAULT_NEWS_LOOKBACK_DAYS,
+            classify_article_risk,
+            normalize_headline_dedup_key,
+        )
     except ImportError:
-        from services.news_risk_monitor import DEFAULT_NEWS_LOOKBACK_DAYS, classify_article_risk
+        from services.news_risk_monitor import (
+            DEFAULT_NEWS_LOOKBACK_DAYS,
+            classify_article_risk,
+            normalize_headline_dedup_key,
+        )
     effective_max_age_days = DEFAULT_NEWS_LOOKBACK_DAYS if max_age_days is None else max_age_days
     start_time = datetime.now()
     headlines: List[str] = []
@@ -941,14 +950,59 @@ def news_filings_audit_tool(
             now_utc = datetime.now(timezone.utc)
             recency_cutoff = now_utc - timedelta(days=effective_max_age_days)
 
-            # Query recent news filtered to candidate symbols (via NewsArticleSecurity) OR general unlinked market-wide articles
+            # Opportunistically top up per-stock Google News RSS (6h DB cache, up to Top 20) outside pytest.
+            if (
+                symbols
+                and not os.getenv("PYTEST_CURRENT_TEST")
+                and os.getenv("LUCID_PER_STOCK_GOOGLE_NEWS", "1").strip() != "0"
+            ):
+                try:
+                    try:
+                        from backend.services.news_risk_monitor import fetch_and_ingest_stock_news_google_rss
+                    except ImportError:
+                        from services.news_risk_monitor import fetch_and_ingest_stock_news_google_rss
+                    fetch_and_ingest_stock_news_google_rss(
+                        db,
+                        symbols=symbols[:20],
+                        lookback_days=effective_max_age_days,
+                        max_per_stock=max_articles,
+                        cache_ttl_hours=6,
+                    )
+                except Exception as g_exc:
+                    logger.debug(f"Per-stock Google News RSS refresh skipped: {g_exc}")
+
+            # Query recent news filtered SQL-side to candidate-linked OR unlinked general market-wide articles
+            # so noisy non-candidate stocks cannot starve quieter candidates out of the lookback slice.
             sym_set = {s.upper() for s in symbols if s}
-            query = (
-                db.query(MarketNewsArticle)
-                .filter(MarketNewsArticle.published_at >= recency_cutoff)
-                .order_by(MarketNewsArticle.published_at.desc())
-            )
-            articles = query.limit(max_articles * 8).all()
+            query = db.query(MarketNewsArticle).filter(MarketNewsArticle.published_at >= recency_cutoff)
+            if sym_set:
+                try:
+                    from sqlalchemy import exists as sa_exists, or_ as sa_or
+                    from backend.models.market_data import NewsArticleSecurity
+                    from backend.models.security import InstrumentListing
+                    cand_sec_ids = [
+                        row[0]
+                        for row in (
+                            db.query(InstrumentListing.security_id)
+                            .filter(InstrumentListing.symbol.in_(sym_set))
+                            .distinct()
+                            .all()
+                        )
+                    ]
+                    any_link = sa_exists().where(
+                        NewsArticleSecurity.news_article_id == MarketNewsArticle.news_article_id
+                    )
+                    if cand_sec_ids:
+                        cand_link = sa_exists().where(
+                            NewsArticleSecurity.news_article_id == MarketNewsArticle.news_article_id,
+                            NewsArticleSecurity.security_id.in_(cand_sec_ids),
+                        )
+                        query = query.filter(sa_or(cand_link, ~any_link))
+                    else:
+                        query = query.filter(~any_link)
+                except Exception:
+                    pass
+            articles = query.order_by(MarketNewsArticle.published_at.desc()).limit(max_articles * 12).all()
 
             # If no articles within strict recency cutoff, check recent database cache (flagged stale)
             used_stale_cache = False
@@ -982,8 +1036,8 @@ def news_filings_audit_tool(
 
             for a in articles:
                 raw_h = (a.headline or "").strip()
-                # Deduplication key: lowercase alphanumeric only
-                norm_h = "".join(ch for ch in raw_h.lower() if ch.isalnum())
+                # Cross-source deduplication key (strips trailing " - Publisher" suffix & punctuation)
+                norm_h = normalize_headline_dedup_key(raw_h)
                 if norm_h in seen_normalized_headlines:
                     continue
 
@@ -1001,7 +1055,7 @@ def news_filings_audit_tool(
 
                 # Skip legacy false-positive Live RSS risk rows that no longer match the risk taxonomy,
                 # and keep unlinked single-company scandal rows out of a candidate pool's general market tone.
-                if (getattr(a, "licensing_notes", None) or "").startswith("Live RSS Monitor"):
+                if (getattr(a, "licensing_notes", None) or "").startswith(("Live RSS Monitor", "Google News RSS (Monitor)")):
                     if classify_article_risk(raw_h, a.summary or "") is None:
                         continue
                     if sym_set and not matched_syms:

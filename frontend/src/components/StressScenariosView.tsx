@@ -276,7 +276,7 @@ export function StressScenariosView({
                 </span>
                 <span className="text-[#94A3B8]">&bull;</span>
                 <span className="text-xs font-semibold text-[#142A3B]">
-                  Active Regime: {crisisReplay.current_regime.regime} (VIX {crisisReplay.current_regime.india_vix.toFixed(1)})
+                  Active Regime: {crisisReplay.current_regime.regime} (VIX {crisisReplay.current_regime.india_vix != null && Number.isFinite(crisisReplay.current_regime.india_vix) ? crisisReplay.current_regime.india_vix.toFixed(1) : "—"})
                 </span>
               </div>
               <h2 className="text-lg sm:text-xl font-bold text-[#142A3B]">
@@ -309,7 +309,7 @@ export function StressScenariosView({
                     <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                       <div className="p-2 rounded-lg bg-white border border-[#E3E0D6]">
                         <span className="text-[10px] text-[#526277] uppercase font-bold block">NIFTY 50 Shock</span>
-                        <span className="font-bold text-[#B91C1C] tabular-nums">{ep.nifty50_drawdown_pct.toFixed(1)}%</span>
+                        <span className="font-bold text-[#B91C1C] tabular-nums">{ep.nifty50_drawdown_pct != null ? `${ep.nifty50_drawdown_pct.toFixed(1)}%` : "—"}</span>
                       </div>
                       <div className="p-2 rounded-lg bg-white border border-[#E3E0D6]">
                         <span className="text-[10px] text-[#526277] uppercase font-bold block">Portfolio Est.</span>

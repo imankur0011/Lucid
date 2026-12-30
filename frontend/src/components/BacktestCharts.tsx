@@ -162,17 +162,17 @@ export function BacktestGrowthChart({
     }
 
     // Rebased curves all originate at initialCapital so relative gains and losses align vertically
-    const vals: number[] = initialCapital > 0 ? [initialCapital] : [];
+    const vals: number[] = Number.isFinite(initialCapital) && initialCapital > 0 ? [initialCapital] : [];
     for (const p of displayPoints) {
-      vals.push(p.portfolio_value);
-      if (hasNifty50 && p.nifty50_tri_value !== null) vals.push(p.nifty50_tri_value);
-      if (hasNifty500 && p.nifty500_tri_value !== null) vals.push(p.nifty500_tri_value);
-      if (hasStyleBenchmark && p.style_benchmark_value !== null && p.style_benchmark_value !== undefined) {
+      if (Number.isFinite(p.portfolio_value)) vals.push(p.portfolio_value);
+      if (hasNifty50 && p.nifty50_tri_value != null && Number.isFinite(p.nifty50_tri_value)) vals.push(p.nifty50_tri_value);
+      if (hasNifty500 && p.nifty500_tri_value != null && Number.isFinite(p.nifty500_tri_value)) vals.push(p.nifty500_tri_value);
+      if (hasStyleBenchmark && p.style_benchmark_value != null && Number.isFinite(p.style_benchmark_value)) {
         vals.push(p.style_benchmark_value);
       }
     }
-    const rawMin = Math.min(...vals);
-    const rawMax = Math.max(...vals);
+    const rawMin = vals.length > 0 ? Math.min(...vals) : 0;
+    const rawMax = vals.length > 0 ? Math.max(...vals) : Math.max(1, initialCapital);
     const pad = Math.max(initialCapital * 0.005, (rawMax - rawMin) * 0.08);
     const lo = Math.max(0, rawMin - pad);
     const hi = rawMax + pad;
@@ -231,6 +231,7 @@ export function BacktestGrowthChart({
   const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
     if (displayPoints.length < 2) return;
     const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const relX = ((e.clientX - rect.left) / rect.width) * 800;
     const norm = Math.max(0, Math.min(1, (relX - 64) / 716));
     setHoverIdx(Math.round(norm * (displayPoints.length - 1)));
@@ -306,7 +307,8 @@ export function BacktestGrowthChart({
             </span>
             <span className="font-bold text-[#142A3B] tabular-nums block">{activePoint.trade_date}</span>
             <span className="text-[10px] text-[#526277] tabular-nums block mt-0.5">
-              Base: {fmtInrExact(initialCapital)}
+              {isSubWindow ? `Window-rebased (${zoomWindow}): ` : "Base: "}
+              {fmtInrExact(initialCapital)}
             </span>
           </div>
           <div data-testid="growth-strip-lucid">
@@ -334,11 +336,11 @@ export function BacktestGrowthChart({
                 data-testid="growth-n50-value"
                 className="font-bold text-[#142A3B] tabular-nums block"
               >
-                {activePoint.nifty50_tri_value !== null
+                {activePoint.nifty50_tri_value != null && Number.isFinite(activePoint.nifty50_tri_value)
                   ? fmtInrExact(activePoint.nifty50_tri_value)
                   : "N/A"}
               </span>
-              {activePoint.nifty50_tri_value !== null && (
+              {activePoint.nifty50_tri_value != null && Number.isFinite(activePoint.nifty50_tri_value) && (
                 <span
                   data-testid="growth-n50-return"
                   className={`text-[11px] font-semibold tabular-nums block mt-0.5 ${
@@ -358,11 +360,11 @@ export function BacktestGrowthChart({
                 data-testid="growth-n500-value"
                 className="font-bold text-[#142A3B] tabular-nums block"
               >
-                {activePoint.nifty500_tri_value !== null
+                {activePoint.nifty500_tri_value != null && Number.isFinite(activePoint.nifty500_tri_value)
                   ? fmtInrExact(activePoint.nifty500_tri_value)
                   : "N/A"}
               </span>
-              {activePoint.nifty500_tri_value !== null && (
+              {activePoint.nifty500_tri_value != null && Number.isFinite(activePoint.nifty500_tri_value) && (
                 <span
                   data-testid="growth-n500-return"
                   className={`text-[11px] font-semibold tabular-nums block mt-0.5 ${

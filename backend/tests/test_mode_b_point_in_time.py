@@ -498,6 +498,25 @@ def test_pillar5_style_benchmark_honest_labeling_and_end_to_end_mode_b_api(monke
         ok_chk = check_mode_b_availability(db, start_d, end_d, universe_index_code="NIFTY_50")
         assert ok_chk["available"] is True
 
+        # Verify another index lacking XBRL filings cannot borrow NIFTY_50's global PIT rows
+        db.add(
+            IndexConstituentHistory(
+                membership_id=uuid.uuid4(),
+                index_code="NIFTY_SMALLCAP_250",
+                symbol="SMALLCAP_NO_PIT",
+                isin="INE999Z01099",
+                security_id=None,
+                effective_from=date(2021, 1, 1),
+                effective_until=None,
+                source_document="Test unbacked index",
+                evidence_status="official_snapshot",
+            )
+        )
+        db.commit()
+        unbacked_chk = check_mode_b_availability(db, start_d, end_d, universe_index_code="NIFTY_SMALLCAP_250")
+        assert unbacked_chk["available"] is False
+        assert unbacked_chk["diagnostics"]["pit_securities_count"] == 0
+
         # Auth user and trigger real API Mode B run
         em = f"modeb_{uuid.uuid4().hex[:8]}@lucidtest.local"
         pw = "StrongModeBPass!2026"
@@ -568,4 +587,100 @@ def test_pillar5_style_benchmark_honest_labeling_and_end_to_end_mode_b_api(monke
             db.commit()
         except Exception:
             db.rollback()
+        db.close()
+
+
+def test_be11_pit_pe_adjusts_unadjusted_xbrl_eps_for_post_period_splits():
+    """Verify historical PIT P/E normalizes unadjusted XBRL EPS across multiple splits without double-counting dual listings."""
+    from datetime import datetime, timezone
+    from backend.models import (
+        DataSource,
+        Exchange,
+        FundamentalMetric,
+        InstrumentListing,
+        MetricDefinition,
+        Security,
+        SecurityCorporateAction,
+    )
+    from backend.market_data.pit_fundamentals_service import get_pit_fundamentals_as_of
+
+    db = SessionLocal()
+    sec_id = uuid.uuid4()
+    l_nse_id = uuid.uuid4()
+    l_bse_id = uuid.uuid4()
+    tag = uuid.uuid4().hex[:8]
+    try:
+        nse = db.query(Exchange).filter(Exchange.exchange_code == "NSE").first()
+        bse = db.query(Exchange).filter(Exchange.exchange_code == "BSE").first()
+        if not nse:
+            nse = Exchange(exchange_id=uuid.uuid4(), exchange_code="NSE", exchange_name="National Stock Exchange", country_code="IN", currency_code="INR", is_active=True)
+            db.add(nse)
+            db.flush()
+        if not bse:
+            bse = Exchange(exchange_id=uuid.uuid4(), exchange_code="BSE", exchange_name="Bombay Stock Exchange", country_code="IN", currency_code="INR", is_active=True)
+            db.add(bse)
+            db.flush()
+
+        sec = Security(security_id=sec_id, security_name=f"SplitTest Corp {tag}", security_type="stock", isin=f"INT{tag[:8].upper()}1")
+        db.add(sec)
+        db.flush()
+        l_nse = InstrumentListing(listing_id=l_nse_id, security_id=sec_id, exchange_id=nse.exchange_id, symbol=f"SPLT{tag[:6].upper()}", trading_status="active")
+        l_bse = InstrumentListing(listing_id=l_bse_id, security_id=sec_id, exchange_id=bse.exchange_id, symbol=f"59{tag[:4].upper()}", trading_status="active")
+        db.add_all([l_nse, l_bse])
+        db.flush()
+
+        ds = db.query(DataSource).filter(DataSource.source_code == "nse_xbrl_pit_filings").first()
+        if not ds:
+            ds = DataSource(data_source_id=uuid.uuid4(), source_code="nse_xbrl_pit_filings", display_name="NSE XBRL", source_type="fundamentals", is_active=True)
+            db.add(ds)
+            db.flush()
+
+        eps_def = db.query(MetricDefinition).filter(MetricDefinition.metric_code == "EPS").first()
+        if not eps_def:
+            eps_def = MetricDefinition(metric_definition_id=uuid.uuid4(), metric_code="EPS", metric_name="Earnings Per Share", unit_code="INR", value_kind="numeric", is_active=True)
+            db.add(eps_def)
+            db.flush()
+
+        # Pre-split 2023 quarters reported EPS=120; post-10:1 Q1 2024 reported EPS=12.
+        # Later 2:1 split happens on 2025-08-08. Dual-listed NSE+BSE carry identical split rows.
+        quarters = [
+            (date(2023, 6, 30), datetime(2023, 7, 25, 16, 0, tzinfo=timezone.utc), 120.0),
+            (date(2023, 9, 30), datetime(2023, 10, 25, 16, 0, tzinfo=timezone.utc), 120.0),
+            (date(2023, 12, 31), datetime(2024, 1, 25, 16, 0, tzinfo=timezone.utc), 120.0),
+            (date(2024, 3, 31), datetime(2024, 4, 25, 16, 0, tzinfo=timezone.utc), 12.0),
+        ]
+        for ped, rep_at, val in quarters:
+            db.add(
+                FundamentalMetric(
+                    fundamental_metric_id=uuid.uuid4(),
+                    security_id=sec_id,
+                    metric_definition_id=eps_def.metric_definition_id,
+                    data_source_id=ds.data_source_id,
+                    period_type="quarterly",
+                    period_end_date=ped,
+                    reported_at=rep_at,
+                    metric_value=val,
+                )
+            )
+        # Add 10:1 split (2024-01-05) on BOTH listings and 2:1 split (2025-08-08) on BOTH listings
+        for lid in (l_nse_id, l_bse_id):
+            db.add(SecurityCorporateAction(listing_id=lid, action_type="SPLIT", ex_date=date(2024, 1, 5), split_ratio=10.0, source_code="yfinance"))
+            db.add(SecurityCorporateAction(listing_id=lid, action_type="SPLIT", ex_date=date(2025, 8, 8), split_ratio=2.0, source_code="yfinance"))
+        db.commit()
+
+        # On 2024-06-30, split-adjusted yfinance close = 1200 (equiv. to pre-20x 24,000).
+        # True historical TTM EPS on today's split-adjusted basis = 3*(120/20) + (12/2) = 24.0 -> P/E = 50.0x.
+        out = get_pit_fundamentals_as_of(db, [sec_id], date(2024, 6, 30), price_by_sec={sec_id: 1200.0})
+        rec = out[sec_id]
+        assert rec["eps_split_adjusted"] is True
+        assert rec["pe_basis"] == "SPLIT_ADJUSTED_TTM_EPS"
+        assert rec["ttm_eps"] == 24.0
+        assert rec["pe"] == 50.0
+    finally:
+        db.rollback()
+        db.query(SecurityCorporateAction).filter(SecurityCorporateAction.listing_id.in_([l_nse_id, l_bse_id])).delete(synchronize_session=False)
+        db.query(FundamentalMetric).filter(FundamentalMetric.security_id == sec_id).delete(synchronize_session=False)
+        db.query(InstrumentListing).filter(InstrumentListing.security_id == sec_id).delete(synchronize_session=False)
+        db.query(Security).filter(Security.security_id == sec_id).delete(synchronize_session=False)
+        db.commit()
         db.close()

@@ -424,6 +424,140 @@ def test_hybrid_gemini_batch_news_sentiment_and_fallback():
     assert fb[0]["sentiment_score"] > 0.15
 
 
+def test_per_stock_google_news_rss_caching_cap_and_linking(db_and_client, monkeypatch):
+    """Verify per-stock Google News RSS fetches with when:30d, enforces max_per_stock cap, caches 6h, and links securities."""
+    from types import SimpleNamespace
+    import requests
+    import feedparser
+    from backend.services.news_risk_monitor import (
+        _build_stock_google_news_query,
+        _is_relevant_stock_article,
+        fetch_and_ingest_stock_news_google_rss,
+        normalize_headline_dedup_key,
+    )
+
+    # Generic English tickers must NOT search bare ticker OR clauses or accept foreign-exchange hits.
+    q_global = _build_stock_google_news_query("GLOBAL", "Global Education Ltd.", 30)
+    assert 'OR "GLOBAL"' not in q_global
+    assert "Global Education" in q_global
+    assert _is_relevant_stock_article(
+        "Power Corporation of Canada (TSX:POW) Stock Advances on Wealth Management",
+        "",
+        "WEALTH",
+        "Wealth First Portfolio Managers Ltd.",
+    ) is False
+    assert _is_relevant_stock_article(
+        "Global Market Today: Asian equities decline",
+        "",
+        "GLOBAL",
+        "Global Education Ltd.",
+    ) is False
+    assert _is_relevant_stock_article(
+        "HQ GLOBAL EDUCATION INC Market Cap – OTC:HQGE - TradingView",
+        "",
+        "GLOBAL",
+        "Global Education Ltd.",
+    ) is False
+    assert _is_relevant_stock_article(
+        "Virtual Global Education Ltd. Market Cap – NSE:VIRTUALG - TradingView",
+        "",
+        "GLOBAL",
+        "Global Education Ltd.",
+    ) is False
+    assert _is_relevant_stock_article(
+        "Global Education (NSE:GLOBAL): Why Did It Place a Rs 1.10 Crore Order for AI Panels?",
+        "",
+        "GLOBAL",
+        "Global Education Ltd.",
+    ) is True
+    assert _is_relevant_stock_article(
+        "HDFC Bank lawsuit: US court picks Dutch fund - Livemint",
+        "",
+        "HDFCBANK",
+        "HDFC Bank Ltd.",
+    ) is True
+    assert normalize_headline_dedup_key(
+        "HDFC Bank lawsuit: US court picks Dutch fund - Livemint"
+    ) == normalize_headline_dedup_key(
+        "HDFC Bank lawsuit: US court picks Dutch fund"
+    )
+
+    db, _, _ = db_and_client
+    tag = uuid.uuid4().hex[:8]
+    seen_urls: list[str] = []
+
+    fake_entries = [
+        SimpleNamespace(
+            title=f"GOOGTEST-{tag} TCS wins record high multi-year cloud contract #{i}",
+            summary="Strong deal pipeline and margin expansion.",
+            link=f"https://example.test/gnews/{tag}-{i}",
+            published="Tue, 29 Dec 2026 10:00:00 GMT",
+        )
+        for i in range(5)
+    ]
+
+    def _fake_get(url, *args, **kwargs):
+        """Record requested Google News RSS URLs and return stub RSS XML."""
+        seen_urls.append(url)
+        return SimpleNamespace(status_code=200, text="<rss/>")
+
+    monkeypatch.setattr(requests, "get", _fake_get)
+    monkeypatch.setattr(feedparser, "parse", lambda *a, **kw: SimpleNamespace(entries=fake_entries))
+
+    try:
+        r1 = fetch_and_ingest_stock_news_google_rss(
+            db,
+            ["TCS"],
+            lookback_days=30,
+            max_per_stock=3,
+            cache_ttl_hours=6,
+            timeout_sec=1.0,
+        )
+        assert r1["status"] == "synced"
+        assert r1["symbols_queried"] == 1
+        assert r1["symbols_cached"] == 0
+        assert r1["ingested"] == 3  # capped from 5 -> 3
+        assert seen_urls and "when%3A30d" in seen_urls[0]
+        assert "TCS" in seen_urls[0]
+
+        # Second call within TTL must hit PostgreSQL cache without making another HTTP request.
+        r2 = fetch_and_ingest_stock_news_google_rss(
+            db,
+            ["TCS"],
+            lookback_days=30,
+            max_per_stock=3,
+            cache_ttl_hours=6,
+            timeout_sec=1.0,
+        )
+        assert r2["symbols_queried"] == 0
+        assert r2["symbols_cached"] == 1
+        assert len(seen_urls) == 1
+
+        rows = (
+            db.query(MarketNewsArticle)
+            .filter(MarketNewsArticle.headline.like(f"GOOGTEST-{tag}%"))
+            .all()
+        )
+        assert len(rows) == 3
+        assert all(r.licensing_notes.startswith("Google News RSS (Stock Feed) (TCS)") for r in rows)
+        links = (
+            db.query(NewsArticleSecurity)
+            .filter(NewsArticleSecurity.news_article_id.in_([r.news_article_id for r in rows]))
+            .all()
+        )
+        assert len(links) == 3
+        assert all(lk.link_method == "entity_match" for lk in links)
+    finally:
+        ids = [
+            r.news_article_id
+            for r in db.query(MarketNewsArticle).filter(MarketNewsArticle.headline.like(f"GOOGTEST-{tag}%")).all()
+        ]
+        if ids:
+            db.query(NewsArticleSecurity).filter(NewsArticleSecurity.news_article_id.in_(ids)).delete(synchronize_session=False)
+            db.query(MarketNewsArticle).filter(MarketNewsArticle.news_article_id.in_(ids)).delete(synchronize_session=False)
+            db.commit()
+
+
 def test_empirical_historical_backtesting_engine(db_and_client):
     """Empirical Backtest Upgrade: Verifies real PostgreSQL MarketPrice daily return backtest & equity curve."""
     db, _, client = db_and_client

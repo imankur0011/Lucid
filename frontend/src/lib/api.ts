@@ -14,7 +14,7 @@ function getApiBase(): string {
     ) {
       return "http://127.0.0.1:8000/api/v1";
     }
-    return `http://${window.location.hostname}:8000/api/v1`;
+    return `${window.location.protocol}//${window.location.hostname}:8000/api/v1`;
   }
   return "http://127.0.0.1:8000/api/v1";
 }
@@ -103,8 +103,8 @@ export async function loginDemoUser(email?: string): Promise<DemoAuthResponse> {
       body: payload,
     }).catch(() => null);
 
-    if (!res || !res.ok) {
-      // Retry via /auth/token alias
+    if (!res || (!res.ok && ![400, 401, 403, 422, 429].includes(res.status))) {
+      // Retry via /auth/token alias only on network/404/5xx errors
       res = await fetch(`${API_BASE}/auth/token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -181,8 +181,8 @@ export async function loginWithCredentials(
     body: payload,
   }).catch(() => null);
 
-  if (!res || !res.ok) {
-    // Retry via /auth/token
+  if (!res || (!res.ok && ![400, 401, 403, 422, 429].includes(res.status))) {
+    // Retry via /auth/token only on network/404/5xx errors
     res = await fetch(`${API_BASE}/auth/token`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1287,7 +1287,7 @@ export async function analyzeExistingPortfolio(
   riskCategory: string = "moderate",
 ): Promise<DiagnosisResult> {
   const res = await fetch(
-    `${API_BASE}/diagnosis/analyze/${existingPortfolioId}?risk_category=${riskCategory}`,
+    `${API_BASE}/diagnosis/analyze/${encodeURIComponent(existingPortfolioId)}?risk_category=${encodeURIComponent(riskCategory)}`,
     {
       method: "POST",
       headers: getHeaders(),
@@ -1306,7 +1306,7 @@ export async function fetchBenchmarkEvaluation(
   amount: number = 100000,
 ): Promise<BenchmarkComparison> {
   const res = await fetch(
-    `${API_BASE}/portfolios/benchmark-evaluation?risk_category=${riskCategory}&amount=${amount}`,
+    `${API_BASE}/portfolios/benchmark-evaluation?risk_category=${encodeURIComponent(riskCategory)}&amount=${encodeURIComponent(String(amount))}`,
     {
       headers: getHeaders(),
     },
@@ -1733,10 +1733,26 @@ export async function getMacroIndicators() {
   return res.json();
 }
 
+/** Validates and returns a safe http/https external URL, or null for unsafe schemes like javascript:. */
+export function safeExternalHref(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** Fetches market news items globally or filtered to an optional stock symbol. */
 export async function getMarketNews(symbol?: string) {
   const url = symbol
-    ? `${API_BASE}/market-data/news?symbol=${symbol}`
+    ? `${API_BASE}/market-data/news?symbol=${encodeURIComponent(symbol.trim())}`
     : `${API_BASE}/market-data/news`;
   const res = await fetch(url);
   if (!res.ok) throw new Error("Failed to fetch market news");
@@ -2607,6 +2623,28 @@ export interface BacktestHoldingItem {
   weight_pct?: number | null;
   bse_group?: string | null;
   bse_exclusive?: boolean | null;
+  rationale?: string | null;
+}
+
+export interface BacktestReadinessRow {
+  category: string;
+  required: string;
+  available: string;
+  coverage: string;
+  status: string;
+}
+
+export interface BacktestReadinessReport {
+  backtest_mode: string;
+  universe_index_code: string;
+  start_date: string;
+  end_date: string;
+  ready_for_mode: boolean;
+  mode_b_available: boolean;
+  mode_b_reason?: string;
+  gaps: string[];
+  warnings: string[];
+  rows: BacktestReadinessRow[];
 }
 
 export interface BacktestMetadataResponse {
@@ -2872,6 +2910,31 @@ export interface RebalanceSnapshotItem {
   total_cost_inr?: number;
   weights: Record<string, number>;
   actions?: RebalanceActionItem[];
+  pit_metadata?: {
+    signal_date?: string;
+    eligible_count?: number;
+    pit_covered_count?: number;
+    pit_missing_count?: number;
+    selected_count?: number;
+    regime?: string;
+    india_vix?: number | null;
+    defensive_tilt?: boolean;
+    cash_reserve_pct?: number;
+    news_status?: string;
+    risk_category?: string;
+    top_symbols?: string[];
+    selection_details?: Array<{
+      symbol: string;
+      target_weight_pct: number;
+      alpha_score: number;
+      has_pit: boolean;
+      pit_roe_pct?: number | null;
+      pit_pe?: number | null;
+      pit_de?: number | null;
+      pit_reported_at?: string | null;
+      sector_name?: string | null;
+    }>;
+  };
 }
 
 export interface RebalanceSummary {
@@ -2989,6 +3052,7 @@ export interface BacktestResultsResponse {
       total_buy_value_inr?: number;
       total_cost_inr?: number;
       actions?: RebalanceActionItem[];
+      pit_metadata?: RebalanceSnapshotItem["pit_metadata"];
     };
     final: { date: string; cash_pct: number; weights: Record<string, number> };
     rebalance_snapshots: RebalanceSnapshotItem[];
@@ -2999,6 +3063,18 @@ export interface BacktestResultsResponse {
     warnings?: string[];
     has_warnings?: boolean;
     observations_evaluated?: number;
+    replay_metadata?: {
+      replay_type?: string;
+      replay_type_note?: string;
+      application_version?: string;
+      methodology_version?: string;
+      optimizer_version?: string;
+      cost_model_version?: string;
+      llm_mode?: string;
+      news_archive_mode?: string;
+      investor_profile_used?: Record<string, unknown>;
+      execution_timestamp_utc?: string;
+    };
     provenance?: Record<string, unknown>;
     benchmark_sources?: Record<
       string,
@@ -3205,6 +3281,27 @@ export async function uploadBacktestCsv(
   return res.json();
 }
 
+/** Fetches the live 8-row historical data readiness report from PostgreSQL for a mode/universe/window. */
+export async function fetchBacktestReadiness(params: {
+  backtest_mode: "MODE_A_HISTORICAL_BASKET" | "MODE_B_POINT_IN_TIME";
+  pit_universe_code?: string;
+  date_preset?: string;
+  start_date?: string;
+  end_date?: string;
+}): Promise<BacktestReadinessReport> {
+  const qs = new URLSearchParams({ backtest_mode: params.backtest_mode });
+  if (params.pit_universe_code) qs.set("pit_universe_code", params.pit_universe_code);
+  if (params.date_preset) qs.set("date_preset", params.date_preset);
+  if (params.start_date) qs.set("start_date", params.start_date);
+  if (params.end_date) qs.set("end_date", params.end_date);
+  const res = await fetch(`${API_BASE}/backtests/readiness?${qs.toString()}`, { headers: getHeaders() });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to load historical data readiness");
+  }
+  return res.json();
+}
+
 /** Checks historical price coverage and TRI benchmark availability for a proposed backtest run. */
 export async function runBacktestPreflight(payload: {
   holdings: Array<{
@@ -3217,6 +3314,7 @@ export async function runBacktestPreflight(payload: {
   start_date?: string;
   end_date?: string;
   backtest_mode?: string;
+  pit_universe_code?: string;
   allow_price_index_fallback?: boolean;
 }): Promise<BacktestPreflightResponse> {
   const res = await fetch(`${API_BASE}/backtests/preflight`, {
@@ -3365,10 +3463,10 @@ export async function deleteBacktestRun(
   return res.json();
 }
 
-/** Downloads a backtest export artifact (PDF report or performance/trades/contributions CSV). */
+/** Downloads a backtest export artifact (PDF report or performance/trades/contributions/recommendations CSV). */
 export async function exportBacktestFile(
   backtestId: string,
-  format: "pdf" | "performance_csv" | "trades_csv" | "contributions_csv",
+  format: "pdf" | "performance_csv" | "trades_csv" | "contributions_csv" | "recommendations_csv",
 ): Promise<void> {
   const res = await fetch(
     `${API_BASE}/backtests/${backtestId}/export?format=${format}`,

@@ -12,6 +12,7 @@ import csv
 from datetime import datetime, timezone
 import io
 from typing import Any, Dict, List
+from xml.sax.saxutils import escape as _xml_escape
 
 from reportlab.graphics.charts.lineplots import LinePlot
 from reportlab.graphics.widgets.markers import makeMarker
@@ -88,6 +89,11 @@ def export_performance_csv(run: BacktestRun, points: List[BacktestEquityPoint]) 
         "portfolio_drawdown_pct",
         "nifty50_drawdown_pct",
         "nifty500_drawdown_pct",
+        "style_benchmark_code",
+        "style_benchmark_value_inr",
+        "style_benchmark_drawdown_pct",
+        "market_regime",
+        "india_vix",
         "cumulative_dividends_inr",
         "cumulative_costs_inr",
     ])
@@ -104,6 +110,11 @@ def export_performance_csv(run: BacktestRun, points: List[BacktestEquityPoint]) 
             float(pt.portfolio_drawdown_pct),
             float(pt.nifty50_drawdown_pct) if pt.nifty50_drawdown_pct is not None else "",
             float(pt.nifty500_drawdown_pct) if pt.nifty500_drawdown_pct is not None else "",
+            sanitize_csv_cell(getattr(pt, "style_benchmark_code", None) or ""),
+            float(pt.style_benchmark_value) if getattr(pt, "style_benchmark_value", None) is not None else "",
+            float(pt.style_benchmark_drawdown_pct) if getattr(pt, "style_benchmark_drawdown_pct", None) is not None else "",
+            sanitize_csv_cell(getattr(pt, "market_regime", None) or ""),
+            float(pt.india_vix) if getattr(pt, "india_vix", None) is not None else "",
             float(pt.cumulative_dividends),
             float(pt.cumulative_costs),
         ])
@@ -230,6 +241,85 @@ def export_contributions_csv(run: BacktestRun, contribs: List[BacktestStockContr
     return buf.getvalue()
 
 
+def export_recommendations_csv(run: BacktestRun) -> str:
+    """Exports persisted initial and periodic rebalance recommendation snapshots to CSV."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    exported_at = datetime.now(timezone.utc).isoformat()
+    writer.writerow([
+        "backtest_id",
+        "exported_at_utc",
+        "backtest_mode",
+        "cycle_label",
+        "signal_date",
+        "execution_date",
+        "symbol",
+        "exchange",
+        "action",
+        "before_shares",
+        "after_shares",
+        "delta_shares",
+        "before_weight_pct",
+        "after_weight_pct",
+        "target_weight_pct",
+        "alpha_score",
+        "pit_roe_pct",
+        "pit_pe",
+        "pit_de",
+        "regime",
+        "india_vix",
+        "pit_covered_count",
+        "eligible_count",
+        "reason",
+    ])
+    alloc_snaps = getattr(run, "allocation_snapshots_json", None) or {}
+    events: List[Dict[str, Any]] = []
+    init_exec = alloc_snaps.get("initial_executed")
+    if init_exec:
+        events.append({"cycle_label": "Day 0 Init", **init_exec})
+    for idx, ev in enumerate(alloc_snaps.get("rebalance_snapshots") or [], start=1):
+        events.append({"cycle_label": f"#{ev.get('event_number', idx)} {ev.get('month_label', '')}".strip(), **ev})
+
+    for ev in events:
+        pit_meta = ev.get("pit_metadata") or {}
+        det_by_sym = {
+            str(d.get("symbol", "")).upper(): d
+            for d in (pit_meta.get("selection_details") or [])
+        }
+        sig_dt = ev.get("signal_date") or ev.get("date") or ""
+        exec_dt = ev.get("execution_date") or ev.get("date") or ""
+        for act in (ev.get("actions") or []):
+            sym = str(act.get("symbol", "")).upper()
+            det = det_by_sym.get(sym, {})
+            writer.writerow([
+                sanitize_csv_cell(str(run.backtest_id)),
+                sanitize_csv_cell(exported_at),
+                sanitize_csv_cell(run.backtest_mode),
+                sanitize_csv_cell(ev.get("cycle_label", "")),
+                sanitize_csv_cell(sig_dt),
+                sanitize_csv_cell(exec_dt),
+                sanitize_csv_cell(sym),
+                sanitize_csv_cell(act.get("exchange", "NSE")),
+                sanitize_csv_cell(act.get("status", "")),
+                int(act.get("before_shares", 0) or 0),
+                int(act.get("after_shares", 0) or 0),
+                int(act.get("delta_shares", 0) or 0),
+                float(act.get("before_weight_pct", 0.0) or 0.0),
+                float(act.get("after_weight_pct", 0.0) or 0.0),
+                float(act.get("target_weight_pct", 0.0) or 0.0),
+                det.get("alpha_score", ""),
+                det.get("pit_roe_pct", ""),
+                det.get("pit_pe", ""),
+                det.get("pit_de", ""),
+                sanitize_csv_cell(pit_meta.get("regime", "")),
+                pit_meta.get("india_vix", ""),
+                pit_meta.get("pit_covered_count", ""),
+                pit_meta.get("eligible_count", ""),
+                sanitize_csv_cell(ev.get("reason", "")),
+            ])
+    return buf.getvalue()
+
+
 def _build_line_chart_drawing(
     title: str,
     points: List[BacktestEquityPoint],
@@ -262,6 +352,12 @@ def _build_line_chart_drawing(
         for idx, pt in enumerate(sampled)
         if (pt.nifty500_drawdown_pct if drawdown_mode else pt.nifty500_tri_value) is not None
     ]
+    style_series = [
+        (idx, float((pt.style_benchmark_drawdown_pct if drawdown_mode else pt.style_benchmark_value) or 0.0))
+        for idx, pt in enumerate(sampled)
+        if (getattr(pt, "style_benchmark_drawdown_pct", None) if drawdown_mode else getattr(pt, "style_benchmark_value", None)) is not None
+    ]
+    style_lbl = next((getattr(pt, "style_benchmark_code", None) for pt in sampled if getattr(pt, "style_benchmark_code", None)), "Style Peer")
 
     data = [p_series]
     stroke_colors = [colors.HexColor("#166534")]
@@ -274,6 +370,10 @@ def _build_line_chart_drawing(
         data.append(n500_series)
         stroke_colors.append(colors.HexColor("#D97706"))
         labels.append("Nifty 500 TRI")
+    if len(style_series) >= 2:
+        data.append(style_series)
+        stroke_colors.append(colors.HexColor("#7C3AED"))
+        labels.append(str(style_lbl).replace("_", " "))
 
     lp = LinePlot()
     lp.x = 45
@@ -346,9 +446,9 @@ def export_backtest_pdf(
     story.append(Paragraph("LUCID — PORTFOLIO BACKTEST & NIFTY TRI COMPARISON REPORT", title_style))
     story.append(
         Paragraph(
-            f"<b>Title:</b> {run.title} &nbsp;|&nbsp; <b>Backtest ID:</b> {run.backtest_id}<br/>"
-            f"<b>Mode:</b> {run.backtest_mode} &nbsp;|&nbsp; <b>Source:</b> {run.source_type} &nbsp;|&nbsp; "
-            f"<b>Generated At:</b> {exported_at}",
+            f"<b>Title:</b> {_xml_escape(str(run.title or ''))} &nbsp;|&nbsp; <b>Backtest ID:</b> {_xml_escape(str(run.backtest_id))}<br/>"
+            f"<b>Mode:</b> {_xml_escape(str(run.backtest_mode))} &nbsp;|&nbsp; <b>Source:</b> {_xml_escape(str(run.source_type))} &nbsp;|&nbsp; "
+            f"<b>Generated At:</b> {_xml_escape(exported_at)}",
             body_style,
         )
     )
@@ -382,23 +482,45 @@ def export_backtest_pdf(
     story.append(Spacer(1, 6))
 
     # Portfolio vs Benchmark Comparison Table
-    story.append(Paragraph("1. Performance & Risk Comparison (Lucid Portfolio vs Nifty 50 TRI vs Nifty 500 TRI)", h2_style))
-    comp_rows = [
-        ["Metric", "Lucid Portfolio", "Nifty 50 TRI", "Nifty 500 TRI"],
-        ["Initial Investment", _fmt_inr(sm.get("initial_value")), _fmt_inr(n50.get("initial_value")), _fmt_inr(n500.get("initial_value"))],
-        ["Final Value", _fmt_inr(sm.get("final_value")), _fmt_inr(n50.get("final_value")), _fmt_inr(n500.get("final_value"))],
-        ["Total Profit / Loss", _fmt_inr(sm.get("total_pnl")), _fmt_inr(n50.get("total_pnl")), _fmt_inr(n500.get("total_pnl"))],
-        ["Total Return", _fmt_pct(sm.get("total_return_pct")), _fmt_pct(n50.get("total_return_pct")), _fmt_pct(n500.get("total_return_pct"))],
-        ["Excess Return vs Benchmark", "—", _fmt_pct(sm.get("excess_return_vs_nifty50_tri_pct")), _fmt_pct(sm.get("excess_return_vs_nifty500_tri_pct"))],
-        ["CAGR", _fmt_pct(sm.get("cagr_pct")), _fmt_pct(n50.get("cagr_pct")), _fmt_pct(n500.get("cagr_pct"))],
-        ["Annualized Volatility", f"{float(sm['annualized_volatility_pct']):.2f}%" if sm.get("annualized_volatility_pct") is not None else "Unavailable", f"{float(n50['annualized_volatility_pct']):.2f}%" if n50.get("annualized_volatility_pct") is not None else "Unavailable", f"{float(n500['annualized_volatility_pct']):.2f}%" if n500.get("annualized_volatility_pct") is not None else "Unavailable"],
-        ["Maximum Drawdown", f"-{float(sm.get('max_drawdown_pct') or 0.0):.2f}%", f"-{float(n50.get('max_drawdown_pct') or 0.0):.2f}%", f"-{float(n500.get('max_drawdown_pct') or 0.0):.2f}%"],
-        ["Sharpe Ratio", _fmt_num(sm.get("sharpe_ratio")), _fmt_num(n50.get("sharpe_ratio")), _fmt_num(n500.get("sharpe_ratio"))],
-        ["Sortino Ratio", _fmt_num(sm.get("sortino_ratio")), _fmt_num(n50.get("sortino_ratio")), _fmt_num(n500.get("sortino_ratio"))],
-        ["Calmar Ratio", _fmt_num(sm.get("calmar_ratio")), _fmt_num(n50.get("calmar_ratio")), _fmt_num(n500.get("calmar_ratio"))],
-        ["Beta / Alpha vs Benchmark", "—", f"{_fmt_num(sm.get('beta_nifty50_tri'))} / {_fmt_pct(sm.get('alpha_nifty50_tri_pct'))}", f"{_fmt_num(sm.get('beta_nifty500_tri'))} / {_fmt_pct(sm.get('alpha_nifty500_tri_pct'))}"],
-    ]
-    comp_tbl = Table(comp_rows, colWidths=[145, 120, 120, 120])
+    style_bm = bm.get("style_benchmark") or None
+    has_style_bm = bool(style_bm and style_bm.get("final_value"))
+    if has_style_bm:
+        st_lbl = _xml_escape(str(style_bm.get("label") or style_bm.get("index_code") or "Style Peer"))
+        story.append(Paragraph(f"1. Performance &amp; Risk Comparison (Lucid vs Nifty 50 TRI vs Nifty 500 TRI vs {st_lbl})", h2_style))
+        comp_rows = [
+            ["Metric", "Lucid Portfolio", "Nifty 50 TRI", "Nifty 500 TRI", st_lbl],
+            ["Initial Investment", _fmt_inr(sm.get("initial_value")), _fmt_inr(n50.get("initial_value")), _fmt_inr(n500.get("initial_value")), _fmt_inr(style_bm.get("initial_value"))],
+            ["Final Value", _fmt_inr(sm.get("final_value")), _fmt_inr(n50.get("final_value")), _fmt_inr(n500.get("final_value")), _fmt_inr(style_bm.get("final_value"))],
+            ["Total Profit / Loss", _fmt_inr(sm.get("total_pnl")), _fmt_inr(n50.get("total_pnl")), _fmt_inr(n500.get("total_pnl")), _fmt_inr(style_bm.get("total_pnl"))],
+            ["Total Return", _fmt_pct(sm.get("total_return_pct")), _fmt_pct(n50.get("total_return_pct")), _fmt_pct(n500.get("total_return_pct")), _fmt_pct(style_bm.get("total_return_pct"))],
+            ["Excess Return vs Bench", "—", _fmt_pct(sm.get("excess_return_vs_nifty50_tri_pct")), _fmt_pct(sm.get("excess_return_vs_nifty500_tri_pct")), _fmt_pct(style_bm.get("excess_return_pct"))],
+            ["CAGR", _fmt_pct(sm.get("cagr_pct")), _fmt_pct(n50.get("cagr_pct")), _fmt_pct(n500.get("cagr_pct")), _fmt_pct(style_bm.get("cagr_pct"))],
+            ["Annualized Volatility", f"{float(sm['annualized_volatility_pct']):.2f}%" if sm.get("annualized_volatility_pct") is not None else "Unavailable", f"{float(n50['annualized_volatility_pct']):.2f}%" if n50.get("annualized_volatility_pct") is not None else "Unavailable", f"{float(n500['annualized_volatility_pct']):.2f}%" if n500.get("annualized_volatility_pct") is not None else "Unavailable", f"{float(style_bm['annualized_volatility_pct']):.2f}%" if style_bm.get("annualized_volatility_pct") is not None else "Unavailable"],
+            ["Maximum Drawdown", f"-{float(sm.get('max_drawdown_pct') or 0.0):.2f}%", f"-{float(n50.get('max_drawdown_pct') or 0.0):.2f}%", f"-{float(n500.get('max_drawdown_pct') or 0.0):.2f}%", f"-{float(style_bm.get('max_drawdown_pct') or 0.0):.2f}%"],
+            ["Sharpe Ratio", _fmt_num(sm.get("sharpe_ratio")), _fmt_num(n50.get("sharpe_ratio")), _fmt_num(n500.get("sharpe_ratio")), _fmt_num(style_bm.get("sharpe_ratio"))],
+            ["Sortino Ratio", _fmt_num(sm.get("sortino_ratio")), _fmt_num(n50.get("sortino_ratio")), _fmt_num(n500.get("sortino_ratio")), _fmt_num(style_bm.get("sortino_ratio"))],
+            ["Calmar Ratio", _fmt_num(sm.get("calmar_ratio")), _fmt_num(n50.get("calmar_ratio")), _fmt_num(n500.get("calmar_ratio")), _fmt_num(style_bm.get("calmar_ratio"))],
+            ["Beta / Alpha vs Bench", "—", f"{_fmt_num(sm.get('beta_nifty50_tri'))} / {_fmt_pct(sm.get('alpha_nifty50_tri_pct'))}", f"{_fmt_num(sm.get('beta_nifty500_tri'))} / {_fmt_pct(sm.get('alpha_nifty500_tri_pct'))}", f"{_fmt_num(style_bm.get('beta_style'))} / {_fmt_pct(style_bm.get('alpha_style_pct'))}"],
+        ]
+        comp_tbl = Table(comp_rows, colWidths=[113, 98, 98, 98, 98])
+    else:
+        story.append(Paragraph("1. Performance & Risk Comparison (Lucid Portfolio vs Nifty 50 TRI vs Nifty 500 TRI)", h2_style))
+        comp_rows = [
+            ["Metric", "Lucid Portfolio", "Nifty 50 TRI", "Nifty 500 TRI"],
+            ["Initial Investment", _fmt_inr(sm.get("initial_value")), _fmt_inr(n50.get("initial_value")), _fmt_inr(n500.get("initial_value"))],
+            ["Final Value", _fmt_inr(sm.get("final_value")), _fmt_inr(n50.get("final_value")), _fmt_inr(n500.get("final_value"))],
+            ["Total Profit / Loss", _fmt_inr(sm.get("total_pnl")), _fmt_inr(n50.get("total_pnl")), _fmt_inr(n500.get("total_pnl"))],
+            ["Total Return", _fmt_pct(sm.get("total_return_pct")), _fmt_pct(n50.get("total_return_pct")), _fmt_pct(n500.get("total_return_pct"))],
+            ["Excess Return vs Benchmark", "—", _fmt_pct(sm.get("excess_return_vs_nifty50_tri_pct")), _fmt_pct(sm.get("excess_return_vs_nifty500_tri_pct"))],
+            ["CAGR", _fmt_pct(sm.get("cagr_pct")), _fmt_pct(n50.get("cagr_pct")), _fmt_pct(n500.get("cagr_pct"))],
+            ["Annualized Volatility", f"{float(sm['annualized_volatility_pct']):.2f}%" if sm.get("annualized_volatility_pct") is not None else "Unavailable", f"{float(n50['annualized_volatility_pct']):.2f}%" if n50.get("annualized_volatility_pct") is not None else "Unavailable", f"{float(n500['annualized_volatility_pct']):.2f}%" if n500.get("annualized_volatility_pct") is not None else "Unavailable"],
+            ["Maximum Drawdown", f"-{float(sm.get('max_drawdown_pct') or 0.0):.2f}%", f"-{float(n50.get('max_drawdown_pct') or 0.0):.2f}%", f"-{float(n500.get('max_drawdown_pct') or 0.0):.2f}%"],
+            ["Sharpe Ratio", _fmt_num(sm.get("sharpe_ratio")), _fmt_num(n50.get("sharpe_ratio")), _fmt_num(n500.get("sharpe_ratio"))],
+            ["Sortino Ratio", _fmt_num(sm.get("sortino_ratio")), _fmt_num(n50.get("sortino_ratio")), _fmt_num(n500.get("sortino_ratio"))],
+            ["Calmar Ratio", _fmt_num(sm.get("calmar_ratio")), _fmt_num(n50.get("calmar_ratio")), _fmt_num(n500.get("calmar_ratio"))],
+            ["Beta / Alpha vs Benchmark", "—", f"{_fmt_num(sm.get('beta_nifty50_tri'))} / {_fmt_pct(sm.get('alpha_nifty50_tri_pct'))}", f"{_fmt_num(sm.get('beta_nifty500_tri'))} / {_fmt_pct(sm.get('alpha_nifty500_tri_pct'))}"],
+        ]
+        comp_tbl = Table(comp_rows, colWidths=[145, 120, 120, 120])
     comp_tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#142A3B")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -538,27 +660,32 @@ def export_backtest_pdf(
     bm_meta = dq.get("benchmark_sources") or {}
     n50_meta = bm_meta.get("NIFTY_50_TRI") or {}
     n500_meta = bm_meta.get("NIFTY_500_TRI") or {}
+    replay_meta = dq.get("replay_metadata") or {}
+    inv_prof = replay_meta.get("investor_profile_used") or {}
     story.append(
         Paragraph(
-            f"<b>Stock OHLCV Source:</b> {prov.get('provider', 'N/A')} ({prov.get('provider_tier', 'N/A')}) | "
-            f"Commercial Redistribution Permitted: {prov.get('commercial_redistribution_permitted', False)}<br/>"
-            f"<b>Nifty 50 TRI Source:</b> {n50_meta.get('source_name', 'N/A')} [{n50_meta.get('index_type', 'N/A')}]<br/>"
-            f"<b>Nifty 500 TRI Source:</b> {n500_meta.get('source_name', 'N/A')} [{n500_meta.get('index_type', 'N/A')}]<br/>"
-            f"<b>Rebalance & Execution Rule:</b> {assumptions.get('signal_execution_convention', 'T+1 close execution')}<br/>"
-            f"<b>Corporate Actions:</b> {assumptions.get('corporate_actions', 'Split-adjusted close + explicit ex-date dividends')}<br/>"
-            f"<b>Fee Schedule Model:</b> {ts.get('fee_schedule_version', getattr(run, 'fee_schedule_version', 'IN_COST_MODEL_2026_03_01'))} | "
-            f"DP Profile: {ts.get('dp_account_type', 'standard')} (Evidence: {ts.get('cost_evidence_status', 'verified')})<br/>"
-            f"<b>Observations:</b> {dq.get('observations_evaluated', len(points))} trading days | Engine {run.engine_version}",
+            f"<b>Stock OHLCV Source:</b> {_xml_escape(str(prov.get('provider', 'N/A')))} ({_xml_escape(str(prov.get('provider_tier', 'N/A')))}) | "
+            f"Commercial Redistribution Permitted: {_xml_escape(str(prov.get('commercial_redistribution_permitted', False)))}<br/>"
+            f"<b>Replay Methodology:</b> {_xml_escape(str(replay_meta.get('replay_type', run.backtest_mode)))} | "
+            f"LLM/News Mode: {_xml_escape(str(replay_meta.get('llm_mode', 'N/A')))} | "
+            f"Profile: {_xml_escape(str(inv_prof.get('risk_category', 'N/A')))} ({_xml_escape(str(inv_prof.get('universe_index_code', 'N/A')))})<br/>"
+            f"<b>Nifty 50 TRI Source:</b> {_xml_escape(str(n50_meta.get('source_name', 'N/A')))} [{_xml_escape(str(n50_meta.get('index_type', 'N/A')))}]<br/>"
+            f"<b>Nifty 500 TRI Source:</b> {_xml_escape(str(n500_meta.get('source_name', 'N/A')))} [{_xml_escape(str(n500_meta.get('index_type', 'N/A')))}]<br/>"
+            f"<b>Rebalance &amp; Execution Rule:</b> {_xml_escape(str(assumptions.get('signal_execution_convention', 'T+1 close execution')))}<br/>"
+            f"<b>Corporate Actions:</b> {_xml_escape(str(assumptions.get('corporate_actions', 'Split-adjusted close + explicit ex-date dividends')))}<br/>"
+            f"<b>Fee Schedule Model:</b> {_xml_escape(str(ts.get('fee_schedule_version', getattr(run, 'fee_schedule_version', 'IN_COST_MODEL_2026_03_01'))))} | "
+            f"DP Profile: {_xml_escape(str(ts.get('dp_account_type', 'standard')))} (Evidence: {_xml_escape(str(ts.get('cost_evidence_status', 'verified')))})<br/>"
+            f"<b>Observations:</b> {dq.get('observations_evaluated', len(points))} trading days | Engine {_xml_escape(str(run.engine_version))}",
             disc_style,
         )
     )
     warnings_list = dq.get("warnings") or []
     if warnings_list:
-        story.append(Paragraph("<b>Data Quality Warnings:</b><br/>" + "<br/>".join(f"- {w}" for w in warnings_list), disc_style))
+        story.append(Paragraph("<b>Data Quality Warnings:</b><br/>" + "<br/>".join(f"- {_xml_escape(str(w))}" for w in warnings_list), disc_style))
     story.append(Spacer(1, 5))
-    story.append(Paragraph("7. Mandatory Regulatory & Selection-Bias Disclosures", h2_style))
+    story.append(Paragraph("7. Mandatory Regulatory &amp; Selection-Bias Disclosures", h2_style))
     for d in (run.disclosures_json or []):
-        story.append(Paragraph(f"• {d}", disc_style))
+        story.append(Paragraph(f"• {_xml_escape(str(d))}", disc_style))
         story.append(Spacer(1, 2))
 
     doc.build(story)

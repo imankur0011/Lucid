@@ -17,6 +17,7 @@ import {
   fetchPortfolioChangeLog,
   fetchCorporateRiskAlerts,
   triggerCorporateNewsRiskScan,
+  safeExternalHref,
   PortfolioMonitoringResponse,
   RebalancePreviewResponse,
   PortfolioAlternativesResponse,
@@ -286,6 +287,7 @@ export function HoldingsView({
   const handleCheckDriftAndRebalance = async () => {
     if (!portfolio?.portfolio_id) return;
     const requestOwnerKey = currentVersionKey;
+    setRebalancePreview(null);
     setRebalanceChecking(true);
     setIsRebalanceModalOpen(true);
     try {
@@ -295,6 +297,7 @@ export function HoldingsView({
       if (updatedMon) setMonitoringState({ ownerKey: requestOwnerKey, data: updatedMon });
     } catch (err) {
       console.error("Failed to check drift and rebalance:", err);
+      setRebalancePreview(null);
     } finally {
       setRebalanceChecking(false);
     }
@@ -1214,7 +1217,7 @@ export function HoldingsView({
 
                                 {/* Clickable Exchange Hyperlink */}
                                 <a
-                                  href={h.filing_url || `https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=${encodeURIComponent(h.symbol)}`}
+                                  href={safeExternalHref(h.filing_url) || `https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=${encodeURIComponent(h.symbol)}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   title={`View verified filings: ${h.filing_source_label || "NSE Corporate Disclosures"}`}
@@ -1904,9 +1907,9 @@ export function HoldingsView({
                               <span className="px-1.5 py-0.5 rounded bg-[#F7F6F1] border border-[#E3E0D6] text-[9.5px] font-bold text-[#4A5568] shrink-0">
                                 {hl.feed_name}
                               </span>
-                              {hl.article_url ? (
+                              {safeExternalHref(hl.article_url) ? (
                                 <a
-                                  href={hl.article_url}
+                                  href={safeExternalHref(hl.article_url)!}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-[#142A3B] hover:text-[#285C4D] hover:underline truncate"
@@ -2063,9 +2066,11 @@ export function HoldingsView({
           onPortfolioUpdated?.(newVer);
           if (portfolio?.portfolio_id) {
             const newOwnerKey = `${newVer.portfolio_id}:${newVer.portfolio_version_id}`;
-            fetchPortfolioMonitoring(portfolio.portfolio_id).then((m) => {
-              if (m) setMonitoringState({ ownerKey: newOwnerKey, data: m });
-            });
+            fetchPortfolioMonitoring(portfolio.portfolio_id)
+              .then((m) => {
+                if (m) setMonitoringState({ ownerKey: newOwnerKey, data: m });
+              })
+              .catch(() => {});
           }
         }}
       />

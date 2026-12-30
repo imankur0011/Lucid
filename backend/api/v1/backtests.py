@@ -59,8 +59,10 @@ try:
         export_backtest_pdf,
         export_contributions_csv,
         export_performance_csv,
+        export_recommendations_csv,
         export_trades_csv,
     )
+    from backend.portfolio_engine.mode_b_strategy import build_backtest_readiness_report
     from backend.portfolio_engine.transaction_costs import (
         COST_MODEL_VERSION,
         DEFAULT_BROKER_PROFILES,
@@ -106,8 +108,10 @@ except ImportError:
         export_backtest_pdf,
         export_contributions_csv,
         export_performance_csv,
+        export_recommendations_csv,
         export_trades_csv,
     )
+    from portfolio_engine.mode_b_strategy import build_backtest_readiness_report
     from portfolio_engine.transaction_costs import (
         COST_MODEL_VERSION,
         DEFAULT_BROKER_PROFILES,
@@ -193,11 +197,12 @@ class ValidateImportRequest(BaseModel):
 
 class BacktestPreflightRequest(BaseModel):
     """Request payload for preflight checks on holdings, date window, and data-fetch policies."""
-    holdings: List[BacktestHoldingInput] = Field(..., min_length=1, max_length=100)
+    holdings: List[BacktestHoldingInput] = Field(default_factory=list, max_length=100)
     date_preset: Optional[str] = Field(None, description="1M, 3M, 6M, 1Y, 2Y, 3Y, 5Y, or CUSTOM")
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     backtest_mode: str = "MODE_A_HISTORICAL_BASKET"
+    pit_universe_code: Optional[str] = "NIFTY_50"
     allow_live_fetch: bool = True
     allow_price_index_fallback: bool = False
 
@@ -562,6 +567,7 @@ def list_backtest_import_sources(
                     "exchange": (d.listing.exchange.exchange_code if (d.listing and d.listing.exchange) else "NSE").upper(),
                     "sector_name": sec_name,
                     "weight_pct": float(d.target_weight_pct or 0.0),
+                    "rationale": d.decision_reason,
                 })
             ver_list.append({
                 "portfolio_version_id": str(v.portfolio_version_id),
@@ -688,6 +694,28 @@ def import_backtest_csv(
     return res
 
 
+@router.get("/readiness")
+def get_backtest_readiness(
+    backtest_mode: str = Query("MODE_B_POINT_IN_TIME", pattern="^(MODE_A_HISTORICAL_BASKET|MODE_B_POINT_IN_TIME)$"),
+    pit_universe_code: str = Query("NIFTY_50"),
+    date_preset: Optional[str] = Query("3Y"),
+    start_date: Optional[date] = Query(None),
+    end_date: Optional[date] = Query(None),
+    current_user: AppUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Returns a live PostgreSQL-backed 8-row historical data readiness table for the selected mode and window."""
+    _ensure_backtesting_enabled()
+    s_dt, e_dt = _resolve_dates_from_inputs(date_preset, start_date, end_date)
+    return build_backtest_readiness_report(
+        db=db,
+        start_date=s_dt,
+        end_date=e_dt,
+        backtest_mode=backtest_mode,
+        universe_index_code=pit_universe_code,
+    )
+
+
 @router.post("/preflight")
 def backtest_preflight_check(
     payload: BacktestPreflightRequest,
@@ -697,22 +725,48 @@ def backtest_preflight_check(
     """Checks date validation, Mode A/B eligibility, security history completeness, and TRI availability before execution."""
     _ensure_backtesting_enabled()
     s_dt, e_dt = _resolve_dates_from_inputs(payload.date_preset, payload.start_date, payload.end_date)
+    univ_code = (payload.pit_universe_code or "NIFTY_50").strip().upper()
+    readiness = build_backtest_readiness_report(
+        db=db,
+        start_date=s_dt,
+        end_date=e_dt,
+        backtest_mode=payload.backtest_mode,
+        universe_index_code=univ_code,
+    )
 
     if payload.backtest_mode == "MODE_B_POINT_IN_TIME":
-        mb = check_mode_b_availability(db, s_dt, e_dt)
+        mb = check_mode_b_availability(db, s_dt, e_dt, universe_index_code=univ_code)
         if not mb["available"]:
             return {
                 "ready": False,
                 "mode_b_error": mb["reason"],
+                "readiness_report": readiness,
                 "requested_start_date": s_dt.isoformat(),
                 "requested_end_date": e_dt.isoformat(),
             }
+        if not payload.holdings:
+            return {
+                "ready": True,
+                "readiness_report": readiness,
+                "warnings": list(dict.fromkeys(mb.get("warnings", []))),
+                "requested_start_date": s_dt.isoformat(),
+                "requested_end_date": e_dt.isoformat(),
+            }
+
+    if not payload.holdings:
+        return {
+            "ready": False,
+            "readiness_report": readiness,
+            "requested_start_date": s_dt.isoformat(),
+            "requested_end_date": e_dt.isoformat(),
+        }
 
     res_sec = resolve_backtest_securities(db, [h.model_dump() for h in payload.holdings])
     if not res_sec["valid_items"]:
         return {
             "ready": False,
             "security_validation": res_sec,
+            "readiness_report": readiness,
             "requested_start_date": s_dt.isoformat(),
             "requested_end_date": e_dt.isoformat(),
         }
@@ -746,6 +800,7 @@ def backtest_preflight_check(
         "benchmark_metadata": bench["metadata"],
         "coverage": hist["coverage"],
         "incomplete_securities": incomplete,
+        "readiness_report": readiness,
         "warnings": list(dict.fromkeys(bench["warnings"] + hist["warnings"])),
         "data_provenance": hist["data_provenance"],
     }
@@ -1044,6 +1099,8 @@ def get_backtest_status(
     """Returns backtest configuration, live lifecycle status, and high-level metadata."""
     _ensure_backtesting_enabled()
     r = _get_owned_backtest(db, backtest_id, current_user)
+    replay_prof = (((r.data_quality_json or {}).get("replay_metadata") or {}).get("investor_profile_used") or {})
+    init_meta = (((r.allocation_snapshots_json or {}).get("initial_executed") or {}).get("pit_metadata") or {})
     return {
         "backtest_id": str(r.backtest_id),
         "title": r.title,
@@ -1071,6 +1128,11 @@ def get_backtest_status(
         "dp_account_type": getattr(r, "dp_account_type", "standard"),
         "custom_dp_charge": float(r.custom_dp_charge) if getattr(r, "custom_dp_charge", None) is not None else None,
         "fee_schedule_version": getattr(r, "fee_schedule_version", COST_MODEL_VERSION),
+        "pit_universe_code": getattr(r, "pit_universe_code", None),
+        "style_benchmark_code": getattr(r, "style_benchmark_code", None),
+        "regime_tilt_enabled": bool(getattr(r, "regime_tilt_enabled", True)),
+        "risk_category": replay_prof.get("risk_category") or init_meta.get("risk_category") or "moderate",
+        "mode_b_max_holdings": init_meta.get("selected_count") or None,
         "status": r.status,
         "status_message": r.status_message,
         "error_message": r.error_message,
@@ -1393,7 +1455,7 @@ def get_backtest_data_quality(
 @router.get("/{backtest_id}/export")
 def export_backtest_report(
     backtest_id: uuid.UUID,
-    format: str = Query("pdf", pattern="^(pdf|performance_csv|trades_csv|contributions_csv)$"),
+    format: str = Query("pdf", pattern="^(pdf|performance_csv|trades_csv|contributions_csv|recommendations_csv)$"),
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1439,6 +1501,12 @@ def export_backtest_report(
             content=export_contributions_csv(r, contribs),
             media_type="text/csv",
             headers={"Content-Disposition": f'attachment; filename="lucid_backtest_{short_id}_contributions.csv"'},
+        )
+    if format == "recommendations_csv":
+        return Response(
+            content=export_recommendations_csv(r),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="lucid_backtest_{short_id}_recommendations.csv"'},
         )
 
     pdf_bytes = export_backtest_pdf(r, points, trades, contribs)

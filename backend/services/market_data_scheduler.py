@@ -1098,6 +1098,35 @@ def run_full_startup_data_sync(
                 "ingested": news_res.get("live_rss_ingested_count", 0),
                 "alerts": news_res.get("alerts_count", 0),
             }
+            if _env_flag_enabled("LUCID_PER_STOCK_GOOGLE_NEWS"):
+                try:
+                    try:
+                        from backend.services.news_risk_monitor import fetch_and_ingest_stock_news_google_rss
+                        from backend.models import InstrumentListing, PortfolioSecurityDecision, PortfolioVersion
+                    except ImportError:
+                        from services.news_risk_monitor import fetch_and_ingest_stock_news_google_rss
+                        from models import InstrumentListing, PortfolioSecurityDecision, PortfolioVersion
+                    # Refresh targeted Google News RSS for recently selected portfolio stocks (cached 6h per stock).
+                    held_rows = (
+                        db.query(InstrumentListing.symbol)
+                        .join(PortfolioSecurityDecision, PortfolioSecurityDecision.listing_id == InstrumentListing.listing_id)
+                        .join(PortfolioVersion, PortfolioVersion.portfolio_version_id == PortfolioSecurityDecision.portfolio_version_id)
+                        .filter(PortfolioSecurityDecision.decision_status == "selected")
+                        .order_by(PortfolioVersion.created_at.desc())
+                        .limit(60)
+                        .all()
+                    )
+                    held_syms = list(dict.fromkeys(str(r[0]).upper() for r in held_rows if r and r[0]))[:20]
+                    if held_syms:
+                        sub_syncs["news_per_stock_google_rss"] = fetch_and_ingest_stock_news_google_rss(
+                            db,
+                            symbols=held_syms,
+                            max_per_stock=8,
+                            cache_ttl_hours=6,
+                        )
+                except Exception as g_exc:
+                    db.rollback()
+                    sub_syncs["news_per_stock_google_rss"] = {"status": "error", "error": str(g_exc)[:160]}
         except Exception as n_exc:
             db.rollback()
             sub_syncs["news_rss"] = {"status": "error", "error": str(n_exc)[:160]}

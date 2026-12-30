@@ -419,12 +419,21 @@ def get_market_news(
 
     try:
         from backend.market_data.quality import select_primary_listing
+        from backend.services.news_risk_monitor import normalize_headline_dedup_key
     except ImportError:
         from market_data.quality import select_primary_listing
+        from services.news_risk_monitor import normalize_headline_dedup_key
 
-    articles = query.order_by(MarketNewsArticle.published_at.desc()).limit(limit).all()
+    fetch_cap = min(max(limit * 3, limit), 150)
+    articles = query.order_by(MarketNewsArticle.published_at.desc()).limit(fetch_cap).all()
     results = []
+    seen_keys: set[str] = set()
     for art in articles:
+        dkey = normalize_headline_dedup_key(art.headline or "")
+        if dkey and dkey in seen_keys:
+            continue
+        if dkey:
+            seen_keys.add(dkey)
         related_symbols = [
             primary_lst.symbol
             for link in art.security_links
@@ -441,6 +450,8 @@ def get_market_news(
             "published_at": art.published_at.isoformat() if art.published_at else None,
             "related_symbols": related_symbols,
         })
+        if len(results) >= limit:
+            break
     return {"count": len(results), "articles": results}
 
 

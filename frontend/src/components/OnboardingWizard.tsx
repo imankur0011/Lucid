@@ -122,6 +122,8 @@ export function OnboardingWizard({
 
   // Natural Language AI Mode State
   const [wizardMode, setWizardMode] = useState<"guided" | "natural_language">("guided");
+  const [isSubmittingFinal, setIsSubmittingFinal] = useState<boolean>(false);
+  const isSubmittingFinalRef = React.useRef<boolean>(false);
 
   /** Copies validated fields from an NLP extraction response into the guided wizard's form state. */
   const handleApplyNLPToWizard = (extractedNLPResult: ProfileNLPExtractResponse) => {
@@ -253,8 +255,8 @@ export function OnboardingWizard({
 
     const prefSectors = extractedNLPResult.sector_preferences?.include_sectors || p.preferred_sectors || [];
     const prefMode = extractedNLPResult.sector_preferences?.sector_preference_mode || undefined;
-    const rawExclSecs = ((p as unknown as { excluded_securities?: Array<{ resolved_symbol?: string; isin?: string }> }).excluded_securities || [])
-      .map((s) => s.resolved_symbol || s.isin || "")
+    const rawExclSecs = ((p as unknown as { excluded_securities?: Array<string | { resolved_symbol?: string; isin?: string }> }).excluded_securities || [])
+      .map((s) => (typeof s === "string" ? s : s.resolved_symbol || s.isin || ""))
       .filter(Boolean);
 
     const config: OnboardingConfig = {
@@ -562,6 +564,7 @@ export function OnboardingWizard({
 
   /** Verifies authentication, persists profile/goal/risk updates best-effort, and launches portfolio generation. */
   const handleFinalSubmit = async () => {
+    if (isSubmittingFinalRef.current || loading) return;
     // Require explicit authentication before persisting or generating a portfolio
     if (!getAuthToken()) {
       onRequireAuth?.();
@@ -586,87 +589,94 @@ export function OnboardingWizard({
       return;
     }
     setValidationError("");
+    isSubmittingFinalRef.current = true;
+    setIsSubmittingFinal(true);
 
-    // Optionally persist goal and profile changes in background
     try {
-      const validExperiences = ["beginner", "intermediate", "experienced"];
-      const validKnowledge = ["basic", "intermediate", "advanced"];
-      const cleanExp = validExperiences.includes(experience) ? experience : "beginner";
-      const cleanKnow = validKnowledge.includes(knowledge) ? knowledge : "basic";
-
-      await updateProfile({
-        investment_experience: cleanExp,
-        investment_knowledge_level: cleanKnow,
-        ...(mobileNumber.trim() ? { mobile_number: mobileNumber.trim() } : {}),
-      }).catch((e) => console.warn("Non-blocking profile update notice:", e));
-
-      if (goalName && goalType && targetCorpus > 0) {
-        await createGoal({
-          goal_name: goalName,
-          goal_type: goalType,
-          target_amount: targetCorpus,
-        }).catch(() => {});
-      }
-    } catch {
-      // Non-blocking persistence
-    }
-
-    let savedAssessmentId: string | undefined =
-      reuseSavedAssessment && existingAssessment
-        ? existingAssessment.risk_assessment_id
-        : undefined;
-    let effectiveRiskCategory =
-      reuseSavedAssessment && existingAssessment
-        ? existingAssessment.risk_category
-        : calculatedRisk;
-    const answeredPairs = Object.entries(resolvedAnswers)
-      .filter(([, optId]) => Boolean(optId))
-      .map(([qId, optId]) => ({ question_id: qId, selected_option_id: optId }));
-
-    if (!reuseSavedAssessment && answeredPairs.length > 0 && unansweredRequiredQuestions.length === 0) {
+      // Optionally persist goal and profile changes in background
       try {
-        const saved = await submitRiskAssessment(answeredPairs);
-        if (saved && saved.risk_assessment_id) {
-          savedAssessmentId = saved.risk_assessment_id;
-          effectiveRiskCategory = saved.risk_category || effectiveRiskCategory;
+        const validExperiences = ["beginner", "intermediate", "experienced"];
+        const validKnowledge = ["basic", "intermediate", "advanced"];
+        const cleanExp = validExperiences.includes(experience) ? experience : "beginner";
+        const cleanKnow = validKnowledge.includes(knowledge) ? knowledge : "basic";
+
+        await updateProfile({
+          investment_experience: cleanExp,
+          investment_knowledge_level: cleanKnow,
+          ...(mobileNumber.trim() ? { mobile_number: mobileNumber.trim() } : {}),
+        }).catch((e) => console.warn("Non-blocking profile update notice:", e));
+
+        if (goalName && goalType && targetCorpus > 0) {
+          await createGoal({
+            goal_name: goalName,
+            goal_type: goalType,
+            target_amount: targetCorpus,
+          }).catch(() => {});
         }
-      } catch (err) {
-        console.warn("Risk assessment submission error:", err);
+      } catch {
+        // Non-blocking persistence
+      }
+
+      let savedAssessmentId: string | undefined =
+        reuseSavedAssessment && existingAssessment
+          ? existingAssessment.risk_assessment_id
+          : undefined;
+      let effectiveRiskCategory =
+        reuseSavedAssessment && existingAssessment
+          ? existingAssessment.risk_category
+          : calculatedRisk;
+      const answeredPairs = Object.entries(resolvedAnswers)
+        .filter(([, optId]) => Boolean(optId))
+        .map(([qId, optId]) => ({ question_id: qId, selected_option_id: optId }));
+
+      if (!reuseSavedAssessment && answeredPairs.length > 0 && unansweredRequiredQuestions.length === 0) {
+        try {
+          const saved = await submitRiskAssessment(answeredPairs);
+          if (saved && saved.risk_assessment_id) {
+            savedAssessmentId = saved.risk_assessment_id;
+            effectiveRiskCategory = saved.risk_category || effectiveRiskCategory;
+          }
+        } catch (err) {
+          console.warn("Risk assessment submission error:", err);
+          setCurrentStep(4);
+          setValidationError("Could not save your risk assessment. Please check all 5 answers and try again.");
+          return;
+        }
+      }
+
+      if (!effectiveRiskCategory) {
         setCurrentStep(4);
-        setValidationError("Could not save your risk assessment. Please check all 5 answers and try again.");
+        setValidationError("Please complete the mandatory risk assessment before generating your portfolio.");
         return;
       }
+
+      const config: OnboardingConfig = {
+        portfolioName: goalName.trim() ? `${goalName.trim()} Portfolio` : "Personalized Equity Portfolio",
+        investmentAmount: capital,
+        horizonMonths: horizonMonths,
+        excludedSectors: excludedSectors,
+        preferredSectors: sectorPrefMode === "soft_prefer" ? preferredSectors : [],
+        includedSectorsOnly: sectorPrefMode === "include_only" ? preferredSectors : [],
+        sectorPreferenceMode: preferredSectors.length > 0 ? sectorPrefMode : undefined,
+        excludedInstruments: parsedExcludedSymbols,
+        maxStockWeight: maxStockWeight,
+        maxSectorWeight: maxSectorWeight,
+        userPrompt: `Disciplined Indian equity portfolio designed for ${experience} investor with ${effectiveRiskCategory} risk profile targeting ${goalName || "Wealth Creation"} (${goalType}) with dynamically optimized holdings for capital ₹${capital.toLocaleString("en-IN")}.`,
+        experienceLevel: experience,
+        knowledgeLevel: knowledge,
+        goalType: goalType,
+        goalName: goalName.trim() || "Wealth Creation",
+        targetCorpus: targetCorpus,
+        riskCategory: effectiveRiskCategory,
+        riskAssessmentId: savedAssessmentId,
+        selectedAnswers: resolvedAnswers,
+      };
+
+      onComplete(config);
+    } finally {
+      isSubmittingFinalRef.current = false;
+      setIsSubmittingFinal(false);
     }
-
-    if (!effectiveRiskCategory) {
-      setCurrentStep(4);
-      setValidationError("Please complete the mandatory risk assessment before generating your portfolio.");
-      return;
-    }
-
-    const config: OnboardingConfig = {
-      portfolioName: goalName.trim() ? `${goalName.trim()} Portfolio` : "Personalized Equity Portfolio",
-      investmentAmount: capital,
-      horizonMonths: horizonMonths,
-      excludedSectors: excludedSectors,
-      preferredSectors: sectorPrefMode === "soft_prefer" ? preferredSectors : [],
-      includedSectorsOnly: sectorPrefMode === "include_only" ? preferredSectors : [],
-      sectorPreferenceMode: preferredSectors.length > 0 ? sectorPrefMode : undefined,
-      excludedInstruments: parsedExcludedSymbols,
-      maxStockWeight: maxStockWeight,
-      maxSectorWeight: maxSectorWeight,
-      userPrompt: `Disciplined Indian equity portfolio designed for ${experience} investor with ${effectiveRiskCategory} risk profile targeting ${goalName || "Wealth Creation"} (${goalType}) with dynamically optimized holdings for capital ₹${capital.toLocaleString("en-IN")}.`,
-      experienceLevel: experience,
-      knowledgeLevel: knowledge,
-      goalType: goalType,
-      goalName: goalName.trim() || "Wealth Creation",
-      targetCorpus: targetCorpus,
-      riskCategory: effectiveRiskCategory,
-      riskAssessmentId: savedAssessmentId,
-      selectedAnswers: resolvedAnswers,
-    };
-
-    onComplete(config);
   };
 
   // If currently generating, show the honest multi-stage loader
@@ -1972,12 +1982,12 @@ export function OnboardingWizard({
           ) : (
             <button
               onClick={handleFinalSubmit}
-              disabled={!isStep3Valid || !isStep4Valid}
+              disabled={!isStep3Valid || !isStep4Valid || isSubmittingFinal}
               type="button"
               className="px-8 py-3 rounded-xl bg-[#285C4D] hover:bg-[#1E463A] text-white text-sm font-bold transition-all shadow-md hover:shadow-lg cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed flex items-center gap-2"
             >
               <IconSparkles className="w-4 h-4 text-emerald-300" />
-              <span>Generate My Portfolio</span>
+              <span>{isSubmittingFinal ? "Submitting..." : "Generate My Portfolio"}</span>
               <IconArrowUpRight className="w-4 h-4 text-white" />
             </button>
           )}

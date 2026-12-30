@@ -617,9 +617,15 @@ function RebalancePreviewModalInner({
                           Post-Rebalance Sector Exposure vs. 40.0% House Ceiling
                         </span>
                       </div>
-                      <span className="text-[11px] font-bold text-[#16A34A] flex items-center gap-1">
-                        <IconCheck className="w-3.5 h-3.5" /> All Sectors Compliant
-                      </span>
+                      {sectorSummary.every((s) => s.within_limit) ? (
+                        <span className="text-[11px] font-bold text-[#16A34A] flex items-center gap-1">
+                          <IconCheck className="w-3.5 h-3.5" /> All Sectors Compliant
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-[#DC2626] flex items-center gap-1">
+                          <IconAlertTriangle className="w-3.5 h-3.5" /> Sector Cap Breach Detected
+                        </span>
+                      )}
                     </div>
 
                     <div className="space-y-2.5">
@@ -642,7 +648,9 @@ function RebalancePreviewModalInner({
                               style={{
                                 width: `${Math.min(
                                   100,
-                                  (sec.post_rebalance_weight_pct / sec.policy_cap_pct) * 100
+                                  sec.policy_cap_pct > 0
+                                    ? (sec.post_rebalance_weight_pct / sec.policy_cap_pct) * 100
+                                    : 0
                                 )}%`,
                               }}
                             />

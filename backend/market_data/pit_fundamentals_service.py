@@ -32,10 +32,24 @@ from sqlalchemy.orm import Session
 
 try:
     from backend.market_data.exchange_universe_sync import ensure_metric_definitions
-    from backend.models import DataSource, FundamentalMetric, MetricDefinition, Security
+    from backend.models import (
+        DataSource,
+        FundamentalMetric,
+        InstrumentListing,
+        MetricDefinition,
+        Security,
+        SecurityCorporateAction,
+    )
 except ImportError:
     from market_data.exchange_universe_sync import ensure_metric_definitions
-    from models import DataSource, FundamentalMetric, MetricDefinition, Security
+    from models import (
+        DataSource,
+        FundamentalMetric,
+        InstrumentListing,
+        MetricDefinition,
+        Security,
+        SecurityCorporateAction,
+    )
 
 logger = logging.getLogger("lucid.pit_fundamentals")
 IST_TZ = ZoneInfo("Asia/Kolkata")
@@ -610,6 +624,52 @@ def get_pit_fundamentals_as_of(
         .all()
     )
 
+    # Load corporate SPLIT/BONUS ratios per security (deduped by ex_date so dual-listed
+    # NSE+BSE securities never double-count the same split) to align unadjusted XBRL EPS
+    # with split-adjusted yfinance close prices when computing historical PIT P/E.
+    splits_by_sec: Dict[uuid.UUID, List[Tuple[date, float]]] = {}
+    try:
+        split_rows = (
+            db.query(
+                InstrumentListing.security_id,
+                SecurityCorporateAction.ex_date,
+                SecurityCorporateAction.split_ratio,
+                SecurityCorporateAction.action_type,
+            )
+            .join(InstrumentListing, InstrumentListing.listing_id == SecurityCorporateAction.listing_id)
+            .filter(
+                InstrumentListing.security_id.in_(sec_list),
+                SecurityCorporateAction.action_type.in_(("SPLIT", "BONUS")),
+                SecurityCorporateAction.split_ratio.isnot(None),
+                SecurityCorporateAction.split_ratio > 0,
+            )
+            .order_by(SecurityCorporateAction.ex_date.asc())
+            .all()
+        )
+        seen_sec_dates: set[Tuple[uuid.UUID, date]] = set()
+        for s_id, ex_dt, s_ratio, _a_type in split_rows:
+            if s_ratio is None:
+                continue
+            r_val = float(s_ratio)
+            if r_val <= 0 or abs(r_val - 1.0) < 1e-6:
+                continue
+            dedup_k = (s_id, ex_dt)
+            if dedup_k in seen_sec_dates:
+                continue
+            seen_sec_dates.add(dedup_k)
+            splits_by_sec.setdefault(s_id, []).append((ex_dt, r_val))
+    except Exception as split_exc:
+        logger.debug("PIT split-ratio lookup skipped: %s", split_exc)
+        splits_by_sec = {}
+
+    def _split_adj_factor(sec_uuid: uuid.UUID, period_end: date) -> float:
+        """Cumulative post-period split factor converting unadjusted XBRL EPS to split-adjusted price basis."""
+        factor = 1.0
+        for ex_dt, ratio in splits_by_sec.get(sec_uuid, []):
+            if ex_dt > period_end:
+                factor *= ratio
+        return factor if factor > 0 else 1.0
+
     # Group -> {sec_id: {metric_code: {period_end_date: (reported_at, val)}}}
     grouped: Dict[uuid.UUID, Dict[str, Dict[date, Tuple[datetime, float]]]] = {}
     for sec_id, m_code, ped, rep_at, val in rows:
@@ -657,9 +717,16 @@ def get_pit_fundamentals_as_of(
             ttm_revenue = sum(v for _, v in last4_rev) * (4.0 / len(last4_rev))
 
         ttm_eps: Optional[float] = None
+        eps_split_adjusted = False
         if eps_series:
             last4_eps = eps_series[-4:]
-            ttm_eps = sum(v for _, v in last4_eps) * (4.0 / len(last4_eps))
+            adj_vals: List[float] = []
+            for ped, raw_eps in last4_eps:
+                s_factor = _split_adj_factor(sec_id, ped)
+                if abs(s_factor - 1.0) > 1e-6:
+                    eps_split_adjusted = True
+                adj_vals.append(raw_eps / s_factor)
+            ttm_eps = sum(adj_vals) * (4.0 / len(adj_vals))
 
         latest_net_worth = nw_series[-1][1] if nw_series else None
         latest_total_debt = debt_series[-1][1] if debt_series else None
@@ -708,6 +775,12 @@ def get_pit_fundamentals_as_of(
             "latest_net_worth": round(latest_net_worth, 2) if latest_net_worth is not None else None,
             "latest_reported_at": latest_reported_at.isoformat(),
             "quarters_available": quarters_count,
+            "eps_split_adjusted": eps_split_adjusted,
+            "pe_basis": (
+                "SPLIT_ADJUSTED_TTM_EPS"
+                if eps_split_adjusted
+                else ("UNADJUSTED_NO_SPLITS_IN_DB" if sec_id not in splits_by_sec else "NO_POST_PERIOD_SPLITS")
+            ),
             "source_mode": "nse_xbrl_pit",
         }
 

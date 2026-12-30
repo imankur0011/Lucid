@@ -207,7 +207,9 @@ export function Navbar({
                   />
                   <span>{freshness.market_regime}</span>
                   <span className="text-[var(--border-strong)]" aria-hidden="true">&bull;</span>
-                  <span className="tabular-nums">VIX {freshness.india_vix.toFixed(1)}</span>
+                  <span className="tabular-nums">
+                    VIX {freshness.india_vix != null && Number.isFinite(freshness.india_vix) ? freshness.india_vix.toFixed(1) : "—"}
+                  </span>
                 </div>
               )}
 

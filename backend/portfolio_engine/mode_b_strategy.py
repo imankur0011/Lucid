@@ -24,22 +24,40 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 try:
+    from backend.market_data.historical_news_provider import PostgresHistoricalNewsProvider
     from backend.market_data.historical_regime_service import (
         check_historical_regime_coverage,
         get_regime_series_as_of,
     )
     from backend.market_data.index_history_service import get_index_constituents_as_of
     from backend.market_data.pit_fundamentals_service import get_pit_fundamentals_as_of
-    from backend.models import FundamentalMetric, IndexConstituentHistory
+    from backend.models import (
+        BenchmarkIndexObservation,
+        DataSource,
+        FundamentalMetric,
+        IndexConstituentHistory,
+        InstrumentListing,
+        MarketPrice,
+        SecurityCorporateAction,
+    )
     from backend.portfolio_engine.optimizer import optimize_portfolio_allocations
 except ImportError:
+    from market_data.historical_news_provider import PostgresHistoricalNewsProvider
     from market_data.historical_regime_service import (
         check_historical_regime_coverage,
         get_regime_series_as_of,
     )
     from market_data.index_history_service import get_index_constituents_as_of
     from market_data.pit_fundamentals_service import get_pit_fundamentals_as_of
-    from models import FundamentalMetric, IndexConstituentHistory
+    from models import (
+        BenchmarkIndexObservation,
+        DataSource,
+        FundamentalMetric,
+        IndexConstituentHistory,
+        InstrumentListing,
+        MarketPrice,
+        SecurityCorporateAction,
+    )
     from portfolio_engine.optimizer import optimize_portfolio_allocations
 
 logger = logging.getLogger("lucid.mode_b")
@@ -60,20 +78,61 @@ def check_mode_b_availability(
     warnings: List[str] = []
     norm_index = str(universe_index_code or "NIFTY_50").strip().upper()
 
-    # 1. Check Point-in-Time quarterly fundamentals stamped with reported_at
-    pit_rows = (
-        db.query(
-            func.count(func.distinct(FundamentalMetric.security_id)),
-            func.count(func.distinct(FundamentalMetric.period_end_date)),
-            func.min(FundamentalMetric.reported_at),
-            func.max(FundamentalMetric.reported_at),
+    # 1. Check Historical Index Membership Archives (or SURVIVORSHIP_NSE_ALL)
+    index_ok = False
+    index_evidence = "unavailable"
+    universe_sec_ids: Optional[set[uuid.UUID]] = None
+    universe_member_count = 0
+    if norm_index == "SURVIVORSHIP_NSE_ALL":
+        index_ok = True
+        index_evidence = "survivorship_nse_master"
+    else:
+        hist_members = (
+            db.query(IndexConstituentHistory.security_id, IndexConstituentHistory.evidence_status)
+            .filter(
+                IndexConstituentHistory.index_code == norm_index,
+                IndexConstituentHistory.effective_from <= end_date,
+                (
+                    IndexConstituentHistory.effective_until.is_(None)
+                    | (IndexConstituentHistory.effective_until >= start_date)
+                ),
+            )
+            .all()
         )
-        .filter(
-            FundamentalMetric.period_type == "quarterly",
-            FundamentalMetric.reported_at.isnot(None),
-        )
-        .one()
+        if not hist_members:
+            gaps.append(
+                f"Index constituent archive `{norm_index}` has 0 rows in `index_constituent_history`. Run `sync_pit_history.py`."
+            )
+        else:
+            index_ok = True
+            universe_sec_ids = {r[0] for r in hist_members if r[0] is not None}
+            universe_member_count = max(len(universe_sec_ids), len(hist_members))
+            statuses = sorted({r[1] for r in hist_members if r[1]})
+            index_evidence = "verified" if statuses == ["verified"] else (statuses[0] if statuses else "official_snapshot")
+            if index_evidence != "verified":
+                warnings.append(
+                    f"Index `{norm_index}` uses official archive snapshot `{index_evidence}` rather than full multi-year reconstitution logs; "
+                    "non-Nifty50 indices carry residual historical constituent snapshot caveats."
+                )
+
+    # 2. Check Point-in-Time quarterly fundamentals stamped with reported_at
+    #    Intersect strictly with the selected universe's security IDs so Nifty 50 filings
+    #    cannot falsely unlock Midcap 150, Smallcap 250, or Nifty 500 without real coverage.
+    pit_q = db.query(
+        func.count(func.distinct(FundamentalMetric.security_id)),
+        func.count(func.distinct(FundamentalMetric.period_end_date)),
+        func.min(FundamentalMetric.reported_at),
+        func.max(FundamentalMetric.reported_at),
+    ).filter(
+        FundamentalMetric.period_type == "quarterly",
+        FundamentalMetric.reported_at.isnot(None),
     )
+    if universe_sec_ids is not None:
+        if universe_sec_ids:
+            pit_q = pit_q.filter(FundamentalMetric.security_id.in_(universe_sec_ids))
+        else:
+            pit_q = pit_q.filter(False)
+    pit_rows = pit_q.one()
     pit_secs = int(pit_rows[0] or 0)
     pit_quarters = int(pit_rows[1] or 0)
     earliest_rep: Optional[datetime] = pit_rows[2]
@@ -82,56 +141,47 @@ def check_mode_b_availability(
     span_days = max(1, (end_date - start_date).days)
     min_secs = 3 if span_days <= 400 else 5
     min_quarters = 2 if span_days <= 180 else 3
+    min_ratio = 0.25
+    pit_coverage_pct = (
+        round((pit_secs / max(1, universe_member_count)) * 100.0, 1)
+        if universe_sec_ids is not None and universe_member_count > 0
+        else None
+    )
 
     pit_ok = False
     if pit_secs < min_secs or pit_quarters < min_quarters or earliest_rep is None:
+        cov_label = f"{pit_secs}/{universe_member_count}" if universe_sec_ids is not None else str(pit_secs)
         gaps.append(
             f"Point-in-time NSE XBRL quarterly fundamentals with filing timestamps (`reported_at`) "
-            f"insufficient in DB ({pit_secs} securities, {pit_quarters} quarters; require >= {min_secs} securities and >= {min_quarters} quarters)."
+            f"insufficient for `{norm_index}` ({cov_label} securities, {pit_quarters} quarters; "
+            f"require >= {min_secs} securities and >= {min_quarters} quarters)."
+        )
+    elif universe_sec_ids is not None and universe_member_count > 0 and (pit_secs / universe_member_count) < min_ratio:
+        gaps.append(
+            f"Point-in-time NSE XBRL coverage for `{norm_index}` is only {pit_secs}/{universe_member_count} "
+            f"({pit_coverage_pct:.1f}% < {int(min_ratio * 100)}% minimum). Sync NSE XBRL filings for `{norm_index}` "
+            "constituents before running Mode B on this universe."
         )
     else:
         earliest_rep_dt = earliest_rep.astimezone(IST_TZ).date() if earliest_rep.tzinfo else earliest_rep.date()
         # Allow a single reporting-season lag (~135 days) around start_date for prior/current quarter availability
         if earliest_rep_dt > (start_date + timedelta(days=135)):
             gaps.append(
-                f"Earliest verified XBRL `reported_at` in DB is {earliest_rep_dt.isoformat()}, "
+                f"Earliest verified XBRL `reported_at` for `{norm_index}` is {earliest_rep_dt.isoformat()}, "
                 f"which does not cover start date {start_date.isoformat()}."
             )
         else:
             pit_ok = True
-
-    # 2. Check Historical Index Membership Archives (or SURVIVORSHIP_NSE_ALL)
-    index_ok = False
-    index_evidence = "unavailable"
-    if norm_index == "SURVIVORSHIP_NSE_ALL":
-        index_ok = True
-        index_evidence = "survivorship_nse_master"
-    else:
-        idx_count = (
-            db.query(func.count(IndexConstituentHistory.membership_id))
-            .filter(IndexConstituentHistory.index_code == norm_index)
-            .scalar()
-            or 0
-        )
-        if idx_count == 0:
-            gaps.append(
-                f"Index constituent archive `{norm_index}` has 0 rows in `index_constituent_history`. Run `sync_pit_history.py`."
-            )
-        else:
-            index_ok = True
-            ev_rows = (
-                db.query(IndexConstituentHistory.evidence_status)
-                .filter(IndexConstituentHistory.index_code == norm_index)
-                .distinct()
-                .all()
-            )
-            statuses = [r[0] for r in ev_rows]
-            index_evidence = "verified" if statuses == ["verified"] else (statuses[0] if statuses else "official_snapshot")
-            if index_evidence != "verified":
+            if norm_index == "SURVIVORSHIP_NSE_ALL":
                 warnings.append(
-                    f"Index `{norm_index}` uses official archive snapshot `{index_evidence}` rather than full multi-year reconstitution logs; "
-                    "non-Nifty50 indices carry residual historical constituent snapshot caveats."
+                    f"SURVIVORSHIP_NSE_ALL currently holds stamped NSE XBRL filings for {pit_secs} securities "
+                    "(mostly Nifty 50 large caps); delisted/inactive symbols without XBRL filings are included strictly for lifecycle integrity."
                 )
+
+    warnings.append(
+        "Historical news sentiment and Gemini LLM agent reasoning are intentionally excluded from Mode B "
+        "(free RSS archives do not retain multi-year history, and LLMs carry post-cutoff memorization look-ahead bias)."
+    )
 
     # 3. Check Historical Regime Replay (^INDIAVIX + ^NSEI)
     regime_cov = check_historical_regime_coverage(db, start_date, end_date)
@@ -142,10 +192,14 @@ def check_mode_b_availability(
             f"{regime_cov.get('nsei_observations', 0)} obs) do not fully cover {start_date.isoformat()}..{end_date.isoformat()}."
         )
 
+    # 4. Audit Historical News Archive honestly (never blocks deterministic Mode B; disclosed explicitly)
+    news_cov = PostgresHistoricalNewsProvider(db).check_coverage(start_date, end_date)
+
     available = pit_ok and index_ok and regime_ok
     if available:
+        cov_txt = f"{pit_secs}/{universe_member_count} ({pit_coverage_pct:.1f}%)" if pit_coverage_pct is not None else f"{pit_secs}"
         reason = (
-            f"Mode B Point-in-Time ready for {norm_index}: {pit_secs} securities with {pit_quarters} "
+            f"Mode B Point-in-Time ready for {norm_index}: {cov_txt} securities with {pit_quarters} "
             f"stamped XBRL quarters, historical regime coverage verified, and survivorship-free universe active."
         )
     else:
@@ -168,13 +222,193 @@ def check_mode_b_availability(
         ],
         "diagnostics": {
             "universe_index_code": norm_index,
+            "universe_member_count": universe_member_count if universe_sec_ids is not None else None,
             "pit_securities_count": pit_secs,
+            "pit_coverage_pct": pit_coverage_pct,
             "pit_distinct_quarters": pit_quarters,
             "earliest_reported_at": earliest_rep.isoformat() if earliest_rep else None,
             "latest_reported_at": latest_rep.isoformat() if latest_rep else None,
             "index_evidence_status": index_evidence,
+            "news_sentiment_mode": "EXCLUDED_NO_ARCHIVE_AND_LLM_MEMORIZATION_GUARD",
+            "news_coverage": news_cov,
             "regime_coverage": regime_cov,
         },
+    }
+
+
+def build_backtest_readiness_report(
+    db: Session,
+    start_date: date,
+    end_date: date,
+    backtest_mode: str = "MODE_B_POINT_IN_TIME",
+    universe_index_code: str = "NIFTY_50",
+) -> Dict[str, Any]:
+    """
+    Build a live, DB-backed 8-row historical data readiness report covering prices,
+    fundamentals, news, market indicators, security universe, corporate actions,
+    official TRI benchmarks, and application/model version reproducibility.
+    """
+    norm_mode = str(backtest_mode or "MODE_B_POINT_IN_TIME").strip().upper()
+    norm_univ = str(universe_index_code or "NIFTY_50").strip().upper()
+    mode_b = check_mode_b_availability(db, start_date, end_date, universe_index_code=norm_univ)
+    diag = mode_b.get("diagnostics") or {}
+    regime_cov = diag.get("regime_coverage") or {}
+    news_cov = diag.get("news_coverage") or {}
+
+    yf_ds = db.query(DataSource).filter(DataSource.source_code == "yfinance_historical").first()
+    if yf_ds is not None:
+        px_row = (
+            db.query(
+                func.count(func.distinct(MarketPrice.listing_id)),
+                func.min(MarketPrice.price_date),
+                func.max(MarketPrice.price_date),
+            )
+            .filter(
+                MarketPrice.data_source_id == yf_ds.data_source_id,
+                MarketPrice.price_date >= start_date,
+                MarketPrice.price_date <= end_date,
+            )
+            .one()
+        )
+        px_listings = int(px_row[0] or 0)
+        px_min, px_max = px_row[1], px_row[2]
+    else:
+        px_listings, px_min, px_max = 0, None, None
+
+    active_cnt = int(
+        db.query(func.count(InstrumentListing.listing_id))
+        .filter(InstrumentListing.trading_status == "active")
+        .scalar()
+        or 0
+    )
+    inactive_cnt = int(
+        db.query(func.count(InstrumentListing.listing_id))
+        .filter(InstrumentListing.trading_status != "active")
+        .scalar()
+        or 0
+    )
+    ca_row = (
+        db.query(
+            func.count(SecurityCorporateAction.corporate_action_id),
+            func.count(func.distinct(SecurityCorporateAction.listing_id)),
+        )
+        .filter(
+            SecurityCorporateAction.ex_date >= start_date,
+            SecurityCorporateAction.ex_date <= end_date,
+        )
+        .one()
+    )
+    ca_events = int(ca_row[0] or 0)
+    ca_listings = int(ca_row[1] or 0)
+
+    tri_counts: Dict[str, int] = {}
+    for b_code in ("NIFTY_50_TRI", "NIFTY_MIDCAP_150_TRI", "NIFTY_500_TRI", "NIFTY_SMALLCAP_250_TRI"):
+        tri_counts[b_code] = int(
+            db.query(func.count(BenchmarkIndexObservation.benchmark_index_obs_id))
+            .filter(
+                BenchmarkIndexObservation.index_code == b_code,
+                BenchmarkIndexObservation.index_type == "TOTAL_RETURNS_INDEX",
+                BenchmarkIndexObservation.index_date >= start_date,
+                BenchmarkIndexObservation.index_date <= end_date,
+            )
+            .scalar()
+            or 0
+        )
+    all_core_tri_ready = all(tri_counts[c] > 0 for c in ("NIFTY_50_TRI", "NIFTY_MIDCAP_150_TRI", "NIFTY_500_TRI"))
+
+    univ_members = diag.get("universe_member_count")
+    pit_secs = int(diag.get("pit_securities_count") or 0)
+    pit_pct = diag.get("pit_coverage_pct")
+    pit_quarters = int(diag.get("pit_distinct_quarters") or 0)
+    univ_ev = diag.get("index_evidence_status", "unavailable")
+
+    rows = [
+        {
+            "category": "Historical stock prices",
+            "required": "Yes",
+            "available": f"{px_listings} NSE/BSE listings" + (f" ({px_min} → {px_max})" if px_min else ""),
+            "coverage": f"{round((px_listings / max(1, active_cnt)) * 100.0, 1)}% of active master" if active_cnt else "0%",
+            "status": "READY" if px_listings > 0 else "UNAVAILABLE",
+        },
+        {
+            "category": "Historical fundamentals (PIT)",
+            "required": "Yes (Mode B)" if norm_mode == "MODE_B_POINT_IN_TIME" else "No (Mode A uses fixed basket)",
+            "available": (
+                f"{pit_secs}/{univ_members} securities, {pit_quarters} quarters"
+                if univ_members is not None
+                else f"{pit_secs} securities, {pit_quarters} quarters"
+            ),
+            "coverage": f"{pit_pct:.1f}%" if pit_pct is not None else "Subset of NSE master",
+            "status": (
+                "READY"
+                if (pit_secs >= 5 and (pit_pct is None or pit_pct >= 25.0))
+                else ("NOT_REQUIRED" if norm_mode == "MODE_A_HISTORICAL_BASKET" else "GATED")
+            ),
+        },
+        {
+            "category": "Historical news & sentiment",
+            "required": "Optional (excluded to prevent bias)",
+            "available": f"{news_cov.get('window_article_count', 0)} articles in window ({news_cov.get('article_count', 0)} total)",
+            "coverage": "Recent RSS only — no multi-year archive",
+            "status": "READY" if news_cov.get("covered") else "BLOCKED_NO_ARCHIVE",
+        },
+        {
+            "category": "Historical market indicators (VIX / ^NSEI)",
+            "required": "Yes (Mode B)" if norm_mode == "MODE_B_POINT_IN_TIME" else "Optional",
+            "available": f"VIX {regime_cov.get('vix_observations', 0)}d · ^NSEI {regime_cov.get('nsei_observations', 0)}d",
+            "coverage": f"{regime_cov.get('earliest_vix') or '—'} → {regime_cov.get('latest_vix') or '—'}",
+            "status": "READY" if regime_cov.get("covered") else "PARTIAL",
+        },
+        {
+            "category": "Historical security universe",
+            "required": "Yes (Mode B)" if norm_mode == "MODE_B_POINT_IN_TIME" else "Active listings only",
+            "available": f"{norm_univ} ({univ_ev}) · {inactive_cnt} delisted/suspended in DB",
+            "coverage": f"{univ_members or (active_cnt + inactive_cnt)} members",
+            "status": (
+                "READY"
+                if univ_ev in ("verified", "survivorship_nse_master")
+                else ("PARTIAL_SNAPSHOT" if univ_ev == "official_snapshot" else "UNAVAILABLE")
+            ),
+        },
+        {
+            "category": "Corporate actions (Dividends / Splits)",
+            "required": "Yes",
+            "available": f"{ca_events} events cached across {ca_listings} listings",
+            "coverage": "Fetched per backtest symbol on demand",
+            "status": "READY" if ca_events > 0 else "ON_DEMAND",
+        },
+        {
+            "category": "Benchmark TRI (N50 / Midcap 150 / N500)",
+            "required": "Yes",
+            "available": (
+                f"N50: {tri_counts['NIFTY_50_TRI']}d · Mid150: {tri_counts['NIFTY_MIDCAP_150_TRI']}d · "
+                f"N500: {tri_counts['NIFTY_500_TRI']}d · Small250: {tri_counts['NIFTY_SMALLCAP_250_TRI']}d"
+            ),
+            "coverage": "100% official NSE TRI" if all_core_tri_ready else "Partial",
+            "status": "READY" if all_core_tri_ready else "PARTIAL",
+        },
+        {
+            "category": "Application / model versions",
+            "required": "Required for production replay",
+            "available": "Controlled Research Replay (frozen code; no archived historic LLM snapshots)",
+            "coverage": "Deterministic PIT math",
+            "status": "RESEARCH_REPLAY_ONLY",
+        },
+    ]
+
+    return {
+        "backtest_mode": norm_mode,
+        "universe_index_code": norm_univ,
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "ready_for_mode": True if norm_mode == "MODE_A_HISTORICAL_BASKET" else bool(mode_b.get("available")),
+        "mode_b_available": bool(mode_b.get("available")),
+        "mode_b_reason": mode_b.get("reason"),
+        "gaps": mode_b.get("gaps", []),
+        "warnings": mode_b.get("warnings", []),
+        "rows": rows,
+        "benchmark_tri_counts": tri_counts,
+        "news_coverage": news_cov,
     }
 
 
@@ -352,6 +586,10 @@ def compute_mode_b_weights_as_of(
                 **cand,
                 "has_pit": pit_m is not None,
                 "alpha_score": alpha_sc,
+                "pit_roe": (pit_m or {}).get("roe"),
+                "pit_pe": (pit_m or {}).get("pe"),
+                "pit_de": (pit_m or {}).get("debt_to_equity"),
+                "pit_reported_at": (pit_m or {}).get("latest_reported_at"),
                 "fundamental_factors": {
                     "roe": float((pit_m or {}).get("roe") or 0.12),
                     "pe": float((pit_m or {}).get("pe") or 22.0),
@@ -406,14 +644,35 @@ def compute_mode_b_weights_as_of(
             w = eq if i > 0 else round(investable_pct - eq * (len(selected) - 1), 6)
             desired_weights[c["symbol"]] = w
 
+    sel_by_sym = {str(c["symbol"]).upper(): c for c in selected}
+    selection_details = [
+        {
+            "symbol": sym,
+            "target_weight_pct": round(float(wt), 2),
+            "alpha_score": sel_by_sym[sym]["alpha_score"],
+            "has_pit": bool(sel_by_sym[sym]["has_pit"]),
+            "pit_roe_pct": round(float(sel_by_sym[sym]["pit_roe"]) * 100.0, 2) if sel_by_sym[sym].get("pit_roe") is not None else None,
+            "pit_pe": round(float(sel_by_sym[sym]["pit_pe"]), 2) if sel_by_sym[sym].get("pit_pe") is not None else None,
+            "pit_de": round(float(sel_by_sym[sym]["pit_de"]), 2) if sel_by_sym[sym].get("pit_de") is not None else None,
+            "pit_reported_at": sel_by_sym[sym].get("pit_reported_at"),
+            "sector_name": sel_by_sym[sym].get("sector_name"),
+        }
+        for sym, wt in sorted(desired_weights.items(), key=lambda kv: kv[1], reverse=True)
+        if sym in sel_by_sym
+    ]
+
     return desired_weights, round(eff_cash, 2), {
         "signal_date": signal_date.isoformat(),
         "eligible_count": len(eligible_pool),
         "pit_covered_count": pit_covered_count,
+        "pit_missing_count": max(0, len(eligible_pool) - pit_covered_count),
         "selected_count": len(desired_weights),
         "regime": eff_regime.get("regime", "MODERATE"),
         "india_vix": eff_regime.get("vix"),
         "defensive_tilt": defensive_tilt,
         "cash_reserve_pct": round(eff_cash, 2),
+        "news_status": "EXCLUDED_NO_ARCHIVE_AND_LLM_MEMORIZATION_GUARD",
+        "risk_category": eff_risk_cat,
         "top_symbols": sorted(desired_weights.keys()),
+        "selection_details": selection_details,
     }

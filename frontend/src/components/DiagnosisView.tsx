@@ -116,6 +116,7 @@ export function DiagnosisView({
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
       // Fallback client template if backend fetch fails
       const fallbackCsv = "symbol,exchange,quantity,average_buy_price,purchase_date\nRELIANCE,NSE,40,2500.00,2024-01-15\nTCS,NSE,25,3200.00,2024-02-10\nHDFCBANK,NSE,60,1650.00,2024-03-01\nINFY,NSE,30,1400.00,2024-04-12\n";
@@ -127,6 +128,7 @@ export function DiagnosisView({
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
   };
 
@@ -221,9 +223,14 @@ export function DiagnosisView({
   // Parse Manual Rows to Staging Preview
   const handleStageManualRows = async () => {
     setParseError(null);
-    const validRows = manualRows.filter((r) => r.symbol.trim() && parseFloat(r.quantity) > 0);
+    const nonEmptyRows = manualRows.filter((r) => r.symbol.trim() || r.quantity.trim());
+    const validRows = manualRows.filter((r) => r.symbol.trim() && Number.isFinite(parseFloat(r.quantity)) && parseFloat(r.quantity) > 0);
     if (validRows.length === 0) {
-      setParseError("Please specify at least one holding with a valid symbol and quantity.");
+      setParseError("Please specify at least one holding with a valid symbol and positive share quantity.");
+      return;
+    }
+    if (validRows.length < nonEmptyRows.length) {
+      setParseError("One or more rows are missing a stock symbol or have an invalid quantity. Please complete or remove those rows.");
       return;
     }
 
@@ -696,6 +703,7 @@ export function DiagnosisView({
                       if (e.target.files && e.target.files[0]) {
                         handleCsvFile(e.target.files[0]);
                       }
+                      e.target.value = "";
                     }}
                   />
                   <div className="w-12 h-12 rounded-2xl bg-white border border-[#E3E0D6] flex items-center justify-center mx-auto mb-3 shadow-xs">
@@ -744,6 +752,7 @@ export function DiagnosisView({
                         setCasPassword("");
                         setNeedsCasPassword(false);
                         setPreviewData(null);
+                        if (fileInputRef.current) fileInputRef.current.value = "";
                       }}
                       className="text-xs text-[#526277] hover:text-rose-600 font-semibold"
                     >

@@ -311,19 +311,26 @@ export function LandingPage({
               ))}
 
               {/* Cash Reserve Footer Band */}
-              <div className="px-5 sm:px-6 py-3.5 bg-[#0D1E2B]/70 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="w-5 h-5 rounded bg-[#5CC4A1]/20 text-[#86E0BE] flex items-center justify-center font-bold text-[11px]">
-                    ₹
-                  </span>
-                  <span className="font-semibold text-[#A7E6CE]">
-                    Liquid Cash Reserve: ₹7,904 (3.2%)
-                  </span>
-                </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-white/65">
-                  NSE/BSE Whole Share Rule
-                </span>
-              </div>
+              {(() => {
+                const investedAmt = sampleHoldings.reduce((acc, h) => acc + h.amount, 0);
+                const cashAmt = Math.max(0, 250000 - investedAmt);
+                const cashPct = (cashAmt / 250000) * 100;
+                return (
+                  <div className="px-5 sm:px-6 py-3.5 bg-[#0D1E2B]/70 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="w-5 h-5 rounded bg-[#5CC4A1]/20 text-[#86E0BE] flex items-center justify-center font-bold text-[11px]">
+                        ₹
+                      </span>
+                      <span className="font-semibold text-[#A7E6CE]">
+                        Liquid Cash Reserve: ₹{cashAmt.toLocaleString("en-IN")} ({cashPct.toFixed(1)}%)
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-white/65">
+                      NSE/BSE Whole Share Rule
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

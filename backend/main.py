@@ -68,6 +68,13 @@ async def lifespan(app: FastAPI):
     # Validate Security Keys in non-dev environments
     settings.validate_security_keys()
 
+    # Defense-in-depth cap for Pillow (transitive ReportLab/pdfplumber dependency; awaiting upstream >13.0.0 patch).
+    try:
+        from PIL import Image as _PILImage
+        _PILImage.MAX_IMAGE_PIXELS = 25_000_000
+    except Exception:
+        pass
+
     # Verify Database Connection
     try:
         with engine.connect() as conn:

@@ -114,7 +114,7 @@ def compute_portfolio_metrics(
             "herfindahl_index": 1.0,
         }
 
-    raw_weights = np.array([float(a.get("target_weight_pct", 0.0)) for a in allocations], dtype=float)
+    raw_weights = np.array([max(0.0, float(a.get("target_weight_pct", 0.0))) for a in allocations], dtype=float)
     total_w = float(np.sum(raw_weights))
     weights = (raw_weights / total_w) if total_w > 0 else np.full(len(allocations), 1.0 / len(allocations))
     n = len(weights)

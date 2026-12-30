@@ -85,32 +85,45 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
 
   /** Marks a single notification read on the server and decrements the local unread counter. */
   const handleMarkRead = async (notifId: string) => {
-    await markNotificationRead(notifId);
-    setNotifications((prev) =>
-      prev.map((n) => (n.notification_id === notifId ? { ...n, read_at: new Date().toISOString() } : n))
-    );
-    setUnreadCount((prev) => Math.max(0, prev - 1));
+    try {
+      await markNotificationRead(notifId);
+      setNotifications((prev) =>
+        prev.map((n) => (n.notification_id === notifId ? { ...n, read_at: new Date().toISOString() } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    } catch (err) {
+      console.error("Failed to mark notification read:", err);
+    }
   };
 
   /** Marks every notification read via the API and zeroes the local unread badge. */
   const handleMarkAllRead = async () => {
     setLoading(true);
-    await markAllNotificationsRead();
-    const nowStr = new Date().toISOString();
-    setNotifications((prev) => prev.map((n) => ({ ...n, read_at: n.read_at || nowStr })));
-    setUnreadCount(0);
-    setLoading(false);
+    try {
+      await markAllNotificationsRead();
+      const nowStr = new Date().toISOString();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read_at: n.read_at || nowStr })));
+      setUnreadCount(0);
+    } catch (err) {
+      console.error("Failed to mark all notifications read:", err);
+    } finally {
+      setLoading(false);
+    }
   };
 
   /** Dismisses a notification via DELETE and updates the local list and unread counter. */
   const handleDismiss = async (e: React.MouseEvent, notifId: string) => {
     e.stopPropagation();
-    await dismissNotification(notifId);
-    const target = notifications.find((n) => n.notification_id === notifId);
-    if (target && !target.read_at) {
-      setUnreadCount((prev) => Math.max(0, prev - 1));
+    try {
+      await dismissNotification(notifId);
+      const target = notifications.find((n) => n.notification_id === notifId);
+      if (target && !target.read_at) {
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      }
+      setNotifications((prev) => prev.filter((n) => n.notification_id !== notifId));
+    } catch (err) {
+      console.error("Failed to dismiss notification:", err);
     }
-    setNotifications((prev) => prev.filter((n) => n.notification_id !== notifId));
   };
 
   /** Marks the clicked notification read and routes the user to its corresponding dashboard tab. */
@@ -210,6 +223,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
 
             {unreadCount > 0 && (
               <button
+                type="button"
                 onClick={handleMarkAllRead}
                 disabled={loading}
                 className="text-[11px] font-semibold text-[#285C4D] hover:underline cursor-pointer"
@@ -277,6 +291,7 @@ export function NotificationsPanel({ onNavigateTab }: NotificationsPanelProps) {
 
                     {/* Dismiss Button */}
                     <button
+                      type="button"
                       onClick={(e) => handleDismiss(e, n.notification_id)}
                       className="absolute top-2.5 right-2 p-1 text-[#526277] hover:text-[#A91D1D] rounded transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                       title="Dismiss alert"
